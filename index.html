@@ -1133,8 +1133,11 @@ async function sbSelectAll(table, params){
 }
 async function sbInsert(table, rows, opts){
   opts = opts || {};
-  /* جدول members: قراءة الصف المكتوب راجع (return=representation) بتفشل 401 لأن عمود pin قراءته مسحوبة من المتصفح عمدًا — فأي كتابة على members بتتم من غير قراءة راجعة (return=minimal) */
-  var h = baseHeaders({ "Prefer": (table === "members" ? "return=minimal" : "return=representation") + (opts.upsert ? ",resolution=merge-duplicates" : "") });
+  /* جدولا members وcompanies: قراءة الصف المكتوب راجع (return=representation) بتفشل 401 —
+     members: لأن عمود pin قراءته مسحوبة من المتصفح عمدًا.
+     companies: لأن سياسة قراءة الشركات بتنادي req_company_id() اللي بتدوّر على الشركة بالكود في نفس الجدول، والصف الجديد لسه مش باين لها وقت تقييم RETURNING — فأي إدخال على companies بيتم بـ return=minimal وبعدين الشركة بتتقرا من جديد بـ sbSelect بالكود. */
+  var noReturn = table === "members" || table === "companies";
+  var h = baseHeaders({ "Prefer": (noReturn ? "return=minimal" : "return=representation") + (opts.upsert ? ",resolution=merge-duplicates" : "") });
   var u = REST + "/" + table + (opts.upsert && opts.onConflict ? "?on_conflict=" + encodeURIComponent(opts.onConflict) : "");
   var res = await fetch(u, { method: "POST", headers: h, body: JSON.stringify(rows) });
   if (!res.ok) throw await apiErr(res);
@@ -1571,8 +1574,10 @@ async function enterDemo(){
     var rows = await sbSelect("companies", { select: "*", code: "eq.DEMO" });
     var c = rows[0];
     if (!c) {
-      var ins = await sbInsert("companies", [{ name: "شركة الأفق — وضع تجريبي", code: "DEMO", business_type: "company", show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", created_at: Date.now() }]);
-      c = ins[0];
+      /* الإدخال بـ return=minimal (داخل sbInsert) لأن قراءة الصف راجع بتفشل 401 على companies — بعد الإدخال بنقرا الشركة من جديد بالكود */
+      await sbInsert("companies", [{ name: "شركة الأفق — وضع تجريبي", code: "DEMO", business_type: "company", show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", created_at: Date.now() }]);
+      var reread = await sbSelect("companies", { select: "*", code: "eq.DEMO" });
+      c = reread[0];
     }
     if (!c) throw new Error("تعذّر تجهيز الوضع التجريبي — حاول مرة تانية");
     if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error("الوضع التجريبي موقوف حاليًا من صاحب التطبيق"))); return; }
@@ -1674,7 +1679,10 @@ async function registerCompany(){
   var code = genCode();
   companyCode = code;
   try {
-    var rows = await sbInsert("companies", [{ name: name, code: code, business_type: val("reg-type"), show_public: $("reg-public").checked ? 1 : 0, accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: Date.now() + TRIAL_DAYS * 86400000, help_recipients: "[]", created_at: Date.now() }]);
+    /* الإدخال بـ return=minimal (داخل sbInsert) لأن قراءة الصف راجع بتفشل 401 على companies — بعد الإدخال بنقرا الشركة من جديد بالكود اللي اتولّد */
+    await sbInsert("companies", [{ name: name, code: code, business_type: val("reg-type"), show_public: $("reg-public").checked ? 1 : 0, accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: Date.now() + TRIAL_DAYS * 86400000, help_recipients: "[]", created_at: Date.now() }]);
+    var rows = await sbSelect("companies", { select: "*", code: "eq." + code });
+    if (!rows[0]) throw new Error("اتسجلت الشركة لكن مقدرناش نقراها — جرّب تدخل بالكود: " + code);
     localStorage.setItem("inv-code", code);
     justReg = code;
     S = { company: rows[0] };
