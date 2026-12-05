@@ -1597,15 +1597,21 @@ async function seedDemo(){
   ]);
   var wh1 = wh[0], wh2 = wh[1];
   if (!wh1 || !wh2) throw new Error("تعذّرت تعبئة بيانات الوضع التجريبي");
-  var demoPin = await pinHash("1234");
-  await sbInsert("members", [
-    { company_id: cid, name: "أحمد سامي", role: "cfo", roles: JSON.stringify(["cfo"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "01000000002", pin: demoPin, created_at: now },
-    { company_id: cid, name: "منى خالد", role: "manager", roles: JSON.stringify(["manager", "accountant"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "01000000001", pin: demoPin, created_at: now },
-    { company_id: cid, name: "كريم عادل", role: "storekeeper", roles: JSON.stringify(["storekeeper"]), status: "approved", temporary: 0, title: "", warehouse_id: wh1.id, whatsapp: "", pin: demoPin, created_at: now },
-    { company_id: cid, name: "سارة محمود", role: "counter", roles: JSON.stringify(["counter"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: demoPin, created_at: now },
-    { company_id: cid, name: "يوسف علي", role: "counter", roles: JSON.stringify(["counter"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: demoPin, created_at: now },
-    { company_id: cid, name: "ليلى حسن", role: "counter", roles: JSON.stringify(["counter"]), status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: demoPin, created_at: now }
-  ]);
+  /* زرع الأعضاء بيتم بدالة seed_demo_member في الخادم (SECURITY DEFINER): الإدخال المباشر في members مع عمود pin كان بيرجع 401 لأن PostgREST بيحاول يقرأ الصفوف المُدخَلة راجع وقراءة pin مسحوبة من المتصفح عمدًا — الدالة بتدخل العضو approved وبتحسب بصمة الـ PIN (1234) في الخادم وبترجع رقم العضو بس */
+  var demoMembers = [
+    { name: "أحمد سامي", role: "cfo", roles: ["cfo"], whatsapp: "01000000002", warehouse_id: null, pending: false },
+    { name: "منى خالد", role: "manager", roles: ["manager", "accountant"], whatsapp: "01000000001", warehouse_id: null, pending: false },
+    { name: "كريم عادل", role: "storekeeper", roles: ["storekeeper"], whatsapp: "", warehouse_id: wh1.id, pending: false },
+    { name: "سارة محمود", role: "counter", roles: ["counter"], whatsapp: "", warehouse_id: null, pending: false },
+    { name: "يوسف علي", role: "counter", roles: ["counter"], whatsapp: "", warehouse_id: null, pending: false },
+    { name: "ليلى حسن", role: "counter", roles: ["counter"], whatsapp: "", warehouse_id: null, pending: true }
+  ];
+  for (var di = 0; di < demoMembers.length; di++) {
+    var dm = demoMembers[di];
+    var dmid = await sbRpc("seed_demo_member", { p_name: dm.name, p_role: dm.role, p_roles: JSON.stringify(dm.roles), p_whatsapp: dm.whatsapp, p_pin: "1234", p_warehouse_id: dm.warehouse_id });
+    /* العضو التجريبي المعلّق (طلب انضمام لسه مستني موافقة): الدالة بتزرع approved، فنرجّع حالته pending بتعديل مباشر (الكتابة على members من غير قراءة راجعة) */
+    if (dm.pending && dmid) await sbUpdate("members", { id: "eq." + dmid }, { status: "pending" });
+  }
   /* صورة إثبات تجريبية (رسم بسيط لصندوق تالف) — بتترفع على حاوية الصور وتتربط بصنف التلف والصنف المعلّق */
   var demoPhotoKey = "diff-photos/demo-damage-" + cid;
   try {
@@ -4108,6 +4114,17 @@ begin
   return new_id;
 end $$;
 grant execute on function public.register_member(text, text, text, text, text) to anon, authenticated;
+-- زرع عضو في الوضع التجريبي: نفس مشكلة تسجيل الانضمام — الإدخال المباشر في members مع عمود pin بيرجع 401 لأن قراءة pin مسحوبة. الدالة دي بتدخل العضو approved وبتحسب البصمة في الخادم وبترجع رقم العضو بس
+create or replace function public.seed_demo_member(p_name text, p_role text, p_roles text, p_whatsapp text, p_pin text, p_warehouse_id bigint)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'approved', 0, '', p_warehouse_id, coalesce(p_whatsapp, ''), public.pin_digest(p_pin), (extract(epoch from now()) * 1000)::bigint)
+  returning id into new_id;
+  return new_id;
+end $$;
+grant execute on function public.seed_demo_member(text, text, text, text, text, bigint) to anon, authenticated;
 `;
 var OWNER_MIGRATION_SQL = `-- ترحيل: لوحة صاحب التطبيق في النسخة الثابتة — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
 -- كلمة السر بتتبعت في هيدر x-owner-pw وبتتحسب بصمتها في الخادم — البصمة المخزّنة لا تُقرأ من أي عميل
@@ -4194,6 +4211,19 @@ begin
   return new_id;
 end $$;
 grant execute on function public.register_member(text, text, text, text, text) to anon, authenticated;
+`;
+var SEED_DEMO_MIGRATION_SQL = `-- ترحيل صغير: إصلاح الوضع التجريبي (خطأ 401) — شغّله مرة واحدة في SQL Editor لو كنت شغّلت الترحيلات القديمة والضغط على «جرّب الوضع التجريبي» بيرجع «صلاحية مرفوضة»
+-- السبب: تعبئة بيانات الوضع التجريبي كانت بتدخل الأعضاء في members مباشرة وبتضم عمود pin وPostgREST بيحاول يقرأ الصفوف راجع بكل الأعمدة ومنها pin — وقراءة pin مسحوبة أمانًا. الدالة دي (SECURITY DEFINER) بتدخل العضو التجريبي approved وبتحسب بصمة الـ PIN في الخادم (pin_digest) وبترجع رقم العضو بس — البصمة لا تُقرأ من أي عميل. آمن للتشغيل المتكرر، ومحتاج دالة pin_digest من ترحيل الـ PIN
+create or replace function public.seed_demo_member(p_name text, p_role text, p_roles text, p_whatsapp text, p_pin text, p_warehouse_id bigint)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'approved', 0, '', p_warehouse_id, coalesce(p_whatsapp, ''), public.pin_digest(p_pin), (extract(epoch from now()) * 1000)::bigint)
+  returning id into new_id;
+  return new_id;
+end $$;
+grant execute on function public.seed_demo_member(text, text, text, text, text, bigint) to anon, authenticated;
 `;
 var AUDITLOG_MIGRATION_SQL = `-- ترحيل: سجل التدقيق (تبويب «السجل») في النسخة الثابتة — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
 -- بيفتح سياستين مقصورتين على شركة كود الدخول (req_company_id): كل شركة بتضيف أحداثها وبتقرأ سجلها هي بس. آمن للتشغيل المتكرر.
@@ -4365,6 +4395,7 @@ async function renderOwnerPanel(){
       '<div class="rowflex"><button type="button" class="btn" onclick="ownerDownloadZip()">⬇️ inventory-deploy.zip — الحزمة الكاملة</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-pin.sql\', PIN_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل عمود الـ PIN</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-register-member.sql\', REGISTER_MEMBER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل تسجيل الانضمام (إصلاح 401)</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-seed-demo.sql\', SEED_DEMO_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل الوضع التجريبي (إصلاح 401)</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner.sql\', OWNER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل لوحة صاحب التطبيق</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-setpw.sql\', OWNER_SETPW_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل إصلاح ضبط كلمة السر</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-auditlog.sql\', AUDITLOG_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل سجل التدقيق (تبويب السجل)</button>' +
@@ -4490,6 +4521,7 @@ async function ownerDownloadZip(){
   var enc = new TextEncoder();
   files.push({ name: "supabase-migration-pin.sql", data: enc.encode(PIN_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-register-member.sql", data: enc.encode(REGISTER_MEMBER_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-seed-demo.sql", data: enc.encode(SEED_DEMO_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner.sql", data: enc.encode(OWNER_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-setpw.sql", data: enc.encode(OWNER_SETPW_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-auditlog.sql", data: enc.encode(AUDITLOG_MIGRATION_SQL) });
