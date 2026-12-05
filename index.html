@@ -208,12 +208,39 @@ async function sbDelete(table, params){
   if (!res.ok) throw await apiErr(res);
   return true;
 }
+/* دوال RPC من جهة الخادم (SECURITY DEFINER): التحقق من الـ PIN وكلمة سر صاحب التطبيق بيتم في قاعدة البيانات وبيرجع boolean بس — البصمات المخزّنة لا تصل للمتصفح أبدًا */
+async function sbRpc(name, args){
+  var res = await fetch(REST + "/rpc/" + name, { method: "POST", headers: baseHeaders(), body: JSON.stringify(args || {}) });
+  if (!res.ok) throw await apiErr(res);
+  var t = await res.text(); return t ? JSON.parse(t) : null;
+}
 async function sbUpload(bucket, key, file){
   var res = await fetch(SB_URL + "/storage/v1/object/" + bucket + "/" + key, { method: "POST", headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": file.type || "application/octet-stream", "x-upsert": "true" }, body: file });
   if (!res.ok) throw await apiErr(res);
   return key;
 }
 function pubUrl(bucket, key){ return key ? STORE_PUBLIC + bucket + "/" + key : null; }
+/* بصمة SHA-256 (WebCrypto) — وعند غيابه (معاينة محلية من غير HTTPS) بصمة احتياطية بنفس الطول، فالتخزين دايمًا بصمة مش القيمة نفسها */
+async function sha256Hex(text){
+  try {
+    var d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(d)).map(function(b){ return b.toString(16).padStart(2, "0"); }).join("");
+  } catch(e) {
+    var out = ""; var seed = 0;
+    while (out.length < 64) {
+      var h = (2166136261 ^ seed) >>> 0;
+      for (var i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+      h = (h ^ (h >>> 13)) >>> 0;
+      out += ("0000000" + h.toString(16)).slice(-8);
+      seed = (seed + 1013904223) >>> 0;
+    }
+    return out;
+  }
+}
+/* بصمة الرقم السري (PIN) للعضو: SHA-256 مع نفس بادئة النسخة الأصلية — الرقم نفسه لا يُحفظ أبدًا، والمقارنة بالبصمة بس */
+function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
+/* بصمة كلمة سر صاحب التطبيق: نفس خوارزم النسخة الأصلية (SHA-256 مع بادئة jrd-owner:) — بتتبعت في هيدر x-owner-pw مع طلبات لوحة صاحب التطبيق */
+function ownerHash(pw){ return sha256Hex("jrd-owner:" + pw); }
 
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 var ROLE_LIST = ["chairman", "cfo", "accountant", "manager", "storekeeper", "counter"];
@@ -340,7 +367,7 @@ async function loadState(){
   var q = { select: "*", company_id: "eq." + cid };
   var rs = await Promise.all([
     sbSelect("warehouses", { select: "*", company_id: "eq." + cid, order: "sort_order.asc,id.asc" }),
-    sbSelect("members", { select: "*", company_id: "eq." + cid, order: "id.asc" }),
+    sbSelect("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,created_at", company_id: "eq." + cid, order: "id.asc" }),
     sbSelectAll("items", { select: "*", company_id: "eq." + cid, order: "id.asc" }),
     sbSelect("assets", { select: "*", company_id: "eq." + cid, order: "id.asc" }),
     sbSelect("issues", { select: "*", company_id: "eq." + cid, order: "id.desc" }),
@@ -364,6 +391,12 @@ async function loadState(){
   S.pausedAt = st ? st.paused_at : null;
   var helpRec = []; try { helpRec = JSON.parse(S.company.help_recipients || "[]"); } catch(e){}
   S.helpRecipients = Array.isArray(helpRec) ? helpRec.filter(function(x){ return typeof x === "string"; }) : [];
+  /* حالة الـ PIN لكل عضو (مين عيّن رقمه ومين لسه) بدالة RPC — عمود pin نفسه مقفول على القراءة من المتصفح، فبنحط علامة بس */
+  try {
+    var pinRows = await sbRpc("members_pin_status", {});
+    var pinMap = {}; (pinRows || []).forEach(function(r){ pinMap[r.member_id] = !!r.has_pin; });
+    S.members.forEach(function(m){ m.pin = pinMap[m.id] ? "__set__" : ""; });
+  } catch(e){ S.members.forEach(function(m){ m.pin = "__set__"; }); }
   me = null;
   if (myName) { var found = S.members.find(function(m){ return m.name === myName && m.status === "approved"; }); if (found) me = found; }
 }
@@ -375,6 +408,11 @@ async function refresh(keepMsg){
 /* ---------- بوابة الدخول ---------- */
 function configMissing(){
   return !SB_URL || !SB_KEY || SB_KEY.indexOf("PASTE_") === 0;
+}
+/* بانر الوضع التجريبي البرتقالي: بيظهر فوق طول ما الشركة الحالية هي DEMO، مع زر خروج واضح */
+function demoBannerHtml(){
+  if (!S || !S.company || S.company.code !== "DEMO") return "";
+  return '<div role="status" style="background:#ea580c;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700">🧪 <span style="flex:1;min-width:200px">وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.</span><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="exitCompany()">الخروج من الوضع التجريبي</button></div>';
 }
 function renderGate(msg){
   var app = $("app");
@@ -390,12 +428,16 @@ function renderGate(msg){
   h += '<div class="card"><h2>🔑 الدخول بكود الشركة</h2><p class="mut small">اكتب كود شركتك (زي <b dir="ltr">SIGMA-2026</b>) وهتدخل مساحة عمل شركتك على طول — بيانات كل شركة معزولة تمامًا عن غيرها.</p>' +
     '<label class="lbl" for="gate-code">كود الشركة</label><input id="gate-code" class="inp" dir="ltr" style="text-align:center;font-weight:700;letter-spacing:1px" placeholder="SIGMA-2026" autocomplete="off" />' +
     '<div style="margin-top:12px"><button type="button" class="btn" style="width:100%" onclick="enterWithCode()">دخول ←</button></div>' +
+    '<div style="display:flex;align-items:center;gap:10px;margin:14px 0 4px"><span style="flex:1;border-top:1px solid var(--border)"></span><span class="small mut">أو</span><span style="flex:1;border-top:1px solid var(--border)"></span></div>' +
+    '<p class="mut small" style="margin:4px 0 8px">عايز تجرّب الأول من غير ما تمس بيانات حقيقية؟ الوضع التجريبي بيفتح شركة جاهزة بمخزنين وفريق وأصناف وفروقات موثّقة — جرّب كل حاجة براحتك.</p>' +
+    '<button type="button" class="btn" style="width:100%;background:#ea580c" onclick="enterDemo()">جرّب الوضع التجريبي 🧪</button>' +
     '<div id="gate-wall"></div><div id="gate-ads"></div></div>';
   h += '<div class="card"><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٦ شهور (١٨٠ يوم)، ويتولد لها كود دخول خاص بيها.</p>' +
     '<label class="lbl" for="reg-name">اسم الشركة</label><input id="reg-name" class="inp" maxlength="80" />' +
     '<label class="lbl" for="reg-type">نوع النشاط</label><select id="reg-type" class="inp">' + BUSINESS_TYPES.map(function(b){ return '<option value="' + b[0] + '">' + b[1] + '</option>'; }).join("") + '</select>' +
     '<label class="switchrow"><input type="checkbox" id="reg-public" class="big" checked /> ظهور اسم الشركة وشعارها في قسم «الشركات المسجلة معانا» على غلاف الدخول</label>' +
     '<div style="margin-top:10px"><button type="button" class="ghost" onclick="registerCompany()">تسجيل الشركة والحصول على الكود</button></div></div>';
+  h += '<div class="card" style="text-align:center"><button type="button" class="ghost" style="width:100%" onclick="renderOwnerGate()">👑 لوحة صاحب التطبيق</button><p class="small mut" style="margin:6px 0 0">لصاحب التطبيق بس (بكلمة السر): كل الشركات المسجلة وباقاتها وتفعيلها، إعلانات غلاف الدخول، صندوق محادثات الدعم، وتنزيل نسخة النشر.</p></div>';
   h += '<div class="card"><h3>📖 تعليمات الاستخدام</h3><div id="gate-help">' + helpHtml() + '</div></div>';
   h += '</div>';
   app.innerHTML = h;
@@ -439,6 +481,103 @@ async function enterWithCode(){
     render();
   } catch(e){ companyCode = ""; setMsg(errMsg(e)); }
 }
+/* ---------- الوضع التجريبي: شركة DEMO معزولة ببيانات جاهزة، تُزرع مرة واحدة بس ---------- */
+function b64ToBlob(b64, type){
+  var bin = atob(b64); var arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: type || "application/octet-stream" });
+}
+async function enterDemo(){
+  companyCode = "DEMO";
+  setMsg('<div class="warnmsg">🧪 جارٍ تجهيز الوضع التجريبي…</div>');
+  try {
+    var rows = await sbSelect("companies", { select: "*", code: "eq.DEMO" });
+    var c = rows[0];
+    if (!c) {
+      var ins = await sbInsert("companies", [{ name: "شركة الأفق — وضع تجريبي", code: "DEMO", business_type: "company", show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", created_at: Date.now() }]);
+      c = ins[0];
+    }
+    if (!c) throw new Error("تعذّر تجهيز الوضع التجريبي — حاول مرة تانية");
+    if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error("الوضع التجريبي موقوف حاليًا من صاحب التطبيق"))); return; }
+    localStorage.setItem("inv-code", "DEMO");
+    S = { company: c };
+    await loadState();
+    if (S.warehouses.length === 0) { await seedDemo(); await loadState(); }
+    render();
+    setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
+  } catch(e){ companyCode = ""; setMsg(errMsg(e)); }
+}
+async function seedDemo(){
+  var cid = S.company.id;
+  var now = Date.now();
+  var today = todayCairo();
+  var yd = new Date(); yd.setDate(yd.getDate() - 1);
+  var yesterday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(yd);
+  function h(n){ return now - Math.round(n * 3600000); }
+  var wh = await sbInsert("warehouses", [
+    { company_id: cid, name: "المخزن الرئيسي — المكونات الإلكترونية", location: "المنطقة الصناعية، مبنى أ", planned_date: today, planned_time: "09:00", planned_items: 10, sort_order: 0, status: "active", work_mode: "split", started_at: h(3), created_at: now },
+    { company_id: cid, name: "مخزن المنتجات تامة الصنع", location: "المبنى ب، الدور الأرضي", planned_date: yesterday, planned_time: "09:00", planned_items: 3, sort_order: 1, status: "done", work_mode: "split", started_at: h(26), created_at: now }
+  ]);
+  var wh1 = wh[0], wh2 = wh[1];
+  if (!wh1 || !wh2) throw new Error("تعذّرت تعبئة بيانات الوضع التجريبي");
+  var demoPin = await pinHash("1234");
+  await sbInsert("members", [
+    { company_id: cid, name: "أحمد سامي", role: "cfo", roles: JSON.stringify(["cfo"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "01000000002", pin: demoPin, created_at: now },
+    { company_id: cid, name: "منى خالد", role: "manager", roles: JSON.stringify(["manager", "accountant"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "01000000001", pin: demoPin, created_at: now },
+    { company_id: cid, name: "كريم عادل", role: "storekeeper", roles: JSON.stringify(["storekeeper"]), status: "approved", temporary: 0, title: "", warehouse_id: wh1.id, whatsapp: "", pin: demoPin, created_at: now },
+    { company_id: cid, name: "سارة محمود", role: "counter", roles: JSON.stringify(["counter"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: demoPin, created_at: now },
+    { company_id: cid, name: "يوسف علي", role: "counter", roles: JSON.stringify(["counter"]), status: "approved", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: demoPin, created_at: now },
+    { company_id: cid, name: "ليلى حسن", role: "counter", roles: JSON.stringify(["counter"]), status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: demoPin, created_at: now }
+  ]);
+  /* صورة إثبات تجريبية (رسم بسيط لصندوق تالف) — بتترفع على حاوية الصور وتتربط بصنف التلف والصنف المعلّق */
+  var demoPhotoKey = "diff-photos/demo-damage-" + cid;
+  try {
+    await sbUpload("photos", demoPhotoKey, b64ToBlob("iVBORw0KGgoAAAANSUhEUgAAAKAAAAB4CAIAAAD6wG44AAABgUlEQVR42u3ZvakCQRiF4a3C0NjICgYDK7ECQwuwBLEQS9gGNrUeA0FEDARxnDn7wFvAZZ/7+XeG6zQquMEjACzAAizAAizAAgxYgAVYgAVYgAUYsAALsAALsADr78Dn3VofBhgwYMCAAQMGDBgwYMAC/HWr5eIe4J90OWwa7KHe1F8FOIoT8OzUAYcfMeBwdcDhRww4XB1w+BEDzvx2BHgu6oDDjxhwuDrg8CMGbGwAbGxwwcYGYwNgYwNgYwNg6oCNDYCNDS7Y2GBsAGxsAGxsAOyIARsbABsbABsb/FRpbDA2ADY2AMYJ2O+UgI0NgI0NLtjYYGwAbGwAbGwATB2wsQGwsQGwscHYYGwwNgA2NgB2xICNDYCNDYCNDb4mAQacBHw67hUcYMACLMACLMACrB6AS9k+xykK+EW3QeOO/vMAh7+6AE57dQEMuKuHWPlZA679Plf/WXsPzv/I41O0z7SAAQMWYAEGLMACLMACLMACLMCABViABViABVjvuwHtN2y2KgY3jAAAAABJRU5ErkJggg==", "image/png"));
+  } catch(e){ demoPhotoKey = null; }
+  function it(o){
+    var base = { company_id: cid, warehouse_id: wh1.id, name: "", sku: "", unit: "قطعة", book_qty: 0, zone: "", price: 0, origin: "system", assigned_to: "", common_name: "", open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, close_value: 0, counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, counted_at: null, created_at: now };
+    for (var k in o) base[k] = o[k];
+    return base;
+  }
+  var items = await sbInsert("items", [
+    it({ warehouse_id: wh1.id, name: "مقاومة 10K أوم", sku: "RES-10K", book_qty: 10000, zone: "A", price: 0.5, assigned_to: "سارة محمود", open_qty: 12000, open_value: 6000, in_qty: 3000, in_value: 1500, out_qty: 5000, out_value: 2500, close_value: 5000, counted_qty: 9950, counted_by: "سارة محمود", method: "manual", diff_reason: "تلف — ٥٠ قطعة تالفة وُجدت أثناء الفرز", diff_photo_key: demoPhotoKey, counted_at: h(2) }),
+    it({ warehouse_id: wh1.id, name: "مكثف 100 ميكروفاراد", sku: "CAP-100U", book_qty: 5000, zone: "A", price: 1.2, assigned_to: "سارة محمود", counted_qty: 4900, counted_by: "سارة محمود", method: "manual", diff_reason: "صرف من صنف خطأ", diff_photo_key: demoPhotoKey, counted_at: h(2) }),
+    it({ warehouse_id: wh1.id, name: "حساس حرارة ورطوبة DHT22", sku: "SEN-DHT22", book_qty: 800, zone: "B", price: 180, assigned_to: "كريم عادل", counted_qty: 900, counted_by: "كريم عادل", method: "manual", diff_reason: "صرف من صنف خطأ", diff_photo_key: demoPhotoKey, counted_at: h(1) }),
+    it({ warehouse_id: wh1.id, name: "محرك سيرفو SG90", sku: "MTR-SG90", book_qty: 400, zone: "C", price: 95, assigned_to: "كريم عادل", counted_qty: 385, counted_by: "كريم عادل", method: "weight", weight_note: "عيّنة 100 قطعة = 920 جم، الوزن الكلي 3542 جم", diff_reason: "بضاعة اتصرفت وحركة الصرف لسه مفتوحة", diff_permit_no: "حركة صرف ١٢٤", diff_pending: 1, diff_photo_key: demoPhotoKey, counted_at: h(0.5) }),
+    it({ warehouse_id: wh1.id, name: "لوحة أردوينو أونو", sku: "BRD-UNO", book_qty: 250, zone: "B", price: 450, assigned_to: "كريم عادل", counted_qty: 250, counted_by: "كريم عادل", method: "manual", counted_at: h(1) }),
+    it({ warehouse_id: wh1.id, name: "كابل USB-C طول 1 متر", sku: "CBL-USBC", book_qty: 1200, zone: "C", price: 60, assigned_to: "سارة محمود" }),
+    it({ warehouse_id: wh1.id, name: "ليد أبيض 5مم", sku: "LED-5MM", book_qty: 20000, zone: "A", price: 0.3, assigned_to: "يوسف علي" }),
+    it({ warehouse_id: wh1.id, name: "وحدة تحكم ESP32", sku: "MCU-ESP32", book_qty: 150, zone: "B", price: 950, assigned_to: "كريم عادل" }),
+    it({ warehouse_id: wh1.id, name: "مفتاح ربط ١٠ مم", sku: "FOUND-WR10", book_qty: 0, zone: "C", origin: "found_new", counted_qty: 12, counted_by: "سارة محمود", method: "manual", diff_reason: "اتلقى على رف الأدوات ومش موجود في السيستم", counted_at: h(1) }),
+    it({ warehouse_id: wh1.id, name: "جهاز راوتر قديم", sku: "FOUND-RTR", unit: "جهاز", book_qty: 0, zone: "", origin: "found_skip", counted_qty: 1, counted_by: "كريم عادل", method: "manual", diff_reason: "بتاع شركة الصيانة — مش من أصولنا", counted_at: h(1) }),
+    it({ warehouse_id: wh2.id, name: "جهاز قياس رقمي متعدد", sku: "DEV-DMM", unit: "جهاز", book_qty: 60, zone: "A", price: 850, counted_qty: 60, counted_by: "كريم عادل", method: "manual", counted_at: h(25) }),
+    it({ warehouse_id: wh2.id, name: "بطارية ليثيوم 18650", sku: "BAT-18650", book_qty: 2000, zone: "B", price: 120, open_qty: 2500, open_value: 300000, in_qty: 0, in_value: 0, out_qty: 500, out_value: 60000, close_value: 240000, counted_qty: 1980, counted_by: "كريم عادل", method: "manual", diff_reason: "خطأ تسجيل", diff_photo_key: demoPhotoKey, counted_at: h(25) }),
+    it({ warehouse_id: wh2.id, name: "شاحن بطاريات TP4056", sku: "CHG-TP4056", book_qty: 300, zone: "B", price: 45, counted_qty: 315, counted_by: "سارة محمود", method: "manual", diff_reason: "إضافة اتسجلت مرتين (دابل)", diff_photo_key: demoPhotoKey, counted_at: h(24) })
+  ]);
+  /* زوج «صرف من صنف خطأ»: عجز المكثف ١٠٠ قدّام زيادة الحساس ١٠٠ — بيقفلوا بعض */
+  var capId = null, senId = null;
+  items.forEach(function(r){ if (r.sku === "CAP-100U") capId = r.id; if (r.sku === "SEN-DHT22") senId = r.id; });
+  if (capId && senId) {
+    await sbUpdate("items", { id: "eq." + capId }, { diff_counterpart_id: senId });
+    await sbUpdate("items", { id: "eq." + senId }, { diff_counterpart_id: capId });
+  }
+  await sbInsert("issues", [
+    { company_id: cid, warehouse_id: wh1.id, title: "صرف طارئ لخط الإنتاج", item_name: "مقاومة 10K أوم", qty: 50, reason: "توقف خط الإنتاج وحاجة عاجلة", reported_by: "كريم عادل", resolved: 0, created_at: now },
+    { company_id: cid, warehouse_id: wh1.id, title: "تأخر بدء عدّ المنطقة C", item_name: "", qty: 0, reason: "العدّاد وصل متأخر نصف ساعة", reported_by: "منى خالد", resolved: 1, created_at: now }
+  ]);
+  await sbInsert("assets", [
+    { company_id: cid, warehouse_id: wh1.id, name: "جهاز قياس رقمي متعدد (فلوك)", serial: "FLK-2024-0117", category: "أجهزة قياس", condition: "good", location: "مخزن المكونات — رف الأجهزة", photo_blob_key: null, status: "verified", verified_by: "كريم عادل", note: "", verified_at: h(1), created_at: now },
+    { company_id: cid, warehouse_id: wh1.id, name: "رافعة شوكية يدوية", serial: "FLT-09", category: "معدات مناولة", condition: "needs_repair", location: "ممر التحميل", photo_blob_key: null, status: "verified", verified_by: "كريم عادل", note: "عجلة أمامية تحتاج تغيير", verified_at: h(0.5), created_at: now },
+    { company_id: cid, warehouse_id: wh2.id, name: "طابعة ملصقات حرارية", serial: "PRN-TSC-552", category: "معدات مكتبية", condition: "good", location: "مخزن المنتجات تامة الصنع — مكتب أمين المخزن", photo_blob_key: null, status: "pending", verified_by: "", note: "", verified_at: null, created_at: now },
+    { company_id: cid, warehouse_id: wh2.id, name: "كاميرا مراقبة داخلية", serial: "CAM-2210", category: "أمن ومراقبة", condition: "good", location: "مدخل مخزن المنتجات", photo_blob_key: null, status: "missing", verified_by: "كريم عادل", note: "لم تُوجد في مكانها أثناء الجرد", verified_at: h(24), created_at: now }
+  ]);
+  await sbInsert("baselines", [
+    { company_id: cid, sku: "RES-10K", name: "مقاومة 10K أوم", warehouse_name: "المخزن الرئيسي — المكونات الإلكترونية", qty: 9500, book_qty: 11000, year: 2025, created_at: now },
+    { company_id: cid, sku: "MTR-SG90", name: "محرك سيرفو SG90", warehouse_name: "المخزن الرئيسي — المكونات الإلكترونية", qty: 380, book_qty: 420, year: 2025, created_at: now },
+    { company_id: cid, sku: "BRD-UNO", name: "لوحة أردوينو أونو", warehouse_name: "المخزن الرئيسي — المكونات الإلكترونية", qty: 230, book_qty: 240, year: 2025, created_at: now }
+  ]);
+  await sbInsert("attendance", [{ company_id: cid, member_name: "سارة محمود", warehouse_id: wh1.id, check_in_at: h(1), check_out_at: null, lat: null, lng: null, out_lat: null, out_lng: null }]);
+}
 function genCode(){
   var alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   var bytes = new Uint8Array(6); crypto.getRandomValues(bytes);
@@ -468,7 +607,7 @@ function exitCompany(){
 /* ---------- اختيار المستخدم (العضو) ---------- */
 function renderPicker(msg){
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
-  var h = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
+  var h = '<div class="wrap">' + demoBannerHtml() + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
   h += '<div class="card"><h2>👤 أنت مين؟</h2>';
   if (approved.length){
     h += '<div class="grid g2">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px" onclick="pickUser(' + m.id + ')"><b>' + esc(m.name) + '</b><span class="chip">' + esc(rolesLabel(m)) + '</span>' + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + '</button>'; }).join("") + '</div>';
@@ -476,36 +615,82 @@ function renderPicker(msg){
     h += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
   }
   h += '</div>';
+  if (S.company.code === "DEMO") h += '<p class="warnmsg">🧪 الوضع التجريبي: الرقم السري (PIN) لكل الأعضاء هو <b dir="ltr">1234</b> — اختر أي اسم وادخله.</p>';
   h += '<div class="card"><h3>🙋 انضم لفريق الشركة</h3>' +
     '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
-    '<label class="lbl">دورك (تقدر تختار أكتر من دور)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
+    '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
     '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
+    '<label class="lbl" for="join-pin">رقمك السري (PIN) — ٤ أرقام من اختيارك *</label><input id="join-pin" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;letter-spacing:6px" />' +
+    '<p class="small mut">الرقم السري ده بتاعك لوحدك: هتستخدمه كل مرة تختار اسمك للدخول، ومن غيره محدش يقدر يدخل باسمك. بيتحفظ كبصمة مشفرة بس — الرقم نفسه مش بيتحفظ في أي مكان.</p>' +
     '<div style="margin-top:10px"><button type="button" class="btn" onclick="joinTeam()">طلب الانضمام</button></div>' +
-    '<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة — بعد الموافقة اختر اسمك من القائمة فوق.</p></div>';
-  h += '<div class="rowflex"><button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button><button type="button" class="danger-btn" onclick="exitCompany()">خروج من الشركة</button></div>';
+    '<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة — بعد الموافقة اختر اسمك من القائمة فوق وادخل رقمك السري.</p></div>';
+  h += '<div class="rowflex">' + (approved.length ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') + '<button type="button" class="danger-btn" onclick="exitCompany()">خروج من الشركة</button></div>';
   h += '</div>';
   $("app").innerHTML = h;
   renderSupport("gate");
 }
+/* اختيار اسم عضو للدخول بيعدّي على بوابة الرقم السري: العضو اللي له PIN لازم يدخله صح، واللي لسه معيّنش PIN بيعيّنه بنفسه هنا أول مرة */
 function pickUser(id){
   var m = S.members.find(function(x){ return x.id === id; });
   if (!m) return;
+  var setup = !m.pin;
+  var h = '<h3 style="margin-top:0">🔑 ' + (setup ? "عيّن رقمك السري (PIN)" : "ادخل الرقم السري (PIN)") + '</h3>' +
+    '<p class="mut">' + (setup
+      ? '«' + esc(m.name) + '» لسه معيّنش رقم سري. اختر ٤ أرقام سرية خاصة بيك واحفظها — هتستخدمها كل مرة تختار اسمك للدخول، ومحدش غيرك هيعرفها.'
+      : 'الدخول باسم «' + esc(m.name) + '» محمي برقمه السري الخاص — ادخل الـ PIN بتاعه عشان تكمل.') + '</p>' +
+    '<label class="lbl" for="pin-gate-1">' + (setup ? "الرقم السري الجديد (٤ أرقام)" : "الرقم السري (٤ أرقام)") + '</label>' +
+    '<input id="pin-gate-1" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;font-size:20px;letter-spacing:8px" />' +
+    (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label><input id="pin-gate-2" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;font-size:20px;letter-spacing:8px" />' : '<p class="small mut">نسيت الرقم؟ اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
+    '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
+  openModal(h);
+  var inp = $("pin-gate-1"); if (inp) inp.focus();
+}
+async function submitPinGate(id, setup){
+  var m = S.members.find(function(x){ return x.id === id; });
+  if (!m) { closeModal(); return; }
+  var errEl = $("pin-gate-err");
+  function fail(t){ if (errEl) errEl.textContent = t; }
+  var v = val("pin-gate-1");
+  if (!/^\d{4}$/.test(v)) { fail("الرقم السري لازم يكون ٤ أرقام بالظبط"); return; }
+  try {
+    /* التحقق والتعيين بيتموا في قاعدة البيانات بدوال RPC بترجع true/false بس — بصمة الرقم المخزّنة لا تصل للمتصفح أبدًا */
+    if (setup) {
+      if (v !== val("pin-gate-2")) { fail("الرقم السري وتأكيده مش زي بعض — اكتبهم تاني"); return; }
+      var claimed = await sbRpc("claim_member_pin", { p_member_id: id, p_pin: v });
+      if (!claimed) { fail("تعذّر تعيين الرقم السري — ممكن يكون اتعيّن من جهاز تاني، جرّب تدخل برقمك"); return; }
+      m.pin = "__set__";
+    } else {
+      var okPin = await sbRpc("verify_member_pin", { p_member_id: id, p_pin: v });
+      if (!okPin) {
+        fail("الرقم السري (PIN) غير صحيح — حاول مرة تانية، ولو نسيته اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق»");
+        return;
+      }
+    }
+  } catch(e){ fail(e && e.message ? e.message : String(e)); return; }
+  closeModal();
   myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
   render();
 }
-function enterBootstrap(){ myName = ""; me = null; bootstrapMode = true; render(); }
+/* وضع الإعداد الأولي بيتقفل أوتوماتيك أول ما يبقى فيه أول عضو معتمد — بعدها الدخول بالأسماء والـ PIN بس */
+function enterBootstrap(){
+  if (S && S.members.some(function(m){ return m.status === "approved"; })) { renderPicker(errMsg(new Error("وضع الإعداد الأولي اتقفل — بقى فيه أعضاء معتمدين في الشركة. اختر اسمك وادخل برقمك السري (PIN)."))); return; }
+  myName = ""; me = null; bootstrapMode = true; render();
+}
 async function joinTeam(){
   var name = val("join-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسمك"))); return; }
+  var pin = val("join-pin");
+  if (!/^\d{4}$/.test(pin)) { setMsg(errMsg(new Error("عيّن رقمك السري (PIN): ٤ أرقام من اختيارك — هتستخدمه كل مرة تختار اسمك للدخول"))); return; }
   var roles = [];
   var boxes = document.querySelectorAll(".join-role");
   for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) roles.push(boxes[i].value);
   if (!roles.length) roles = ["counter"];
   if (S.members.some(function(m){ return m.name === name; })) { setMsg(errMsg(new Error("الاسم ده موجود في فريق الشركة بالفعل — اختر اسمك من القائمة لو أنت صاحبه"))); return; }
   try {
-    await sbInsert("members", [{ company_id: S.company.id, name: name, role: roles[0], roles: JSON.stringify(roles), status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: val("join-wa").trim(), created_at: Date.now() }]);
+    await sbInsert("members", [{ company_id: S.company.id, name: name, role: roles[0], roles: JSON.stringify(roles), status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: val("join-wa").trim(), pin: await pinHash(pin), created_at: Date.now() }]);
     await refresh(true);
-    renderPicker(okMsg("✅ اتبعت طلب انضمامك باسم «" + name + "» — استنى موافقة مشرف الجرد وبعدين اختر اسمك."));
+    renderPicker(okMsg("✅ اتبعت طلب انضمامك باسم «" + name + "» — استنى موافقة مشرف الجرد وبعدين اختر اسمك وادخل رقمك السري."));
   } catch(e){ setMsg(errMsg(e)); }
 }
 
@@ -583,7 +768,7 @@ function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scr
 function render(){
   if (!S) { renderGate(""); return; }
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
-  if (approved.length && !me && !bootstrapMode) { renderPicker(myName ? errMsg(new Error("اسمك مش ضمن الأعضاء المعتمدين — اختر اسمك من القائمة أو اطلب الموافقة")) : ""); return; }
+  if (approved.length && !me) { bootstrapMode = false; renderPicker(myName ? errMsg(new Error("اسمك مش ضمن الأعضاء المعتمدين — اختر اسمك من القائمة أو اطلب الموافقة")) : ""); return; }
   var c = S.company;
   var info = planInfo(c);
   var items = scopedItems();
@@ -591,7 +776,7 @@ function render(){
   var pct = items.length ? Math.round(counted / items.length * 100) : 0;
   var notifs = deriveNotifications();
   var unread = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
-  var h = '<header class="top"><div class="row">' +
+  var h = '<header class="top">' + demoBannerHtml() + '<div class="row">' +
     '<img class="logo" src="icon-512.png" alt="Inventory" />' +
     '<div style="min-width:0"><b style="font-size:18px">' + esc(c.name) + '</b> <span class="chip">' + esc(bizLabel(c.business_type)) + '</span><div class="small mut">Inventory · ' + counted + ' / ' + items.length + ' صنف اتعد (' + pct + '٪)</div></div>' +
     '<span class="spacer"></span>' +
@@ -1565,12 +1750,15 @@ function teamHtml(){
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
   var h = "";
   if (pending.length){
-    h += '<div class="card" style="border-color:var(--warn)"><h3>🙋 طلبات انضمام مستنية الموافقة (' + pending.length + ')</h3>' + pending.map(function(m){
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(m.name) + '</b><span class="chip">' + esc(rolesLabel(m)) + '</span><span class="small mut">' + esc(m.whatsapp) + ' · طلب في ' + fmtDT(m.created_at) + '</span><span class="spacer"></span>' + (hasPerm("approveMembers") ? '<button type="button" class="btn" onclick="approveMember(' + m.id + ')">✅ موافقة</button><button type="button" class="danger-btn" onclick="removeMember(' + m.id + ')">رفض</button>' : '<span class="small mut">الموافقة من مشرف الجرد</span>') + '</div>';
+    h += '<div class="card" style="border-color:var(--warn)"><h3>🙋 طلبات انضمام مستنية الموافقة (' + pending.length + ')</h3><p class="small mut" style="margin-top:0">الدور اللي العضو اختاره وقت التسجيل طلب بس — الدور النهائي هو اللي تحدده هنا عند الموافقة (عدّل الاختيارات قبل ما تدوس موافقة).</p>' + pending.map(function(m){
+      var mroles = memberRoles(m);
+      return '<div style="border-bottom:1px solid var(--border);padding:8px 0"><div class="rowflex"><b>' + esc(m.name) + '</b><span class="chip">طلب: ' + esc(rolesLabel(m)) + '</span><span class="small mut">' + esc(m.whatsapp) + ' · طلب في ' + fmtDT(m.created_at) + '</span><span class="spacer"></span>' + (hasPerm("approveMembers") ? '<button type="button" class="btn" onclick="approveMember(' + m.id + ')">✅ موافقة</button><button type="button" class="danger-btn" onclick="removeMember(' + m.id + ')">رفض</button>' : '<span class="small mut">الموافقة من مشرف الجرد</span>') + '</div>' +
+      (hasPerm("approveMembers") ? '<div style="margin-top:6px"><span class="small mut">الدور النهائي: </span>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:12px"><input type="checkbox" class="big ap-role-' + m.id + '" value="' + r + '"' + (mroles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' : "") + '</div>';
     }).join("") + '</div>';
   }
   if (hasPerm("manageMembers")){
     h += '<div class="card"><h3>➕ إضافة عضو للفريق</h3><div class="grid g3"><div><label class="lbl" for="tm-name">الاسم</label><input id="tm-name" class="inp" maxlength="60" /></div><div><label class="lbl" for="tm-wa">رقم واتساب</label><input id="tm-wa" class="inp" dir="ltr" maxlength="25" /></div><div><label class="lbl" for="tm-wh">مخزن أمين المخزن</label><select id="tm-wh" class="inp"><option value="">— بدون —</option>' + S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select></div></div>' +
+      '<div style="max-width:280px"><label class="lbl" for="tm-pin">الرقم السري (PIN) للعضو — ٤ أرقام (اختياري: لو سبته فاضي العضو هيعيّنه بنفسه عند أول دخول)</label><input id="tm-pin" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;letter-spacing:6px" /></div>' +
       '<label class="lbl">الأدوار (العضو الواحد يقدر يجمع أكتر من دور — صلاحياته اتحاد أدواره)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big tm-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
       '<div style="margin-top:10px"><button type="button" class="btn" onclick="addMember()">إضافة ومعتمد فورًا</button></div></div>';
   }
@@ -1579,7 +1767,7 @@ function teamHtml(){
     var mine = S.items.filter(function(i){ return i.assigned_to === m.name; });
     var done = mine.filter(function(i){ return i.counted_qty != null; }).length;
     var countedByMe = S.items.filter(function(i){ return i.counted_by && i.counted_by.split(" + ").indexOf(m.name) >= 0; }).length;
-    return '<tr><td><b>' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? ' <span class="chip warn">🧑‍🔧 مؤقت' + (m.title ? ' — ' + esc(m.title) : "") + '</span>' : "") + '</td><td>' + esc(rolesLabel(m)) + (hasPerm("manageMembers") ? ' <button type="button" class="ghost" onclick="editRoles(' + m.id + ')">تعديل الأدوار</button>' : "") + '</td><td dir="ltr" style="text-align:left">' + esc(m.whatsapp) + '</td><td>' + (memberRoles(m).indexOf("storekeeper") >= 0 ? '<select class="inp" style="width:auto" onchange="setMemberWarehouse(' + m.id + ',this.value)"><option value="">— بدون —</option>' + S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (m.warehouse_id === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' : esc((whById(m.warehouse_id) || {}).name || "—")) + '</td><td class="small">مُسند ' + mine.length + ' · اتعد منهم ' + done + ' · عدّ فعليًا ' + countedByMe + '</td><td>' + (hasPerm("manageMembers") ? '<button type="button" class="danger-btn" onclick="removeMember(' + m.id + ')">إزالة</button>' : "") + '</td></tr>';
+    return '<tr><td><b>' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? ' <span class="chip warn">🧑‍🔧 مؤقت' + (m.title ? ' — ' + esc(m.title) : "") + '</span>' : "") + '</td><td>' + esc(rolesLabel(m)) + (hasPerm("manageMembers") ? ' <button type="button" class="ghost" onclick="editRoles(' + m.id + ')">تعديل الأدوار</button> <button type="button" class="ghost" onclick="resetPinPrompt(' + m.id + ')">🔑 ' + (m.pin ? "إعادة تعيين الـ PIN" : "الـ PIN: لسه مش معيّن") + '</button>' : "") + '</td><td dir="ltr" style="text-align:left">' + esc(m.whatsapp) + '</td><td>' + (memberRoles(m).indexOf("storekeeper") >= 0 ? '<select class="inp" style="width:auto" onchange="setMemberWarehouse(' + m.id + ',this.value)"><option value="">— بدون —</option>' + S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (m.warehouse_id === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' : esc((whById(m.warehouse_id) || {}).name || "—")) + '</td><td class="small">مُسند ' + mine.length + ' · اتعد منهم ' + done + ' · عدّ فعليًا ' + countedByMe + '</td><td>' + (hasPerm("manageMembers") ? '<button type="button" class="danger-btn" onclick="removeMember(' + m.id + ')">إزالة</button>' : "") + '</td></tr>';
   }).join("") + '</tbody></table></div>' : '<p class="mut">مفيش أعضاء معتمدين لسه.</p>';
   h += '</div>';
   /* الحضور */
@@ -1600,9 +1788,19 @@ function teamHtml(){
 async function approveMember(id){
   var m = S.members.find(function(x){ return x.id === id; });
   try {
-    await sbUpdate("members", { id: "eq." + id, company_id: "eq." + S.company.id }, { status: "approved" });
-    if (m) await notifyMember(m.name, "✅", "تمت الموافقة على انضمامك لفريق «" + S.company.name + "» بدور " + rolesLabel(m) + " — اختر اسمك من شاشة الدخول وابدأ الشغل.", "ok");
-    await refresh(true); setMsg(okMsg("✅ اتعتمد العضو — وصله إشعار بالموافقة"));
+    /* الدور النهائي من اختيارات المشرف في صف الطلب — ولو مفيش اختيارات (موافقة من إشعار) يفضل دور الطلب */
+    var patch = { status: "approved" };
+    var boxes = document.querySelectorAll(".ap-role-" + id);
+    if (boxes.length) {
+      var roles = [];
+      for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) roles.push(boxes[i].value);
+      if (!roles.length) { setMsg(errMsg(new Error("اختار دورًا نهائيًا واحدًا على الأقل للعضو قبل الموافقة"))); return; }
+      patch.role = roles[0]; patch.roles = JSON.stringify(roles);
+      if (roles.indexOf("storekeeper") < 0) patch.warehouse_id = null;
+    }
+    await sbUpdate("members", { id: "eq." + id, company_id: "eq." + S.company.id }, patch);
+    if (m) { var nm = { name: m.name, role: patch.role || m.role, roles: patch.roles || m.roles }; await notifyMember(m.name, "✅", "تمت الموافقة على انضمامك لفريق «" + S.company.name + "» بدور " + rolesLabel(nm) + " — اختر اسمك من شاشة الدخول وادخل رقمك السري (PIN) وابدأ الشغل.", "ok"); }
+    await refresh(true); setMsg(okMsg("✅ اتعتمد العضو بالدور النهائي — وصله إشعار بالموافقة"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function removeMember(id){
@@ -1626,10 +1824,33 @@ async function addMember(){
   var roles = []; var boxes = document.querySelectorAll(".tm-role");
   for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) roles.push(boxes[i].value);
   if (!roles.length) roles = ["counter"];
+  var pin = val("tm-pin");
+  if (pin && !/^\d{4}$/.test(pin)) { setMsg(errMsg(new Error("الرقم السري (PIN) لازم يكون ٤ أرقام بالظبط — أو سيبه فاضي والعضو يعيّنه بنفسه"))); return; }
   try {
-    await sbInsert("members", [{ company_id: S.company.id, name: name, role: roles[0], roles: JSON.stringify(roles), status: "approved", temporary: 0, title: "", warehouse_id: val("tm-wh") ? Number(val("tm-wh")) : null, whatsapp: val("tm-wa").trim(), created_at: Date.now() }]);
+    await sbInsert("members", [{ company_id: S.company.id, name: name, role: roles[0], roles: JSON.stringify(roles), status: "approved", temporary: 0, title: "", warehouse_id: val("tm-wh") ? Number(val("tm-wh")) : null, whatsapp: val("tm-wa").trim(), pin: pin ? await pinHash(pin) : "", created_at: Date.now() }]);
     await refresh(true); setMsg(okMsg("👥 اتضاف «" + name + "» للفريق ومعتمد فورًا"));
   } catch(e){ setMsg(errMsg(e)); }
+}
+/* إعادة تعيين الرقم السري لعضو من تبويب الفريق (للمشرف): تعيين رقم جديد يبلّغه للعضو، أو مسح الرقم فيعيّنه العضو بنفسه عند دخوله الجاي */
+function resetPinPrompt(id){
+  var m = S.members.find(function(x){ return x.id === id; }); if (!m) return;
+  openModal('<h3 style="margin-top:0">🔑 الرقم السري (PIN) لـ «' + esc(m.name) + '»</h3>' +
+    '<p class="mut">' + (m.pin ? "العضو ده له رقم سري معيّن. تقدر تعيّن له رقم جديد (وتبلّغه بيه بنفسك)، أو تمسح الرقم فيعيّنه هو بنفسه عند دخوله الجاي." : "العضو ده لسه معيّنش رقم سري — هيعيّنه بنفسه عند أول دخول. تقدر تعيّن له رقم دلوقتي وتبلّغه بيه.") + '</p>' +
+    '<label class="lbl" for="pin-reset-val">رقم سري جديد (٤ أرقام)</label><input id="pin-reset-val" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;font-size:20px;letter-spacing:8px" />' +
+    '<p id="pin-reset-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="doResetPin(' + id + ',false)">تعيين الرقم الجديد</button>' + (m.pin ? '<button type="button" class="danger-btn" onclick="doResetPin(' + id + ',true)">مسح الـ PIN</button>' : "") + '<button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function doResetPin(id, clear){
+  var m = S.members.find(function(x){ return x.id === id; }); if (!m) { closeModal(); return; }
+  var errEl = $("pin-reset-err");
+  var v = clear ? "" : val("pin-reset-val");
+  if (!clear && !/^\d{4}$/.test(v)) { if (errEl) errEl.textContent = "الرقم السري لازم يكون ٤ أرقام بالظبط"; return; }
+  try {
+    await sbRpc("reset_member_pin", { p_member_id: id, p_pin: clear ? "" : v });
+    await notifyMember(m.name, "🔑", clear ? "مشرف الجرد مسح رقمك السري (PIN) — عند دخولك الجاي هتعيّن رقمًا سريًا جديدًا من اختيارك." : "مشرف الجرد أعاد تعيين رقمك السري (PIN) — اسأله عن الرقم الجديد واستخدمه عند اختيار اسمك للدخول.", "warn");
+    closeModal();
+    await refresh(true); setMsg(okMsg(clear ? "🔑 اتمسح الـ PIN — العضو هيعيّن رقمه بنفسه عند دخوله الجاي" : "🔑 اتعيّن رقم سري جديد للعضو — بلّغه بيه بنفسك"));
+  } catch(e){ if (errEl) errEl.textContent = e && e.message ? e.message : String(e); }
 }
 function editRoles(id){
   var m = S.members.find(function(x){ return x.id === id; }); if (!m) return;
@@ -2444,6 +2665,368 @@ function afterRender(){
   if (tab === "company"){ loadSupportAdmin(); }
   if (tab === "compare"){ var bf = $("bl-file"); if (bf) bf.addEventListener("change", function(){ if (bf.files[0]) onBaselineFile(bf.files[0]); }); }
 }
+/* ---------- لوحة صاحب التطبيق: نفس لوحة النسخة الأصلية — دخول ببصمة كلمة السر (هيدر x-owner-pw)،
+   كل الشركات وعدّاداتها وباقاتها وتفعيلها، إعلانات الغلاف، صندوق الدعم المحوّل لموظف، وقسم نسخة النشر.
+   السياسات اللي بتفتح اللوحة دي بتتزرع من supabase-migration-owner.sql (أو ملف SQL الكامل الحديث). ---------- */
+var PIN_MIGRATION_SQL = `-- ترحيل: عمود الرقم السري (PIN) للأعضاء + حمايته — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
+-- العمود بيحفظ بصمة SHA-256 بس، وحتى البصمة لا تصل لأي متصفح: القراءة والتعديل على members
+-- محدودة بأعمدة من غير pin، والتحقق والكتابة بدوال RPC بترجع boolean بس
+alter table public.members add column if not exists pin text not null default '';
+revoke select on public.members from anon, authenticated;
+grant select (id, company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, created_at) on public.members to anon, authenticated;
+revoke update on public.members from anon, authenticated;
+grant update (role, roles, status, warehouse_id, whatsapp) on public.members to anon, authenticated;
+create or replace function public.pin_digest(p_pin text)
+returns text language sql immutable as $$
+  select encode(sha256(convert_to('jrd-pin:' || coalesce(p_pin, ''), 'UTF8')), 'hex')
+$$;
+create or replace function public.verify_member_pin(p_member_id bigint, p_pin text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.members m where m.id = p_member_id and m.company_id = public.req_company_id() and m.status = 'approved' and m.pin <> '' and m.pin = public.pin_digest(p_pin))
+$$;
+create or replace function public.claim_member_pin(p_member_id bigint, p_pin text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.members set pin = public.pin_digest(p_pin) where id = p_member_id and company_id = public.req_company_id() and status = 'approved' and pin = '';
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+create or replace function public.reset_member_pin(p_member_id bigint, p_pin text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.members set pin = case when coalesce(p_pin, '') = '' then '' else public.pin_digest(p_pin) end where id = p_member_id and company_id = public.req_company_id();
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+create or replace function public.members_pin_status()
+returns table(member_id bigint, has_pin boolean) language sql stable security definer set search_path = public as $$
+  select id, (pin <> '') from public.members where company_id = public.req_company_id()
+$$;
+grant execute on function public.verify_member_pin(bigint, text) to anon, authenticated;
+grant execute on function public.claim_member_pin(bigint, text) to anon, authenticated;
+grant execute on function public.reset_member_pin(bigint, text) to anon, authenticated;
+grant execute on function public.members_pin_status() to anon, authenticated;
+`;
+var OWNER_MIGRATION_SQL = `-- ترحيل: لوحة صاحب التطبيق في النسخة الثابتة — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
+-- كلمة السر بتتبعت في هيدر x-owner-pw وبتتحسب بصمتها في الخادم — البصمة المخزّنة لا تُقرأ من أي عميل
+create or replace function public.req_owner_pw()
+returns text language sql stable as $$
+  select nullif(current_setting('request.headers', true), '')::json ->> 'x-owner-pw'
+$$;
+create or replace function public.owner_digest(p_pw text)
+returns text language sql immutable as $$
+  select encode(sha256(convert_to('jrd-owner:' || coalesce(p_pw, ''), 'UTF8')), 'hex')
+$$;
+create or replace function public.is_owner()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.app_meta where key = 'owner_pw' and value <> '' and value = public.owner_digest(public.req_owner_pw()))
+$$;
+create or replace function public.owner_password_is_set()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.app_meta where key = 'owner_pw' and value <> '')
+$$;
+create or replace function public.owner_check_password(p_pw text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.app_meta where key = 'owner_pw' and value <> '' and value = public.owner_digest(p_pw))
+$$;
+grant execute on function public.owner_password_is_set() to anon, authenticated;
+grant execute on function public.owner_check_password(text) to anon, authenticated;
+drop policy if exists "owner pw read" on public.app_meta;
+drop policy if exists "owner pw setup" on public.app_meta;
+create policy "owner pw setup" on public.app_meta for insert to anon, authenticated with check (key = 'owner_pw');
+revoke select on public.app_meta from anon, authenticated;
+grant insert on public.app_meta to anon, authenticated;
+drop policy if exists "owner companies" on public.companies;
+create policy "owner companies" on public.companies for all to anon, authenticated using (public.is_owner()) with check (public.is_owner());
+do $$
+declare t text;
+begin
+  foreach t in array array['warehouses','members','items','assets']
+  loop
+    execute format('drop policy if exists "owner read" on public.%I', t);
+    execute format('create policy "owner read" on public.%I for select to anon, authenticated using (public.is_owner())', t);
+  end loop;
+end $$;
+drop policy if exists "owner gate ads" on public.gate_ads;
+create policy "owner gate ads" on public.gate_ads for all to anon, authenticated using (public.is_owner()) with check (public.is_owner());
+grant select, insert, update, delete on public.gate_ads to anon, authenticated;
+drop policy if exists "owner support conv" on public.support_conversations;
+create policy "owner support conv" on public.support_conversations for all to anon, authenticated using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner support msg" on public.support_messages;
+create policy "owner support msg" on public.support_messages for all to anon, authenticated using (public.is_owner()) with check (public.is_owner());
+grant select, insert, update, delete on public.support_conversations to anon, authenticated;
+grant select, insert, update, delete on public.support_messages to anon, authenticated;
+`;
+/* كلمة سر صاحب التطبيق بتفضل في جلسة المتصفح دي بس (sessionStorage) وبتتبعت في هيدر x-owner-pw، وقاعدة البيانات بتحسب بصمتها هناك للمقارنة — البصمة المخزّنة نفسها لا تُقرأ من أي عميل ولا تنفع وسيلة دخول */
+var ownerPw = "";
+try { ownerPw = sessionStorage.getItem("inv-owner-pw") || ""; } catch(e){}
+var ownerConvs = [];
+var ownerOpenConvId = null;
+var ownerOpenMsgs = [];
+function ownerHeaders(extra){
+  var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json", "x-owner-pw": ownerPw };
+  if (extra) for (var k in extra) h[k] = extra[k];
+  return h;
+}
+async function obFetch(path, opts){
+  opts = opts || {};
+  var res = await fetch(REST + path, { method: opts.method || "GET", headers: ownerHeaders(opts.prefer ? { "Prefer": opts.prefer } : null), body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (!res.ok) throw await apiErr(res);
+  var t = await res.text(); return t ? JSON.parse(t) : [];
+}
+function obSelect(table, params){ return obFetch("/" + table + qs(params || { select: "*" })); }
+function obInsert(table, rows){ return obFetch("/" + table, { method: "POST", prefer: "return=representation", body: rows }); }
+function obUpdate(table, params, patch){ return obFetch("/" + table + qs(params), { method: "PATCH", prefer: "return=representation", body: patch }); }
+function obDelete(table, params){ return obFetch("/" + table + qs(params), { method: "DELETE" }); }
+async function obCount(table, cid){
+  try {
+    var res = await fetch(REST + "/" + table + "?select=id&company_id=eq." + cid, { headers: ownerHeaders({ "Prefer": "count=exact", "Range": "0-0" }) });
+    if (!res.ok) return 0;
+    var parts = (res.headers.get("content-range") || "").split("/");
+    return parts[1] ? Number(parts[1]) : 0;
+  } catch(e){ return 0; }
+}
+async function renderOwnerGate(){
+  if (configMissing()){ renderGate(""); return; }
+  var app = $("app");
+  app.innerHTML = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>إدارة كل الشركات والإعلانات والدعم ونسخة النشر</p></div><div id="flash"></div><div class="card" id="owner-gate-body"><p class="mut">جارٍ التحقق من كلمة السر…</p></div><div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ رجوع لشاشة الدخول</button></div></div>';
+  renderSupport(null);
+  try {
+    /* صف البصمة نفسه مالوش قراءة من المتصفح — بنعرف إنه مضبوط ولا لأ ونتحقق من كلمة السر بدوال RPC بترجع boolean بس */
+    var isSet = await sbRpc("owner_password_is_set", {});
+    var body = $("owner-gate-body"); if (!body) return;
+    if (isSet && ownerPw && await sbRpc("owner_check_password", { p_pw: ownerPw })) { renderOwnerPanel(); return; }
+    if (!isSet) {
+      body.innerHTML = '<h2 style="margin-top:0">🔐 ضبط كلمة سر صاحب التطبيق</h2><p class="mut small">لسه مفيش كلمة سر لصاحب التطبيق — عيّنها دلوقتي (٦ أحرف على الأقل). بتتحفظ بصمتها (SHA-256) بس، وبها هتدخل اللوحة كل مرة.</p>' +
+        '<label class="lbl" for="ow-new1">كلمة السر الجديدة</label><input id="ow-new1" type="password" class="inp" dir="ltr" autocomplete="new-password" />' +
+        '<label class="lbl" for="ow-new2">أكّد كلمة السر</label><input id="ow-new2" type="password" class="inp" dir="ltr" autocomplete="new-password" />' +
+        '<p id="ow-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+        '<div style="margin-top:10px"><button type="button" class="btn" style="width:100%" onclick="ownerSetPassword()">ضبط كلمة السر والدخول للوحة</button></div>' +
+        '<p class="small mut">لو ظهر خطأ صلاحيات، اتأكد إن ملف <b dir="ltr">supabase-migration-owner.sql</b> اتنفذ مرة في SQL Editor في Supabase.</p>';
+    } else {
+      body.innerHTML = '<h2 style="margin-top:0">🔐 دخول صاحب التطبيق</h2>' +
+        '<label class="lbl" for="ow-pw">كلمة السر</label><input id="ow-pw" type="password" class="inp" dir="ltr" autocomplete="current-password" />' +
+        '<p id="ow-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+        '<div style="margin-top:10px"><button type="button" class="btn" style="width:100%" onclick="ownerLogin()">دخول اللوحة</button></div>';
+    }
+  } catch(e){
+    var b2 = $("owner-gate-body");
+    if (b2) b2.innerHTML = errMsg(e) + '<p class="small mut">اتأكد إن ملف <b dir="ltr">supabase-migration-owner.sql</b> اتنفذ في SQL Editor — هو اللي بيفتح سياسات لوحة صاحب التطبيق.</p>';
+  }
+}
+async function ownerSetPassword(){
+  var err = $("ow-err");
+  var p1 = val("ow-new1"), p2 = val("ow-new2");
+  if (p1.length < 6) { if (err) err.textContent = "كلمة السر لازم تكون ٦ أحرف على الأقل"; return; }
+  if (p1 !== p2) { if (err) err.textContent = "كلمة السر وتأكيدها مش زي بعض — اكتبهم تاني"; return; }
+  try {
+    var hv = await ownerHash(p1);
+    await sbInsert("app_meta", [{ key: "owner_pw", value: hv }]);
+    ownerPw = p1; try { sessionStorage.setItem("inv-owner-pw", p1); } catch(e){}
+    renderOwnerPanel();
+  } catch(e){ if (err) err.textContent = (e && e.message ? e.message : String(e)) + " — اتأكد إن ملف supabase-migration-owner.sql اتنفذ في Supabase."; }
+}
+async function ownerLogin(){
+  var err = $("ow-err");
+  try {
+    var pw = val("ow-pw");
+    var okOwner = await sbRpc("owner_check_password", { p_pw: pw });
+    if (!okOwner) { if (err) err.textContent = "كلمة السر غير صحيحة"; return; }
+    ownerPw = pw; try { sessionStorage.setItem("inv-owner-pw", pw); } catch(e){}
+    renderOwnerPanel();
+  } catch(e){ if (err) err.textContent = e && e.message ? e.message : String(e); }
+}
+function ownerLogout(){
+  ownerPw = ""; try { sessionStorage.removeItem("inv-owner-pw"); } catch(e){}
+  ownerOpenConvId = null; ownerConvs = []; ownerOpenMsgs = [];
+  renderGate("");
+}
+async function renderOwnerPanel(){
+  var app = $("app");
+  app.innerHTML = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>كل الشركات المسجلة · الباقات والتفعيل · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
+  renderSupport(null);
+  try {
+    var companies = await obSelect("companies", { select: "*", order: "id.asc" });
+    var counts = {};
+    for (var ci = 0; ci < companies.length; ci++) {
+      var c0 = companies[ci];
+      counts[c0.id] = { w: await obCount("warehouses", c0.id), m: await obCount("members", c0.id), i: await obCount("items", c0.id), a: await obCount("assets", c0.id) };
+    }
+    var ads = await obSelect("gate_ads", { select: "*", order: "sort_order.asc,id.asc" });
+    ownerConvs = await obSelect("support_conversations", { select: "*", status: "in.(escalated,answered)", order: "updated_at.desc", limit: "100" });
+    var h = '<div class="rowflex" style="margin-bottom:10px"><span class="chip">' + companies.length + ' شركة مسجلة</span><span class="spacer"></span><button type="button" class="ghost" onclick="renderOwnerPanel()">🔄 تحديث</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
+    /* الشركات */
+    h += '<div class="card"><h3 style="margin-top:0">🏢 الشركات المسجلة</h3>' + (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
+      var inf = planInfo(c); var cc = counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
+      return '<tr><td><b>' + esc(c.name) + '</b></td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
+        '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + Object.keys(PLANS).map(function(pk){ return '<option value="' + pk + '"' + (inf.plan === pk ? " selected" : "") + '>' + PLANS[pk].label + '</option>'; }).join("") + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span></td>' +
+        '<td class="small">' + (inf.plan === "trial" ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
+        '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
+        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button></td></tr>';
+    }).join("") + '</tbody></table></div>' : '<p class="mut">مفيش شركات مسجلة لسه.</p>') + '</div>';
+    /* إعلانات الغلاف */
+    h += '<div class="card"><h3 style="margin-top:0">📣 إعلانات غلاف الدخول</h3>' + (ads.length ? ads.map(function(ad){
+      return '<div style="border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px"><div class="grid g3"><div><label class="lbl" for="ow-ad-t-' + ad.id + '">العنوان</label><input id="ow-ad-t-' + ad.id + '" class="inp" maxlength="120" value="' + esc(ad.title) + '" /></div><div><label class="lbl" for="ow-ad-l-' + ad.id + '">رابط (اختياري)</label><input id="ow-ad-l-' + ad.id + '" class="inp" dir="ltr" maxlength="500" value="' + esc(ad.link_url) + '" /></div><div><label class="lbl" for="ow-ad-b-' + ad.id + '">النص</label><input id="ow-ad-b-' + ad.id + '" class="inp" maxlength="300" value="' + esc(ad.body) + '" /></div></div>' +
+        '<div class="rowflex" style="margin-top:8px"><label class="switchrow" style="border:0"><input type="checkbox" class="big" id="ow-ad-a-' + ad.id + '"' + (Number(ad.active) === 1 ? " checked" : "") + ' /> مفعّل ويظهر على الغلاف</label><span class="spacer"></span><button type="button" class="btn" onclick="ownerSaveAd(' + ad.id + ')">حفظ</button><button type="button" class="danger-btn" onclick="ownerDelAd(' + ad.id + ')">حذف</button></div></div>';
+    }).join("") : '<p class="mut">مفيش إعلانات لسه.</p>') +
+      '<div style="border-top:1px dashed var(--border);padding-top:10px"><b>➕ إعلان جديد</b><div class="grid g3" style="margin-top:6px"><div><label class="lbl" for="ow-nad-t">العنوان *</label><input id="ow-nad-t" class="inp" maxlength="120" /></div><div><label class="lbl" for="ow-nad-l">رابط (اختياري)</label><input id="ow-nad-l" class="inp" dir="ltr" maxlength="500" /></div><div><label class="lbl" for="ow-nad-b">النص</label><input id="ow-nad-b" class="inp" maxlength="300" /></div></div><div style="margin-top:8px"><button type="button" class="btn" onclick="ownerAddAd(' + ads.length + ')">إضافة الإعلان</button></div></div></div>';
+    /* صندوق الدعم */
+    h += '<div class="card"><h3 style="margin-top:0">💬 محادثات الدعم المحوّلة لموظف (' + ownerConvs.length + ')</h3>';
+    if (ownerOpenConvId) {
+      var oc = null;
+      for (var oi = 0; oi < ownerConvs.length; oi++) if (ownerConvs[oi].id === ownerOpenConvId) oc = ownerConvs[oi];
+      h += '<button type="button" class="ghost" onclick="ownerCloseThreadView()">→ كل المحادثات</button>';
+      if (oc) {
+        h += '<p style="margin:8px 0"><b>' + esc(oc.user_name || "زائر") + '</b> <span class="small mut">' + esc(oc.company_name || "") + (oc.screen ? " · " + esc(oc.screen) : "") + ' · ' + fmtDT(oc.updated_at) + '</span></p><div style="display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto;border:1px solid var(--border);border-radius:14px;padding:10px">' +
+          ownerOpenMsgs.map(function(mm){ return '<div style="max-width:85%;padding:8px 12px;border-radius:14px;' + (mm.sender === "user" ? "align-self:flex-start;background:var(--accent-soft)" : mm.sender === "agent" ? "align-self:flex-end;background:#e7f6e7" : "align-self:flex-end;background:#f1f1f1") + '"><div class="small mut">' + (mm.sender === "user" ? "👤 المستخدم" : mm.sender === "agent" ? "🧑‍💼 الدعم الفني" : "🤖 المساعد الذكي") + ' · ' + fmtDT(mm.created_at) + '</div>' + esc(mm.text) + '</div>'; }).join("") + '</div>' +
+          '<label class="lbl" for="ow-reply">ردّك كموظف دعم فني</label><textarea id="ow-reply" class="inp" rows="3" maxlength="2000"></textarea>' +
+          '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="ownerReply()">إرسال الرد</button><button type="button" class="danger-btn" onclick="ownerCloseConv()">إقفال المحادثة</button></div>';
+      } else h += '<p class="mut">المحادثة دي مش في قائمة المحوّلة حاليًا (يمكن اتقفلت).</p>';
+    } else {
+      h += ownerConvs.length ? ownerConvs.map(function(cv){
+        return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(cv.user_name || "زائر") + '</b><span class="small mut">' + esc(cv.company_name || "") + (cv.screen ? " · " + esc(cv.screen) : "") + '</span><span class="chip ' + (cv.status === "escalated" ? "warn" : "ok") + '">' + (cv.status === "escalated" ? "⏳ مستنية رد" : "✔️ اترد عليها") + '</span><span class="small mut">' + fmtDT(cv.updated_at) + '</span><span class="spacer"></span><button type="button" class="ghost" onclick="ownerOpenConv(' + cv.id + ')">فتح والرد</button></div>';
+      }).join("") : '<p class="mut">مفيش محادثات محوّلة لموظف دلوقتي — لما مستخدم يطلب موظف دعم من شات الدعم هتظهر هنا.</p>';
+    }
+    h += '</div>';
+    /* نسخة النشر */
+    h += '<div class="card"><h3 style="margin-top:0">🚀 نسخة النشر</h3><p class="mut small">الحزمة الكاملة بتتجمع من ملفات الموقع الحالي نفسه (نفس النسخة اللي شغالة دلوقتي) + ملفي الترحيل. ملف SQL الكامل وباقي الملفات الأصلية موجودة كمان في لوحة صاحب التطبيق في نسخة Hatch.</p>' +
+      '<div class="rowflex"><button type="button" class="btn" onclick="ownerDownloadZip()">⬇️ inventory-deploy.zip — الحزمة الكاملة</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-pin.sql\', PIN_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل عمود الـ PIN</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner.sql\', OWNER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل لوحة صاحب التطبيق</button>' +
+      '<button type="button" class="ghost" onclick="ownerDownloadConfig()">⬇️ supabase-config.js الحالي</button></div>' +
+      '<p id="ow-zip-msg" class="small mut"></p></div>';
+    h += '<div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ شاشة الدخول</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
+    var body2 = $("owner-body");
+    if (body2) body2.innerHTML = h;
+  } catch(e){
+    var b3 = $("owner-body");
+    if (b3) b3.innerHTML = errMsg(e) + '<p class="small mut">لو الخطأ صلاحيات مرفوضة، اتأكد إن ملف <b dir="ltr">supabase-migration-owner.sql</b> اتنفذ في SQL Editor — هو اللي بيفتح سياسات لوحة صاحب التطبيق. <button type="button" class="ghost" onclick="download(\'supabase-migration-owner.sql\', OWNER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">تنزيل ملف الترحيل</button></p><div class="rowflex"><button type="button" class="danger-btn" onclick="ownerLogout()">خروج</button></div>';
+  }
+}
+async function ownerSetPlan(id){
+  try {
+    var p = val("ow-plan-" + id);
+    await obUpdate("companies", { id: "eq." + id }, { plan: p, trial_ends_at: p === "trial" ? Date.now() + TRIAL_DAYS * 86400000 : null });
+    await renderOwnerPanel(); setMsg(okMsg("✅ اتحدثت باقة الشركة"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerToggleActive(id, active){
+  try {
+    await obUpdate("companies", { id: "eq." + id }, { active: active });
+    await renderOwnerPanel(); setMsg(okMsg(active ? "✅ اتفعّلت الشركة" : "⏸️ اتوقفت الشركة — فريقها مش هيقدر يدخل لحد إعادة التفعيل"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerSaveAd(id){
+  var link = val("ow-ad-l-" + id).trim();
+  if (link && !/^https?:\/\//i.test(link)) { setMsg(errMsg(new Error("رابط الإعلان لازم يبدأ بـ http:// أو https://"))); return; }
+  var title = val("ow-ad-t-" + id).trim();
+  if (!title) { setMsg(errMsg(new Error("اكتب عنوان الإعلان"))); return; }
+  try {
+    await obUpdate("gate_ads", { id: "eq." + id }, { title: title, body: val("ow-ad-b-" + id).trim(), link_url: link, active: $("ow-ad-a-" + id).checked ? 1 : 0 });
+    await renderOwnerPanel(); setMsg(okMsg("✅ اتحفظ الإعلان"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerAddAd(count){
+  var title = val("ow-nad-t").trim();
+  if (!title) { setMsg(errMsg(new Error("اكتب عنوان الإعلان الجديد"))); return; }
+  var link = val("ow-nad-l").trim();
+  if (link && !/^https?:\/\//i.test(link)) { setMsg(errMsg(new Error("رابط الإعلان لازم يبدأ بـ http:// أو https://"))); return; }
+  try {
+    await obInsert("gate_ads", [{ title: title, body: val("ow-nad-b").trim(), link_url: link, active: 1, sort_order: count, created_at: Date.now() }]);
+    await renderOwnerPanel(); setMsg(okMsg("✅ اتضاف الإعلان وهيظهر على غلاف الدخول"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function ownerDelAd(id){
+  openModal('<h3 style="margin-top:0">حذف الإعلان نهائيًا؟</h3><p class="mut">الإعلان هيتشال من غلاف الدخول على طول.</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();ownerDoDelAd(' + id + ')">حذف نهائي</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function ownerDoDelAd(id){
+  try { await obDelete("gate_ads", { id: "eq." + id }); await renderOwnerPanel(); setMsg(okMsg("اتحذف الإعلان")); }
+  catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerOpenConv(id){
+  ownerOpenConvId = id;
+  try { ownerOpenMsgs = await obSelect("support_messages", { select: "*", conversation_id: "eq." + id, order: "id.asc", limit: "500" }); }
+  catch(e){ ownerOpenMsgs = []; }
+  renderOwnerPanel();
+}
+function ownerCloseThreadView(){ ownerOpenConvId = null; ownerOpenMsgs = []; renderOwnerPanel(); }
+async function ownerReply(){
+  var text = val("ow-reply").trim();
+  if (!text) { setMsg(errMsg(new Error("اكتب الرد الأول"))); return; }
+  try {
+    await obInsert("support_messages", [{ conversation_id: ownerOpenConvId, sender: "agent", text: text, created_at: Date.now() }]);
+    await obUpdate("support_conversations", { id: "eq." + ownerOpenConvId }, { status: "answered", updated_at: Date.now() });
+    ownerOpenMsgs = await obSelect("support_messages", { select: "*", conversation_id: "eq." + ownerOpenConvId, order: "id.asc", limit: "500" });
+    await renderOwnerPanel(); setMsg(okMsg("✅ اتبعت الرد — هيظهر للمستخدم في شات الدعم عنده"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerCloseConv(){
+  try {
+    await obUpdate("support_conversations", { id: "eq." + ownerOpenConvId }, { status: "closed", updated_at: Date.now() });
+    ownerOpenConvId = null; ownerOpenMsgs = [];
+    await renderOwnerPanel(); setMsg(okMsg("اتقفلت المحادثة"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerDownloadConfig(){
+  try {
+    var r = await fetch("supabase-config.js");
+    if (!r.ok) throw new Error("تعذّر قراءة الملف من الموقع الحالي");
+    download("supabase-config.js", await r.text(), "text/javascript;charset=utf-8");
+  } catch(e){ setMsg(errMsg(e)); }
+}
+/* حزمة ZIP مخزّنة (من غير ضغط) — نفس أسلوب حزمة النسخة الأصلية */
+function crc32(bytes){
+  var table = crc32.t;
+  if (!table) {
+    table = [];
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); table[n] = c >>> 0; }
+    crc32.t = table;
+  }
+  var crc = 0xFFFFFFFF;
+  for (var i = 0; i < bytes.length; i++) crc = table[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function makeStoreZip(files){
+  var chunks = []; var central = []; var offset = 0;
+  function u16(v){ return [v & 0xFF, (v >>> 8) & 0xFF]; }
+  function u32(v){ return [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF]; }
+  var enc = new TextEncoder();
+  files.forEach(function(f){
+    var nameB = enc.encode(f.name);
+    var crc = crc32(f.data);
+    var local = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0), u32(crc), u32(f.data.length), u32(f.data.length), u16(nameB.length), u16(0));
+    chunks.push(new Uint8Array(local)); chunks.push(nameB); chunks.push(f.data);
+    var cen = [].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0), u32(crc), u32(f.data.length), u32(f.data.length), u16(nameB.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset));
+    central.push(new Uint8Array(cen)); central.push(nameB);
+    offset += local.length + nameB.length + f.data.length;
+  });
+  var cenSize = 0; central.forEach(function(c){ cenSize += c.length; });
+  var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(cenSize), u32(offset), u16(0)));
+  return new Blob(chunks.concat(central, [end]), { type: "application/zip" });
+}
+async function ownerDownloadZip(){
+  var msg = $("ow-zip-msg");
+  function note(t){ if (msg) msg.textContent = t; }
+  note("جارٍ تجميع الحزمة من ملفات الموقع الحالي…");
+  var names = ["index.html", "supabase-config.js", "manifest.json", "sw.js", "supabase-schema.sql", "README.md", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
+    "images/gate-company.jpg", "images/gate-supermarket.jpg", "images/gate-clothing.jpg", "images/gate-parts.jpg", "images/gate-warehouse.jpg", "images/gate-pharmacy.jpg", "images/gate-electronics.jpg", "images/gate-home.jpg", "images/gate-food.jpg", "images/gate-workshop.jpg"];
+  var files = [];
+  var enc = new TextEncoder();
+  files.push({ name: "supabase-migration-pin.sql", data: enc.encode(PIN_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-owner.sql", data: enc.encode(OWNER_MIGRATION_SQL) });
+  for (var i = 0; i < names.length; i++) {
+    try { var r = await fetch(names[i]); if (r.ok) files.push({ name: names[i], data: new Uint8Array(await r.arrayBuffer()) }); } catch(e){}
+  }
+  if (files.length <= 2) { note("تعذّر تجميع الحزمة من هنا — نزّل الحزمة الكاملة من لوحة صاحب التطبيق في نسخة Hatch."); return; }
+  var blob = makeStoreZip(files);
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "inventory-deploy.zip"; a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  note("✅ اتنزّلت الحزمة (" + files.length + " ملف) — ارفع كل اللي فيها على ريبو inventory.");
+}
+
 /* ---------- الإقلاع ---------- */
 async function boot(){
   if (configMissing()){ renderGate(""); return; }
