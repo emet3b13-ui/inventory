@@ -98,6 +98,7 @@ header.top img.logo{height:44px;width:44px;border-radius:12px;object-fit:cover}
 /* حقل كلمة سر بزر عين: الحاوية relative والزر absolute على الطرف الشمال بعيد عن الحروف (الحقل dir=ltr وله padding-left واسع) فالأيقونة لا تغطي أي حرف أبدًا، ومساحة اللمس ٤٤px */
 .pwwrap{position:relative}
 .pwwrap .pwinp{padding-left:52px}
+.pwwrap .pininp{padding-left:52px;padding-right:52px}
 .pweye{position:absolute;left:2px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:10px;font-size:20px;cursor:pointer;padding:0}
 @keyframes gate-kb-a{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-1.6%,1.2%)}}
 @keyframes gate-kb-b{from{transform:scale(1.14) translate(1.6%,-1.2%)}to{transform:scale(1.02) translate(0,0)}}
@@ -113,7 +114,8 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
   #printarea{position:absolute;inset:0;width:100%;display:block;background:#fff;padding:10px}
   .noprint{display:none!important}
 }
-.support-fab{position:fixed;bottom:18px;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4)}
+.support-fab{position:fixed;bottom:18px;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.support-fab:active{cursor:grabbing}
 .support-panel{position:fixed;bottom:76px;inset-inline-start:14px;z-index:70;width:min(92vw,370px);height:min(70vh,540px);background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 20px 50px rgba(60,30,0,.25);display:flex;flex-direction:column;overflow:hidden}
 .support-panel .msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .msg{max-width:85%;border-radius:14px;padding:8px 12px;font-size:14px;line-height:1.6;white-space:pre-wrap}
@@ -1131,14 +1133,15 @@ async function sbSelectAll(table, params){
 }
 async function sbInsert(table, rows, opts){
   opts = opts || {};
-  var h = baseHeaders({ "Prefer": "return=representation" + (opts.upsert ? ",resolution=merge-duplicates" : "") });
+  /* جدول members: قراءة الصف المكتوب راجع (return=representation) بتفشل 401 لأن عمود pin قراءته مسحوبة من المتصفح عمدًا — فأي كتابة على members بتتم من غير قراءة راجعة (return=minimal) */
+  var h = baseHeaders({ "Prefer": (table === "members" ? "return=minimal" : "return=representation") + (opts.upsert ? ",resolution=merge-duplicates" : "") });
   var u = REST + "/" + table + (opts.upsert && opts.onConflict ? "?on_conflict=" + encodeURIComponent(opts.onConflict) : "");
   var res = await fetch(u, { method: "POST", headers: h, body: JSON.stringify(rows) });
   if (!res.ok) throw await apiErr(res);
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
 async function sbUpdate(table, params, patch){
-  var res = await fetch(REST + "/" + table + qs(params), { method: "PATCH", headers: baseHeaders({ "Prefer": "return=representation" }), body: JSON.stringify(patch) });
+  var res = await fetch(REST + "/" + table + qs(params), { method: "PATCH", headers: baseHeaders({ "Prefer": table === "members" ? "return=minimal" : "return=representation" }), body: JSON.stringify(patch) });
   if (!res.ok) throw await apiErr(res);
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
@@ -1699,7 +1702,7 @@ function renderPicker(msg){
     '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
     '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
     '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
-    '<label class="lbl" for="join-pin">رقمك السري (PIN) — ٤ أرقام من اختيارك *</label><input id="join-pin" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;letter-spacing:6px" />' +
+    '<label class="lbl" for="join-pin">رقمك السري (PIN) — ٤ أرقام من اختيارك *</label>' + pinFieldHtml("join-pin", "letter-spacing:6px") +
     '<p class="small mut">الرقم السري ده بتاعك لوحدك: هتستخدمه كل مرة تختار اسمك للدخول، ومن غيره محدش يقدر يدخل باسمك. بيتحفظ كبصمة مشفرة بس — الرقم نفسه مش بيتحفظ في أي مكان.</p>' +
     '<div style="margin-top:10px"><button type="button" class="btn" onclick="joinTeam()">طلب الانضمام</button></div>' +
     '<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة — بعد الموافقة اختر اسمك من القائمة فوق وادخل رقمك السري.</p></div>';
@@ -1719,8 +1722,8 @@ function pickUser(id){
       ? '«' + esc(m.name) + '» لسه معيّنش رقم سري. اختر ٤ أرقام سرية خاصة بيك واحفظها — هتستخدمها كل مرة تختار اسمك للدخول، ومحدش غيرك هيعرفها.'
       : 'الدخول باسم «' + esc(m.name) + '» محمي برقمه السري الخاص — ادخل الـ PIN بتاعه عشان تكمل.') + '</p>' +
     '<label class="lbl" for="pin-gate-1">' + (setup ? "الرقم السري الجديد (٤ أرقام)" : "الرقم السري (٤ أرقام)") + '</label>' +
-    '<input id="pin-gate-1" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;font-size:20px;letter-spacing:8px" />' +
-    (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label><input id="pin-gate-2" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;font-size:20px;letter-spacing:8px" />' : '<p class="small mut">نسيت الرقم؟ اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
+    pinFieldHtml("pin-gate-1", "font-size:20px;letter-spacing:8px") +
+    (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-gate-2", "font-size:20px;letter-spacing:8px") : '<p class="small mut">نسيت الرقم؟ اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
     '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
   openModal(h);
@@ -1768,7 +1771,8 @@ async function joinTeam(){
   if (!roles.length) roles = ["counter"];
   if (S.members.some(function(m){ return m.name === name; })) { setMsg(errMsg(new Error("الاسم ده موجود في فريق الشركة بالفعل — اختر اسمك من القائمة لو أنت صاحبه"))); return; }
   try {
-    await sbInsert("members", [{ company_id: S.company.id, name: name, role: roles[0], roles: JSON.stringify(roles), status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: val("join-wa").trim(), pin: await pinHash(pin), created_at: Date.now() }]);
+    /* التسجيل بيتم بدالة register_member في الخادم (SECURITY DEFINER): بتدخل العضو pending وبتحسب بصمة الـ PIN هناك — الإدخال المباشر كان بيرجع 401 لأن قراءة عمود pin مسحوبة من المتصفح */
+    await sbRpc("register_member", { p_name: name, p_role: roles[0], p_roles: JSON.stringify(roles), p_whatsapp: val("join-wa").trim(), p_pin: pin });
     await refresh(true);
     renderPicker(okMsg("✅ اتبعت طلب انضمامك باسم «" + name + "» — استنى موافقة مشرف الجرد وبعدين اختر اسمك وادخل رقمك السري."));
   } catch(e){ setMsg(errMsg(e)); }
@@ -2942,7 +2946,7 @@ function teamHtml(){
   }
   if (hasPerm("manageMembers")){
     h += '<div class="card"><h3>➕ إضافة عضو للفريق</h3><div class="grid g3"><div><label class="lbl" for="tm-name">الاسم</label><input id="tm-name" class="inp" maxlength="60" /></div><div><label class="lbl" for="tm-wa">رقم واتساب</label><input id="tm-wa" class="inp" dir="ltr" maxlength="25" /></div><div><label class="lbl" for="tm-wh">مخزن أمين المخزن</label><select id="tm-wh" class="inp"><option value="">— بدون —</option>' + S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select></div></div>' +
-      '<div style="max-width:280px"><label class="lbl" for="tm-pin">الرقم السري (PIN) للعضو — ٤ أرقام (اختياري: لو سبته فاضي العضو هيعيّنه بنفسه عند أول دخول)</label><input id="tm-pin" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;letter-spacing:6px" /></div>' +
+      '<div style="max-width:280px"><label class="lbl" for="tm-pin">الرقم السري (PIN) للعضو — ٤ أرقام (اختياري: لو سبته فاضي العضو هيعيّنه بنفسه عند أول دخول)</label>' + pinFieldHtml("tm-pin", "letter-spacing:6px") + '</div>' +
       '<label class="lbl">الأدوار (العضو الواحد يقدر يجمع أكتر من دور — صلاحياته اتحاد أدواره)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big tm-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
       '<div style="margin-top:10px"><button type="button" class="btn" onclick="addMember()">إضافة ومعتمد فورًا</button></div></div>';
   }
@@ -3020,7 +3024,7 @@ function resetPinPrompt(id){
   var m = S.members.find(function(x){ return x.id === id; }); if (!m) return;
   openModal('<h3 style="margin-top:0">🔑 الرقم السري (PIN) لـ «' + esc(m.name) + '»</h3>' +
     '<p class="mut">' + (m.pin ? "العضو ده له رقم سري معيّن. تقدر تعيّن له رقم جديد (وتبلّغه بيه بنفسك)، أو تمسح الرقم فيعيّنه هو بنفسه عند دخوله الجاي." : "العضو ده لسه معيّنش رقم سري — هيعيّنه بنفسه عند أول دخول. تقدر تعيّن له رقم دلوقتي وتبلّغه بيه.") + '</p>' +
-    '<label class="lbl" for="pin-reset-val">رقم سري جديد (٤ أرقام)</label><input id="pin-reset-val" class="inp" type="password" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;font-size:20px;letter-spacing:8px" />' +
+    '<label class="lbl" for="pin-reset-val">رقم سري جديد (٤ أرقام)</label>' + pinFieldHtml("pin-reset-val", "font-size:20px;letter-spacing:8px") +
     '<p id="pin-reset-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="doResetPin(' + id + ',false)">تعيين الرقم الجديد</button>' + (m.pin ? '<button type="button" class="danger-btn" onclick="doResetPin(' + id + ',true)">مسح الـ PIN</button>' : "") + '<button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
@@ -3904,7 +3908,8 @@ function renderSupport(scope){
   root.dataset.scope = newScope;
   supScope = newScope; supConv = null; supMsgs = []; supStatus = "ai";
   loadSupConv();
-  root.innerHTML = '<button type="button" class="support-fab" onclick="toggleSupport()">💬 الدعم الفني</button>' +
+  root.innerHTML = '<div id="sup-backdrop" style="display:none;position:fixed;inset:0;z-index:65" onclick="closeSupport()"></div>' +
+    '<button type="button" class="support-fab" onclick="toggleSupport()">💬 الدعم الفني</button>' +
     '<div class="support-panel" id="sup-panel" style="display:none"><div style="background:var(--accent);color:#fff;padding:12px 14px"><b>💬 الدعم الفني — Inventory</b><div class="small">مساعد ذكي بيجاوب فورًا، وتقدر تتحول لموظف دعم فني</div></div>' +
     '<div class="msgs" id="sup-msgs"></div>' +
     '<div style="padding:8px;border-top:1px solid var(--border)"><div class="rowflex" style="margin-bottom:8px">' +
@@ -3912,12 +3917,68 @@ function renderSupport(scope){
     '<div class="rowflex"><input id="sup-input" class="inp" style="flex:1" placeholder="اكتب سؤالك أو مشكلتك…" maxlength="1000" onkeydown="if(event.key===\'Enter\')sendSupport()" /><button type="button" class="btn" onclick="sendSupport()">إرسال</button></div>' +
     '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="escalateSupport()">👨‍💼 تحويل لموظف دعم فني</button><button type="button" class="ghost" onclick="newSupport()">محادثة جديدة</button></div></div></div>';
   paintSupMsgs();
+  initSupFab();
   if (supConv) loadSupThread();
 }
 function toggleSupport(){
+  if (supFabMoved) { supFabMoved = false; return; }
   supOpen = !supOpen;
   var p = $("sup-panel"); if (p) p.style.display = supOpen ? "flex" : "none";
-  if (supOpen) loadSupThread();
+  var b = $("sup-backdrop"); if (b) b.style.display = supOpen ? "block" : "none";
+  if (supOpen) { positionSupPanel(); loadSupThread(); }
+}
+/* الدوس برّه نافذة الشات بيقفلها ويرجّع للصفحة — والأيقونة بتفضل في مكانها */
+function closeSupport(){
+  supOpen = false;
+  var p = $("sup-panel"); if (p) p.style.display = "none";
+  var b = $("sup-backdrop"); if (b) b.style.display = "none";
+}
+/* أيقونة الدعم عائمة وقابلة للسحب والإفلات لأي مكان على الشاشة، ومكانها بيتحفظ على الجهاز وبيفضل ثابت بعد التنقل بين الشاشات */
+var supFabMoved = false;
+function supFabPos(){ try { var v = JSON.parse(localStorage.getItem("jrd-support-fab-pos") || "null"); return v && isFinite(v.x) && isFinite(v.y) ? v : null; } catch(e){ return null; } }
+function positionSupPanel(){
+  var p = $("sup-panel"); if (!p) return;
+  var pos = supFabPos();
+  if (!pos) { p.style.left = ""; p.style.right = ""; p.style.top = ""; p.style.bottom = ""; p.style.insetInlineStart = ""; return; }
+  var fab = document.querySelector(".support-fab");
+  var fw = fab ? fab.offsetWidth : 130, fh = fab ? fab.offsetHeight : 48;
+  var pw = Math.min(window.innerWidth * 0.92, 370);
+  var left = Math.min(Math.max(8, pos.x + fw - pw), Math.max(8, window.innerWidth - pw - 8));
+  p.style.left = left + "px"; p.style.right = "auto"; p.style.insetInlineStart = "auto";
+  if (pos.y > window.innerHeight / 2) { p.style.bottom = (window.innerHeight - pos.y + 10) + "px"; p.style.top = "auto"; }
+  else { p.style.top = (pos.y + fh + 10) + "px"; p.style.bottom = "auto"; }
+}
+function initSupFab(){
+  var fab = document.querySelector(".support-fab"); if (!fab) return;
+  var pos = supFabPos();
+  if (pos) { fab.style.left = pos.x + "px"; fab.style.top = pos.y + "px"; fab.style.bottom = "auto"; fab.style.right = "auto"; fab.style.insetInlineStart = "auto"; }
+  if (fab.dataset.dragBound) return;
+  fab.dataset.dragBound = "1";
+  var drag = null;
+  fab.addEventListener("pointerdown", function(e){
+    var r = fab.getBoundingClientRect();
+    drag = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false, nx: r.left, ny: r.top };
+    try { fab.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  fab.addEventListener("pointermove", function(e){
+    if (!drag) return;
+    var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.sqrt(dx * dx + dy * dy) < 7) return;
+    drag.moved = true; supFabMoved = true;
+    drag.nx = Math.min(Math.max(4, drag.ox + dx), Math.max(4, window.innerWidth - fab.offsetWidth - 4));
+    drag.ny = Math.min(Math.max(4, drag.oy + dy), Math.max(4, window.innerHeight - fab.offsetHeight - 4));
+    fab.style.left = drag.nx + "px"; fab.style.top = drag.ny + "px"; fab.style.bottom = "auto"; fab.style.right = "auto"; fab.style.insetInlineStart = "auto";
+  });
+  function endDrag(){
+    if (drag && drag.moved) {
+      try { localStorage.setItem("jrd-support-fab-pos", JSON.stringify({ x: drag.nx, y: drag.ny })); } catch(e){}
+      if (supOpen) positionSupPanel();
+    }
+    drag = null;
+    setTimeout(function(){ supFabMoved = false; }, 60);
+  }
+  fab.addEventListener("pointerup", endDrag);
+  fab.addEventListener("pointercancel", endDrag);
 }
 function quickSupport(btn){ var inp = $("sup-input"); if (inp) { inp.value = btn.textContent; sendSupport(); } }
 async function sendSupport(){
@@ -4036,6 +4097,17 @@ grant execute on function public.verify_member_pin(bigint, text) to anon, authen
 grant execute on function public.claim_member_pin(bigint, text) to anon, authenticated;
 grant execute on function public.reset_member_pin(bigint, text) to anon, authenticated;
 grant execute on function public.members_pin_status() to anon, authenticated;
+-- تسجيل طلب انضمام: الإدخال المباشر في members بيرجع 401 لأن قراءة عمود pin مسحوبة — الدالة دي بتدخل العضو pending وبتحسب البصمة في الخادم وبترجع رقم العضو بس
+create or replace function public.register_member(p_name text, p_role text, p_roles text, p_whatsapp text, p_pin text)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), public.pin_digest(p_pin), (extract(epoch from now()) * 1000)::bigint)
+  returning id into new_id;
+  return new_id;
+end $$;
+grant execute on function public.register_member(text, text, text, text, text) to anon, authenticated;
 `;
 var OWNER_MIGRATION_SQL = `-- ترحيل: لوحة صاحب التطبيق في النسخة الثابتة — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
 -- كلمة السر بتتبعت في هيدر x-owner-pw وبتتحسب بصمتها في الخادم — البصمة المخزّنة لا تُقرأ من أي عميل
@@ -4110,6 +4182,19 @@ begin
 end $$;
 grant execute on function public.owner_set_password(text) to anon, authenticated;
 `;
+var REGISTER_MEMBER_MIGRATION_SQL = `-- ترحيل صغير: إصلاح تسجيل طلبات الانضمام (خطأ 401) — شغّله مرة واحدة في SQL Editor لو كنت شغّلت ترحيل الـ PIN القديم وتسجيل طلب انضمام جديد بيرجع «صلاحية مرفوضة»
+-- السبب: الواجهة كانت بتدخل العضو في members مباشرة وPostgREST بيحاول يقرأ الصف راجع بكل الأعمدة ومنها pin — وقراءة pin مسحوبة أمانًا. الدالة دي (SECURITY DEFINER) بتدخل العضو pending وبتحسب بصمة الـ PIN في الخادم (pin_digest) وبترجع رقم العضو بس — البصمة لا تُقرأ من أي عميل. آمن للتشغيل المتكرر، ومحتاج دالة pin_digest من ترحيل الـ PIN
+create or replace function public.register_member(p_name text, p_role text, p_roles text, p_whatsapp text, p_pin text)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), public.pin_digest(p_pin), (extract(epoch from now()) * 1000)::bigint)
+  returning id into new_id;
+  return new_id;
+end $$;
+grant execute on function public.register_member(text, text, text, text, text) to anon, authenticated;
+`;
 var AUDITLOG_MIGRATION_SQL = `-- ترحيل: سجل التدقيق (تبويب «السجل») في النسخة الثابتة — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
 -- بيفتح سياستين مقصورتين على شركة كود الدخول (req_company_id): كل شركة بتضيف أحداثها وبتقرأ سجلها هي بس. آمن للتشغيل المتكرر.
 alter table public.audit_log enable row level security;
@@ -4163,6 +4248,11 @@ function togglePwVis(id, btn){
   btn.textContent = show ? "🙈" : "👁️";
   btn.setAttribute("aria-label", show ? "إخفاء كلمة السر" : "إظهار كلمة السر");
   try { inp.focus(); } catch(e){}
+}
+/* حقل رقم سري (PIN) مع زر عين 👁️ للإظهار/الإخفاء أثناء الكتابة: نفس نمط حقل كلمة السر — الزر على الطرف جوه حاوية relative، والحقل له padding واسع من الناحيتين فالأرقام المتمركزة لا تتغطى أبدًا، ومساحة لمس الزر ٤٤px */
+function pinFieldHtml(id, extraStyle){
+  return '<div class="pwwrap"><input id="' + id + '" type="password" class="inp pininp" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="••••" style="text-align:center;' + (extraStyle || "") + '" />' +
+  '<button type="button" class="pweye" onclick="togglePwVis(\'' + id + '\', this)" aria-label="إظهار الرقم السري">👁️</button></div>';
 }
 async function renderOwnerGate(){
   screenName = "ownergate";
@@ -4274,6 +4364,7 @@ async function renderOwnerPanel(){
     h += '<div class="card"><h3 style="margin-top:0">🚀 نسخة النشر</h3><p class="mut small">الحزمة الكاملة بتتجمع من ملفات الموقع الحالي نفسه (نفس النسخة اللي شغالة دلوقتي) + ملفات الترحيل. ملف SQL الكامل وباقي الملفات الأصلية موجودة كمان في لوحة صاحب التطبيق في نسخة Hatch.</p>' +
       '<div class="rowflex"><button type="button" class="btn" onclick="ownerDownloadZip()">⬇️ inventory-deploy.zip — الحزمة الكاملة</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-pin.sql\', PIN_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل عمود الـ PIN</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-register-member.sql\', REGISTER_MEMBER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل تسجيل الانضمام (إصلاح 401)</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner.sql\', OWNER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل لوحة صاحب التطبيق</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-setpw.sql\', OWNER_SETPW_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل إصلاح ضبط كلمة السر</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-auditlog.sql\', AUDITLOG_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل سجل التدقيق (تبويب السجل)</button>' +
@@ -4398,6 +4489,7 @@ async function ownerDownloadZip(){
   var files = [];
   var enc = new TextEncoder();
   files.push({ name: "supabase-migration-pin.sql", data: enc.encode(PIN_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-register-member.sql", data: enc.encode(REGISTER_MEMBER_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner.sql", data: enc.encode(OWNER_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-setpw.sql", data: enc.encode(OWNER_SETPW_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-auditlog.sql", data: enc.encode(AUDITLOG_MIGRATION_SQL) });
