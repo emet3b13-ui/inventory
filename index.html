@@ -1285,10 +1285,11 @@ async function sbSelectAll(table, params){
 }
 async function sbInsert(table, rows, opts){
   opts = opts || {};
-  /* جدولا members وcompanies: قراءة الصف المكتوب راجع (return=representation) بتفشل 401 —
+  /* جداول members وcompanies وsupport_conversations وsupport_messages: قراءة الصف المكتوب راجع (return=representation) بتفشل 401 —
      members: لأن عمود pin قراءته مسحوبة من المتصفح عمدًا.
-     companies: لأن سياسة قراءة الشركات بتنادي req_company_id() اللي بتدوّر على الشركة بالكود في نفس الجدول، والصف الجديد لسه مش باين لها وقت تقييم RETURNING — فأي إدخال على companies بيتم بـ return=minimal وبعدين الشركة بتتقرا من جديد بـ sbSelect بالكود. */
-  var noReturn = table === "members" || table === "companies";
+     companies: لأن سياسة قراءة الشركات بتنادي req_company_id() اللي بتدوّر على الشركة بالكود في نفس الجدول، والصف الجديد لسه مش باين لها وقت تقييم RETURNING — فأي إدخال على companies بيتم بـ return=minimal وبعدين الشركة بتتقرا من جديد بـ sbSelect بالكود.
+     support_*: لأن سياسة قراءة محادثة الدعم مربوطة برمز الوصول (x-support-token) والصف الجديد لسه مش باين لها وقت تقييم RETURNING — فأي إدخال على جداول الدعم بيتم بـ return=minimal. */
+  var noReturn = table === "members" || table === "companies" || table === "support_conversations" || table === "support_messages";
   var h = baseHeaders({ "Prefer": (noReturn ? "return=minimal" : "return=representation") + (opts.upsert ? ",resolution=merge-duplicates" : "") });
   var u = REST + "/" + table + (opts.upsert && opts.onConflict ? "?on_conflict=" + encodeURIComponent(opts.onConflict) : "");
   var res = await fetch(u, { method: "POST", headers: h, body: JSON.stringify(rows) });
@@ -4688,7 +4689,8 @@ async function sbSelectH(table, params, extraHeaders){
   return res.json();
 }
 async function sbInsertH(table, rows, extraHeaders){
-  var res = await fetch(REST + "/" + table, { method: "POST", headers: baseHeaders(Object.assign({ "Prefer": "return=representation" }, extraHeaders || {})), body: JSON.stringify(rows) });
+  /* إدخالات الدعم دايمًا بـ return=minimal: قراءة الصف راجع بتفشل 401 (42501) لأن سياسة قراءة support_conversations مربوطة برمز الوصول والصف الجديد لسه مش باين لها وقت تقييم RETURNING — واللي محتاج الـ id بيقرا الصف من جديد بعد الإدخال (شوف ensureSupConv) */
+  var res = await fetch(REST + "/" + table, { method: "POST", headers: baseHeaders(Object.assign({ "Prefer": "return=minimal" }, extraHeaders || {})), body: JSON.stringify(rows) });
   if (!res.ok) throw await apiErr(res);
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
@@ -4702,8 +4704,11 @@ async function ensureSupConv(){
   if (supConv) return supConv;
   var token = ""; var bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
   for (var i = 0; i < bytes.length; i++) token += ("0" + bytes[i].toString(16)).slice(-2);
-  var rows = await sbInsertH("support_conversations", [{ company_id: S ? S.company.id : null, company_name: S ? S.company.name : "", user_name: me ? me.name : (myName || ""), screen: tab, status: "ai", access_token: token, created_at: Date.now(), updated_at: Date.now() }], {});
-  supConv = { id: rows[0].id, token: token };
+  await sbInsertH("support_conversations", [{ company_id: S ? S.company.id : null, company_name: S ? S.company.name : "", user_name: me ? me.name : (myName || ""), screen: tab, status: "ai", access_token: token, created_at: Date.now(), updated_at: Date.now() }], {});
+  /* الإدخال اتعمل بـ return=minimal (مفيش قراءة راجعة) — بنقرا المحادثة من جديد برمز الوصول الفريد عشان نجيب الـ id */
+  var found = await sbSelectH("support_conversations", { select: "*", access_token: "eq." + token }, { "x-support-token": token });
+  if (!found[0]) throw new Error("تعذّر إنشاء محادثة الدعم — حاول مرة تانية");
+  supConv = { id: found[0].id, token: token };
   localStorage.setItem(supStorageKey(), JSON.stringify(supConv));
   return supConv;
 }
@@ -5146,7 +5151,8 @@ async function obFetch(path, opts){
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
 function obSelect(table, params){ return obFetch("/" + table + qs(params || { select: "*" })); }
-function obInsert(table, rows){ return obFetch("/" + table, { method: "POST", prefer: "return=representation", body: rows }); }
+/* إدخالات جداول الدعم من لوحة صاحب التطبيق بـ return=minimal برضه: قراءة الصف راجع بتفشل 401 على support_conversations/support_messages زي ما هي في sbInsert */
+function obInsert(table, rows){ return obFetch("/" + table, { method: "POST", prefer: (table === "support_conversations" || table === "support_messages") ? "return=minimal" : "return=representation", body: rows }); }
 function obUpdate(table, params, patch){ return obFetch("/" + table + qs(params), { method: "PATCH", prefer: "return=representation", body: patch }); }
 function obDelete(table, params){ return obFetch("/" + table + qs(params), { method: "DELETE" }); }
 async function obCount(table, cid){
