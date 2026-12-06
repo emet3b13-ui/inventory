@@ -1796,11 +1796,76 @@ function extractGateCode(text){
 function codeFromUrl(){
   try { return extractGateCode(new URLSearchParams(location.search).get("code") || ""); } catch(e){ return ""; }
 }
+/* ---------- نسخ ومشاركة لينك التطبيق ----------
+   اللينك بيتبني من appEntryUrl: لو فيه كود شركة (مكتوب في خانة الدخول على الغلاف، أو كود
+   الشركة المفتوحة حاليًا من تبويب «الشركة») بيتحط في اللينك ?code= فاللي يفتحه يدخل على نفس
+   الشركة على طول، ولو مفيش كود بيبقى لينك التطبيق العام. زرار النسخ بينسخ اللينك ويأكد
+   «تم نسخ اللينك ✓»، وزرار المشاركة بيستخدم مشاركة الموبايل (navigator.share — واتساب
+   وغيره) لو متاحة، ولو مش متاحة أو فشلت بيرجع ينسخ اللينك عادي. */
+function gateTypedCode(){ var inp = $("gate-code"); return inp ? inp.value.trim().toUpperCase() : ""; }
+function setAppLinkMsg(text, ok){
+  var msgs = document.querySelectorAll(".applink-msg");
+  for (var i = 0; i < msgs.length; i++){ msgs[i].textContent = text; msgs[i].style.color = ok === false ? "var(--danger)" : "var(--ok)"; }
+  if (text) setTimeout(function(){ setAppLinkMsg(""); }, 3500);
+}
+function copyTextGeneric(text, done){
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ done(true); }, function(){ fallbackCopy(text); done(true); });
+  else { fallbackCopy(text); done(true); }
+}
+function copyAppLink(code){
+  var url = appEntryUrl(code || "");
+  copyTextGeneric(url, function(ok){
+    setAppLinkMsg(ok ? (langIsEn() ? "Link copied ✓" : "تم نسخ اللينك ✓") : (langIsEn() ? "Copy failed — copy the link manually" : "تعذّر النسخ — انسخ اللينك يدويًا"), ok);
+  });
+}
+function shareAppLink(code){
+  var c = String(code || "").trim().toUpperCase();
+  var url = appEntryUrl(c);
+  var en = langIsEn();
+  var text = en
+    ? (c ? "Inventory stock-count app — open this link and you'll land right in our company (code " + c + "):" : "Inventory stock-count app — open this link to enter the app:")
+    : (c ? "تطبيق Inventory لجرد المخازن — افتح اللينك ده وهتدخل على شركتنا على طول (الكود " + c + "):" : "تطبيق Inventory لجرد المخازن — افتح اللينك ده عشان تدخل التطبيق:");
+  if (navigator.share){
+    navigator.share({ title: "Inventory", text: text, url: url }).then(function(){
+      setAppLinkMsg(en ? "Shared ✓" : "تمت المشاركة ✓", true);
+    }).catch(function(e){
+      if (e && e.name === "AbortError") return;
+      copyAppLink(c);
+    });
+  } else copyAppLink(c);
+}
+function copyGateAppLink(){ copyAppLink(gateTypedCode()); }
+function shareGateAppLink(){ shareAppLink(gateTypedCode()); }
+function appLinkButtonsHtml(code, gate){
+  var en = langIsEn();
+  var c = String(code || "").trim().toUpperCase();
+  var url = appEntryUrl(c);
+  var copyFn = gate ? "copyGateAppLink()" : "copyAppLink('" + c.replace(/'/g, "") + "')";
+  var shareFn = gate ? "shareGateAppLink()" : "shareAppLink('" + c.replace(/'/g, "") + "')";
+  return '<div style="margin-top:14px;background:var(--accent-soft);border:1px solid var(--border);border-radius:14px;padding:12px">' +
+    '<p style="margin:0;font-weight:700;text-align:center">🔗 ' + (en ? "App link — send it to anyone on your team" : "لينك التطبيق — ابعته لأي حد في فريقك") + '</p>' +
+    '<p class="small mut"' + (gate ? ' id="gate-applink-note"' : "") + ' style="text-align:center;margin:5px 0 0;line-height:1.7">' + (c
+      ? (en ? "This link has your company code built in — whoever opens it lands right in your company, no typing needed" : "اللينك ده فيه كود شركتك متعبّي — اللي يفتحه يدخل على شركتك على طول من غير ما يكتب الكود")
+      : (en ? "This is the general app link — type your company code above and the link updates to include it right away" : "ده لينك التطبيق العام — اكتب كود شركتك فوق واللينك هيتحدّث ويبقى فيه الكود على طول")) + '</p>' +
+    '<div class="rowflex" style="margin-top:10px">' +
+    '<button type="button" class="btn" style="flex:1;justify-content:center" onclick="' + copyFn + '">🔗 ' + (en ? "Copy app link" : "نسخ لينك التطبيق") + '</button>' +
+    '<button type="button" class="ghost" style="justify-content:center" onclick="' + shareFn + '">📤 ' + (en ? "Share" : "مشاركة") + '</button>' +
+    '</div>' +
+    '<p dir="ltr"' + (gate ? ' id="gate-applink-url"' : "") + ' class="small" style="margin:9px 0 0;background:#fff;border:1px solid var(--border);border-radius:8px;padding:5px 8px;text-align:center;word-break:break-all;color:var(--dim)">' + esc(url) + '</p>' +
+    '<p class="applink-msg small" role="status" style="text-align:center;font-weight:700;margin:6px 0 0;min-height:16px"></p>' +
+    '</div>';
+}
 /* رسم باركود الدخول: بيتحدث مع كل حرف في خانة الكود، وسطر التأكيد بيظهر أول ما يبقى فيه كود مكتوب */
 function drawGateQr(){
   var box = $("gate-qr"); if (!box) return;
   var inp = $("gate-code");
   var code = inp ? inp.value.trim().toUpperCase() : "";
+  /* سطر لينك التطبيق تحت الأزرار بيتحدّث مع الكود المكتوب زي الباركود بالظبط */
+  var lu = $("gate-applink-url"); if (lu) lu.textContent = appEntryUrl(code);
+  var ln = $("gate-applink-note");
+  if (ln) ln.textContent = code
+    ? (langIsEn() ? "This link has your company code built in — whoever opens it lands right in your company, no typing needed" : "اللينك ده فيه كود شركتك متعبّي — اللي يفتحه يدخل على شركتك على طول من غير ما يكتب الكود")
+    : (langIsEn() ? "This is the general app link — type your company code above and the link updates to include it right away" : "ده لينك التطبيق العام — اكتب كود شركتك فوق واللينك هيتحدّث ويبقى فيه الكود على طول");
   var note = $("gate-qr-note");
   if (note){
     if (code){
@@ -1957,6 +2022,7 @@ function renderGate(msg){
     '<p class="small mut" style="margin:2px 0 0;line-height:1.5">👆 دوس عليه عشان يكبر</p></div></div>' +
     '<p id="gate-qr-note" class="small" role="status" style="display:none;background:var(--accent-soft);color:var(--accent);font-weight:600;border-radius:10px;padding:7px 10px;text-align:center;margin:10px 0 0"></p>' +
     (installIsStandalone() ? "" : '<div style="margin-top:14px"><button type="button" class="btn" style="width:100%" onclick="showInstallCard()">📲 ' + (langIsEn() ? "Install app" : "تثبيت التطبيق") + '</button><p class="small mut" style="text-align:center;margin:5px 0 0">' + (langIsEn() ? "Install it once and it sits on your home screen, opening as a full app with no browser" : "ثبّته مرة واحدة وهتلاقيه على شاشتك الرئيسية بيفتح كتطبيق كامل من غير متصفح") + '</p></div>') +
+    appLinkButtonsHtml("", true) +
     '<button type="button" class="gate-reglink" onclick="openGateMore()">معندكش كود؟ سجّل شركتك</button></div>';
   /* كارت الإعلانات تحت كارت الدخول على طول — على الموبايل والديسكتوب زي بعض (بيتعبى من loadGateExtras، ومش بيظهر خالص لو مفيش إعلانات مفعّلة) */
   h += '<div id="gate-ads"></div>';
@@ -2328,6 +2394,7 @@ function renderPicker(msg){
   var h = '<div class="wrap">' + demoBannerHtml() + '<div class="rowflex" style="justify-content:flex-end;margin-bottom:8px">' + langBtnHtml() + '</div><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
   if (justReg && S.company.code === justReg){
     h += '<div class="card" style="border-color:var(--ok);text-align:center"><h2 style="margin-top:0">🎉 اتسجلت شركتك بنجاح</h2><p class="mut">ده كود دخول شركتك — احفظه وشاركه مع فريقك (أو انسخه من هنا). أي حد معاه الكود يقدر يطلب الانضمام، والدخول الفعلي باسم وبرقم سري (PIN) وبموافقة المشرف.</p><p style="font-size:30px;font-weight:900;letter-spacing:2px;margin:8px 0" dir="ltr">' + esc(S.company.code) + '</p><div class="rowflex" style="justify-content:center"><button type="button" class="btn" onclick="copyCode()">📋 نسخ الكود</button><span id="copy-msg" class="small" style="color:var(--ok);font-weight:700"></span></div><p class="small mut" style="margin-top:10px">حمولة باركود الشركة (للطباعة والمسح من نسخة Hatch): <b dir="ltr">INVENTORY://company/' + esc(S.company.code) + '</b></p></div>';
+    h += appLinkButtonsHtml(S.company.code, false);
   }
   h += '<div class="card"><h2>👤 أنت مين؟</h2>';
   if (approved.length){
@@ -4435,6 +4502,8 @@ function companyHtml(){
     '<div id="co-qr" class="gate-qrbox" role="img" aria-label="باركود شركتك — دخول فوري لفريقك" style="width:180px;margin:10px auto 0"></div>' +
     '<p style="text-align:center;margin:8px 0"><b dir="ltr" style="font-size:19px;letter-spacing:1px">INVENTORY://company/' + esc(c.code) + '</b></p>' +
     '<div class="rowflex" style="justify-content:center"><button type="button" class="ghost" onclick="copyCode()">📋 نسخ الكود</button><button type="button" class="ghost" onclick="printCodeCard()">🖨️ طباعة بطاقة الكود</button></div></div>';
+  /* نسخ ومشاركة لينك التطبيق بكود الشركة الحالية — اللي يفتحه يدخل على الشركة دي على طول */
+  h += appLinkButtonsHtml(c.code, false);
   /* النسخة الاحتياطية */
   if (hasPerm("backup")){
     var lb = localBackups();
