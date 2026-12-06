@@ -222,10 +222,40 @@ input[type="checkbox"].big{width:20px;height:20px;accent-color:var(--accent)}
   .gate-more.open{display:block}
   .gate-more-btn{display:inline-flex!important;width:100%;justify-content:center;margin-bottom:12px}
 }
+/* شاشة التحميل بهوية Inventory: اللوجو بينبض بهدوء، وعدّاد صناديق بيتملى ورا بعضه، وشريط تقدّم بيتحرك — نفس هوية التطبيق (الأورنج الغامق) */
+#boot-splash{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5}
+#boot-splash .boot-box{display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px}
+#boot-splash .boot-logo{animation:loader-logo-pulse 1.7s ease-in-out infinite}
+#boot-splash .boot-name{margin-top:16px;font-size:26px;font-weight:900;color:var(--text)}
+#boot-splash .boot-sub{margin-top:4px;font-size:14px;font-weight:600;color:var(--accent)}
+.app-loader{min-height:100vh;display:grid;place-items:center;background:var(--bg);padding:24px}
+.app-loader .loader-col{display:flex;flex-direction:column;align-items:center;text-align:center}
+.loader-logo{display:block;overflow:hidden;border-radius:26px;animation:loader-logo-pulse 1.7s ease-in-out infinite}
+.loader-logo img{display:block;width:96px;height:96px;object-fit:cover}
+.loader-name{margin:16px 0 0;font-size:24px;font-weight:900;color:var(--text)}
+.loader-sub{margin:4px 0 0;font-size:14px;font-weight:600;color:var(--accent)}
+@keyframes loader-logo-pulse{0%,100%{transform:scale(1);filter:drop-shadow(0 10px 22px rgba(194,65,12,.28))}50%{transform:scale(1.055);filter:drop-shadow(0 14px 30px rgba(194,65,12,.4))}}
+@keyframes loader-box-fill{0%,12%{background:transparent;transform:translateY(0)}32%,68%{background:var(--accent);transform:translateY(-5px)}88%,100%{background:transparent;transform:translateY(0)}}
+.loader-boxes{display:flex;gap:8px;margin-top:20px}
+.loader-boxes span{width:26px;height:26px;border-radius:7px;border:2.5px solid var(--accent);background:transparent;animation:loader-box-fill 1.8s ease-in-out infinite}
+.loader-boxes span:nth-child(2){animation-delay:.28s}
+.loader-boxes span:nth-child(3){animation-delay:.56s}
+@keyframes loader-bar-slide{from{transform:translateX(-70%)}to{transform:translateX(340%)}}
+.loader-bar{width:180px;height:6px;border-radius:999px;background:var(--accent-soft);overflow:hidden;margin-top:16px}
+.loader-bar span{display:block;height:100%;width:34%;border-radius:999px;background:var(--accent);animation:loader-bar-slide 1.15s ease-in-out infinite alternate}
+@keyframes loader-dot-blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.loader-dots span{animation:loader-dot-blink 1.2s ease-in-out infinite}
+.loader-dots span:nth-child(2){animation-delay:.2s}
+.loader-dots span:nth-child(3){animation-delay:.4s}
+@media (prefers-reduced-motion: reduce){
+  .loader-logo,.loader-boxes span,.loader-bar span,.loader-dots span,#boot-splash .boot-logo{animation:none}
+  .loader-boxes span{background:var(--accent)}
+  .loader-bar span{transform:none;width:100%}
+}
 </style>
 </head>
 <body>
-<div id="app"><div class="wrap"><p class="mut" style="text-align:center;margin-top:60px">جارٍ تحميل Inventory…</p></div></div>
+<div id="app"><div id="boot-splash" role="status" aria-label="جارٍ تحميل التطبيق…"><div class="boot-box"><svg class="boot-logo" width="104" height="104" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="#c2410c" /><path d="M34 20 h32 v15 l-16 5.5 L34 35 Z" fill="#ffffff" /><path d="M42.5 28.5 l5.5 5.5 L58 24" fill="none" stroke="#c2410c" stroke-width="4" stroke-linecap="square" /><path d="M27 46 l23 6 23-6 v15 l-23 6 -23-6 Z" fill="#ffffff" /><path d="M21 69 l29 7.5 L79 69 v13.5 L50 90 21 82.5 Z" fill="#ffffff" /></svg><div class="boot-name" dir="ltr">Inventory</div><div class="boot-sub">جارٍ تحميل التطبيق…</div><div class="loader-bar" dir="ltr" aria-hidden="true"><span></span></div></div></div></div>
 <div id="modal-root"></div>
 <div id="support-root"></div>
 <div id="popups" class="popups"></div>
@@ -1715,6 +1745,7 @@ function renderGate(msg){
     '<div class="card"><h2>⚙️ لسه ناقص خطوة إعداد واحدة</h2><p class="mut">ملف <b dir="ltr">supabase-config.js</b> لسه من غير مفتاح الاتصال. افتحه وحط مفتاح <b>anon public</b> من لوحة Supabase (Project Settings ← API) مكان <span dir="ltr">PASTE_YOUR_ANON_PUBLIC_KEY_HERE</span>، وبعدين حدّث الصفحة. رابط المشروع جاهز فيه: <b dir="ltr">' + esc(SB_URL || "https://sardgxeownethvkupibe.supabase.co") + '</b></p>' +
     '<p class="mut">واتأكد كمان إن ملف <b dir="ltr">supabase-schema.sql</b> اتنفذ كامل مرة واحدة في <b>SQL Editor</b> في مشروع Supabase — هو اللي بينشئ الجداول والصلاحيات وبيزرع شركة SIGMA بكود <b dir="ltr">SIGMA-2026</b>.</p></div></div>';
     renderSupport(null);
+    navSync();
     return;
   }
   var h = '<div class="wrap"><div class="rowflex" style="justify-content:flex-end;margin-bottom:8px">' + langBtnHtml() + '<button type="button" class="ghost" onclick="openScanner(\'gate\')">📷 مسح باركود الشركة</button></div>';
@@ -1751,6 +1782,7 @@ function renderGate(msg){
   gateRestart();
   loadGateExtras();
   applyLangChrome();
+  navSync();
 }
 /* كارت إعلانات الغلاف: إعلان واحد في المرة وبيتقلّب كل ٦ ثوانٍ لو فيه أكتر من إعلان مفعّل — ولو مفيش إعلانات مفعّلة الكارت مش بيظهر خالص */
 var gateAds = [];
@@ -1809,9 +1841,10 @@ async function enterWithCode(){
     if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error("شركة «" + c.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
     localStorage.setItem("inv-code", code);
     S = { company: c };
+    showLoader("data");
     await loadState();
     render();
-  } catch(e){ companyCode = ""; setMsg(errMsg(e)); }
+  } catch(e){ companyCode = ""; if (S) { S = null; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
 /* ---------- الوضع التجريبي: شركة DEMO معزولة ببيانات جاهزة، تُزرع مرة واحدة بس ---------- */
 function b64ToBlob(b64, type){
@@ -1821,7 +1854,7 @@ function b64ToBlob(b64, type){
 }
 async function enterDemo(){
   companyCode = "DEMO";
-  setMsg('<div class="warnmsg">🧪 جارٍ تجهيز الوضع التجريبي…</div>');
+  showLoader("demo");
   try {
     var rows = await sbSelect("companies", { select: "*", code: "eq.DEMO" });
     var c = rows[0];
@@ -1832,14 +1865,14 @@ async function enterDemo(){
       c = reread[0];
     }
     if (!c) throw new Error("تعذّر تجهيز الوضع التجريبي — حاول مرة تانية");
-    if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error("الوضع التجريبي موقوف حاليًا من صاحب التطبيق"))); return; }
+    if (Number(c.active) !== 1) { companyCode = ""; renderGate(errMsg(new Error("الوضع التجريبي موقوف حاليًا من صاحب التطبيق"))); return; }
     localStorage.setItem("inv-code", "DEMO");
     S = { company: c };
     await loadState();
     if (S.warehouses.length === 0) { await seedDemo(); await loadState(); }
     render();
     setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
-  } catch(e){ companyCode = ""; setMsg(errMsg(e)); }
+  } catch(e){ companyCode = ""; S = null; renderGate(errMsg(e)); }
 }
 async function seedDemo(){
   var cid = S.company.id;
@@ -1938,18 +1971,153 @@ async function registerCompany(){
     localStorage.setItem("inv-code", code);
     justReg = code;
     S = { company: rows[0] };
+    showLoader("data");
     await loadState();
     render();
     setMsg(okMsg("🎉 اتسجلت شركة «" + name + "» — كود الدخول بتاعها: " + code + " — احفظه وشاركه مع فريقك. تجربتك المجانية ٦ شهور (١٨٠ يوم)."));
-  } catch(e){ companyCode = ""; setMsg(errMsg(e)); }
+  } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
-function exitCompany(){
+function clearCompanySession(){
   localStorage.removeItem("inv-code"); companyCode = ""; S = null; me = null; myName = ""; justReg = ""; localStorage.removeItem("inv-user");
   /* مسح حالة الجلسة كلها — خصوصًا كروت وبوب أب إشعارات الوضع التجريبي/الشركة اللي خارجين منها، عشان متفضلش عايمة على شاشة الدخول */
   bellOpen = false; mobileMenuOpen = false; seenPops = null; activeInfoPops = []; snoozedPops = {}; popsExpanded = false;
   var pb = $("popups"); if (pb) pb.innerHTML = "";
   renderGate("");
 }
+/* الخروج الصريح من أزرار الخروج/تبديل الشركة: بينهي الجلسة وبيرجّع سجل التنقّل لنقطة البداية، فزر الرجوع بعدها بيخرج من التطبيق فعلًا */
+function exitCompany(){
+  navExitFlag = true;
+  clearCompanySession();
+}
+
+/* ---------- شاشة تحميل بهوية Inventory: اللوجو بينبض وعدّاد صناديق وشريط تقدّم — بتظهر أثناء جلب بيانات الشركة بدل شاشة واقفة ---------- */
+function showLoader(kind){
+  var en = langIsEn();
+  var text = kind === "demo" ? (en ? "Preparing demo mode…" : "جارٍ تجهيز الوضع التجريبي…") : (en ? "Loading count data…" : "جارٍ تحميل بيانات الجرد…");
+  var base = text.replace("…", "");
+  $("app").innerHTML = '<div class="app-loader" role="status" aria-label="' + esc(text) + '"><div class="loader-col">' +
+    '<span class="loader-logo"><img src="icon-512.png" alt="Inventory" /></span>' +
+    '<p class="loader-name" dir="ltr">Inventory</p>' +
+    '<p class="loader-sub">' + esc(base) + '<span class="loader-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></p>' +
+    '<div class="loader-boxes" aria-hidden="true"><span></span><span></span><span></span></div>' +
+    '<div class="loader-bar" dir="ltr" aria-hidden="true"><span></span></div>' +
+    '</div></div>';
+}
+
+/* ---------- سجل التنقّل الداخلي (زر الرجوع): كل شاشة/تبويب/أوفرلاي خطوة في سجل المتصفح (pushState)، والضغط على رجوع (متصفح أو زر أندرويد)
+   بيحرّك مؤشر السجل ويرجّع الشاشة اللي قبلها جوّه التطبيق — والخروج النهائي من التطبيق بيحصل بس من أزرار الخروج الصريحة ---------- */
+var navStack = [];
+var navIdx = 0;
+var navBrowserIdx = 0;
+var navSuppressPop = false;
+var navExitFlag = false;
+var navEntryDirty = false;
+var navFlushTimer = null;
+function navOverlay(){
+  var mr = $("modal-root");
+  if (mr && mr.innerHTML.trim()) return "modal";
+  if (screenName === "app" && mobileMenuOpen) return "menu";
+  return "";
+}
+function currentNavSnap(){
+  var ov = navOverlay();
+  if (screenName === "ownergate") return { screen: "ownergate", overlay: ov };
+  if (screenName === "ownerpanel") return { screen: "ownerpanel", overlay: ov };
+  if (!S || screenName === "gate") return { screen: "gate", overlay: ov };
+  if (screenName === "picker") return { screen: "picker", code: S.company.code, overlay: ov };
+  return { screen: "app", code: S.company.code, tab: tab, overlay: ov };
+}
+/* عمليات سجل المتصفح الفعلية بتتأجل لآخر المهمة الحالية وبتتجمع في عملية واحدة: إغلاق مودال وبعده رندر شاشة جديدة في نفس الخطوة
+   (زي نجاح بوابة PIN: إغلاق المودال + فتح التطبيق) لازم يطلعوا خطوة سجل واحدة، وإلا مؤشر المتصفح بيتلخبط مع سجلنا الداخلي */
+function scheduleNavFlush(){
+  if (navFlushTimer) return;
+  navFlushTimer = setTimeout(flushNavHistory, 0);
+}
+function flushNavHistory(){
+  navFlushTimer = null;
+  try {
+    if (navIdx > navBrowserIdx) history.pushState({ __inv: navIdx }, "");
+    else if (navIdx < navBrowserIdx) { navSuppressPop = true; history.go(navIdx - navBrowserIdx); }
+    else if (navEntryDirty) history.replaceState({ __inv: navIdx }, "");
+    navBrowserIdx = navIdx;
+    navEntryDirty = false;
+  } catch(e){ /* بيئة من غير History API كاملة — التطبيق يشتغل عادي من غير سجل تنقّل */ }
+}
+function navSync(){
+  var snap = currentNavSnap();
+  var key = JSON.stringify(snap);
+  if (navExitFlag) {
+    /* خروج صريح: بنبدأ سجل تنقّل جديد من الشاشة الحالية، والفلاش بيرجّع مؤشر المتصفح لنقطة البداية فزر الرجوع بعده بيخرج من التطبيق فعلًا */
+    navExitFlag = false;
+    navStack = [snap]; navIdx = 0; navEntryDirty = true;
+    scheduleNavFlush();
+    return;
+  }
+  if (!navStack.length) {
+    /* أول تشغيل: لو التطبيق فتح جوّه شركة على طول (محفوظة على الجهاز)، شاشة الدخول بتتحط تحتها في السجل عشان الرجوع يوصل لها */
+    if (snap.screen === "gate") { navStack = [snap]; navIdx = 0; }
+    else { navStack = [{ screen: "gate", overlay: "" }, snap]; navIdx = 1; }
+    navEntryDirty = true;
+    scheduleNavFlush();
+    return;
+  }
+  var top = navStack[navIdx];
+  if (top && JSON.stringify(top) === key) return;
+  /* رجوع من جوّه الواجهة لشاشة موجودة أصلًا في السجل (إلغاء بوابة PIN بعد فتحها، إغلاق مودال، زرار «رجوع لشاشة الدخول»...):
+     بنرجّع مؤشر السجل لها بدل ما نضيف خطوة مكررة قدّامها */
+  var backTo = -1;
+  for (var j = navIdx - 1; j >= 0; j--) { if (JSON.stringify(navStack[j]) === key) { backTo = j; break; } }
+  if (backTo >= 0) { navIdx = backTo; scheduleNavFlush(); return; }
+  /* إغلاق أوفرلاي مع تنقّل في نفس الخطوة (اختيار تبويب من قائمة الموبايل): الخطوة الجديدة بتحل محل خطوة الأوفرلاي في السجل، فمفيش وقفة وهمية عند الرجوع */
+  if (top && top.overlay && !snap.overlay && top.screen === snap.screen && (top.code || "") === (snap.code || "")) {
+    navStack[navIdx] = snap; navEntryDirty = true; scheduleNavFlush(); return;
+  }
+  /* خطوة جديدة لقدّام: نقطع أي خطوات أمامية قديمة ونضيف دي */
+  navStack = navStack.slice(0, navIdx + 1);
+  navStack.push(snap); navIdx += 1;
+  scheduleNavFlush();
+}
+/* تطبيق لقطة من السجل على الواجهة (عند ضغط رجوع/تقديم): الأوفرلايز مش بتتفتح تاني بالتنقّل — الرجوع بيقفلها وبس */
+async function applyNavSnap(target){
+  try {
+    stopScanner();
+    var mr = $("modal-root"); if (mr) mr.innerHTML = "";
+    mobileMenuOpen = false; bellOpen = false;
+    if (target.screen === "gate") { if (S) clearCompanySession(); else renderGate(""); return; }
+    if (target.screen === "ownergate") { renderOwnerGate(); return; }
+    if (target.screen === "ownerpanel") { if (ownerPw) renderOwnerPanel(); else renderOwnerGate(); return; }
+    /* رجوع/تقديم لشاشة شركة: لو الشركة مش محمّلة (رجعنا من شاشة الدخول بالتقديم) بنعيد الدخول بكودها المحفوظ في اللقطة */
+    if (!S || S.company.code !== target.code) {
+      var rows = await sbSelect("companies", { select: "*", code: "eq." + target.code });
+      var c = rows[0];
+      if (!c || Number(c.active) !== 1) { renderGate(""); return; }
+      companyCode = target.code;
+      try { localStorage.setItem("inv-code", target.code); } catch(e){}
+      S = { company: c };
+      showLoader("data");
+      await loadState();
+    }
+    if (target.screen === "picker") {
+      myName = ""; me = null; bootstrapMode = false;
+      try { localStorage.removeItem("inv-user"); } catch(e){}
+      render();
+    } else {
+      tab = target.tab || "home";
+      render();
+    }
+  } catch(e){ try { renderGate(""); } catch(e2){} }
+}
+window.addEventListener("popstate", function(e){
+  if (navSuppressPop) { navSuppressPop = false; return; }
+  if (!navStack.length) return;
+  var idx = (e.state && typeof e.state.__inv === "number") ? e.state.__inv : navIdx - 1;
+  if (idx < 0) idx = 0;
+  if (idx >= navStack.length) idx = navStack.length - 1;
+  navIdx = idx;
+  navBrowserIdx = idx;
+  var target = navStack[idx];
+  if (target) applyNavSnap(target);
+});
 
 /* ---------- اختيار المستخدم (العضو) ---------- */
 function renderPicker(msg){
@@ -1981,6 +2149,7 @@ function renderPicker(msg){
   $("app").innerHTML = h;
   renderSupport("gate");
   applyLangChrome();
+  navSync();
 }
 /* اختيار اسم عضو للدخول بيعدّي على بوابة الرقم السري: العضو اللي له PIN لازم يدخله صح، واللي لسه معيّنش PIN بيعيّنه بنفسه هنا أول مرة */
 function pickUser(id){
@@ -2286,6 +2455,7 @@ function render(){
   maybeAutoBackup();
   applyLangChrome();
   showPopups();
+  navSync();
 }
 function switchUser(){ myName = ""; me = null; bootstrapMode = false; localStorage.removeItem("inv-user"); render(); }
 function panelHtml(){
@@ -2337,8 +2507,8 @@ async function setPaused(paused, reason){
 function pausePrompt(){
   openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="closeModal();setPaused(true,val(\'pause-reason\'))">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
-function openModal(html){ $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; }
-function closeModal(){ $("modal-root").innerHTML = ""; }
+function openModal(html){ $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); }
+function closeModal(){ $("modal-root").innerHTML = ""; navSync(); }
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
 function whStats(whId){
@@ -4807,6 +4977,7 @@ async function renderOwnerGate(){
   var app = $("app");
   app.innerHTML = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>إدارة كل الشركات والإعلانات والدعم ونسخة النشر</p></div><div id="flash"></div><div class="card" id="owner-gate-body"><p class="mut">جارٍ التحقق من كلمة السر…</p></div><div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ رجوع لشاشة الدخول</button></div></div>';
   renderSupport(null);
+  navSync();
   try {
     /* صف البصمة نفسه مالوش قراءة من المتصفح — بنعرف إنه مضبوط ولا لأ ونتحقق من كلمة السر بدوال RPC بترجع boolean بس */
     var isSet = await sbRpc("owner_password_is_set", {});
@@ -4857,6 +5028,8 @@ async function ownerLogin(){
 function ownerLogout(){
   ownerPw = ""; try { sessionStorage.removeItem("inv-owner-pw"); } catch(e){}
   ownerOpenConvId = null; ownerConvs = []; ownerOpenMsgs = [];
+  /* خروج صريح من اللوحة: بيرجّع سجل التنقّل لنقطة البداية فزر الرجوع بعده بيخرج من التطبيق بدل ما يرجّع للوحة */
+  navExitFlag = true;
   renderGate("");
 }
 async function renderOwnerPanel(){
@@ -4864,6 +5037,7 @@ async function renderOwnerPanel(){
   var app = $("app");
   app.innerHTML = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
   renderSupport(null);
+  navSync();
   try {
     var companies = await obSelect("companies", { select: "*", order: "id.asc" });
     var counts = {};
@@ -5314,6 +5488,8 @@ async function ownerDownloadZip(){
 async function boot(){
   if (configMissing()){ renderGate(""); return; }
   if (companyCode){
+    /* استرجاع جلسة شركة محفوظة على الجهاز: شاشة التحميل بهوية التطبيق لحد ما بياناتها تجهز */
+    showLoader("data");
     try {
       var rows = await sbSelect("companies", { select: "*", code: "eq." + companyCode });
       if (rows[0] && Number(rows[0].active) === 1){
