@@ -169,9 +169,24 @@ input[type="checkbox"].big{width:20px;height:20px;accent-color:var(--accent)}
 .gate-hero-m{display:none}
 .gate-hero-m .gate-hero{min-height:210px;margin-bottom:0}
 /* باركود الدخول على غلاف الدخول: صورة QR حقيقية (SVG بتتولد محليًا بالمكتبة المدمجة) أو صورة images/app-qr.png الجاهزة */
-.gate-qrbox{background:#fff;border:1px solid var(--border);border-radius:12px;padding:6px;line-height:0}
+.gate-qrbox{display:block;background:#fff;border:1px solid var(--border);border-radius:12px;padding:6px;line-height:0}
 .gate-qrbox svg{width:100%;height:auto;display:block}
 .gate-qrbox img{display:block;width:100%;height:auto}
+/* الدوس على باركود الدخول بيكبّره: الزر حوالين الصورة الصغيرة، والعرض المكبّر جوه نافذة التطبيق العادية */
+button.gate-qrbtn{display:block;width:100%;background:none;border:none;padding:0;cursor:pointer;border-radius:12px;font-family:inherit}
+button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.qrbig-box{background:#fff;border:1px solid var(--border);border-radius:16px;padding:10px;line-height:0;max-width:330px;margin:12px auto 0}
+.qrbig-box svg{width:100%;height:auto;display:block}
+.qrbig-box img{display:block;width:100%;height:auto}
+.qrbig-x{flex:none;width:40px;height:40px;border-radius:999px;border:none;background:var(--accent);color:#fff;font-size:18px;font-weight:700;line-height:1;cursor:pointer;display:grid;place-items:center;font-family:inherit}
+/* كارت تثبيت التطبيق: خطوات مرقّمة بأيقونات (مشاركة آيفون / إضافة للشاشة الرئيسية / قائمة المتصفح) */
+.inst-steps{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.inst-step{display:flex;align-items:center;gap:12px;background:var(--accent-soft);border-radius:16px;padding:10px 14px;text-align:start}
+.inst-ic{flex:none;width:40px;height:40px;border-radius:12px;background:#fff;border:1px solid var(--border);display:grid;place-items:center;color:var(--accent)}
+.inst-ic svg{width:24px;height:24px}
+.inst-ic img{width:28px;height:28px;border-radius:8px;display:block}
+.inst-num{flex:none;width:24px;height:24px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.inst-step p{margin:0;font-size:14px;font-weight:600;line-height:1.7}
 .gslide-cap{position:relative;z-index:2;margin:0;background:rgba(0,0,0,.38);padding:6px 16px;border-radius:999px;font-weight:800;font-size:16px;text-shadow:0 1px 6px rgba(0,0,0,.4)}
 /* بحث العدّ بالاقتراحات المرتبطة: وضعا البحث بالاسم/بالكود وقائمة اقتراحات بتظهر أثناء الكتابة */
 .cs-mode{display:flex;background:var(--accent-soft);border-radius:12px;padding:4px;gap:4px;margin-bottom:8px}
@@ -328,6 +343,9 @@ var EN = {
   "باركود التطبيق": "App barcode",
   "باركود الدخول للتطبيق": "App entry barcode",
   "باركود التطبيق — امسحه بكاميرا الموبايل يفتح التطبيق على طول": "App barcode — scan it with your phone camera and the app opens right away",
+  "تكبير باركود الدخول للتطبيق": "Enlarge the app entry barcode",
+  "👆 دوس عليه عشان يكبر": "👆 Tap it to enlarge it",
+  "دوس بره الصورة عشان تقفلها": "Tap outside the image to close it",
   "امسحه بكاميرا الموبايل لفتح تطبيق Inventory — وشاركه أو اطبعه وعلّقه عندك": "Scan it with your phone camera to open the Inventory app — share it, or print it and hang it up",
   "امسح الباركود بكاميرا الموبايل أو من زر المسح في شاشة الدخول": "Scan the barcode with your phone camera, or with the scan button on the sign-in screen",
   "طباعة": "Print",
@@ -1755,7 +1773,8 @@ function openGateMore(){
    مسحه بكاميرا الموبايل من برّه التطبيق بيفتح التطبيق على طول؛ ولو فيه كود شركة مكتوب في الخانة
    بيتحط في الرابط ?code=<CODE> فاللي يمسحه يدخل على الشركة دي على طول من غير ما يكتب الكود.
    الصورة بتتولد محليًا كـ SVG بمكتبة QR المدمجة، وبتظهر صورة images/app-qr.png الجاهزة لحد ما تتولد
-   (وهي نفسها باركود رابط التطبيق من غير كود — بتفضل ظاهرة لو المكتبة مش متاحة لأي سبب). */
+   (وهي نفسها باركود رابط التطبيق من غير كود — بتفضل ظاهرة لو المكتبة مش متاحة لأي سبب).
+   والدوس على الصورة بيكبّرها في نافذة ملو الشاشة (openGateQrBig) بنفس الحمولة الحالية عشان تتسمح بسهولة. */
 var APP_LIVE_URL = "https://emet3b13-ui.github.io/inventory/";
 function appEntryUrl(code){
   var c = String(code || "").trim().toUpperCase();
@@ -1801,6 +1820,113 @@ function drawQrInto(el, payload){
   if (!el || !window.QRCodeGen || !QRCodeGen.toString) return;
   QRCodeGen.toString(payload, { type: "svg", width: 264, margin: 1, errorCorrectionLevel: "M" }).then(function(svg){ el.innerHTML = svg; }).catch(function(){});
 }
+/* تكبير باركود الدخول: الدوس على الصورة الصغيرة بيفتحها مكبّرة في نافذة ملو الشاشة (نافذة التطبيق العادية)
+   بنفس حمولة الكود المكتوب حاليًا — فيها زرار إغلاق ✕، والدوس بره الصورة أو زرار Escape بيقفلها ويرجّع لشاشة الدخول */
+function openGateQrBig(){
+  var en = langIsEn();
+  var heading = en ? "App entry barcode" : "باركود الدخول للتطبيق";
+  var h = '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">' +
+    '<h3 style="margin:4px 0 0">' + heading + '</h3>' +
+    '<button type="button" class="qrbig-x" onclick="closeModal()" aria-label="' + (en ? "Close" : "إغلاق") + '">✕</button></div>' +
+    '<div id="gate-qr-big" class="qrbig-box" role="img" aria-label="' + heading + '"><img src="images/app-qr.png" alt="' + heading + '" /></div>' +
+    '<p class="mut" style="text-align:center;margin:10px 0 0">' + (en ? "Scan the barcode with your phone camera, or with the scan button on the sign-in screen" : "امسح الباركود بكاميرا الموبايل أو من زر المسح في شاشة الدخول") + '</p>' +
+    '<div class="rowflex" style="justify-content:center;margin-top:14px"><button type="button" class="btn" onclick="closeModal()">✕ ' + (en ? "Close" : "إغلاق") + '</button></div>' +
+    '<p class="small mut" style="text-align:center;margin:8px 0 0">' + (en ? "Tap outside the image to close it" : "دوس بره الصورة عشان تقفلها") + '</p>';
+  openModal(h);
+  drawGateQrBig();
+  var onKey = function(e){
+    if (!$("gate-qr-big")){ document.removeEventListener("keydown", onKey); return; }
+    if (e.key === "Escape"){ document.removeEventListener("keydown", onKey); closeModal(); }
+  };
+  document.addEventListener("keydown", onKey);
+}
+/* رسم الباركود المكبّر بحمولة رابط الدخول الحالي (بالكود المكتوب في خانة الغلاف لو فيه) — بيبدأ بصورة app-qr.png الجاهزة لحد ما الـ SVG يجهز */
+function drawGateQrBig(){
+  var box = $("gate-qr-big"); if (!box) return;
+  var inp = $("gate-code");
+  var code = inp ? inp.value.trim().toUpperCase() : "";
+  if (window.QRCodeGen && QRCodeGen.toString){
+    QRCodeGen.toString(appEntryUrl(code), { type: "svg", width: 512, margin: 1, errorCorrectionLevel: "M" }).then(function(svg){
+      var b = $("gate-qr-big"); if (b) b.innerHTML = svg;
+    }).catch(function(){});
+  }
+}
+/* ---------- تثبيت التطبيق على الموبايل (PWA) ----------
+   اللي يفتح التطبيق من باركود الدخول (رابط فيه ?code=) بيظهر له كارت «ثبّت تطبيق Inventory على
+   موبايلك» مرة واحدة على جهازه (بيتسجل إنه اتعرض في inv-install-card-seen): على أندرويد/كروم زرار
+   تثبيت حقيقي بيستخدم حدث beforeinstallprompt، وعلى آيفون خطوات مرسومة بالأيقونات (مشاركة ← إضافة
+   إلى الشاشة الرئيسية) لأن سفاري لا يدعم التثبيت البرمجي — واللي مش عايز يثبّت بيكمّل في المتصفح.
+   الكارت بيرجع يظهر في أي وقت من زرار «تثبيت التطبيق» في شاشة الدخول، ومش بيظهر خالص لو التطبيق
+   مثبّت وشغال كتطبيق مستقل (standalone). */
+var deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", function(e){
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  var b = $("install-now-btn"); if (b) b.style.display = "";
+  var s = $("install-steps-android"); if (s) s.style.display = "none";
+});
+window.addEventListener("appinstalled", function(){
+  deferredInstallPrompt = null;
+  try { localStorage.setItem("inv-install-card-seen", "1"); } catch(e){}
+  if ($("install-card-box")) closeModal();
+});
+function installIsStandalone(){ try { return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; } catch(e){ return false; } }
+function installIsIos(){ var ua = navigator.userAgent || ""; return /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+var INSTALL_SHARE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M8.5 6.5 12 3l3.5 3.5"/><path d="M5 12.5V19a1.6 1.6 0 0 0 1.6 1.6h10.8A1.6 1.6 0 0 0 19 19v-6.5"/></svg>';
+var INSTALL_ADD_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M12 8.2v7.6M8.2 12h7.6"/></svg>';
+var INSTALL_MENU_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.2" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="18.8" r="1.9"/></svg>';
+function installStep(num, icon, text){ return '<li class="inst-step"><span class="inst-ic">' + icon + '</span><span class="inst-num">' + num + '</span><p>' + text + '</p></li>'; }
+function showInstallCard(){
+  if (installIsStandalone()) return;
+  var en = langIsEn();
+  var ios = installIsIos();
+  var h = '<div id="install-card-box"><div style="display:flex;justify-content:flex-end">' +
+    '<button type="button" class="qrbig-x" onclick="closeModal()" aria-label="' + (en ? "Close the install card" : "إغلاق كارت التثبيت") + '">✕</button></div>' +
+    '<div style="text-align:center"><img src="icon-512.png" alt="Inventory" style="width:80px;height:80px;border-radius:22px;box-shadow:0 6px 18px rgba(60,30,0,.18)" />' +
+    '<h3 style="margin:12px 0 0;font-size:22px">' + (en ? "Install the Inventory app on your phone" : "ثبّت تطبيق Inventory على موبايلك") + '</h3>' +
+    '<p class="mut" style="margin:8px 0 0;line-height:1.8">' + (en ? "You arrived from the entry barcode — install the app once and you'll find the Inventory icon on your home screen; it opens as a full-screen app with no browser bar, and runs faster every time you come to count." : "انت وصلت من باركود الدخول — ثبّت التطبيق مرة واحدة وهتلاقي أيقونة Inventory على شاشتك الرئيسية، بيفتح كتطبيق كامل بملء الشاشة من غير شريط المتصفح، وبيشتغل أسرع كل مرة تيجي تجرد.") + '</p></div>';
+  if (!ios){
+    h += '<button type="button" class="btn" id="install-now-btn" style="width:100%;margin-top:16px;padding:13px;font-size:17px' + (deferredInstallPrompt ? "" : ";display:none") + '" onclick="doInstallApp()">📲 ' + (en ? "Install app" : "تثبيت التطبيق") + '</button>';
+    h += '<ol class="inst-steps" id="install-steps-android"' + (deferredInstallPrompt ? ' style="display:none"' : "") + '>' +
+      installStep(1, INSTALL_MENU_SVG, en ? "Tap the browser menu (⋮) at the top" : "دوس على قائمة المتصفح (⋮) اللي فوق") +
+      installStep(2, INSTALL_ADD_SVG, en ? "Choose “Install app” from the menu" : "اختار «تثبيت التطبيق» من القائمة") +
+      installStep(3, '<img src="icon-512.png" alt="" />', en ? "Confirm the install — you'll find the Inventory icon on your home screen" : "أكّد التثبيت — هتلاقي أيقونة Inventory على شاشتك الرئيسية") +
+      '</ol>';
+  } else {
+    h += '<ol class="inst-steps">' +
+      installStep(1, INSTALL_SHARE_SVG, en ? "Tap the “Share” button at the bottom of Safari" : "دوس على زر «المشاركة» اللي تحت في متصفح سفاري") +
+      installStep(2, INSTALL_ADD_SVG, en ? "Choose “Add to Home Screen”" : "اختار «إضافة إلى الشاشة الرئيسية»") +
+      installStep(3, '<img src="icon-512.png" alt="" />', en ? "Tap “Add” — you'll find the Inventory icon on your home screen" : "دوس «إضافة» — هتلاقي أيقونة Inventory على شاشتك الرئيسية") +
+      '</ol>';
+  }
+  h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:12px;padding:12px" onclick="closeModal()">' + (en ? "Continue in the browser" : "كمّل في المتصفح") + '</button></div>';
+  openModal(h);
+  var onKey = function(e){
+    if (!$("install-card-box")){ document.removeEventListener("keydown", onKey); return; }
+    if (e.key === "Escape"){ document.removeEventListener("keydown", onKey); closeModal(); }
+  };
+  document.addEventListener("keydown", onKey);
+}
+function doInstallApp(){
+  if (!deferredInstallPrompt) return;
+  var ev = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  ev.prompt();
+  ev.userChoice.then(function(choice){
+    if (choice && choice.outcome === "accepted"){ closeModal(); return; }
+    var s = $("install-steps-android"); if (s) s.style.display = "";
+    var b = $("install-now-btn"); if (b) b.style.display = "none";
+  }).catch(function(){});
+}
+/* العرض التلقائي مرة واحدة على الجهاز للي وصل من رابط الباركود — بيتسجل إنه اتعرض قبل ما يظهر */
+function maybeShowInstallCard(){
+  if (installIsStandalone()) return;
+  try {
+    if (localStorage.getItem("inv-install-card-seen") === "1") return;
+    localStorage.setItem("inv-install-card-seen", "1");
+  } catch(e){}
+  showInstallCard();
+}
 function renderGate(msg){
   screenName = "gate";
   /* شاشة الدخول نضيفة دايمًا: أي كروت إشعارات من جلسة شركة سابقة (وضع تجريبي أو غيره) بتتمسح ولا تفضل عايمة هنا */
@@ -1825,9 +1951,11 @@ function renderGate(msg){
     '<div style="display:flex;gap:12px;align-items:flex-start;margin-top:14px">' +
     '<div style="flex:1;min-width:0"><button type="button" class="ghost" style="width:100%;justify-content:center;border:2px dashed var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700;padding:11px 10px" onclick="openScanner(\'gate\')">📷 مسح باركود الشركة — دخول فوري</button>' +
     '<p class="small mut" style="text-align:center;margin:5px 0 0">وجّه الكاميرا لباركود شركتك اللي المشرف وريهولك — الكود هيتعبى ويدخلك على طول</p></div>' +
-    '<div style="width:124px;flex:none;text-align:center"><div id="gate-qr" class="gate-qrbox" role="img" aria-label="باركود الدخول للتطبيق"><img src="images/app-qr.png" alt="باركود الدخول للتطبيق" /></div>' +
-    '<p class="small" style="color:var(--accent);font-weight:700;margin:5px 0 0;line-height:1.55">باركود التطبيق — امسحه بكاميرا الموبايل يفتح التطبيق على طول</p></div></div>' +
+    '<div style="width:124px;flex:none;text-align:center"><button type="button" class="gate-qrbtn" onclick="openGateQrBig()" aria-label="تكبير باركود الدخول للتطبيق" title="تكبير باركود الدخول للتطبيق"><span id="gate-qr" class="gate-qrbox" role="img" aria-label="باركود الدخول للتطبيق"><img src="images/app-qr.png" alt="باركود الدخول للتطبيق" /></span></button>' +
+    '<p class="small" style="color:var(--accent);font-weight:700;margin:5px 0 0;line-height:1.55">باركود التطبيق — امسحه بكاميرا الموبايل يفتح التطبيق على طول</p>' +
+    '<p class="small mut" style="margin:2px 0 0;line-height:1.5">👆 دوس عليه عشان يكبر</p></div></div>' +
     '<p id="gate-qr-note" class="small" role="status" style="display:none;background:var(--accent-soft);color:var(--accent);font-weight:600;border-radius:10px;padding:7px 10px;text-align:center;margin:10px 0 0"></p>' +
+    (installIsStandalone() ? "" : '<div style="margin-top:14px"><button type="button" class="btn" style="width:100%" onclick="showInstallCard()">📲 ' + (langIsEn() ? "Install app" : "تثبيت التطبيق") + '</button><p class="small mut" style="text-align:center;margin:5px 0 0">' + (langIsEn() ? "Install it once and it sits on your home screen, opening as a full app with no browser" : "ثبّته مرة واحدة وهتلاقيه على شاشتك الرئيسية بيفتح كتطبيق كامل من غير متصفح") + '</p></div>') +
     '<button type="button" class="gate-reglink" onclick="openGateMore()">معندكش كود؟ سجّل شركتك</button></div>';
   /* كارت الإعلانات تحت كارت الدخول على طول — على الموبايل والديسكتوب زي بعض (بيتعبى من loadGateExtras، ومش بيظهر خالص لو مفيش إعلانات مفعّلة) */
   h += '<div id="gate-ads"></div>';
@@ -5578,12 +5706,14 @@ async function boot(){
         S = { company: uc };
         await loadState();
         render();
+        maybeShowInstallCard();
         return;
       }
       renderGate(errMsg(new Error(uc ? "شركة «" + uc.name + "» موقوفة حاليًا من صاحب التطبيق" : "الكود اللي في الرابط مش معروف — تأكد منه أو اكتب كود شركتك")));
     } catch(e){ renderGate(errMsg(e)); }
     var gci = $("gate-code"); if (gci) gci.value = urlCode;
     drawGateQr();
+    maybeShowInstallCard();
     return;
   }
   if (companyCode){
