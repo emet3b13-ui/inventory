@@ -136,7 +136,7 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
 input[type="checkbox"].big{width:20px;height:20px;accent-color:var(--accent)}
 .switchrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:14px}
 /* بوب أب الإشعارات على جنب الشاشة */
-.popups{position:fixed;bottom:64px;inset-inline-end:12px;z-index:85;display:flex;flex-direction:column;gap:8px;width:min(92vw,370px)}
+.popups{position:fixed;bottom:78px;inset-inline-end:12px;z-index:85;display:flex;flex-direction:column;gap:8px;width:min(92vw,370px)}
 .pop{ background:#fff;border:1px solid var(--border);border-inline-start:5px solid var(--accent);border-radius:14px;box-shadow:0 14px 34px rgba(60,30,0,.22);padding:10px 12px;font-size:14px;line-height:1.55}
 .pop.warn{border-inline-start-color:var(--warn)}
 .pop.danger{border-inline-start-color:var(--danger)}
@@ -231,7 +231,8 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
   .tabs{display:none!important}
   .usercard{display:none!important}
   .wm{display:none!important}
-  .popups{bottom:14px}
+  /* بوب أب القرارات على الموبايل: قاعد فوق زرار الدعم العائم بمسافة أمان (مكانه ١٨ + ارتفاعه ٤٨ + ١٢) — فعمره ما يغطي الزرار ولا يمنع الضغط عليه */
+  .popups{bottom:78px}
   /* غلاف الدخول: الدخول أول حاجة — اللوجو الصغير وخانة الكود وزر الدخول، والهيرو والسلايدشو على الديسكتوب بس */
   .gate-hero-zone{display:none!important}
   .gate-mbrand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
@@ -1007,6 +1008,14 @@ var EN = {
   "مساعد ذكي بيجاوبك على استخدام التطبيق": "An AI assistant that answers your app how-to questions",
   "محادثة جديدة": "New chat",
   "إغلاق الدعم الفني": "Close support",
+  "🧪 محادثة تجريبية — دي محادثة على جهازك بس، ورسايلك مش هتوصل للدعم الفني الحقيقي": "🧪 Demo conversation — this chat lives on your device only, and your messages won't reach real support",
+  "التوقيع مش اتحفظ — جرّب تاني، ولو المشكلة كملت كلّم صاحب التطبيق": "Your signature wasn't saved — try again, and if the problem persists, contact the app owner",
+  "🔑 نسيت الـ PIN؟ ابعتلي رابط إعادة تعيين على واتساب": "🔑 Forgot your PIN? Send me a reset link on WhatsApp",
+  "إعادة تعيين الرقم السري (PIN)": "Reset your PIN",
+  "إعادة التعيين والدخول": "Reset & sign in",
+  "الرقم السري الجديد (٤ أرقام)": "New PIN (4 digits)",
+  "أكّد الرقم السري": "Confirm the PIN",
+  "🔄 تحديث المخزن من الشيت — مطابقة بالكود (يحدّث الموجود ويضيف الجديد، والعدّ المسجّل يفضل زي ما هو)": "🔄 Update the warehouse from the sheet — match by code (updates existing items, adds new ones, recorded counts stay as they are)",
   "أهلًا بيك 👋 أنا مساعد الدعم الفني الذكي لتطبيق Inventory. اسألني عن أي حاجة في استخدام التطبيق — إضافة مخزن، العدّ، استيراد شيت، توزيع الأصناف، أو إصدار تقرير — وهجاوبك بخطوات واضحة حسب الشاشة اللي انت واقف عليها دلوقتي.": "Welcome 👋 I'm Inventory's AI support assistant. Ask me anything about using the app — adding a warehouse, counting, importing a sheet, distributing items, or issuing a report — and I'll answer with clear steps based on the screen you're on right now.",
   "موظف الدعم الفني": "Support agent",
   "المساعد الذكي": "AI assistant",
@@ -1593,6 +1602,27 @@ async function ldbRpc(name, args){
     ldbSave();
     return true;
   }
+  if (name === "request_pin_reset") {
+    /* إعادة تعيين الـ PIN في الديمو المحلي: رمز عشوائي بيتولّد على الجهاز، وبيتحفظ كبصمة بس مع وقت انتهاء ٣٠ دقيقة */
+    var m4 = memberById(args.p_member_id);
+    if (!m4 || m4.status !== "approved" || !m4.whatsapp) return "";
+    var bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
+    var tok = ""; bytes.forEach(function(b){ tok += ("0" + b.toString(16)).slice(-2); });
+    m4.pin_reset_token = await pinHash("pin-reset:" + tok);
+    m4.pin_reset_expires = Date.now() + 30 * 60 * 1000;
+    ldbSave();
+    return tok;
+  }
+  if (name === "reset_pin_by_token") {
+    var th = await pinHash("pin-reset:" + String(args.p_token || ""));
+    var m5 = null;
+    for (var ri = 0; ri < d.tables.members.length; ri++){ if (d.tables.members[ri].pin_reset_token && d.tables.members[ri].pin_reset_token === th) { m5 = d.tables.members[ri]; break; } }
+    if (!m5 || !m5.pin_reset_expires || m5.pin_reset_expires < Date.now()) return 0;
+    m5.pin = await pinHash(String(args.p_new_pin || ""));
+    m5.pin_reset_token = ""; m5.pin_reset_expires = 0;
+    ldbSave();
+    return m5.id;
+  }
   if (name === "register_member" || name === "seed_demo_member") {
     var nm = { company_id: cid, name: args.p_name || "", role: args.p_role || "counter", roles: args.p_roles || "[]", status: name === "seed_demo_member" ? "approved" : "pending", temporary: 0, title: "", warehouse_id: args.p_warehouse_id != null ? args.p_warehouse_id : null, whatsapp: args.p_whatsapp || "", pin: args.p_pin ? (await pinHash(String(args.p_pin))) : "", photo: args.p_photo || "", perm_overrides: "{}", created_at: Date.now() };
     var defs = ldbDefaults("members"); for (var dk in defs) if (nm[dk] === undefined) nm[dk] = defs[dk];
@@ -2035,6 +2065,9 @@ function extractGateCode(text){
 function codeFromUrl(){
   try { return extractGateCode(new URLSearchParams(location.search).get("code") || ""); } catch(e){ return ""; }
 }
+/* رمز إعادة تعيين الـ PIN الجاي في رابط الواتساب (?resetpin=) — بيتفتح بيه مودال تعيين PIN جديد أول ما شاشة اختيار العضو تظهر، وبيتنضّف من الرابط بعدها */
+var pendingResetToken = "";
+try { pendingResetToken = new URLSearchParams(location.search).get("resetpin") || ""; } catch(e){}
 /* ---------- نسخ ومشاركة لينك التطبيق ----------
    اللينك بيتبني من appEntryUrl: لو فيه كود شركة (مكتوب في خانة الدخول على الغلاف، أو كود
    الشركة المفتوحة حاليًا من تبويب «الشركة») بيتحط في اللينك ?code= فاللي يفتحه يدخل على نفس
@@ -2695,10 +2728,9 @@ function renderPicker(msg){
     '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
     '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
     '<label class="lbl" for="join-photo">صورتك الشخصية (اختيارية — بتظهر جنب اسمك في «أنت مين؟» والفريق وسجل العدّ والحضور، وبتتضغط تلقائيًا قبل الرفع)</label><input id="join-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" />' +
-    '<label class="lbl" for="join-pin">رقمك السري (PIN) — ٤ أرقام من اختيارك *</label>' + pinFieldHtml("join-pin", "letter-spacing:6px") +
-    '<p class="small mut">الرقم السري ده بتاعك لوحدك: هتستخدمه كل مرة تختار اسمك للدخول، ومن غيره محدش يقدر يدخل باسمك. بيتحفظ كبصمة مشفرة بس — الرقم نفسه مش بيتحفظ في أي مكان.</p>' +
+    '<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لمشرف الجرد للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
     '<div style="margin-top:10px"><button type="button" class="btn" onclick="joinTeam()">طلب الانضمام</button></div>' +
-    '<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة — بعد الموافقة اختر اسمك من القائمة فوق وادخل رقمك السري.</p></div>';
+    '<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة أو الرفض — من غير موافقته مفيش دخول، وبعد الموافقة اختر اسمك من القائمة فوق وعيّن رقمك السري الجديد.</p></div>';
   h += '<div class="rowflex">' + (approved.length ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') + '<button type="button" class="danger-btn" onclick="exitCompany()">خروج من الشركة</button></div>';
   h += '</div>';
   $("app").innerHTML = h;
@@ -2706,6 +2738,59 @@ function renderPicker(msg){
   applyLangChrome();
   arabizeFileInputs();
   navSync();
+  /* رابط إعادة تعيين الـ PIN وصل من الواتساب: افتح شاشة تعيين الرقم الجديد على طول ونضّف الرمز من الرابط */
+  if (pendingResetToken) {
+    var rt = pendingResetToken; pendingResetToken = "";
+    try { var cu = new URL(location.href); cu.searchParams.delete("resetpin"); history.replaceState(null, "", cu.toString()); } catch(e){}
+    setTimeout(function(){ openPinResetModal(rt); }, 60);
+  }
+}
+/* «نسيت الـ PIN»: بنطلب رمز إعادة تعيين من السيرفر (بيتحفظ كبصمة بس، صالح ٣٠ دقيقة ولمرة واحدة) ونبعت لينكه على واتساب الرقم المسجّل للعضو — الرابط بيفتح شاشة تعيين PIN جديد + تأكيد وبعدها دخول مباشر */
+async function forgotPinFlow(memberId){
+  var errEl = $("pin-gate-err");
+  function fail(t){ if (errEl) errEl.textContent = t; }
+  var m = S.members.find(function(x){ return x.id === memberId; });
+  if (!m) return;
+  if (!m.whatsapp) { fail("ملوش رقم واتساب مسجّل في الشركة — اطلب من مشرف الجرد يضيف رقمك أو يعيد تعيين رقمك السري من تبويب «الفريق»."); return; }
+  try {
+    var token = await sbRpc("request_pin_reset", { p_member_id: memberId });
+    if (!token) { fail("تعذّر تجهيز رابط إعادة التعيين — لو دي قاعدة بيانات جديدة، شغّل ملف supabase-migration-pin-reset.sql الأول (موجود في حزمة النشر من لوحة صاحب التطبيق)."); return; }
+    var digits = String(m.whatsapp).replace(/\D/g, "");
+    if (digits.charAt(0) === "0") digits = "2" + digits;
+    var link = appEntryUrl(S.company.code) + "&resetpin=" + token;
+    var textMsg = "نسيت الرقم السري (PIN) بتاعي في تطبيق Inventory لشركة «" + S.company.name + "». ده رابط إعادة تعيين الرقم السري (صالح ٣٠ دقيقة بس وبيتستخدم مرة واحدة): " + link;
+    window.open("https://wa.me/" + digits + "?text=" + encodeURIComponent(textMsg), "_blank");
+    closeModal();
+    setMsg(okMsg("✅ هيتفتح واتساب على رقمك المسجّل وفيه رابط إعادة التعيين — ابعته لنفسك وافتح الرابط وعيّن رقمًا سريًا جديدًا."));
+  } catch(e){ fail("تعذّر تجهيز رابط إعادة التعيين — جرّب تاني، ولو المشكلة كملت كلّم مشرف الجرد."); }
+}
+/* شاشة إعادة تعيين الـ PIN من رابط الواتساب: رقم جديد + تأكيد، وبعد الحفظ دخول مباشر باسم العضو */
+function openPinResetModal(token){
+  var h = '<h3 style="margin-top:0">🔑 إعادة تعيين الرقم السري (PIN)</h3>' +
+    '<p class="mut">عيّن رقمًا سريًا جديدًا من ٤ أرقام وأكّده — بعد الحفظ هتدخل باسمك على طول من غير خطوات زيادة.</p>' +
+    '<label class="lbl" for="pin-reset-1">الرقم السري الجديد (٤ أرقام)</label>' + pinFieldHtml("pin-reset-1", "font-size:20px;letter-spacing:8px") +
+    '<label class="lbl" for="pin-reset-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-reset-2", "font-size:20px;letter-spacing:8px") +
+    '<p id="pin-reset-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<div class="rowflex"><button type="button" class="btn" onclick="submitPinReset(\'' + token + '\')">إعادة التعيين والدخول</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
+  openModal(h);
+}
+async function submitPinReset(token){
+  var p1 = val("pin-reset-1"), p2 = val("pin-reset-2");
+  var errEl = $("pin-reset-err");
+  function fail(t){ if (errEl) errEl.textContent = t; }
+  if (!/^\d{4}$/.test(p1)) { fail("الرقم السري لازم يكون ٤ أرقام بالظبط."); return; }
+  if (p1 !== p2) { fail("الرقمان مش متطابقين — اكتب نفس الرقم في الخانتين."); return; }
+  try {
+    var mid = await sbRpc("reset_pin_by_token", { p_token: token, p_new_pin: p1 });
+    if (!mid) { fail("الرابط ده منتهي أو اتستخدم قبل كده — اطلب رابطًا جديدًا من «نسيت الـ PIN»."); return; }
+    await refresh(true);
+    var m = S.members.find(function(x){ return x.id === mid; });
+    if (!m) { closeModal(); setMsg(okMsg("✅ اتعيّن رقمك السري الجديد — اختر اسمك من القائمة وادخل برقمك الجديد.")); return; }
+    closeModal();
+    myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
+    setMsg(okMsg("✅ اتعيّن رقمك السري الجديد — أهلًا بيك يا " + m.name));
+    render();
+  } catch(e){ fail("تعذّرت إعادة التعيين — جرّب تاني."); }
 }
 /* اختيار اسم عضو للدخول بيعدّي على بوابة الرقم السري: العضو اللي له PIN لازم يدخله صح، واللي لسه معيّنش PIN بيعيّنه بنفسه هنا أول مرة */
 function pickUser(id){
@@ -2719,7 +2804,7 @@ function pickUser(id){
       : 'الدخول باسم «' + esc(m.name) + '» محمي برقمه السري الخاص — ادخل الـ PIN بتاعه عشان تكمل.') + '</p>' +
     '<label class="lbl" for="pin-gate-1">' + (setup ? "الرقم السري الجديد (٤ أرقام)" : "الرقم السري (٤ أرقام)") + '</label>' +
     pinFieldHtml("pin-gate-1", "font-size:20px;letter-spacing:8px") +
-    (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-gate-2", "font-size:20px;letter-spacing:8px") : '<p class="small mut">نسيت الرقم؟ اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
+    (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-gate-2", "font-size:20px;letter-spacing:8px") : '<p class="small mut">نسيت الرقم؟ <button type="button" class="linkbtn" style="font-weight:800" onclick="forgotPinFlow(' + m.id + ')">🔑 نسيت الـ PIN؟ ابعتلي رابط إعادة تعيين على واتساب</button><br>أو اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
     '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
     (S.company.code === "DEMO" ? '<p class="small" style="background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:10px;padding:7px 10px">🧪 الوضع التجريبي: الرقم السري (PIN) لكل الأعضاء هو <b dir="ltr">1234</b></p>' : '') +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
@@ -2760,8 +2845,8 @@ function enterBootstrap(){
 async function joinTeam(){
   var name = val("join-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسمك"))); return; }
-  var pin = val("join-pin");
-  if (!/^\d{4}$/.test(pin)) { setMsg(errMsg(new Error("عيّن رقمك السري (PIN): ٤ أرقام من اختيارك — هتستخدمه كل مرة تختار اسمك للدخول"))); return; }
+  /* طلب الانضمام من غير PIN: الرقم السري بيتعيّن إجباريًا بعد موافقة المشرف — العضو نفسه بيحدده ويأكّده عند أول دخول باسمه */
+  var pin = "";
   var roles = [];
   var boxes = document.querySelectorAll(".join-role");
   for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) roles.push(boxes[i].value);
@@ -2781,8 +2866,10 @@ async function joinTeam(){
       newId = await sbRpc("register_member", { p_name: name, p_role: roles[0], p_roles: JSON.stringify(roles), p_whatsapp: val("join-wa").trim(), p_pin: pin });
       if (photoKey && newId) { try { await sbUpdate("members", { id: "eq." + newId, company_id: "eq." + S.company.id }, { photo: photoKey }); } catch(e2){} }
     }
+    /* تأكيد إن العضو الجديد من غير PIN فعلًا: نسخ register_member الأقدم كانت بتحسب بصمة حتى للرقم الفاضي فتخلي العضو شكله «له رقم سري» وهو مقفول عليه — بنمسحها بدالة إعادة التعيين فيبقى جاهز يعيّن رقمه بنفسه بعد موافقة المشرف */
+    if (newId) { try { await sbRpc("reset_member_pin", { p_member_id: newId, p_pin: "" }); } catch(e3){} }
     await refresh(true);
-    renderPicker(okMsg("✅ اتبعت طلب انضمامك باسم «" + name + "» — استنى موافقة مشرف الجرد وبعدين اختر اسمك وادخل رقمك السري."));
+    renderPicker(okMsg("✅ اتبعت طلب انضمامك باسم «" + name + "» — استنى موافقة مشرف الجرد، وبعد الموافقة اختر اسمك وعيّن رقمك السري (PIN) الجديد وأكّده عشان تدخل."));
   } catch(e){ setMsg(errMsg(e)); }
 }
 
@@ -3116,22 +3203,38 @@ function panelHtml(){
 async function loadLiveChips(){
   var el = $("live-chips"); if (!el) return;
   function mirror(){ var elm = $("live-chips-m"); if (elm) elm.textContent = el.textContent; }
+  /* كاش يومي بمفتاح (التاريخ + المدينة): نتيجة API المواقيت والطقس بتتخزن لليوم كله، فالطلبات الخارجية بتتعمل مرة واحدة في اليوم بدل ما تتكرر مع كل تحديث للصفحة — و«الصلاة الجاية» بتتحسب من المواقيت المخزّنة حسب وقت العرض فتفضل صح طول اليوم */
+  var dayK = todayCairo();
+  function cacheGet(kind){ try { return JSON.parse(localStorage.getItem("inv-live-" + kind + "-" + dayK + "-Cairo") || "null"); } catch(e){ return null; } }
+  function cacheSet(kind, v){ try { localStorage.setItem("inv-live-" + kind + "-" + dayK + "-Cairo", JSON.stringify(v)); } catch(e){} }
+  var prayerText = "";
   try {
-    var d = todayCairo(); var p = d.split("-");
-    var r = await fetch("https://api.aladhan.com/v1/timingsByCity/" + p[2] + "-" + p[1] + "-" + p[0] + "?city=Cairo&country=Egypt&method=5");
-    var j = await r.json();
-    var t = j.data.timings;
+    var pdata = cacheGet("prayer");
+    if (!pdata || !pdata.timings) {
+      var p = dayK.split("-");
+      var r = await fetch("https://api.aladhan.com/v1/timingsByCity/" + p[2] + "-" + p[1] + "-" + p[0] + "?city=Cairo&country=Egypt&method=5");
+      var j = await r.json();
+      pdata = { timings: j.data.timings, hijri: j.data.date.hijri ? j.data.date.hijri.day + " " + j.data.date.hijri.month.ar + " " + j.data.date.hijri.year + "هـ" : "" };
+      cacheSet("prayer", pdata);
+    }
+    var t = pdata.timings;
     var names = [["Fajr","الفجر"],["Sunrise","الشروق"],["Dhuhr","الظهر"],["Asr","العصر"],["Maghrib","المغرب"],["Isha","العشاء"]];
     var now = new Date(); var cur = now.getHours() * 60 + now.getMinutes();
     var next = null;
     for (var i = 0; i < names.length; i++){ var tt = String(t[names[i][0]]).slice(0, 5).split(":"); var mins = Number(tt[0]) * 60 + Number(tt[1]); if (mins > cur) { next = names[i][1] + " " + String(t[names[i][0]]).slice(0, 5); break; } }
-    el.textContent = "🕌 الصلاة الجاية: " + (next || "الفجر بكرة") + " · " + (j.data.date.hijri ? j.data.date.hijri.day + " " + j.data.date.hijri.month.ar + " " + j.data.date.hijri.year + "هـ" : "");
-    mirror();
+    prayerText = "🕌 الصلاة الجاية: " + (next || "الفجر بكرة") + " · " + (pdata.hijri || "");
   } catch(e){}
+  el.textContent = prayerText;
+  mirror();
   try {
-    var wr = await fetch("https://api.open-meteo.com/v1/forecast?latitude=30.0444&longitude=31.2357&current=temperature_2m,weather_code");
-    var wj = await wr.json();
-    if (wj.current) { tempC = Math.round(wj.current.temperature_2m); el.textContent += " · 🌡️ القاهرة " + tempC + "°"; mirror(); }
+    var wdata = cacheGet("weather");
+    if (wdata && typeof wdata.tempC === "number") tempC = wdata.tempC;
+    else {
+      var wr = await fetch("https://api.open-meteo.com/v1/forecast?latitude=30.0444&longitude=31.2357&current=temperature_2m,weather_code");
+      var wj = await wr.json();
+      if (wj.current) { tempC = Math.round(wj.current.temperature_2m); cacheSet("weather", { tempC: tempC }); }
+    }
+    if (typeof tempC === "number") { el.textContent = (prayerText ? prayerText + " · " : "") + "🌡️ القاهرة " + tempC + "°"; mirror(); }
   } catch(e){}
 }
 async function setPaused(paused, reason){
@@ -3789,14 +3892,15 @@ async function onImportFile(file){
     var skipZero = $("imp-skipzero") && $("imp-skipzero").checked;
     var toImport = parsed.items.filter(function(i){ return !(skipZero && i.book_qty === 0); });
     var dupes = importDupeBarcodes(toImport);
-    importData = { kind: "items", rows: toImport, targetWh: whSel, dupes: dupes.length };
+    importData = { kind: "items", rows: toImport, targetWh: whSel, dupes: dupes.length, isTB: parsed.isTB };
     var totVal = toImport.reduce(function(sum, i){ return sum + i.close_value; }, 0);
     var totQty = toImport.reduce(function(sum, i){ return sum + i.book_qty; }, 0);
     var withBarcode = toImport.filter(function(i){ return i.barcode; }).length;
     box.innerHTML = '<div class="okmsg">' + (parsed.isTB ? '📌 الصيغة المعتمدة: ميزان مراجعة المخزون' : '📌 صيغة عامة') + ' — اتقرأ ' + parsed.items.length + ' صنف، وهيتم استيراد ' + toImport.length + ' صنف' + (skipZero ? ' (بعد تخطي أرصدة الصفر)' : '') + ' · إجمالي الكمية الدفترية ' + num(totQty) + ' · إجمالي القيمة ' + money(totVal) + (withBarcode ? ' · 🏷 ' + withBarcode + ' صنف جايين بباركود من الشيت' : '') + '</div>' +
       (dupes.length ? '<p class="warnmsg">⚠️ تنبيه تكرار باركود: ' + dupes.length + ' باركود مكرر (مربوط بصنف موجود أو متكرر في الشيت) — الأصناف دي هتتستورد من غير باركود، وكل باركود بيتربط بصنف واحد بس.</p>' : '') +
       '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>السعر</th><th>بيانات إضافية</th></tr></thead><tbody>' + toImport.slice(0, 8).map(function(i){ var extra = activityLabelS(i); var isDupe = dupes.indexOf(i) >= 0; return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + esc(i.name) + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + num(i.price) + '</td><td class="small">' + esc(extra) + (isDupe ? ' <span class="chip danger">⚠️ باركود مكرر — هيتلغي ربطه</span>' : '') + '</td></tr>'; }).join("") + '</tbody></table></div>' +
-      '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()">✅ تأكيد استيراد ' + toImport.length + ' صنف لمخزن «' + esc((whById(whSel) || {}).name || "") + '»</button></div>';
+      '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()">✅ تأكيد استيراد ' + toImport.length + ' صنف لمخزن «' + esc((whById(whSel) || {}).name || "") + '»</button></div>' +
+      (parsed.isTB ? '<div style="margin-top:8px"><button type="button" class="btn" style="background:var(--accent-deep)" onclick="confirmSyncSheet()">🔄 تحديث المخزن من الشيت — مطابقة بالكود (يحدّث الموجود ويضيف الجديد، والعدّ المسجّل يفضل زي ما هو)</button></div>' : '');
   } catch(e){ box.innerHTML = errMsg(e); }
 }
 async function confirmImport(){
@@ -3826,6 +3930,51 @@ async function confirmImport(){
     importData = null;
     logAudit("استيراد أصناف", "اتستورد " + rows.length + " صنف من ملف"); await refresh(true);
     setMsg(okMsg("📥 اتستورد " + rows.length + " صنف بنجاح" + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر (كل باركود لصنف واحد بس)" : "") + (stripped ? " — ملحوظة: حقول النشاط والباركود متخزنتش لأن ترحيل supabase-migration-activity-fields.sql لسه متشغّلش في قاعدة البيانات" : "")));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+/* تحديث المخزن كله من شيت الميزان (لايف): مطابقة بالكود مع أصناف المخزن المستهدف الحاليين — الموجود يتحدّث رصيده الدفتري وقيمته وسعر وحدته (قيمة الختامي ÷ كمية الختامي) وحركته من الشيت، والعدّ المسجّل والإسناد وسبب الفرق والباركود يفضلوا زي ما هم؛ والجديد في الشيت يتضاف للمخزن؛ واللي في المخزن ومش في الشيت يفضل زي ما هو من غير ما يتمسح */
+async function confirmSyncSheet(){
+  if (!importData) return;
+  var wh = importData.targetWh;
+  var bySku = {};
+  S.items.forEach(function(x){ if (x.warehouse_id === wh && x.sku) bySku[x.sku] = x; });
+  var toUpdate = [], toAdd = [];
+  importData.rows.forEach(function(i){ if (i.sku && bySku[i.sku]) toUpdate.push(i); else toAdd.push(i); });
+  var lim = planInfo(S.company).def.items;
+  if (S.company.id !== 1 && S.items.length + toAdd.length > lim) { setMsg(errMsg(new Error("التحديث هيعدي حد باقتك في الأصناف (" + num(lim) + ")"))); return; }
+  try {
+    var updated = 0;
+    for (var u = 0; u < toUpdate.length; u++){
+      var r = toUpdate[u], ex = bySku[r.sku];
+      await sbUpdate("items", { id: "eq." + ex.id, company_id: "eq." + S.company.id }, { name: r.name, unit: r.unit, book_qty: r.book_qty, price: r.price, open_qty: r.open_qty, open_value: r.open_value, in_qty: r.in_qty, in_value: r.in_value, out_qty: r.out_qty, out_value: r.out_value, close_value: r.close_value });
+      updated++;
+    }
+    var conflicts = 0;
+    if (toAdd.length){
+      var takenB = {};
+      S.items.forEach(function(x){ if (x.barcode) takenB[x.barcode] = true; });
+      var seenB = {};
+      var rows = toAdd.map(function(i){
+        var bc = i.barcode || "";
+        if (bc && (takenB[bc] || seenB[bc])) { conflicts++; bc = ""; }
+        else if (bc) seenB[bc] = true;
+        return { company_id: S.company.id, warehouse_id: wh, name: i.name, sku: i.sku, unit: i.unit, book_qty: i.book_qty, price: i.price, zone: i.zone || "", open_qty: i.open_qty, open_value: i.open_value, in_qty: i.in_qty, in_value: i.in_value, out_qty: i.out_qty, out_value: i.out_value, close_value: i.close_value, origin: "system", assigned_to: "", created_at: Date.now(),
+          common_name: i.common_name || "", expiry_date: i.expiry_date || "", category: i.category || "", size: i.size || "", color: i.color || "", season: i.season || "", fast_moving: i.fast_moving || 0,
+          oem_no: i.oem_no || "", alt_no: i.alt_no || "", car_model: i.car_model || "", car_years: i.car_years || "", vin: i.vin || "",
+          batch_no: i.batch_no || "", production_date: i.production_date || "", needs_fridge: i.needs_fridge || 0, controlled_drug: i.controlled_drug || 0, vital_drug: i.vital_drug || 0, min_qty: i.min_qty || 0, compat_alt: i.compat_alt || "", serial_no: i.serial_no || "", warranty_months: i.warranty_months || 0, barcode: bc };
+      });
+      var ACTF2 = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode"];
+      for (var st = 0; st < rows.length; st += 200){
+        var chunk = rows.slice(st, st + 200);
+        try { await sbInsert("items", chunk); }
+        catch(e1){ await sbInsert("items", chunk.map(function(r2){ var slim = {}; for (var k in r2) if (ACTF2.indexOf(k) < 0) slim[k] = r2[k]; return slim; })); }
+      }
+    }
+    var whName = (whById(wh) || {}).name || "";
+    importData = null;
+    logAudit("تحديث مخزن من شيت ميزان", "اتحدّث " + updated + " صنف واتضاف " + toAdd.length + " صنف جديد في مخزن «" + whName + "» بالمطابقة بالكود");
+    await refresh(true);
+    setMsg(okMsg("🔄 اتحدّث مخزن «" + whName + "» من الشيت: " + updated + " صنف اتحدّث بالمطابقة بالكود و" + toAdd.length + " صنف اتضاف جديد — الكميات الدفترية في العدّ والتقارير بقت مطابقة للشيت، والعدّ المسجّل قبل كده زي ما هو" + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر من الأصناف الجديدة" : "")));
   } catch(e){ setMsg(errMsg(e)); }
 }
 function parseArrivalsSheet(rows){
@@ -5189,13 +5338,15 @@ async function saveSignature(role){
   var c = $("sig-" + role); if (!c || !me) return;
   var blob = await new Promise(function(res){ c.toBlob(res, "image/png"); });
   if (!blob) { setMsg(errMsg(new Error("ارسم توقيعك الأول"))); return; }
+  /* الترتيب الآمن: ارفع الملف الجديد، احفظ صفّه الجديد، وبعدين بس امسح القديم — فلو الرفع أو الحفظ فشل (صلاحيات الحاوية أو الشبكة) التوقيع القديم يفضل موجود، والرسم يفضل على اللوحة زي ما هو عشان إعادة المحاولة من غير رسم تاني */
+  var oldSigs = S.signatures.filter(function(s){ return s.role === role; });
   try {
     var key = S.company.id + "/" + role + "-" + Date.now() + ".png";
     await sbUploadSignature(key, blob);
-    await sbDelete("signatures", { company_id: "eq." + S.company.id, role: "eq." + role });
     await sbInsert("signatures", [{ company_id: S.company.id, role: role, signer_name: me.name, blob_key: key, created_at: Date.now() }]);
+    for (var i = 0; i < oldSigs.length; i++) { try { await sbDelete("signatures", { id: "eq." + oldSigs[i].id, company_id: "eq." + S.company.id }); } catch(e2){} }
     await refresh(true); setMsg(okMsg("✍️ اتحفظ توقيعك على التقرير"));
-  } catch(e){ setMsg(errMsg(e)); }
+  } catch(e){ setMsg(errMsg(new Error("التوقيع مش اتحفظ — جرّب تاني، ولو المشكلة كملت كلّم صاحب التطبيق"))); }
 }
 async function removeSignature(role){
   try { await sbDelete("signatures", { company_id: "eq." + S.company.id, role: "eq." + role }); await refresh(true); setMsg(okMsg("اتحذف التوقيع")); } catch(e){ setMsg(errMsg(e)); }
@@ -5558,8 +5709,13 @@ function faqAnswer(text){
   return "تمام، وصلتني رسالتك 👍 جرب تسألني عن: الدخول بالكود، إضافة مخزن، استيراد شيت ميزان المراجعة، التوزيع، العدّ بالوزن، أسباب الفروقات، محضر الجرد Excel، الصلاحيات، أو الباقات. ولو محتاج بشر دوس «تحويل لموظف دعم فني» تحت.";
 }
 var supOpen = false, supConv = null, supMsgs = [], supStatus = "ai", supScope = "";
+/* الدعم الفني جوه الوضع التجريبي محلي بالكامل: الرسايل بتتخزن على جهاز الزائر بس في مفتاح تخزين منفصل، ومفيش أي طلب بيروح لقاعدة البيانات الحقيقية إطلاقًا — فمحادثات زوار الديمو ما تختلطش بمحادثات العملاء الحقيقيين */
+var DEMO_SUP_KEY = "inv-support-demo-local";
+function loadDemoSup(){ try { var d = JSON.parse(localStorage.getItem(DEMO_SUP_KEY) || "null"); if (d && d.msgs) return d; } catch(e){} return { msgs: [], status: "ai" }; }
+function saveDemoSup(d){ try { localStorage.setItem(DEMO_SUP_KEY, JSON.stringify(d)); } catch(e){} }
 function supStorageKey(){ return "inv-support-" + (S ? S.company.id : "gate"); }
 function loadSupConv(){
+  if (LOCAL_DEMO) { supConv = null; return; }
   try { supConv = JSON.parse(localStorage.getItem(supStorageKey()) || "null"); } catch(e){ supConv = null; }
 }
 async function sbSelectH(table, params, extraHeaders){
@@ -5580,6 +5736,7 @@ async function sbUpdateH(table, params, patch, extraHeaders){
 }
 function supHeaders(){ return supConv ? { "x-support-token": supConv.token } : {}; }
 async function ensureSupConv(){
+  if (LOCAL_DEMO) { supConv = { id: 0, token: "local-demo" }; return supConv; }
   if (supConv) return supConv;
   var token = ""; var bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
   for (var i = 0; i < bytes.length; i++) token += ("0" + bytes[i].toString(16)).slice(-2);
@@ -5592,6 +5749,7 @@ async function ensureSupConv(){
   return supConv;
 }
 async function loadSupThread(){
+  if (LOCAL_DEMO) { var dd = loadDemoSup(); supMsgs = dd.msgs; supStatus = dd.status; paintSupMsgs(); return; }
   if (!supConv) { supMsgs = []; return; }
   try {
     var conv = await sbSelectH("support_conversations", { select: "*", id: "eq." + supConv.id }, supHeaders());
@@ -5624,6 +5782,7 @@ function renderSupport(scope){
   root.innerHTML = '<div id="sup-backdrop" style="display:none;position:fixed;inset:0;z-index:65" onclick="closeSupport()"></div>' +
     '<button type="button" class="support-fab" onclick="toggleSupport()">💬 الدعم الفني</button>' +
     '<div class="support-panel" id="sup-panel" style="display:none"><div style="background:var(--accent);color:#fff;padding:12px 14px"><b>💬 الدعم الفني — Inventory</b><div class="small">مساعد ذكي بيجاوب فورًا، وتقدر تتحول لموظف دعم فني</div></div>' +
+    (LOCAL_DEMO ? '<div style="background:var(--warn-soft);color:#92400e;font-weight:700;font-size:13px;padding:8px 12px;text-align:center">🧪 محادثة تجريبية — دي محادثة على جهازك بس، ورسايلك مش هتوصل للدعم الفني الحقيقي</div>' : '') +
     '<div class="msgs" id="sup-msgs"></div>' +
     '<div style="padding:8px;border-top:1px solid var(--border)"><div class="rowflex" style="margin-bottom:8px">' +
     ["إزاي أضيف مخزن؟", "إزاي أستورد شيت الميزان؟", "إزاي أوزع الأصناف؟", "إزاي أعدّ بالوزن؟", "إزاي أصدّر محضر الجرد؟"].map(function(q){ return '<button type="button" class="qchip" onclick="quickSupport(this)">' + q + '</button>'; }).join("") + '</div>' +
@@ -5707,6 +5866,16 @@ async function sendSupport(){
   var inp = $("sup-input"); var text = inp ? inp.value.trim() : "";
   if (!text) return;
   inp.value = "";
+  if (LOCAL_DEMO) {
+    /* الوضع التجريبي: الرسالة والرد بيتخزنوا ويتعرضوا محليًا بس — صفر طلبات على قاعدة البيانات */
+    var dd2 = loadDemoSup();
+    dd2.msgs.push({ sender: "user", text: text, created_at: Date.now() });
+    dd2.msgs.push({ sender: "ai", text: faqAnswer(text), created_at: Date.now() });
+    saveDemoSup(dd2);
+    supMsgs = dd2.msgs; supStatus = dd2.status;
+    paintSupMsgs();
+    return;
+  }
   try {
     await ensureSupConv();
     await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "user", text: text, created_at: Date.now() }], supHeaders());
@@ -5719,6 +5888,14 @@ async function sendSupport(){
   } catch(e){ if (inp) inp.value = text; setMsg(errMsg(new Error("رسالة الدعم ماتبعتتش — اتأكد إن ملف SQL اتنفذ كامل (فيه جداول وصلاحيات الدعم) وإن الاتصال شغال"))); }
 }
 async function escalateSupport(){
+  if (LOCAL_DEMO) {
+    var dd3 = loadDemoSup();
+    dd3.msgs.push({ sender: "user", text: "طلب تحويل المحادثة لموظف دعم فني", created_at: Date.now() });
+    dd3.msgs.push({ sender: "ai", text: "🧪 في الوضع التجريبي مفيش تحويل لموظف دعم حقيقي — دي محادثة تجريبية على جهازك بس ومش هتوصل للدعم الفني. كمّل سؤالك هنا والمساعد الذكي هيجاوبك.", created_at: Date.now() });
+    saveDemoSup(dd3);
+    supMsgs = dd3.msgs; paintSupMsgs();
+    return;
+  }
   try {
     await ensureSupConv();
     await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "user", text: "طلب تحويل المحادثة لموظف دعم فني", created_at: Date.now() }], supHeaders());
@@ -5729,6 +5906,7 @@ async function escalateSupport(){
   } catch(e){ setMsg(errMsg(e)); }
 }
 function newSupport(){
+  if (LOCAL_DEMO) { try { localStorage.removeItem(DEMO_SUP_KEY); } catch(e){} supMsgs = []; supStatus = "ai"; paintSupMsgs(); return; }
   localStorage.removeItem(supStorageKey());
   supConv = null; supMsgs = []; supStatus = "ai";
   $("support-root").innerHTML = ""; $("support-root").dataset.scope = "";
@@ -5825,7 +6003,7 @@ returns bigint language plpgsql security definer set search_path = public as $$
 declare new_id bigint;
 begin
   insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
-  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), public.pin_digest(p_pin), (extract(epoch from now()) * 1000)::bigint)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), case when coalesce(p_pin, '') = '' then '' else public.pin_digest(p_pin) end, (extract(epoch from now()) * 1000)::bigint)
   returning id into new_id;
   return new_id;
 end $$;
@@ -5922,7 +6100,7 @@ returns bigint language plpgsql security definer set search_path = public as $$
 declare new_id bigint;
 begin
   insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
-  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), public.pin_digest(p_pin), (extract(epoch from now()) * 1000)::bigint)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), case when coalesce(p_pin, '') = '' then '' else public.pin_digest(p_pin) end, (extract(epoch from now()) * 1000)::bigint)
   returning id into new_id;
   return new_id;
 end $$;
@@ -5987,7 +6165,7 @@ returns bigint language plpgsql security definer set search_path = public as $$
 declare new_id bigint;
 begin
   insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, photo, created_at)
-  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), public.pin_digest(p_pin), coalesce(p_photo, ''), (extract(epoch from now()) * 1000)::bigint)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), case when coalesce(p_pin, '') = '' then '' else public.pin_digest(p_pin) end, coalesce(p_photo, ''), (extract(epoch from now()) * 1000)::bigint)
   returning id into new_id;
   return new_id;
 end $$;
@@ -6054,6 +6232,54 @@ create policy "signatures update" on storage.objects for update to anon, authent
 drop policy if exists "signatures delete" on storage.objects;
 create policy "signatures delete" on storage.objects for delete to anon, authenticated
   using (bucket_id = 'signatures' and (storage.foldername(name))[1] = public.req_company_id()::text);
+`;
+var PIN_RESET_MIGRATION_SQL = `-- ترحيل: «نسيت الـ PIN» برابط واتساب + إصلاح بصمة الرقم الفاضي عند تسجيل الانضمام — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
+-- بيضيف عمودي رمز إعادة التعيين (بتتحفظ بصمة الرمز بس — الرمز نفسه لا يُحفظ أبدًا — وصالح ٣٠ دقيقة ولمرة واحدة) ودالتين: request_pin_reset بترجع الرمز الخام مرة واحدة عشان يتبعت على واتساب العضو المسجّل، وreset_pin_by_token بتتحقق من الرمز ووقت انتهائه وبتعيّن الـ PIN الجديد. وكمان بيصلّح register_member بنسختيها: الرقم الفاضي كان بيتحسب له بصمة فيبان العضو الجديد «له رقم سري» وهو مقفول عليه — دلوقتي الرقم الفاضي بيتحفظ فاضي، فالعضو يعيّن رقمه بنفسه إجباريًا بعد موافقة المشرف. آمن للتشغيل المتكرر.
+alter table public.members add column if not exists pin_reset_token text not null default '';
+alter table public.members add column if not exists pin_reset_expires bigint not null default 0;
+create or replace function public.request_pin_reset(p_member_id bigint)
+returns text language plpgsql security definer set search_path = public as $$
+declare tok text; n int;
+begin
+  select encode(sha256(convert_to('pin-reset:' || p_member_id || ':' || extract(epoch from clock_timestamp())::text || ':' || random()::text, 'UTF8')), 'hex') into tok;
+  update public.members set pin_reset_token = encode(sha256(convert_to('pin-reset:' || tok, 'UTF8')), 'hex'), pin_reset_expires = (extract(epoch from now()) * 1000)::bigint + 1800000
+    where id = p_member_id and company_id = public.req_company_id() and status = 'approved' and whatsapp <> '';
+  get diagnostics n = row_count;
+  if n = 0 then return ''; end if;
+  return tok;
+end $$;
+create or replace function public.reset_pin_by_token(p_token text, p_new_pin text)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare mid bigint;
+begin
+  if coalesce(p_token, '') = '' or coalesce(p_new_pin, '') !~ '^\\d{4}$' then return 0; end if;
+  update public.members set pin = public.pin_digest(p_new_pin), pin_reset_token = '', pin_reset_expires = 0
+    where pin_reset_token = encode(sha256(convert_to('pin-reset:' || p_token, 'UTF8')), 'hex') and pin_reset_expires > (extract(epoch from now()) * 1000)::bigint
+  returning id into mid;
+  return coalesce(mid, 0);
+end $$;
+grant execute on function public.request_pin_reset(bigint) to anon, authenticated;
+grant execute on function public.reset_pin_by_token(text, text) to anon, authenticated;
+create or replace function public.register_member(p_name text, p_role text, p_roles text, p_whatsapp text, p_pin text)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), case when coalesce(p_pin, '') = '' then '' else public.pin_digest(p_pin) end, (extract(epoch from now()) * 1000)::bigint)
+  returning id into new_id;
+  return new_id;
+end $$;
+grant execute on function public.register_member(text, text, text, text, text) to anon, authenticated;
+create or replace function public.register_member(p_name text, p_role text, p_roles text, p_whatsapp text, p_pin text, p_photo text)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare new_id bigint;
+begin
+  insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, photo, created_at)
+  values (public.req_company_id(), p_name, p_role, p_roles, 'pending', 0, '', null, coalesce(p_whatsapp, ''), case when coalesce(p_pin, '') = '' then '' else public.pin_digest(p_pin) end, coalesce(p_photo, ''), (extract(epoch from now()) * 1000)::bigint)
+  returning id into new_id;
+  return new_id;
+end $$;
+grant execute on function public.register_member(text, text, text, text, text, text) to anon, authenticated;
 `;
 
 /* كلمة سر صاحب التطبيق بتفضل في جلسة المتصفح دي بس (sessionStorage) وبتتبعت في هيدر x-owner-pw، وقاعدة البيانات بتحسب بصمتها هناك للمقارنة — البصمة المخزّنة نفسها لا تُقرأ من أي عميل ولا تنفع وسيلة دخول */
@@ -6268,6 +6494,7 @@ async function renderOwnerPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-perms.sql\', MEMBER_PERMS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل صلاحيات الأعضاء الفردية والداشبورد التحليلية</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-activity-fields.sql\', ACTIVITY_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل حقول ملف النشاط وباركود الصنف</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-signatures-storage.sql\', SIGNATURES_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل التوقيعات الإلكترونية (الحاوية الخاصة)</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-pin-reset.sql\', PIN_RESET_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل نسيت الـ PIN (رابط واتساب) وإصلاح تسجيل الانضمام</button>' +
       '<button type="button" class="ghost" onclick="ownerDownloadConfig()">⬇️ supabase-config.js الحالي</button></div>' +
       '<p id="ow-zip-msg" class="small mut"></p>' : '<p class="mut small"><span>حزمة النشر الكاملة وخطوات النشر وروابط المشروع والريبو — دوس «المزيد» لعرض ملفات التنزيل والخطوات.</span></p>') + '</div>';
     h += '<div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ شاشة الدخول</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
@@ -6646,6 +6873,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-member-perms.sql", data: enc.encode(MEMBER_PERMS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-activity-fields.sql", data: enc.encode(ACTIVITY_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-signatures-storage.sql", data: enc.encode(SIGNATURES_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-pin-reset.sql", data: enc.encode(PIN_RESET_MIGRATION_SQL) });
   var fetched = 0;
   for (var i = 0; i < names.length; i++) {
     try { var r = await fetch(names[i]); if (r.ok) { files.push({ name: names[i], data: new Uint8Array(await r.arrayBuffer()) }); fetched++; } } catch(e){}
