@@ -63,7 +63,7 @@ th{color:var(--dim);font-size:13px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
 .tabs button{border:1px solid var(--border);background:#fff;border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px}
 .tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
-header.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--border);padding:10px 14px}
+header.top{position:fixed;top:0;inset-inline:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--border);padding:10px 14px}
 header.top .row{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header.top img.logo{height:44px;width:44px;border-radius:12px;object-fit:cover}
 .ticker{background:var(--accent);color:#fff;overflow:hidden;white-space:nowrap;border-radius:0}
@@ -120,6 +120,12 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
 .support-fab:active{cursor:grabbing}
 /* أثناء التمرير الزرار بيختفي بهدوء عشان ميغطيش آخر صف في القوايم، وبيرجع أول ما التمرير يقف — ومساحة الصفحة السفلية (padding في .wrap) بتضمن إن آخر عنصر يقدر يطلع فوق مكانه أصلًا */
 .support-fab.fab-hide{opacity:0;pointer-events:none;transform:translateY(16px)}
+/* زرار خروج ثابت (V19): ظاهر دائمًا بعد الدخول في أي تبويب وأي نشاط — بديل مضمون لما الهيدر يختفي بعد التمرير.
+   مكانه أسفل الطرف المقابل لزرار الدعم الفني (الدعم أسفل البداية = اليمين في RTL، والخروج أسفل النهاية = الشمال) فعمره ما يغطيه،
+   ولا يختفي أثناء التمرير زي زرار الدعم. ٤٤px مساحة لمس، فوق المحتوى وتحت النوافذ المنبثقة (z-index أقل من المودال ٩٠). */
+.exit-fab{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));inset-inline-end:14px;z-index:72;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--danger);color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:800;font-size:15px;box-shadow:0 10px 26px rgba(220,38,38,.4);cursor:pointer}
+.exit-fab:active{transform:scale(.97)}
+@media print{.exit-fab{display:none!important}}
 .support-panel{position:fixed;bottom:76px;inset-inline-start:14px;z-index:70;width:min(92vw,370px);height:min(70vh,540px);background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 20px 50px rgba(60,30,0,.25);display:flex;flex-direction:column;overflow:hidden}
 .support-panel .msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .msg{max-width:85%;border-radius:14px;padding:8px 12px;font-size:14px;line-height:1.6;white-space:pre-wrap}
@@ -319,7 +325,7 @@ try { uiLang = localStorage.getItem("inv-lang") === "en" ? "en" : "ar"; } catch(
 var screenName = "gate";
 function langIsEn(){ return uiLang === "en"; }
 var EN = {
-  "من ٣٠٠ ج/شهر — وأول ٦ شهور مجاناً للشركات الجديدة": "From EGP 300/month — and the first 6 months are free for new companies",
+  "مجاناً لمدة ١٨٠ يوم للشركات الجديدة": "Free for 180 days for new companies",
   "🧪 جرّب الوضع التجريبي — من غير تسجيل": "🧪 Try demo mode — no sign-up needed",
   "كلّمنا على واتساب": "Chat with us on WhatsApp",
   "المزيد ▾ — تسجيل شركة جديدة · لوحة صاحب التطبيق · تعليمات الاستخدام": "More ▾ — Register a new company · App owner panel · How to use",
@@ -1002,7 +1008,7 @@ var EN = {
   "← دخول": "← Enter",
   "كود الدخول:": "Access code:",
   "باقة الشركة:": "Company plan:",
-  "اختيار باقة مدفوعة بيُنهي التجربة فورًا، ورجوعها لـ«تجربة» بيبدأ تجربة جديدة ٦ شهور (١٨٠ يوم). الدفع السنوي: ادفع ١٠ شهور وخد ١٢ — شهرين هدية.": "Choosing a paid plan ends the trial immediately, and returning it to “Trial” starts a new 6-month trial (180 days). Yearly payment: pay for 10 months and get 12 — two months free.",
+  "اختيار باقة مدفوعة بيُنهي التجربة فورًا، ورجوعها لـ«تجربة» بيبدأ تجربة جديدة ٦ شهور (١٨٠ يوم).": "Choosing a paid plan ends the trial immediately, and returning it to “Trial” starts a new 6-month trial (180 days).",
   "قفل اللوحة": "Lock the panel",
   "الدعم الفني — مساعد ذكي": "Support — AI assistant",
   "الدعم الفني": "Support",
@@ -2467,7 +2473,7 @@ function renderGate(msg){
   /* على الموبايل: الدخول أول حاجة — لوجو صغير وكود الشركة وزر الدخول ولينك التسجيل، والهيرو بصوره على الديسكتوب بس */
   h += '<div class="gate-mbrand"><img src="icon-512.png" alt="Inventory" /><div><b style="font-size:22px">Inventory</b><div class="small mut">جرد المخازن والأصول السنوي — عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel</div></div></div>';
   h += '<div class="gate-hero-zone">' + gateHeroHtml() + gateChipsHtml() + '</div>';
-  h += '<p style="text-align:center;margin:0 auto 12px;width:fit-content;max-width:100%;background:var(--accent-soft);color:var(--accent);font-weight:800;border-radius:999px;padding:7px 16px;font-size:14px">من ٣٠٠ ج/شهر — وأول ٦ شهور مجاناً للشركات الجديدة</p>';
+  h += '<p style="text-align:center;margin:0 auto 12px;width:fit-content;max-width:100%;background:var(--accent-soft);color:var(--accent);font-weight:800;border-radius:999px;padding:7px 16px;font-size:14px">مجاناً لمدة ١٨٠ يوم للشركات الجديدة</p>';
   h += '<div id="flash">' + (msg || "") + '</div>';
   /* زرار الوضع التجريبي الكبير: فوق كارت الدخول مباشرة — أول زرار في الصفحة بعد العنوان، ظاهر من غير سكرول، ودوسة واحدة بتفتح التجربة بحساب «منى خالد» من غير تسجيل ولا PIN */
   h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%;background:#ea580c;font-size:17px;padding:14px 12px" onclick="enterDemo()">🧪 جرّب الوضع التجريبي — من غير تسجيل</button><p class="small mut" style="margin:6px 0 0">بيفتح شركة تجريبية جاهزة ويدخلك بحساب «منى خالد» على طول — جرّب كل حاجة براحتك وبيانات شركتك الحقيقية مش هتتأثر.</p></div>';
@@ -2509,6 +2515,7 @@ function renderGate(msg){
   applyLangChrome();
   navSync();
   drawGateQr();
+  syncTopPad();
 }
 /* كارت إعلانات الغلاف: إعلان واحد في المرة وبيتقلّب كل ٦ ثوانٍ لو فيه أكتر من إعلان مفعّل — ولو مفيش إعلانات مفعّلة الكارت مش بيظهر خالص */
 var gateAds = [];
@@ -2764,7 +2771,7 @@ function exitCompany(){
   clearCompanySession();
 }
 function adminBannerHtml(){
-  return '<div style="background:#7a1f1f;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:95;font-weight:800">🛡️ دخول أدمن — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' كدعم فني<span style="flex:1"></span><button type="button" class="btn" style="background:#fff;color:#7a1f1f" onclick="adminExitCompany()">خروج من الشركة والعودة للوحة الأدمن</button></div>';
+  return '<div style="background:#7a1f1f;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:800">🛡️ دخول أدمن — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' كدعم فني<span style="flex:1"></span><button type="button" class="btn" style="background:#fff;color:#7a1f1f" onclick="adminExitCompany()">خروج من الشركة والعودة للوحة الأدمن</button></div>';
 }
 function adminEnterPrompt(cid){
   openModal('<h3 style="margin-top:0">🚪 دخول مباشر كأدمن</h3><p class="small mut">هتدخل الشركة فوراً بدور مديرها كدعم فني — لازم باسورد الأدمن من جديد في كل دخول، والدخول بيتسجل في سجل تدقيق الشركة.</p><label class="lbl" for="admin-pw">باسورد الأدمن</label><input id="admin-pw" type="password" class="inp" autocomplete="current-password" placeholder="اكتب باسورد الأدمن" /><p id="admin-pw-err" class="small" style="color:var(--danger);font-weight:700"></p><div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="adminEnterCompany(' + cid + ')">دخول</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
@@ -2932,6 +2939,33 @@ window.addEventListener("popstate", function(e){
 });
 
 /* ---------- اختيار المستخدم (العضو) ---------- */
+/* تتبّع طلب الانضمام المعلّق (V19): بيتسجل على جهازك بعد إرسال الطلب، فلو رجعت بنفس الكود ونفس الاسم والطلب لسه معلق تشوف شاشة انتظار بدل نموذج جديد — وبتمنع الطلبات المكررة لنفس الاسم.
+   بيتمسح لوحده لما الطلب يتوافق عليه أو يترفض/يتشال (getPendingJoin بيتأكد من حالة العضو في قاعدة البيانات كل مرة). */
+function joinPendingKey(){ return "jrd-join-pending-" + (S && S.company ? S.company.id : 0); }
+function getPendingJoin(){
+  try {
+    var v = JSON.parse(localStorage.getItem(joinPendingKey()) || "null");
+    if (!v || !v.name) return null;
+    var m = (S.members || []).find(function(x){ return x.name === v.name; });
+    if (!m || m.status !== "pending") { try { localStorage.removeItem(joinPendingKey()); } catch(e){} return null; }
+    return { member: m, roles: v.roles || memberRoles(m), at: v.at || m.created_at };
+  } catch(e){ return null; }
+}
+function setPendingJoin(name, roles){ try { localStorage.setItem(joinPendingKey(), JSON.stringify({ name: name, roles: roles, at: Date.now() })); } catch(e){} }
+function clearPendingJoin(){ try { localStorage.removeItem(joinPendingKey()); } catch(e){} }
+async function refreshJoinStatus(){ await refresh(true); renderPicker(); }
+function joinWaitingHtml(pj){
+  var m = pj.member;
+  var approvedN = S.members.filter(function(x){ return x.status === "approved"; }).length;
+  return '<div class="card" style="border:2px solid var(--accent);text-align:center;padding:22px 16px"><div style="font-size:44px">⏳</div>' +
+    '<h2 style="margin:8px 0">✅ اتبعت طلب انضمامك</h2>' +
+    '<p style="font-size:17px;line-height:1.9;margin:6px 0">طلب انضمامك باسم <b>«' + esc(m.name) + '»</b> بدور <b>' + esc(rolesLabel(m)) + '</b> اتبعت لمشرف الجرد — مستني موافقته.</p>' +
+    '<p class="mut">بعد الموافقة ارجع بنفس كود الشركة، اختر اسمك من القائمة، وعيّن رقمك السري (PIN) بتاعك — من غير موافقة المشرف مفيش دخول.</p>' +
+    '<div class="rowflex" style="justify-content:center;margin-top:14px"><button type="button" class="btn" onclick="refreshJoinStatus()">🔄 تحديث الحالة</button>' +
+    '<button type="button" class="ghost" onclick="clearPendingJoin();renderPicker()">اطلب باسم تاني</button>' +
+    (approvedN ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') +
+    '<button type="button" class="danger-btn" onclick="exitCompany()">🚪 خروج لشاشة الدخول</button></div></div>';
+}
 function renderPicker(msg){
   screenName = "picker";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
@@ -2940,14 +2974,20 @@ function renderPicker(msg){
     h += '<div class="card" style="border-color:var(--ok);text-align:center"><h2 style="margin-top:0">🎉 اتسجلت شركتك بنجاح</h2><p class="mut">ده كود دخول شركتك — احفظه وشاركه مع فريقك (أو انسخه من هنا). أي حد معاه الكود يقدر يطلب الانضمام، والدخول الفعلي باسم وبرقم سري (PIN) وبموافقة المشرف.</p><p style="font-size:30px;font-weight:900;letter-spacing:2px;margin:8px 0" dir="ltr">' + esc(S.company.code) + '</p><div class="rowflex" style="justify-content:center"><button type="button" class="btn" onclick="copyCode()">📋 نسخ الكود</button><span id="copy-msg" class="small" style="color:var(--ok);font-weight:700"></span></div><p class="small mut" style="margin-top:10px">حمولة باركود الشركة (للطباعة والمسح من نسخة Hatch): <b dir="ltr">INVENTORY://company/' + esc(S.company.code) + '</b></p></div>';
     h += appLinkButtonsHtml(S.company.code, false);
   }
-  h += '<div class="card"><h2>👤 أنت مين؟</h2>';
-  if (approved.length){
-    h += '<div class="grid g2">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b>' + esc(m.name) + '</b><span class="chip">' + esc(rolesLabel(m)) + '</span>' + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + '</button>'; }).join("") + '</div>';
+  /* طلب انضمام معلق لنفس الاسم على الجهاز ده: شاشة انتظار واضحة بدل النموذج — ولو الطلب اتوافق عليه أو اتشال، getPendingJoin بتمسح التتبع ويرجع النموذج/القائمة عادي */
+  var pj = getPendingJoin();
+  if (pj){
+    h += joinWaitingHtml(pj);
   } else {
-    h += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
+  var pickCard = '<div class="card"><h2>👤 أنت مين؟</h2>';
+  if (approved.length){
+    pickCard += '<div class="grid g2">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b>' + esc(m.name) + '</b><span class="chip">' + esc(rolesLabel(m)) + '</span>' + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + '</button>'; }).join("") + '</div>';
+  } else {
+    pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
   }
-  h += '</div>';
-  h += '<div class="card"><h3>🙋 انضم لفريق الشركة</h3>' +
+  pickCard += '</div>';
+  /* كارت الانضمام بارز (V19): إطار برتقالي وعنوان موضح — وأول حاجة في الشاشة لما مفيش أعضاء معتمدين لسه (الانضمام هو الخطوة الأساسية)، وبعد قائمة الأسماء لما فيه معتمدين */
+  var joinCardHtml = '<div class="card" id="join-card" style="border:2px solid var(--accent)"><div style="background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:-4px -4px 10px"><b style="font-size:17px">🙋 انضم لفريق الشركة</b><div class="small mut">أول مرة تدخل بالكود ده؟ املأ بياناتك واطلب الانضمام — مشرف الجرد يوافق عليك، وبعدها تدخل باسمك ورقمك السري.</div></div>' +
     '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
     '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '</div>' +
     '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
@@ -2955,13 +2995,17 @@ function renderPicker(msg){
     '<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لمشرف الجرد للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
     '<div style="margin-top:10px"><button type="button" class="btn" onclick="joinTeam()">طلب الانضمام</button></div>' +
     '<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة أو الرفض — من غير موافقته مفيش دخول، وبعد الموافقة اختر اسمك من القائمة فوق وعيّن رقمك السري الجديد.</p></div>';
+  if (approved.length){ h += pickCard; h += joinCardHtml; } else { h += joinCardHtml; h += pickCard; }
   h += '<div class="rowflex">' + (approved.length ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') + '<button type="button" class="danger-btn" onclick="exitCompany()">خروج من الشركة</button></div>';
+  }
   h += '</div>';
+  h += exitFabHtml();
   $("app").innerHTML = h;
   renderSupport("gate");
   applyLangChrome();
   arabizeFileInputs();
   navSync();
+  syncTopPad();
   /* رابط إعادة تعيين الـ PIN وصل من الواتساب: افتح شاشة تعيين الرقم الجديد على طول ونضّف الرمز من الرابط */
   if (pendingResetToken) {
     var rt = pendingResetToken; pendingResetToken = "";
@@ -3075,7 +3119,12 @@ async function joinTeam(){
   var boxes = document.querySelectorAll(".join-role");
   for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) roles.push(boxes[i].value);
   if (!roles.length) roles = ["counter"];
-  if (S.members.some(function(m){ return m.name === name; })) { setMsg(errMsg(new Error("الاسم ده موجود في فريق الشركة بالفعل — اختر اسمك من القائمة لو أنت صاحبه"))); return; }
+  var existing = S.members.find(function(m){ return m.name === name; });
+  if (existing) {
+    /* نفس الاسم وطلبه لسه معلق: لا طلب مكرر — ورّيه شاشة الانتظار على طول (V19) */
+    if (existing.status === "pending") { setPendingJoin(name, memberRoles(existing)); renderPicker(); return; }
+    setMsg(errMsg(new Error("الاسم ده موجود في فريق الشركة بالفعل — اختر اسمك من القائمة لو أنت صاحبه"))); return;
+  }
   try {
     /* الصورة الشخصية اختيارية: بتترفع الأول لحاوية «photos» وبيتبعت مفتاحها مع طلب الانضمام — ولو الرفع فشل الطلب بيكمل من غير صورة */
     var photoKey = "";
@@ -3093,7 +3142,10 @@ async function joinTeam(){
     /* تأكيد إن العضو الجديد من غير PIN فعلًا: نسخ register_member الأقدم كانت بتحسب بصمة حتى للرقم الفاضي فتخلي العضو شكله «له رقم سري» وهو مقفول عليه — بنمسحها بدالة إعادة التعيين فيبقى جاهز يعيّن رقمه بنفسه بعد موافقة المشرف */
     if (newId) { try { await sbRpc("reset_member_pin", { p_member_id: newId, p_pin: "" }); } catch(e3){} }
     await refresh(true);
-    renderPicker(okMsg("✅ اتبعت طلب انضمامك باسم «" + name + "» — استنى موافقة مشرف الجرد، وبعد الموافقة اختر اسمك وعيّن رقمك السري (PIN) الجديد وأكّده عشان تدخل."));
+    /* بعد الإرسال: شاشة انتظار واضحة (V19) بدل إعادة النموذج — ولو العضو لسه مش باين في البيانات بعد التحديث، نرجع للرسالة القديمة */
+    var justAdded = S.members.find(function(m){ return m.name === name && m.status === "pending"; });
+    if (justAdded) { setPendingJoin(name, roles); renderPicker(); }
+    else renderPicker(okMsg("✅ اتبعت طلب انضمامك باسم «" + name + "» — استنى موافقة مشرف الجرد، وبعد الموافقة اختر اسمك وعيّن رقمك السري (PIN) الجديد وأكّده عشان تدخل."));
   } catch(e){ setMsg(errMsg(e)); }
 }
 
@@ -3340,6 +3392,13 @@ function arabizeFileInputs(){
     })(inp, note, isImg);
   }
 }
+/* الشريط العلوي ثابت (fixed) بدل sticky (V19) — الـ sticky كان بيختفي على موبايل حقيقي بعد التمرير (اتأكدنا من سكرين شوت: الهيدر مش باين خالص ومعاه زر القائمة ☰ والخروج)،
+   والـ fixed مربوط بالشاشة نفسها فلا يتأثر بأي حاوية أو تمرير. بنقيس ارتفاع الهيدر الفعلي بعد كل رسم ونضبط padding-top للصفحة قدّه عشان المحتوى ميتغطاش —
+   والارتفاع بيتغير (بانر تجريبي/أدمن، قائمة ☰ المفتوحة، موبايل/ديسكتوب)، فالقياس لازم يكون حي مش رقم ثابت. */
+function syncTopPad(){ try { var hd = document.querySelector("header.top"); document.body.style.paddingTop = hd ? hd.offsetHeight + "px" : ""; } catch(e){} }
+/* زرار الخروج الثابت (V19): يظهر في شاشات التطبيق بعد الدخول فقط — لا على شاشة الدخول العامة ولا في الوضع التجريبي (له زرار خروجه الخاص في البانر البرتقالي).
+   في وضع الأدمن exitCompany() بترجع للوحة صاحب التطبيق. */
+function exitFabHtml(){ if (LOCAL_DEMO) return ""; if (S && S.company && S.company.code === "DEMO") return ""; return '<button type="button" class="exit-fab noprint" onclick="exitCompany()" aria-label="خروج من الشركة">🚪 خروج</button>'; }
 function render(){
   if (!S) { renderGate(""); return; }
   screenName = "app";
@@ -3356,7 +3415,7 @@ function render(){
   var pct = items.length ? Math.round(counted / items.length * 100) : 0;
   var notifs = deriveNotifications();
   var unread = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
-  var h = (adminMode ? adminBannerHtml() : "") + '<header class="top">' + demoBannerHtml() + '<div class="row">';
+  var h = '<header class="top">' + (adminMode ? adminBannerHtml() : "") + demoBannerHtml() + '<div class="row">' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
     '<div style="min-width:0;overflow:hidden"><b style="font-size:18px;white-space:nowrap">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span><div class="small mut hidesm">Inventory · ' + counted + ' / ' + items.length + ' صنف اتعد (' + pct + '٪)</div></div>' +
@@ -3387,7 +3446,7 @@ function render(){
   if (ticks.length) h += '<div class="ticker"><div class="track">' + ticks.concat(ticks).map(function(t){ return '<span>' + esc(t) + '</span>'; }).join("") + '</div></div>';
   h += '<div class="wrap"><div id="flash"></div>';
   if (S.paused) h += '<div class="warnmsg">⏸️ الجرد متوقف مؤقتًا' + (S.pauseReason ? " — " + esc(S.pauseReason) : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + (hasPerm("pause") ? ' <button type="button" class="ghost" onclick="setPaused(false)">▶️ استئناف الجرد</button>' : "") + '</div>';
-  if (info.trialExpired) h += '<div class="err">🎁 انتهت التجربة المجانية (٦ شهور) لشركة «' + esc(c.name) + '» — تواصلوا مع صاحب التطبيق (Mahmoud Elalfy) لتفعيل باقة مدفوعة. أسعار الباقات: الأساسية ٣٠٠ ج/شهر · الاحترافية ٧٠٠ ج/شهر · الأعمال ١٥٠٠ ج/شهر — والدفع السنوي: ١٠ شهور بسعر ١٢ (شهرين هدية).</div>';
+  if (info.trialExpired) h += '<div class="err">🎁 انتهت التجربة المجانية لشركة «' + esc(c.name) + '» — تواصلوا مع صاحب التطبيق (Mahmoud Elalfy) لتفعيل باقة مدفوعة، وستُحدد الأسعار قريباً.</div>';
   else if (info.plan === "trial") h += '<div class="warnmsg">🎁 الباقة: تجربة مجانية — باقي ' + info.trialDaysLeft + ' يوم (حدودها: ' + info.def.warehouses + ' مخازن · ' + info.def.members + ' عضو · ' + num(info.def.items) + ' صنف)</div>';
   h += '<div class="card usercard" style="padding:10px 14px"><div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? '<b>' + esc(me.name) + '</b><span class="chip">' + esc(rolesLabel(me)) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
     '<span class="spacer"></span>' +
@@ -3398,7 +3457,7 @@ function render(){
     '<button type="button" class="danger-btn" onclick="exitCompany()">خروج</button></div></div>';
   h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + TABS.filter(function(t){ return t[2](); }).map(function(t){ var tr = TAB_TR[t[0]]; return '<button type="button" class="' + (tab === t[0] ? "on" : "") + '" onclick="goTab(\'' + t[0] + '\')"' + (tr ? ' data-tr="' + esc(tr[1]) + '" data-emoji="' + tr[0] + '"' : "") + '>' + t[1] + '</button>'; }).join("") + '</nav>';
   h += '<main id="view">' + panelHtml() + '</main>';
-  h += '</div><div id="printarea" class="printonly"></div>';
+  h += '</div>' + exitFabHtml() + '<div id="printarea" class="printonly"></div>';
   $("app").innerHTML = h;
   renderSupport("app");
   loadLiveChips();
@@ -3410,6 +3469,7 @@ function render(){
   maybeShowGuide();
   navSync();
   applyPendingWh();
+  syncTopPad();
 }
 function switchUser(){ myName = ""; me = null; bootstrapMode = false; localStorage.removeItem("inv-user"); render(); }
 function panelHtml(){
@@ -6359,9 +6419,9 @@ function companyHtml(){
   if (S.company.business_type === "gold" && (isGoldManager() || isGoldAccountant())) h += goldPricesHtml();
   h += '</div>';
   /* الباقة */
-  h += '<div class="card"><h3>💳 الباقة والحدود</h3><p>الباقة الحالية: <b>' + info.def.label + '</b>' + (info.plan === "trial" ? ' — باقي ' + info.trialDaysLeft + ' يوم' : ' — ' + info.def.priceMonthly + ' ج/شهر (الدفع السنوي: ' + (info.def.priceMonthly * 10) + ' ج = ١٠ شهور بسعر ١٢، شهرين هدية)') + '</p>' +
+  h += '<div class="card"><h3>💳 الباقة والحدود</h3><p>الباقة الحالية: <b>' + info.def.label + '</b>' + (info.plan === "trial" ? ' — باقي ' + info.trialDaysLeft + ' يوم' : ' — باقة مدفوعة — للأسعار تواصل مع صاحب التطبيق') + '</p>' +
     '<div class="grid g3"><div class="kpi"><b>' + S.warehouses.length + ' / ' + (info.def.warehouses >= 9999 ? "∞" : info.def.warehouses) + '</b><span>مخازن</span></div><div class="kpi"><b>' + S.members.filter(function(m){ return Number(m.temporary) !== 1; }).length + ' / ' + (info.def.members >= 9999 ? "∞" : info.def.members) + '</b><span>أعضاء (المساعدون المؤقتون بره الحد)</span></div><div class="kpi"><b>' + num(S.items.length) + ' / ' + (c.id === 1 ? "∞" : num(info.def.items)) + '</b><span>أصناف' + (c.id === 1 ? " — SIGMA أصنافها بلا حدود" : "") + '</span></div></div>' +
-    '<div class="rowflex" style="margin-top:10px">' + Object.keys(PLANS).map(function(k){ var p = PLANS[k]; return '<span class="chip' + (k === info.plan ? "" : " grey") + '">' + (k === "trial" ? "🎁 " : "💳 ") + p.label + ': ' + (p.priceMonthly === 0 ? "مجانًا ٦ شهور" : p.priceMonthly + " ج/شهر") + '</span>'; }).join("") + '</div>' +
+    '<div class="rowflex" style="margin-top:10px">' + Object.keys(PLANS).map(function(k){ var p = PLANS[k]; return '<span class="chip' + (k === info.plan ? "" : " grey") + '">' + (k === "trial" ? "🎁 تجربة مجانية — مجانًا ١٨٠ يوم" : "💳 " + p.label) + '</span>'; }).join("") + '</div>' +
     '<p class="small mut">تغيير الباقة بيتم من صاحب التطبيق (Mahmoud Elalfy) — بياناتك محفوظة مهما كانت الباقة.</p></div>';
   /* باركود الشركة: حمولة الدخول الفوري — في النسخة الثابتة بتظهر كنص واضح للنسخ والطباعة */
   h += '<div class="card"><h3>📷 باركود الشركة — دخول فوري</h3><p class="small mut">وري الباركود ده لأي حد من فريقك (أو اطبعه وعلّقه في المخزن): أي عضو يقدر يمسحه من زر المسح في شاشة الدخول فيتعبى كود شركتك ويدخل على طول — من غير ما يكتب الكود بإيده.</p>' +
@@ -6601,7 +6661,7 @@ var SUPPORT_FAQ = [
   [["مش لاقي", "تعريف", "صوره صنف", "مش عارف"], "لو شايف صنف ومش عارف اسمه على السيستم: من تبويب «العدّ» في قسم «تعريف صنف بالصورة» صوّره وابعت الطلب — الرد بيجيلك بالاسم والكود والمكان وبيتربط بالصنف وصورته بتبقى صورة الصنف."],
   [["محضر", "تقرير", "تصدير", "طباعه"], "من تبويب «التقارير»: التقرير النهائي، تقرير المراجع الخارجي، الراكدة والتالفة، قيود التسوية المحاسبية، وزر «تصدير محضر الجرد Excel» بيطلع الملف بنفس أعمدة ملفك المرجعي (٢١ عمود) مع أقسام «اضافة جديدة» و«لم يتم الإضافة» وشيت ملخص. التوقيعات الإلكترونية من أسفل التقرير النهائي."],
   [["صلاحي", "دور", "مشرف", "محاسب", "امين", "عداد", "رئيس"], "الأدوار الستة: رئيس مجلس الإدارة والمدير المالي (متابعة وتقارير واعتماد، من غير عدّ ولا تعديل)، المحاسب (بيعدّ + تقارير)، مشرف الجرد (كل الإدارة)، أمين المخزن (مخزنه بس)، العدّاد (أصنافه المُسندة بس). العضو يقدر يجمع أكتر من دور، والصلاحيات التفصيلية بتتعدل من تبويب «الصلاحيات»."],
-  [["باقه", "سعر", "اشتراك", "تجربه"], "التجربة المجانية ٦ شهور (١٨٠ يوم). الباقات: الأساسية ٣٠٠ ج/شهر، الاحترافية ٧٠٠ ج/شهر، الأعمال ١٥٠٠ ج/شهر — والدفع السنوي ١٠ شهور بسعر ١٢ (شهرين هدية). تفعيل الباقات المدفوعة بيتم من صاحب التطبيق."],
+  [["باقه", "سعر", "اشتراك", "تجربه"], "التجربة المجانية ١٨٠ يوم. أسعار الباقات لم تُحدد بعد — تفعيل الباقات المدفوعة بيتم من صاحب التطبيق."],
   [["وصل", "اذن اضافه", "اثناء الجرد"], "بضاعة وصلت أثناء الجرد: من تبويب «المخازن والأصناف» ارفع شيت إذن الإضافة — صنف جديد بيبقى «اضافة جديدة»، وكود موجود لنفس الصنف بيزوّد دفتريه، وكود صنف تاني بيترفض."],
   [["تثبيت", "موبايل", "ابلكيشن", "تطبيق"], "تثبيت التطبيق: افتح الرابط على الموبايل ومن متصفح كروم اختر «تثبيت التطبيق / Add to Home Screen» — هيظهر بأيقونة Inventory ويشتغل بملء الشاشة."],
   [["حضور", "انصراف"], "الحضور: من تبويب «الفريق» سجّل حضورك بالموقع عند وصول المخزن وانصرافك عند المغادرة — السجل بيظهر للمشرف بالوقت والموقع."],
@@ -6723,6 +6783,8 @@ window.addEventListener("scroll", function(){
   if (fabScrollTimer) clearTimeout(fabScrollTimer);
   fabScrollTimer = setTimeout(function(){ var f2 = document.querySelector(".support-fab"); if (f2) f2.classList.remove("fab-hide"); }, 700);
 }, { passive: true });
+/* تغيير مقاس الشاشة (تدوير الموبايل) بيغيّر ارتفاع الهيدر الثابت — نعيد قياسه (V19) */
+window.addEventListener("resize", function(){ if (document.querySelector("header.top")) syncTopPad(); });
 function supFabPos(){ try { var v = JSON.parse(localStorage.getItem("jrd-support-fab-pos") || "null"); return v && isFinite(v.x) && isFinite(v.y) ? v : null; } catch(e){ return null; } }
 function positionSupPanel(){
   var p = $("sup-panel"); if (!p) return;
