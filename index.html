@@ -2497,7 +2497,7 @@ function renderGate(msg){
   /* على الموبايل باقي الأقسام في «المزيد» مقفول — وعلى الديسكتوب ظاهرة على طول */
   h += '<button type="button" class="ghost gate-more-btn" id="gate-more-btn" onclick="toggleGateMore()" aria-expanded="false">المزيد ▾ — تسجيل شركة جديدة · لوحة صاحب التطبيق · تعليمات الاستخدام</button>';
   h += '<div class="gate-more" id="gate-more">';
-  h += '<div class="card"><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٦ شهور (١٨٠ يوم)، ويتولد لها كود دخول خاص بيها.</p>' +
+  h += '<div class="card"><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٦ شهور (١٨٠ يوم)، ويتولد لها كود دخول خاص بيها — وبعد التسجيل بتستنى تفعيل صاحب التطبيق قبل ما فريقها يقدر يدخل.</p>' +
     '<label class="lbl" for="reg-name">اسم الشركة</label><input id="reg-name" class="inp" maxlength="80" />' +
     '<label class="lbl" for="reg-type">نوع النشاط</label><select id="reg-type" class="inp">' + BUSINESS_TYPES.map(function(b){ return '<option value="' + b[0] + '">' + b[1] + '</option>'; }).join("") + '</select>' +
     '<label class="switchrow"><input type="checkbox" id="reg-public" class="big" /> ظهور اسم الشركة وشعارها في قسم «الشركات المسجلة معانا» على غلاف الدخول (اختياري — مش بيظهر إلا لو فعّلته بنفسك)</label>' +
@@ -2744,16 +2744,12 @@ async function registerCompany(){
   companyCode = code;
   try {
     /* الإدخال بـ return=minimal (داخل sbInsert) لأن قراءة الصف راجع بتفشل 401 على companies — بعد الإدخال بنقرا الشركة من جديد بالكود اللي اتولّد */
-    await sbInsert("companies", [{ name: name, code: code, business_type: val("reg-type"), show_public: $("reg-public").checked ? 1 : 0, accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: Date.now() + TRIAL_DAYS * 86400000, help_recipients: "[]", created_at: Date.now() }]);
+    /* اعتماد إداري (V20): الشركة الجديدة بتتسجل غير مفعّلة (active: 0) ومبتدخلش فوراً — صاحب التطبيق يفعّلها من لوحته، وبعدها صاحبها يدخل بالكود ويقدّم طلب انضمام بحسابه */
+    await sbInsert("companies", [{ name: name, code: code, business_type: val("reg-type"), show_public: $("reg-public").checked ? 1 : 0, accent_color: "#c2410c", active: 0, plan: "trial", trial_ends_at: Date.now() + TRIAL_DAYS * 86400000, help_recipients: "[]", created_at: Date.now() }]);
     var rows = await sbSelect("companies", { select: "*", code: "eq." + code });
     if (!rows[0]) throw new Error("اتسجلت الشركة لكن مقدرناش نقراها — جرّب تدخل بالكود: " + code);
-    localStorage.setItem("inv-code", code);
-    justReg = code;
-    S = { company: rows[0] };
-    showLoader("data");
-    await loadState();
-    render();
-    setMsg(okMsg("🎉 اتسجلت شركة «" + name + "» — كود الدخول بتاعها: " + code + " — احفظه وشاركه مع فريقك. تجربتك المجانية ٦ شهور (١٨٠ يوم)."));
+    companyCode = "";
+    renderGate(okMsg("🎉 اتسجلت شركة «" + name + "» — كود الدخول: " + code + " — احفظه. الشركة مستنية تفعيل صاحب التطبيق، وبعد التفعيل ادخل بالكود وقدّم طلب انضمام بحسابك."));
   } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
 function clearCompanySession(){
@@ -7299,7 +7295,7 @@ var ownerConvs = [];
 var ownerOpenConvId = null;
 var ownerOpenMsgs = [];
 /* طيّ أقسام لوحة صاحب التطبيق: كل قسم بيبدأ مطوي — عنوانه وسطر ملخص صغير وزرار «المزيد» بس — عشان الصفحة متبقاش طويلة، وحالة فتح/طيّ كل قسم بتتحفظ على الجهاز في localStorage وترجع زي ما كانت لما اللوحة تتفتح تاني */
-var OWNER_SECTION_IDS = ["companies", "members", "analytics", "ads", "support", "deploy"];
+var OWNER_SECTION_IDS = ["notifs", "companies", "members", "analytics", "ads", "support", "deploy"];
 var ownerSections = {};
 try {
   var ownerSecRaw = localStorage.getItem("inventory-owner-sections");
@@ -7310,8 +7306,8 @@ try {
 } catch(e){ ownerSections = {}; }
 function ownerSecOpen(id){ return ownerSections[id] === true; }
 function ownerSecStore(){ try { localStorage.setItem("inventory-owner-sections", JSON.stringify(ownerSections)); } catch(e){} }
-function ownerSecToggle(id){ ownerSections[id] = ownerSections[id] !== true; ownerSecStore(); renderOwnerPanel(); }
-function ownerSecSetAll(open){ OWNER_SECTION_IDS.forEach(function(id){ ownerSections[id] = open; }); ownerSecStore(); renderOwnerPanel(); }
+function ownerSecToggle(id){ ownerSections[id] = ownerSections[id] !== true; ownerSecStore(); if (id === "notifs" && ownerSections[id]) ownerMarkNotifsRead(); renderOwnerPanel(); }
+function ownerSecSetAll(open){ OWNER_SECTION_IDS.forEach(function(id){ ownerSections[id] = open; }); ownerSecStore(); if (open) ownerMarkNotifsRead(); renderOwnerPanel(); }
 function ownerFoldBtn(id){
   var open = ownerSecOpen(id);
   return '<button type="button" class="ghost" aria-expanded="' + (open ? "true" : "false") + '" onclick="ownerSecToggle(\'' + id + '\')">' + (open ? "طيّ ▲" : "المزيد ▼") + '</button>';
@@ -7326,9 +7322,17 @@ function ownerHeaders(extra){
 }
 async function obFetch(path, opts){
   opts = opts || {};
-  var res = await fetch(REST + path, { method: opts.method || "GET", headers: ownerHeaders(opts.prefer ? { "Prefer": opts.prefer } : null), body: opts.body ? JSON.stringify(opts.body) : undefined });
-  if (!res.ok) throw await apiErr(res);
-  var t = await res.text(); return t ? JSON.parse(t) : [];
+  /* مهلة 15 ثانية (V20): أي طلب متعطل بيفشل بسرعة برسالة واضحة بدل ما يعلّق اللوحة على التحميل للأبد */
+  var ctrl = null, timer = null;
+  try { ctrl = new AbortController(); timer = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 15000); } catch(e){ ctrl = null; }
+  try {
+    var res = await fetch(REST + path, { method: opts.method || "GET", headers: ownerHeaders(opts.prefer ? { "Prefer": opts.prefer } : null), body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ctrl ? ctrl.signal : undefined });
+    if (!res.ok) throw await apiErr(res);
+    var t = await res.text(); return t ? JSON.parse(t) : [];
+  } catch(e){
+    if (e && e.name === "AbortError") throw new Error("انتهت مهلة الطلب (15 ثانية) — اتأكد من النت وحاول تاني");
+    throw e;
+  } finally { if (timer) clearTimeout(timer); }
 }
 function obSelect(table, params){ return obFetch("/" + table + qs(params || { select: "*" })); }
 /* إدخالات جداول الدعم من لوحة صاحب التطبيق بـ return=minimal برضه: قراءة الصف راجع بتفشل 401 على support_conversations/support_messages زي ما هي في sbInsert */
@@ -7336,12 +7340,15 @@ function obInsert(table, rows){ return obFetch("/" + table, { method: "POST", pr
 function obUpdate(table, params, patch){ return obFetch("/" + table + qs(params), { method: "PATCH", prefer: "return=representation", body: patch }); }
 function obDelete(table, params){ return obFetch("/" + table + qs(params), { method: "DELETE" }); }
 async function obCount(table, cid){
+  /* مهلة 15 ثانية (V20) زي obFetch — العدّاد المتعطل بيرجع 0 بدل ما يعلّق اللوحة */
+  var ctrl = null, timer = null;
+  try { ctrl = new AbortController(); timer = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 15000); } catch(e){ ctrl = null; }
   try {
-    var res = await fetch(REST + "/" + table + "?select=id&company_id=eq." + cid, { headers: ownerHeaders({ "Prefer": "count=exact", "Range": "0-0" }) });
+    var res = await fetch(REST + "/" + table + "?select=id&company_id=eq." + cid, { headers: ownerHeaders({ "Prefer": "count=exact", "Range": "0-0" }), signal: ctrl ? ctrl.signal : undefined });
     if (!res.ok) return 0;
     var parts = (res.headers.get("content-range") || "").split("/");
     return parts[1] ? Number(parts[1]) : 0;
-  } catch(e){ return 0; }
+  } catch(e){ return 0; } finally { if (timer) clearTimeout(timer); }
 }
 /* حقل كلمة سر مع زر عين 👁️ للإظهار/الإخفاء أثناء الكتابة: الزر على الطرف الشمال جوه حاوية relative، والحقل له padding-left واسع فالأيقونة لا تغطي الحروف أبدًا */
 function pwFieldHtml(id, label, autocomplete){
@@ -7418,43 +7425,88 @@ async function ownerLogin(){
 }
 function ownerLogout(){
   ownerPw = ""; try { sessionStorage.removeItem("inv-owner-pw"); } catch(e){}
-  ownerOpenConvId = null; ownerConvs = []; ownerOpenMsgs = [];
+  ownerOpenConvId = null; ownerConvs = []; ownerOpenMsgs = []; ownerCache = null;
   /* خروج صريح من اللوحة: بيرجّع سجل التنقّل لنقطة البداية فزر الرجوع بعده بيخرج من التطبيق بدل ما يرجّع للوحة */
   navExitFlag = true;
   renderGate("");
 }
-async function renderOwnerPanel(){
+/* كاش بيانات لوحة صاحب التطبيق (V20): فتح/طيّ الأقسام وفتح المحادثات بيترسم من الكاش فوراً من غير شبكة؛ الجلب من الشبكة بس في أول تحميل أو بزرار «🔄 تحديث» أو بعد تعديل فعلي (تفعيل شركة، تغيير باقة، حفظ إعلان، رد دعم...). */
+var ownerCache = null;
+async function obSelectSafe(table, params){ try { return await obSelect(table, params); } catch(e){ return []; } }
+async function ownerFetchAll(){
+  var head = await Promise.all([
+    obSelect("companies", { select: "*", order: "id.asc" }),
+    obSelect("gate_ads", { select: "*", order: "sort_order.asc,id.asc" }),
+    obSelect("support_conversations", { select: "*", status: "in.(escalated,answered)", order: "updated_at.desc", limit: "100" })
+  ]);
+  var companies = head[0], ads = head[1], convs = head[2];
+  /* العدّادات الأربعة لكل شركة بالتوازي بدل المتتالي */
+  var countsArr = await Promise.all(companies.map(function(c0){
+    return Promise.all([obCount("warehouses", c0.id), obCount("members", c0.id), obCount("items", c0.id), obCount("assets", c0.id)]).then(function(v){ return { id: c0.id, w: v[0], m: v[1], i: v[2], a: v[3] }; });
+  }));
+  var counts = {}; countsArr.forEach(function(r){ counts[r.id] = { w: r.w, m: r.m, i: r.i, a: r.a }; });
+  /* الجداول السبعة بالتوازي — أي جدول قراءته مرفوضة بيتسيب فاضي زي قبل كده */
+  var t = await Promise.all([
+    obSelectSafe("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,photo,perm_overrides,created_at", order: "id.asc" }),
+    obSelectSafe("warehouses", { select: "id,company_id,name,status,planned_date,started_at", order: "id.asc" }),
+    obSelectSafe("role_permissions", { select: "company_id,role,perms" }),
+    obSelectSafe("items", { select: "id,company_id,warehouse_id,name,sku,book_qty,counted_qty,counted_at,diff_pending,diff_reason,diff_permit_no" }),
+    obSelectSafe("issues", { select: "id,company_id,title,item_name,reported_by,resolved,created_at", order: "id.asc" }),
+    obSelectSafe("help_requests", { select: "id,company_id,item_name,requested_by,note,status,created_at", order: "id.asc" }),
+    obSelectSafe("assets", { select: "id,company_id,status" })
+  ]);
+  return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6] };
+}
+function ownerShellHtml(){
+  return '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق <span id="owner-notif-badge"></span></h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
+}
+async function renderOwnerPanel(force){
   screenName = "ownerpanel";
   var app = $("app");
-  app.innerHTML = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
+  if (!$("owner-body")) app.innerHTML = ownerShellHtml();
   renderSupport(null);
   navSync();
+  if (ownerCache && !force) { ownerPaintPanel(); return; }
+  if (ownerCache && force) {
+    /* تحديث بعد تعديل فعلي: البيانات القديمة تفضل ظاهرة لحد ما الجلب الجديد يخلص — مفيش رسالة تحميل */
+    try { ownerCache = await ownerFetchAll(); if (screenName === "ownerpanel") ownerPaintPanel(); }
+    catch(e){ setMsg(errMsg(e)); }
+    return;
+  }
+  /* أول تحميل بس هو اللي يعرض رسالة التحميل */
+  var b0 = $("owner-body"); if (b0) b0.innerHTML = '<p class="mut">جارٍ تحميل بيانات اللوحة…</p>';
   try {
-    var companies = await obSelect("companies", { select: "*", order: "id.asc" });
-    var counts = {};
-    for (var ci = 0; ci < companies.length; ci++) {
-      var c0 = companies[ci];
-      counts[c0.id] = { w: await obCount("warehouses", c0.id), m: await obCount("members", c0.id), i: await obCount("items", c0.id), a: await obCount("assets", c0.id) };
-    }
-    var ads = await obSelect("gate_ads", { select: "*", order: "sort_order.asc,id.asc" });
-    ownerConvs = await obSelect("support_conversations", { select: "*", status: "in.(escalated,answered)", order: "updated_at.desc", limit: "100" });
-    /* بيانات قسمي صلاحيات الأعضاء والداشبورد التحليلية: بتتقرأ بسياسات صاحب التطبيق (ترحيل member-perms) — أي قراءة بتترفض (الترحيل لسه متشغّلش) بتتسيب فاضية والقسمين بيعرضوا ملحوظة الترحيل بدل ما اللوحة كلها تقع */
-    var owMembers = [], owWarehouses = [], owRolePerms = [], owItems = [], owIssues = [], owHelp = [], owAssets = [];
-    try { owMembers = await obSelect("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,photo,perm_overrides,created_at", order: "id.asc" }); } catch(e){}
-    try { owWarehouses = await obSelect("warehouses", { select: "id,company_id,name,status,planned_date,started_at", order: "id.asc" }); } catch(e){}
-    try { owRolePerms = await obSelect("role_permissions", { select: "company_id,role,perms" }); } catch(e){}
-    try { owItems = await obSelect("items", { select: "id,company_id,warehouse_id,name,sku,book_qty,counted_qty,counted_at,diff_pending,diff_reason,diff_permit_no" }); } catch(e){}
-    try { owIssues = await obSelect("issues", { select: "id,company_id,title,item_name,reported_by,resolved,created_at", order: "id.asc" }); } catch(e){}
-    try { owHelp = await obSelect("help_requests", { select: "id,company_id,item_name,requested_by,note,status,created_at", order: "id.asc" }); } catch(e){}
-    try { owAssets = await obSelect("assets", { select: "id,company_id,status" }); } catch(e){}
-    ownerMembersData = owMembers.length || owWarehouses.length ? { companies: companies, members: owMembers, warehouses: owWarehouses, rolePerms: owRolePerms } : null;
-    ownerAnalyticsData = computeOwnerAnalytics(companies, owMembers, owWarehouses, owItems, owIssues, owHelp, owAssets, ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length);
-    var h = '<div class="rowflex" style="margin-bottom:10px"><span class="chip">' + companies.length + ' شركة مسجلة</span><span class="spacer"></span><button type="button" class="ghost" onclick="renderOwnerPanel()">🔄 تحديث</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
+    ownerCache = await ownerFetchAll();
+    ownerPaintPanel();
+  } catch(e){
+    var b3 = $("owner-body");
+    if (b3) b3.innerHTML = errMsg(e) + '<p class="small mut">تعذّر تحميل بيانات اللوحة — اتأكد من النت وإن ملف <b dir="ltr">supabase-migration-owner.sql</b> اتنفذ في SQL Editor — هو اللي بيفتح سياسات لوحة صاحب التطبيق. <button type="button" class="ghost" onclick="download(\'supabase-migration-owner.sql\', OWNER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">تنزيل ملف الترحيل</button></p><div class="rowflex"><button type="button" class="btn" onclick="renderOwnerPanel(true)">🔄 إعادة المحاولة</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج</button></div>';
+  }
+}
+/* رسم اللوحة من الكاش (V20): فوري ومن غير أي شبكة — فتح/طيّ الأقسام وفتح المحادثات بيترسم من هنا */
+function ownerPaintPanel(){
+  var d = ownerCache; if (!d) return;
+  var body = $("owner-body"); if (!body) return;
+  var companies = d.companies, counts = d.counts, ads = d.ads;
+  ownerConvs = d.convs || [];
+  /* بيانات قسمي صلاحيات الأعضاء والداشبورد التحليلية: بتتقرأ بسياسات صاحب التطبيق (ترحيل member-perms) — أي قراءة بتترفض (الترحيل لسه متشغّلش) بتتسيب فاضية والقسمين بيعرضوا ملحوظة الترحيل بدل ما اللوحة كلها تقع */
+  ownerMembersData = d.members.length || d.warehouses.length ? { companies: companies, members: d.members, warehouses: d.warehouses, rolePerms: d.rolePerms } : null;
+  ownerAnalyticsData = computeOwnerAnalytics(companies, d.members, d.warehouses, d.items, d.issues, d.help, d.assets, ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length);
+  var notifs = ownerBuildNotifs();
+  var notifReadSet = ownerNotifReadSet();
+  var unreadNotifs = notifs.filter(function(n){ return !notifReadSet[n.key]; }).length;
+  var nb = $("owner-notif-badge");
+  if (nb) nb.innerHTML = unreadNotifs ? '<span role="button" tabindex="0" onclick="ownerOpenNotifs()" style="cursor:pointer;background:var(--warn);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:800">🔔 ' + num(unreadNotifs) + ' إشعار جديد</span>' : '';
+  var pendingCount = companies.filter(function(c){ return Number(c.active) !== 1; }).length;
+  var h = '';
+  if (pendingCount) h += '<div class="card" style="border:2px solid var(--warn);background:#fff7e6"><div class="rowflex"><b style="font-size:17px">🆕 في ' + num(pendingCount) + ' شركة جديدة مستنية تفعيلك</b><span class="spacer"></span><button type="button" class="btn" onclick="ownerShowPendingCompanies()">عرض الشركات للتفعيل</button></div><p class="small mut" style="margin:6px 0 0">الشركات دي اتسجلت ولسه متفعّلتش — فريقها مش هيقدر يدخل بالكود لحد ما تفعّلها من قسم الشركات تحت.</p></div>';
+  h += '<div class="rowflex" style="margin-bottom:10px"><span class="chip">' + companies.length + ' شركة مسجلة</span><span class="spacer"></span><button type="button" class="ghost" onclick="renderOwnerPanel(true)">🔄 تحديث</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
     h += '<div class="rowflex" style="margin-bottom:10px"><button type="button" class="ghost" onclick="ownerSecSetAll(true)">فتح الكل</button><button type="button" class="ghost" onclick="ownerSecSetAll(false)">طيّ الكل</button></div>';
+    h += ownerNotifsHtml(notifs, notifReadSet, unreadNotifs);
     /* الشركات */
-    h += '<div class="card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بدور مديرها كدعم فني — بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة. الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
+    h += '<div class="card" id="owner-companies-card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بدور مديرها كدعم فني — بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة. الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
       var inf = planInfo(c); var cc = counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
-      return '<tr><td><b>' + esc(c.name) + '</b></td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
+      return '<tr><td><b>' + esc(c.name) + '</b>' + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + Object.keys(PLANS).map(function(pk){ return '<option value="' + pk + '"' + (inf.plan === pk ? " selected" : "") + '>' + PLANS[pk].label + '</option>'; }).join("") + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span></td>' +
         '<td class="small">' + (inf.plan === "trial" ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
@@ -7464,13 +7516,13 @@ async function renderOwnerPanel(){
     h += ownerMembersHtml();
     h += ownerAnalyticsHtml();
     /* إعلانات الغلاف */
-    h += '<div class="card">' + ownerSecHead("📣 إعلانات غلاف الدخول", "ads") + (ownerSecOpen("ads") ? (ads.length ? ads.map(function(ad){
+    h += '<div class="card" id="owner-ads-card">' + ownerSecHead("📣 إعلانات غلاف الدخول", "ads") + (ownerSecOpen("ads") ? (ads.length ? ads.map(function(ad){
       return '<div style="border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px"><div class="grid g3"><div><label class="lbl" for="ow-ad-t-' + ad.id + '">العنوان</label><input id="ow-ad-t-' + ad.id + '" class="inp" maxlength="120" value="' + esc(ad.title) + '" /></div><div><label class="lbl" for="ow-ad-l-' + ad.id + '">رابط (اختياري)</label><input id="ow-ad-l-' + ad.id + '" class="inp" dir="ltr" maxlength="500" value="' + esc(ad.link_url) + '" /></div><div><label class="lbl" for="ow-ad-b-' + ad.id + '">النص</label><input id="ow-ad-b-' + ad.id + '" class="inp" maxlength="300" value="' + esc(ad.body) + '" /></div></div>' +
         '<div class="rowflex" style="margin-top:8px"><label class="switchrow" style="border:0"><input type="checkbox" class="big" id="ow-ad-a-' + ad.id + '"' + (Number(ad.active) === 1 ? " checked" : "") + ' /> مفعّل ويظهر على الغلاف</label><span class="spacer"></span><button type="button" class="btn" onclick="ownerSaveAd(' + ad.id + ')">حفظ</button><button type="button" class="danger-btn" onclick="ownerDelAd(' + ad.id + ')">حذف</button></div></div>';
     }).join("") : '<p class="mut">مفيش إعلانات لسه.</p>') +
       '<div style="border-top:1px dashed var(--border);padding-top:10px"><b>➕ إعلان جديد</b><div class="grid g3" style="margin-top:6px"><div><label class="lbl" for="ow-nad-t">العنوان *</label><input id="ow-nad-t" class="inp" maxlength="120" /></div><div><label class="lbl" for="ow-nad-l">رابط (اختياري)</label><input id="ow-nad-l" class="inp" dir="ltr" maxlength="500" /></div><div><label class="lbl" for="ow-nad-b">النص</label><input id="ow-nad-b" class="inp" maxlength="300" /></div></div><div style="margin-top:8px"><button type="button" class="btn" onclick="ownerAddAd(' + ads.length + ')">إضافة الإعلان</button></div></div>' : '<p class="mut">' + (ads.length === 0 ? '<span>مفيش إعلانات لسه — دوس «المزيد» تضيف أول إعلان</span>' : num(ads.length) + ' إعلان — ' + num(ads.filter(function(a){ return Number(a.active) === 1; }).length) + ' مفعّل ظاهر على الغلاف') + '</p>') + '</div>';
     /* صندوق الدعم */
-    h += '<div class="card">' + ownerSecHead("💬 محادثات الدعم المحوّلة لموظف (" + ownerConvs.length + ")", "support");
+    h += '<div class="card" id="owner-support-card">' + ownerSecHead("💬 محادثات الدعم المحوّلة لموظف (" + ownerConvs.length + ")", "support");
     if (!ownerSecOpen("support")) {
       var owWaiting = ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length;
       h += '<p class="mut">' + (ownerConvs.length === 0 ? '<span>مفيش محادثات محوّلة لسه</span>' : num(ownerConvs.length) + ' محادثة — ' + num(owWaiting) + ' بانتظار ردك') + '</p>';
@@ -7491,7 +7543,7 @@ async function renderOwnerPanel(){
     }
     h += '</div>';
     /* نسخة النشر */
-    h += '<div class="card">' + ownerSecHead("🚀 نسخة النشر", "deploy") + (ownerSecOpen("deploy") ? '<p class="mut small">الحزمة الكاملة بتتجمع من ملفات الموقع الحالي نفسه (نفس النسخة اللي شغالة دلوقتي) + ملفات الترحيل. ملف SQL الكامل وباقي الملفات الأصلية موجودة كمان في لوحة صاحب التطبيق في نسخة Hatch.</p>' +
+    h += '<div class="card" id="owner-deploy-card">' + ownerSecHead("🚀 نسخة النشر", "deploy") + (ownerSecOpen("deploy") ? '<p class="mut small">الحزمة الكاملة بتتجمع من ملفات الموقع الحالي نفسه (نفس النسخة اللي شغالة دلوقتي) + ملفات الترحيل. ملف SQL الكامل وباقي الملفات الأصلية موجودة كمان في لوحة صاحب التطبيق في نسخة Hatch.</p>' +
       '<div class="rowflex"><button type="button" class="btn" onclick="ownerDownloadZip()">⬇️ inventory-deploy.zip — الحزمة الكاملة</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-pin.sql\', PIN_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل عمود الـ PIN</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-register-member.sql\', REGISTER_MEMBER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل تسجيل الانضمام (إصلاح 401)</button>' +
@@ -7509,25 +7561,77 @@ async function renderOwnerPanel(){
       '<button type="button" class="ghost" onclick="ownerDownloadConfig()">⬇️ supabase-config.js الحالي</button></div>' +
       '<p id="ow-zip-msg" class="small mut"></p>' : '<p class="mut small"><span>حزمة النشر الكاملة وخطوات النشر وروابط المشروع والريبو — دوس «المزيد» لعرض ملفات التنزيل والخطوات.</span></p>') + '</div>';
     h += '<div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ شاشة الدخول</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
-    var body2 = $("owner-body");
-    if (body2) body2.innerHTML = h;
+    body.innerHTML = h;
     applyLangChrome();
-  } catch(e){
-    var b3 = $("owner-body");
-    if (b3) b3.innerHTML = errMsg(e) + '<p class="small mut">لو الخطأ صلاحيات مرفوضة، اتأكد إن ملف <b dir="ltr">supabase-migration-owner.sql</b> اتنفذ في SQL Editor — هو اللي بيفتح سياسات لوحة صاحب التطبيق. <button type="button" class="ghost" onclick="download(\'supabase-migration-owner.sql\', OWNER_MIGRATION_SQL, \'text/sql;charset=utf-8\')">تنزيل ملف الترحيل</button></p><div class="rowflex"><button type="button" class="danger-btn" onclick="ownerLogout()">خروج</button></div>';
+}
+/* زرار بانر الشركات الجديدة: يفتح قسم الشركات من الكاش وينزل له */
+function ownerShowPendingCompanies(){ ownerShowSection("companies"); }
+/* فتح أي قسم في اللوحة من الكاش وإنزال الشاشة له (من بانر أو من إشعار) */
+function ownerShowSection(id){
+  ownerSections[id] = true; ownerSecStore();
+  if (id === "notifs") ownerMarkNotifsRead();
+  renderOwnerPanel();
+  var map = { notifs: "owner-notifs-card", companies: "owner-companies-card", members: "owner-members-card", analytics: "owner-analytics-card", ads: "owner-ads-card", support: "owner-support-card", deploy: "owner-deploy-card" };
+  var el = $(map[id] || "");
+  if (el && el.scrollIntoView) { try { el.scrollIntoView(); } catch(e){} }
+}
+/* ---------- مركز إشعارات الأدمن (V20): بيتبني من نفس بيانات اللوحة اللي اتجلبت أصلاً — مفيش أي جلب إضافي ---------- */
+function ownerBuildNotifs(){
+  var d = ownerCache; if (!d) return [];
+  var out = [];
+  var P = ownerAnalyticsData ? ownerAnalyticsData.problems : null;
+  d.companies.forEach(function(c){
+    if (Number(c.active) !== 1) out.push({ key: "company:" + c.id + ":" + (c.created_at || 0), icon: "🆕", text: "شركة جديدة «" + c.name + "» مستنية تفعيلك", company: c.name, date: c.created_at, action: "ownerToggleActive(" + c.id + ",1)", actionLabel: "تفعيل" });
+  });
+  if (P) {
+    P.pendingMembers.forEach(function(m){ out.push({ key: "member:" + m.companyName + ":" + m.name + ":" + (m.createdAt || 0), icon: "👤", text: "«" + m.name + "» طلب الانضمام لشركة «" + m.companyName + "» (" + m.rolesLabel + ") مستني موافقتك", company: m.companyName, date: m.createdAt, action: "ownerShowSection('members')", actionLabel: "عرض الأعضاء" }); });
+    var pv = {};
+    P.pendingVariances.forEach(function(x){ var k = x.companyName; pv[k] = pv[k] || { n: 0, date: 0 }; pv[k].n++; if (Number(x.countedAt) > pv[k].date) pv[k].date = Number(x.countedAt); });
+    Object.keys(pv).forEach(function(cn){ out.push({ key: "pendingvar:" + cn + ":" + pv[cn].n + ":" + pv[cn].date, icon: "⏳", text: num(pv[cn].n) + " فرق عدّ معلقة في شركة «" + cn + "» بانتظار إقفال إذن", company: cn, date: pv[cn].date || 0, action: "ownerShowSection('analytics')", actionLabel: "عرض في التحليلات" }); });
+    var bv = {};
+    P.bigVariances.forEach(function(x){ var k = x.companyName; bv[k] = bv[k] || { n: 0, date: 0 }; bv[k].n++; if (Number(x.countedAt) > bv[k].date) bv[k].date = Number(x.countedAt); });
+    Object.keys(bv).forEach(function(cn){ out.push({ key: "bigvar:" + cn + ":" + bv[cn].n + ":" + bv[cn].date, icon: "📉", text: num(bv[cn].n) + " فرق عدّ كبير (٥٠٪+) في شركة «" + cn + "»", company: cn, date: bv[cn].date || 0, action: "ownerShowSection('analytics')", actionLabel: "عرض في التحليلات" }); });
+    P.unresolvedIssues.forEach(function(x){ out.push({ key: "issue:" + x.companyName + ":" + x.title + ":" + (x.createdAt || 0), icon: "⚠️", text: "مشكلة «" + x.title + "» في شركة «" + x.companyName + "» — بلّغها " + x.reportedBy, company: x.companyName, date: x.createdAt, action: "ownerShowSection('analytics')", actionLabel: "عرض في التحليلات" }); });
+    P.openHelp.forEach(function(x){ out.push({ key: "help:" + x.companyName + ":" + x.requestedBy + ":" + (x.createdAt || 0), icon: "🆘", text: "طلب مساعدة من «" + x.requestedBy + "» في شركة «" + x.companyName + "»" + (x.itemName ? " — صنف «" + x.itemName + "»" : ""), company: x.companyName, date: x.createdAt, action: "ownerShowSection('analytics')", actionLabel: "عرض في التحليلات" }); });
+    P.inactiveCompanies.forEach(function(x){ out.push({ key: "inactive:" + x.code + ":" + (x.createdAt || 0), icon: "💤", text: "شركة «" + x.name + "» مسجلة من أسبوع أو أكتر ولسه معندهاش أي صنف معدود", company: x.name, date: x.createdAt, action: "ownerShowSection('analytics')", actionLabel: "عرض في التحليلات" }); });
   }
+  (d.convs || []).forEach(function(cv){
+    if (cv.status === "escalated") out.push({ key: "support:" + cv.id + ":" + (cv.updated_at || 0), icon: "💬", text: "محادثة دعم من «" + (cv.user_name || "زائر") + "»" + (cv.company_name ? " (" + cv.company_name + ")" : "") + " بانتظار ردك", company: cv.company_name || "", date: cv.updated_at, action: "ownerOpenConv(" + cv.id + ")", actionLabel: "فتح والرد" });
+  });
+  out.sort(function(a, b){ return Number(b.date || 0) - Number(a.date || 0); });
+  return out;
+}
+function ownerNotifReadSet(){ try { return JSON.parse(localStorage.getItem("inventory-owner-notifs-read") || "{}") || {}; } catch(e){ return {}; } }
+function ownerMarkNotifsRead(){
+  var list = ownerBuildNotifs(); if (!list.length) return;
+  var s = ownerNotifReadSet(); list.forEach(function(n){ s[n.key] = true; });
+  try { localStorage.setItem("inventory-owner-notifs-read", JSON.stringify(s)); } catch(e){}
+}
+function ownerOpenNotifs(){ ownerSections.notifs = true; ownerSecStore(); ownerMarkNotifsRead(); renderOwnerPanel(); var el = $("owner-notifs-card"); if (el && el.scrollIntoView) { try { el.scrollIntoView(); } catch(e){} } }
+function ownerNotifsHtml(notifs, readSet, unread){
+  var h = '<div class="card" id="owner-notifs-card">' + ownerSecHead("🔔 إشعارات الأدمن" + (unread ? ' <span class="chip warn">' + num(unread) + ' جديد</span>' : ''), "notifs");
+  if (!ownerSecOpen("notifs")) {
+    h += '<p class="mut">' + (notifs.length === 0 ? 'مفيش حاجة مستنية ردك 🎉' : num(notifs.length) + ' إشعار — ' + num(unread) + ' غير مقروء — دوس «المزيد» لعرضها') + '</p>';
+  } else if (!notifs.length) {
+    h += '<p class="mut">مفيش حاجة مستنية ردك 🎉</p>';
+  } else {
+    h += notifs.map(function(n){
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;align-items:flex-start"><span style="font-size:20px">' + n.icon + '</span><span style="flex:1;min-width:200px"><b>' + esc(n.text) + '</b><br /><span class="small mut">' + (n.company ? esc(n.company) : '') + (n.date ? ' · ' + fmtDT(n.date) : '') + '</span> ' + (readSet[n.key] ? '<span class="chip">مقروء</span>' : '<span class="chip warn">جديد</span>') + '</span>' + (n.action ? '<button type="button" class="btn" onclick="' + n.action + '">' + n.actionLabel + '</button>' : '') + '</div>';
+    }).join("");
+  }
+  return h + '</div>';
 }
 async function ownerSetPlan(id){
   try {
     var p = val("ow-plan-" + id);
     await obUpdate("companies", { id: "eq." + id }, { plan: p, trial_ends_at: p === "trial" ? Date.now() + TRIAL_DAYS * 86400000 : null });
-    await renderOwnerPanel(); setMsg(okMsg("✅ اتحدثت باقة الشركة"));
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتحدثت باقة الشركة"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function ownerToggleActive(id, active){
   try {
     await obUpdate("companies", { id: "eq." + id }, { active: active });
-    await renderOwnerPanel(); setMsg(okMsg(active ? "✅ اتفعّلت الشركة" : "⏸️ اتوقفت الشركة — فريقها مش هيقدر يدخل لحد إعادة التفعيل"));
+    await renderOwnerPanel(true); setMsg(okMsg(active ? "✅ اتفعّلت الشركة" : "⏸️ اتوقفت الشركة — فريقها مش هيقدر يدخل لحد إعادة التفعيل"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function ownerSaveAd(id){
@@ -7537,7 +7641,7 @@ async function ownerSaveAd(id){
   if (!title) { setMsg(errMsg(new Error("اكتب عنوان الإعلان"))); return; }
   try {
     await obUpdate("gate_ads", { id: "eq." + id }, { title: title, body: val("ow-ad-b-" + id).trim(), link_url: link, active: $("ow-ad-a-" + id).checked ? 1 : 0 });
-    await renderOwnerPanel(); setMsg(okMsg("✅ اتحفظ الإعلان"));
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظ الإعلان"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function ownerAddAd(count){
@@ -7547,14 +7651,14 @@ async function ownerAddAd(count){
   if (link && !/^https?:\/\//i.test(link)) { setMsg(errMsg(new Error("رابط الإعلان لازم يبدأ بـ http:// أو https://"))); return; }
   try {
     await obInsert("gate_ads", [{ title: title, body: val("ow-nad-b").trim(), link_url: link, active: 1, sort_order: count, created_at: Date.now() }]);
-    await renderOwnerPanel(); setMsg(okMsg("✅ اتضاف الإعلان وهيظهر على غلاف الدخول"));
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتضاف الإعلان وهيظهر على غلاف الدخول"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 function ownerDelAd(id){
   openModal('<h3 style="margin-top:0">حذف الإعلان نهائيًا؟</h3><p class="mut">الإعلان هيتشال من غلاف الدخول على طول.</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();ownerDoDelAd(' + id + ')">حذف نهائي</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 async function ownerDoDelAd(id){
-  try { await obDelete("gate_ads", { id: "eq." + id }); await renderOwnerPanel(); setMsg(okMsg("اتحذف الإعلان")); }
+  try { await obDelete("gate_ads", { id: "eq." + id }); await renderOwnerPanel(true); setMsg(okMsg("اتحذف الإعلان")); }
   catch(e){ setMsg(errMsg(e)); }
 }
 async function ownerOpenConv(id){
@@ -7572,14 +7676,14 @@ async function ownerReply(){
     await obInsert("support_messages", [{ conversation_id: ownerOpenConvId, sender: "agent", text: text, created_at: Date.now() }]);
     await obUpdate("support_conversations", { id: "eq." + ownerOpenConvId }, { status: "answered", updated_at: Date.now() });
     ownerOpenMsgs = await obSelect("support_messages", { select: "*", conversation_id: "eq." + ownerOpenConvId, order: "id.asc", limit: "500" });
-    await renderOwnerPanel(); setMsg(okMsg("✅ اتبعت الرد — هيظهر للمستخدم في شات الدعم عنده"));
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتبعت الرد — هيظهر للمستخدم في شات الدعم عنده"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function ownerCloseConv(){
   try {
     await obUpdate("support_conversations", { id: "eq." + ownerOpenConvId }, { status: "closed", updated_at: Date.now() });
     ownerOpenConvId = null; ownerOpenMsgs = [];
-    await renderOwnerPanel(); setMsg(okMsg("اتقفلت المحادثة"));
+    await renderOwnerPanel(true); setMsg(okMsg("اتقفلت المحادثة"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- لوحة صاحب التطبيق: صلاحيات أعضاء كل الشركات + الداشبورد التحليلية ----------
@@ -7612,7 +7716,7 @@ function ownerMemberEffPerms(cid, m){
 function fmtD(ms){ if (!ms) return "—"; try { return new Date(Number(ms)).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }); } catch(e){ return new Date(Number(ms)).toLocaleDateString(); } }
 function ownerMembersHtml(){
   var d = ownerMembersData;
-  var h = '<div class="card">' + ownerSecHead("🛡️ صلاحيات الأعضاء — كل الشركات", "members");
+  var h = '<div class="card" id="owner-members-card">' + ownerSecHead("🛡️ صلاحيات الأعضاء — كل الشركات", "members");
   if (!ownerSecOpen("members")) {
     if (!d) return h + '<p class="mut">تعذّر تحميل الأعضاء — اتأكد إن ترحيل صلاحيات الأعضاء اتنفذ في SQL Editor.</p></div>';
     return h + '<p class="mut">' + num(d.members.length) + ' عضو في ' + num(d.companies.length) + ' شركة</p></div>';
@@ -7671,7 +7775,7 @@ async function ownerSaveMemberRoles(cid, mid){
     await obUpdateMember(mid, patch);
     if (m) await obAudit(cid, "تعديل أدوار عضو (صاحب التطبيق) 🔑", m.name + ": " + rolesLabel(m) + " ← " + roles.map(function(r){ return ROLE_AR[r]; }).join("، "));
     ownerOpenMemberKey = cid + ":" + mid;
-    await renderOwnerPanel(); setMsg(okMsg("✅ اتحفظت الأدوار الجديدة واتطبقت فورًا — العضو هيشوف صلاحياته الجديدة من أول تحديث عنده"));
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت الأدوار الجديدة واتطبقت فورًا — العضو هيشوف صلاحياته الجديدة من أول تحديث عنده"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function ownerSetMemberPerm(cid, mid, key, mode){
@@ -7684,7 +7788,7 @@ async function ownerSetMemberPerm(cid, mid, key, mode){
     await obUpdateMember(mid, { perm_overrides: JSON.stringify(ov) });
     await obAudit(cid, "تعديل صلاحية فردية لعضو (صاحب التطبيق) 🔐", m.name + " — «" + PERM_LABEL_AR[key] + "» " + (mode === "role" ? "رجعت لصلاحية دوره" : mode === "on" ? "اتفعّلت فرديًا ✓" : "اتوقفت فرديًا ✕"));
     ownerOpenMemberKey = cid + ":" + mid;
-    await renderOwnerPanel(); setMsg(okMsg("✅ اتحفظت الصلاحية الفردية واتطبقت فورًا واتسجلت في سجل تدقيق الشركة"));
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت الصلاحية الفردية واتطبقت فورًا واتسجلت في سجل تدقيق الشركة"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- الداشبورد التحليلية: نفس حسابات نسخة Hatch من جداول قاعدة البيانات ---------- */
@@ -7775,7 +7879,7 @@ function ownerProgHtml(pct, color){
 var OWNER_STATUS_AR = { scheduled: "مجدول", active: "جارٍ الجرد", paused: "متوقف مؤقتًا", done: "مكتمل" };
 function ownerAnalyticsHtml(){
   var d = ownerAnalyticsData;
-  var h = '<div class="card">' + ownerSecHead("📊 الداشبورد التحليلية للتطبيق", "analytics");
+  var h = '<div class="card" id="owner-analytics-card">' + ownerSecHead("📊 الداشبورد التحليلية للتطبيق", "analytics");
   if (!ownerSecOpen("analytics")) {
     if (!d) return h + '<p class="mut">تعذّر تحميل التحليلات — اتأكد إن ترحيل صلاحيات الأعضاء (supabase-migration-member-perms.sql) اتنفذ في SQL Editor.</p></div>';
     return h + '<p class="mut">' + num(d.totals.companies) + ' شركة · ' + num(d.totals.members) + ' عضو · نسبة اكتمال العدّ في التطبيق: ' + num(d.totals.completionPct) + '٪</p></div>';
