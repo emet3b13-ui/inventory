@@ -1650,8 +1650,8 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
 
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
-var ROLE_LIST = ["chairman", "cfo", "accountant", "manager", "storekeeper", "counter"];
-var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", accountant: "محاسب", manager: "مشرف جرد", storekeeper: "أمين مخزن", counter: "عدّاد" };
+var ROLE_LIST = ["chairman", "cfo", "accountant", "manager", "storekeeper", "counter", "supervisor"];
+var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", accountant: "محاسب", manager: "مشرف جرد", storekeeper: "أمين مخزن", counter: "عدّاد", supervisor: "مشرف البرنامج" };
 var PLANS = {
   trial: { label: "تجربة مجانية (٦ شهور — ١٨٠ يوم)", priceMonthly: 0, warehouses: 2, members: 10, items: 500 },
   basic: { label: "الأساسية", priceMonthly: 300, warehouses: 3, members: 15, items: 2000 },
@@ -1663,7 +1663,7 @@ var BUSINESS_TYPES = [
   ["company", "🏭 شركة / مصنع"], ["supermarket", "🛒 سوبر ماركت"], ["clothing", "👕 ملابس"],
   ["warehouse", "🏬 مخزن عام"], ["car_parts", "🚗 قطع غيار سيارات"], ["pharmacy", "💊 صيدلية"],
   ["electronics", "🔌 محل إلكترونيات"], ["home_goods", "🏠 أدوات منزلية"], ["food_store", "🥫 محل مواد غذائية"],
-  ["workshop", "🔧 ورشة"], ["other", "📦 أخرى"]
+  ["workshop", "🔧 ورشة"], ["gold", "💍 محل ذهب وفضة"], ["other", "📦 أخرى"]
 ];
 function bizLabel(k){ for (var i = 0; i < BUSINESS_TYPES.length; i++) if (BUSINESS_TYPES[i][0] === k) return BUSINESS_TYPES[i][1]; return k; }
 var PERM_KEYS = ["count","viewDashboard","viewReports","viewMoney","export","print","manageWarehouses","manageItems","manageMembers","approveMembers","import","manageAssets","verifyAssets","issues","attendance","pause","backup","viewAudit","managePermissions"];
@@ -1678,6 +1678,133 @@ var DEFAULT_PERMS = {
   counter: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true })
 };
 var WRONG_ITEM_REASON = "صرف من صنف خطأ";
+
+/* ---------- ملف الذهب والفضة (V17): ثوابت ومساعدات — تنطبق على شركات الذهب فقط ---------- */
+var GOLD_MATERIALS = ["ذهب", "فضة", "ألماظ", "بلاتين", "تنجستن", "أحجار كريمة", "لؤلؤ", "أخرى"];
+var GOLD_KARATS = { "ذهب": ["24", "22", "21", "18", "14"], "فضة": ["999", "925", "800"], "بلاتين": ["950", "900"] };
+var GOLD_ITEM_KINDS = ["خاتم", "سلسلة", "غويشة", "حلق", "أسورة", "سبيكة", "جنيه ذهب", "طقم", "خاتم ألماظ", "سلسلة ألماظ", "كسر", "أخرى"];
+var GOLD_CONDITIONS = ["جديد", "مستعمل", "كسر"];
+var GOLD_LOCATIONS = ["فاترينة", "خزنة", "ورشة", "صيانة", "أمانات"];
+var GOLD_ROLE_LIST = ["manager", "supervisor", "accountant", "counter"];
+var GOLD_ROLE_AR = { manager: "صاحب المحل", supervisor: "مشرف البرنامج", accountant: "محاسب", counter: "عادّ" };
+var GOLD_SIGN_ROLES = [["manager", "صاحب المحل"], ["supervisor", "مشرف البرنامج"], ["accountant", "محاسب"], ["counter", "العادّ"]];
+function isGoldCompany(){ return !!(S && S.company && S.company.business_type === "gold"); }
+function goldRoleList(){ return isGoldCompany() ? GOLD_ROLE_LIST : ROLE_LIST.filter(function(r){ return r !== "supervisor"; }); }
+function goldRoleLabel(r){ if (isGoldCompany() && GOLD_ROLE_AR[r]) return GOLD_ROLE_AR[r]; return ROLE_AR[r] || r; }
+function goldRoleListFor(bt){ return bt === "gold" ? GOLD_ROLE_LIST.slice() : ROLE_LIST.filter(function(r){ return r !== "supervisor"; }); }
+function goldRoleLabelFor(r, bt){ if (bt === "gold" && GOLD_ROLE_AR[r]) return GOLD_ROLE_AR[r]; return ROLE_AR[r] || r; }
+function hasOnlyRole(r){ var rs = myRoles(); return rs.length > 0 && rs.every(function(x){ return x === r; }); }
+function isGoldCounter(){ return isGoldCompany() && hasOnlyRole("counter"); }
+function isGoldAccountant(){ return isGoldCompany() && hasOnlyRole("accountant"); }
+function isGoldSupervisor(){ return isGoldCompany() && hasOnlyRole("supervisor"); }
+function isGoldManager(){ return isGoldCompany() && myRoles().indexOf("manager") >= 0; }
+function goldNormMaterial(v){
+  var t = String(v == null ? "" : v).trim();
+  var map = { gold: "ذهب", silver: "فضة", diamond: "ألماظ", diamonds: "ألماظ", platinum: "بلاتين", tungsten: "تنجستن", pearl: "لؤلؤ", pearls: "لؤلؤ", gems: "أحجار كريمة", gemstone: "أحجار كريمة", other: "أخرى" };
+  var low = t.toLowerCase();
+  if (map[low]) return map[low];
+  return t;
+}
+function goldKaratOptions(material){ var m = goldNormMaterial(material); return (GOLD_KARATS[m] || []).slice(); }
+function goldIsGram(material){ var m = goldNormMaterial(material); return m === "ذهب" || m === "فضة"; }
+function goldIsDiamond(material){ return goldNormMaterial(material) === "ألماظ"; }
+function goldUnitFor(material){ if (goldIsDiamond(material)) return "قيراط"; if (goldIsGram(material)) return "جرام"; return "قطعة"; }
+/* أسعار جرام اليوم: تُحفظ على جهاز المستخدم (localStorage) لكل شركة، وتُستخدم لحساب القيمة؛ السعر الدائم لكل صنف هو price_per_gram المخزّن في قاعدة البيانات */
+var GOLD_PRICES = {};
+function goldPricesKey(){ return "jrd-gold-prices-" + (S && S.company ? S.company.id : 0); }
+function loadGoldPrices(){ GOLD_PRICES = {}; try { var p = JSON.parse(localStorage.getItem(goldPricesKey()) || "{}"); if (p && typeof p === "object") GOLD_PRICES = p; } catch(e){} return GOLD_PRICES; }
+function saveGoldPrices(obj){ GOLD_PRICES = obj || {}; try { localStorage.setItem(goldPricesKey(), JSON.stringify(GOLD_PRICES)); } catch(e){} }
+function goldPriceFor(material, karat){
+  var m = goldNormMaterial(material);
+  var k = String(karat || "").trim();
+  if (GOLD_PRICES[m + k] != null) return Number(GOLD_PRICES[m + k]) || 0;
+  if (m === "ذهب" && GOLD_PRICES["ذهب21"] != null && (k === "21" || !k)) return Number(GOLD_PRICES["ذهب21"]) || 0;
+  return 0;
+}
+function goldGross(i, counted){
+  if (counted) return i.weight_counted_g != null && i.weight_counted_g !== "" ? Number(i.weight_counted_g) : null;
+  return Number(i.weight_book_g || 0);
+}
+function goldNet(i, counted){
+  var g = goldGross(i, counted);
+  if (g == null) return null;
+  return Math.round((g - Number(i.stone_weight_g || 0)) * 100) / 100;
+}
+function goldCarat(i, counted){
+  if (counted) return i.carat_counted != null && i.carat_counted !== "" ? Number(i.carat_counted) : null;
+  return Number(i.carat_weight || 0);
+}
+/* قيمة صنف الذهب: ذهب/فضة = الصافي (جرام) × سعر الجرام؛ ألماظ = القيراط × سعر القيراط أو سعر القطعة؛ باقي الخامات = عدد القطع × سعر القطعة المسجل */
+function goldItemValue(i, counted){
+  var m = goldNormMaterial(i.metal_type || "ذهب");
+  var qty = counted ? (i.counted_qty != null ? Number(i.counted_qty) : Number(i.book_qty || 0)) : Number(i.book_qty || 0);
+  if (goldIsDiamond(m)){
+    var cw = goldCarat(i, counted);
+    var ppc = Number(i.price_per_carat || 0);
+    if (cw > 0 && ppc > 0) return Math.round(cw * ppc * 100) / 100;
+    return Math.round(qty * Number(i.price || 0) * 100) / 100;
+  }
+  if (goldIsGram(m)){
+    var net = goldNet(i, counted);
+    if (net == null) net = goldNet(i, false);
+    var ppg = Number(i.price_per_gram || 0) || goldPriceFor(m, i.karat);
+    return Math.round((net || 0) * ppg * 100) / 100;
+  }
+  return Math.round(qty * Number(i.price || 0) * 100) / 100;
+}
+function goldTotals(items){
+  var groups = {};
+  items.forEach(function(i){
+    var m = goldNormMaterial(i.metal_type || "ذهب");
+    var k = i.karat || "";
+    var key = m + "|" + k;
+    var g = groups[key] || (groups[key] = { material: m, karat: k, pieces: 0, grossBook: 0, grossCounted: 0, netBook: 0, netCounted: 0, value: 0, counted: 0 });
+    var qty = Number(i.book_qty || 0);
+    var cqty = i.counted_qty != null ? Number(i.counted_qty) : qty;
+    g.pieces += cqty;
+    if (goldIsDiamond(m)){ g.grossBook += Number(i.carat_weight || 0); g.grossCounted += (goldCarat(i, true) != null ? goldCarat(i, true) : Number(i.carat_weight || 0)); g.netBook = g.grossBook; g.netCounted = g.grossCounted; }
+    else if (goldIsGram(m)){ g.grossBook += Number(i.weight_book_g || 0); var gc = goldGross(i, true); g.grossCounted += (gc != null ? gc : Number(i.weight_book_g || 0)); g.netBook += goldNet(i, false) || 0; var nc = goldNet(i, true); g.netCounted += (nc != null ? nc : (goldNet(i, false) || 0)); }
+    g.value += goldItemValue(i, i.counted_qty != null);
+    if (i.counted_qty != null) g.counted++;
+  });
+  return Object.keys(groups).map(function(k){ return groups[k]; }).sort(function(a, b){ return b.value - a.value; });
+}
+function goldWeightDiff(i){
+  var m = goldNormMaterial(i.metal_type || "ذهب");
+  if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return 0;
+  if (goldIsDiamond(m)){ var cb = Number(i.carat_weight || 0), cc = goldCarat(i, true); return cc == null ? 0 : Math.round((cc - cb) * 100) / 100; }
+  if (goldIsGram(m)){ var gb = Number(i.weight_book_g || 0), gc = goldGross(i, true); return gc == null ? 0 : Math.round((gc - gb) * 100) / 100; }
+  return Number(i.counted_qty != null ? i.counted_qty : i.book_qty) - Number(i.book_qty || 0);
+}
+function goldVarianceRows(items){
+  var out = [];
+  items.forEach(function(i){
+    if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return;
+    var d = goldWeightDiff(i);
+    if (d === 0 && Number(i.counted_qty) === Number(i.book_qty)) return;
+    var m = goldNormMaterial(i.metal_type || "ذهب");
+    var val = 0;
+    if (goldIsDiamond(m)){ var ppc = Number(i.price_per_carat || 0); val = ppc > 0 ? Math.abs(d) * ppc : Math.abs(Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0); }
+    else if (goldIsGram(m)){ var ppg = Number(i.price_per_gram || 0) || goldPriceFor(m, i.karat); val = Math.abs(d) * ppg; }
+    else val = Math.abs(Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0);
+    out.push({ i: i, d: d, val: Math.round(val * 100) / 100, unit: goldUnitFor(m) });
+  });
+  out.sort(function(a, b){ return b.val - a.val; });
+  return out;
+}
+function goldNeedsConfirmItems(items){ return items.filter(function(i){ return Number(i.gold_needs_confirm) === 1; }); }
+/* صلاحيات الذهب الأربعة — تجاوز خاص بالذهب فقط، لا يمسّ DEFAULT_PERMS ولا شركات الأنشطة الأخرى */
+var GOLD_PERMS = {
+  manager: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: true, export: true, print: true, manageWarehouses: true, manageItems: true, manageMembers: true, approveMembers: true, import: true, manageAssets: true, verifyAssets: true, issues: true, attendance: true, pause: true, backup: true, viewAudit: true, managePermissions: true }),
+  supervisor: P({ count: false, viewDashboard: true, viewReports: true, viewMoney: false, export: false, print: true, manageWarehouses: false, manageItems: true, manageMembers: false, approveMembers: false, import: false, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: false, backup: false, viewAudit: false, managePermissions: false }),
+  accountant: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: true, export: true, print: true, manageWarehouses: false, manageItems: false, manageMembers: false, approveMembers: false, import: true, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: true, backup: false, viewAudit: true, managePermissions: false }),
+  counter: P({ count: true, viewDashboard: false, viewReports: false, viewMoney: false, export: false, print: false, manageWarehouses: false, manageItems: false, manageMembers: false, approveMembers: false, import: false, manageAssets: false, verifyAssets: false, issues: true, attendance: true, pause: false, backup: false, viewAudit: false, managePermissions: false })
+};
+var adminMode = false;
+var adminCompanyId = 0;
+var adminEntryAt = null;
+function canApproveCount(){ var r = myRoles(); return r.indexOf("manager") >= 0 || r.indexOf("accountant") >= 0 || (isGoldCompany() && r.indexOf("supervisor") >= 0); }
+
 var SHORTAGE_REASONS = [WRONG_ITEM_REASON, "صرف مرتين (دابل)", "إذن إضافة مشتريات لسه متوافقش عليه", "بضاعة اتصرفت وحركة الصرف لسه مفتوحة", "تلف", "سرقة", "خطأ تسجيل", "وحدة قياس غلط", "أخرى"];
 var SURPLUS_REASONS = [WRONG_ITEM_REASON, "بضاعة وصلت وحركة الإضافة لسه مفتوحة", "إضافة اتسجلت مرتين (دابل)", "خطأ تسجيل", "وحدة قياس غلط", "أخرى"];
 var PERMIT_REASONS = ["إذن إضافة مشتريات لسه متوافقش عليه", "بضاعة اتصرفت وحركة الصرف لسه مفتوحة", "بضاعة وصلت وحركة الإضافة لسه مفتوحة"];
@@ -1725,7 +1852,7 @@ function memberRoles(m){
   if (Array.isArray(arr)) for (var i = 0; i < arr.length; i++) push(arr[i]);
   return out.length ? out : ["counter"];
 }
-function rolesLabel(m){ var ls = memberRoles(m).map(function(r){ return ROLE_AR[r]; }); return ls.length > 1 ? ls[0] + " (" + ls.slice(1).join("، ") + ")" : (ls[0] || ""); }
+function rolesLabel(m){ var ls = memberRoles(m).map(function(r){ return goldRoleLabel(r); }); return ls.length > 1 ? ls[0] + " (" + ls.slice(1).join("، ") + ")" : (ls[0] || ""); }
 function myRoles(){ return me ? memberRoles(me) : []; }
 /* تجاوزات الصلاحيات الفردية للعضو (من عمود perm_overrides كـ JSON {المفتاح: true/false}) — بيعدّلها صاحب التطبيق من لوحته فوق صلاحيات الأدوار؛ غياب المفتاح = يتبع دوره */
 function memberPermOverrides(m){
@@ -1738,6 +1865,14 @@ function memberPermOverrides(m){
 function memberEffPerms(m){
   var roles = memberRoles(m);
   var out = {};
+  if (adminMode){ for (var ai = 0; ai < PERM_KEYS.length; ai++) out[PERM_KEYS[ai]] = true; return out; }
+  if (isGoldCompany()){
+    for (var gi = 0; gi < PERM_KEYS.length; gi++){ var gk = PERM_KEYS[gi]; out[gk] = roles.some(function(r){ return GOLD_PERMS[r] && GOLD_PERMS[r][gk]; }); }
+    var gov = memberPermOverrides(m);
+    for (var gk2 in gov) out[gk2] = gov[gk2];
+    if (roles.indexOf("manager") >= 0) out.managePermissions = true;
+    return out;
+  }
   for (var i = 0; i < PERM_KEYS.length; i++){ var k = PERM_KEYS[i]; out[k] = roles.some(function(r){ return S.permissions[r] && S.permissions[r][k]; }); }
   var ov = memberPermOverrides(m);
   for (var k2 in ov) out[k2] = ov[k2];
@@ -1859,7 +1994,7 @@ function effectivePerms(rpRows){
   var out = {};
   for (var ri = 0; ri < ROLE_LIST.length; ri++){
     var role = ROLE_LIST[ri];
-    out[role] = {}; for (var k in DEFAULT_PERMS[role]) out[role][k] = DEFAULT_PERMS[role][k];
+    out[role] = {}; var dp0 = DEFAULT_PERMS[role] || {}; for (var k in dp0) out[role][k] = dp0[k];
     var row = null;
     for (var j = 0; j < rpRows.length; j++) if (rpRows[j].role === role) row = rpRows[j];
     if (row) { try { var p = JSON.parse(row.perms || "{}"); for (var k2 in p) if (typeof p[k2] === "boolean" && PERM_KEYS.indexOf(k2) >= 0) out[role][k2] = p[k2]; } catch(e){} }
@@ -1979,7 +2114,8 @@ var GATE_SLIDES = [
   { img: "images/gate-electronics.jpg", ar: "🔌 إلكترونيات" },
   { img: "images/gate-home.jpg", ar: "🏠 أدوات منزلية" },
   { img: "images/gate-food.jpg", ar: "🥫 مواد غذائية" },
-  { img: "images/gate-workshop.jpg", ar: "🔧 ورشة" }
+  { img: "images/gate-workshop.jpg", ar: "🔧 ورشة" },
+  { img: "images/gate-gold.jpg", ar: "💍 محل ذهب وفضة" }
 ];
 var gateSlide = 0;
 var gateTimer = null;
@@ -2071,6 +2207,52 @@ function codeFromUrl(){
 /* رمز إعادة تعيين الـ PIN الجاي في رابط الواتساب (?resetpin=) — بيتفتح بيه مودال تعيين PIN جديد أول ما شاشة اختيار العضو تظهر، وبيتنضّف من الرابط بعدها */
 var pendingResetToken = "";
 try { pendingResetToken = new URLSearchParams(location.search).get("resetpin") || ""; } catch(e){}
+/* رقم المخزن الجاي في رابط ملصق المخزن المطبوع (?wh=): بيتخزن هنا من أول لحظة، وبيتحفظ على الجهاز
+   (مع كود الشركة) لحد ما تسجيل الدخول يخلص بالكامل — حتى لو الدخول خد أكتر من خطوة (طلب انضمام وموافقة
+   مشرف وبعدين فتح التطبيق من جديد من غير الرابط) — وبيتطبق (فتح تبويب العدّ على أصناف المخزن ده) بس بعد
+   ما العضو يختار اسمه ويعدّي بوابة الـ PIN، وبيتستهلك مرة واحدة وبيتنضّف من الرابط ومن الجهاز */
+var pendingWhId = 0;
+var pendingWhCode = "";
+var whFromUrl = false;
+try { pendingWhId = parseInt(new URLSearchParams(location.search).get("wh") || "", 10) || 0; } catch(e){}
+if (pendingWhId) {
+  whFromUrl = true;
+  pendingWhCode = codeFromUrl();
+  try { localStorage.setItem("inv-deep-wh", JSON.stringify({ code: pendingWhCode, wh: pendingWhId })); } catch(e){}
+} else {
+  try { var savedWhTgt = JSON.parse(localStorage.getItem("inv-deep-wh") || "null"); if (savedWhTgt && Number(savedWhTgt.wh) > 0) { pendingWhId = Number(savedWhTgt.wh); pendingWhCode = String(savedWhTgt.code || ""); } } catch(e){}
+}
+/* رابط ملصق المخزن: رابط التطبيق الحي بكود الشركة ورقم المخزن (?code= و ?wh=) — بيتحط في الـ QR المطبوع على
+   ملصق المخزن، فمسحه بكاميرا الموبايل من برّه التطبيق بيفتح التطبيق على الشركة دي وعلى أصناف المخزن ده على طول */
+function warehouseEntryUrl(code, whId){
+  return APP_LIVE_URL + "?code=" + encodeURIComponent(String(code || "").trim().toUpperCase()) + "&wh=" + whId;
+}
+/* تطبيق وجهة ملصق المخزن المعلّقة: بننقّل لتبويب العدّ مفلتر على المخزن ده وبنعرض رسالة توضيح — بتتنادى في آخر
+   كل render() وبتشتغل مرة واحدة بس لما يبقى فيه مخزن معلّق وشركة مفتوحة وعضو مختار (تسجيل الدخول خلص).
+   لو المخزن مش موجود أو العضو مالوش صلاحية عليه بتظهر رسالة عربي واضحة وبنفتح على الصفحة الرئيسية عادي،
+   والهدف بيتمسح من الجهاز في كل الحالات أول ما يتحسم — ولو الشركة المفتوحة مش شركة الرابط بيفضل محفوظ لشركته */
+function applyPendingWh(){
+  if (!pendingWhId || !S || !me) return;
+  if (pendingWhCode && String(S.company.code || "").toUpperCase() !== pendingWhCode.toUpperCase()) return;
+  var id = pendingWhId;
+  pendingWhId = 0; pendingWhCode = "";
+  try { localStorage.removeItem("inv-deep-wh"); } catch(e){}
+  try { var u = new URL(location.href); u.searchParams.delete("wh"); history.replaceState(null, "", u.toString()); } catch(e){}
+  var wh = whById(id);
+  if (!wh){
+    tab = "home"; render();
+    setTimeout(function(){ setMsg(errMsg(new Error("المخزن اللي في الباركود اللي مسحته مش موجود في الشركة دي — ممكن يكون اتمسح أو الباركود قديم. فتحنا لك الصفحة الرئيسية عادي."))); }, 80);
+    return;
+  }
+  if (isStorekeeperScoped(me) && me.warehouse_id && wh.id !== me.warehouse_id){
+    tab = "home"; render();
+    setTimeout(function(){ setMsg(errMsg(new Error("المخزن اللي في الباركود اللي مسحته مش من المخازن المسندة ليك — فتحنا لك الصفحة الرئيسية عادي. لو شايف إن ده غلط، كلّم مشرف الجرد."))); }, 80);
+    return;
+  }
+  countFilter.wh = String(wh.id); countFilter.zone = ""; countFilter.q = ""; selItemId = null; tab = "count"; render();
+  /* الرسالة بتتأجل لحظة عشان تفضل هي الظاهرة لو الدخول نفسه حط رسالة ترحيب بعد الـ render على طول (زي الوضع التجريبي) */
+  setTimeout(function(){ setMsg(okMsg("📍 تم فتح أصناف مخزن «" + wh.name + "» من باركود المخزن")); }, 80);
+}
 /* ---------- نسخ ومشاركة لينك التطبيق ----------
    اللينك بيتبني من appEntryUrl: لو فيه كود شركة (مكتوب في خانة الدخول على الغلاف، أو كود
    الشركة المفتوحة حاليًا من تبويب «الشركة») بيتحط في اللينك ?code= فاللي يفتحه يدخل على نفس
@@ -2577,8 +2759,47 @@ function clearCompanySession(){
 }
 /* الخروج الصريح من أزرار الخروج/تبديل الشركة: بينهي الجلسة وبيرجّع سجل التنقّل لنقطة البداية، فزر الرجوع بعدها بيخرج من التطبيق فعلًا */
 function exitCompany(){
+  if (adminMode){ adminExitCompany(); return; }
   navExitFlag = true;
   clearCompanySession();
+}
+function adminBannerHtml(){
+  return '<div style="background:#7a1f1f;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:95;font-weight:800">🛡️ دخول أدمن — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' كدعم فني<span style="flex:1"></span><button type="button" class="btn" style="background:#fff;color:#7a1f1f" onclick="adminExitCompany()">خروج من الشركة والعودة للوحة الأدمن</button></div>';
+}
+function adminEnterPrompt(cid){
+  openModal('<h3 style="margin-top:0">🚪 دخول مباشر كأدمن</h3><p class="small mut">هتدخل الشركة فوراً بدور مديرها كدعم فني — لازم باسورد الأدمن من جديد في كل دخول، والدخول بيتسجل في سجل تدقيق الشركة.</p><label class="lbl" for="admin-pw">باسورد الأدمن</label><input id="admin-pw" type="password" class="inp" autocomplete="current-password" placeholder="اكتب باسورد الأدمن" /><p id="admin-pw-err" class="small" style="color:var(--danger);font-weight:700"></p><div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="adminEnterCompany(' + cid + ')">دخول</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  setTimeout(function(){ var el = $("admin-pw"); if (el) el.focus(); }, 50);
+}
+async function adminEnterCompany(cid){
+  var pw = val("admin-pw") || "";
+  var errEl = $("admin-pw-err");
+  if (!pw){ if (errEl) errEl.textContent = "اكتب باسورد الأدمن الأول"; return; }
+  try {
+    var ok = await sbRpc("owner_check_password", { p_pw: pw });
+    if (!ok){ if (errEl) errEl.textContent = "باسورد الأدمن غلط"; return; }
+    closeModal();
+    var rows = await obSelect("companies", { select: "*", id: "eq." + cid, limit: "1" });
+    var c = rows && rows[0];
+    if (!c){ setMsg(errMsg(new Error("الشركة مش موجودة"))); return; }
+    adminMode = true; adminCompanyId = c.id; adminEntryAt = Date.now();
+    companyCode = c.code;
+    localStorage.setItem("inv-code", c.code);
+    S = { company: c };
+    me = { id: 0, name: "دعم فني (أدمن)", role: "manager", roles: '["manager"]', status: "approved" };
+    myName = me.name;
+    bootstrapMode = false;
+    tab = "home";
+    showLoader("data");
+    await loadState();
+    logAudit("دخول أدمن", "دخول مباشر من لوحة صاحب التطبيق إلى شركة «" + c.name + "» كدعم فني في " + fmtDT(new Date()));
+    render();
+    setMsg(okMsg("🛡️ دخلت شركة «" + c.name + "» كأدمن — كل الصلاحيات مفعّلة داخل الشركة"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function adminExitCompany(){
+  adminMode = false; adminCompanyId = 0; adminEntryAt = null;
+  clearCompanySession();
+  renderOwnerPanel();
 }
 
 /* ---------- شاشة تحميل بهوية Inventory: اللوجو بينبض وعدّاد صناديق وشريط تقدّم — بتظهر أثناء جلب بيانات الشركة بدل شاشة واقفة ---------- */
@@ -2728,7 +2949,7 @@ function renderPicker(msg){
   h += '</div>';
   h += '<div class="card"><h3>🙋 انضم لفريق الشركة</h3>' +
     '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
-    '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
+    '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '</div>' +
     '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
     '<label class="lbl" for="join-photo">صورتك الشخصية (اختيارية — بتظهر جنب اسمك في «أنت مين؟» والفريق وسجل العدّ والحضور، وبتتضغط تلقائيًا قبل الرفع)</label><input id="join-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" />' +
     '<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لمشرف الجرد للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
@@ -3068,17 +3289,17 @@ function tickerItems(){
 
 /* ---------- الهيكل الرئيسي ---------- */
 var TABS = [
-  ["home", "🏠 الرئيسية", function(){ return hasPerm("viewDashboard") || hasPerm("count"); }],
+  ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || hasPerm("count"); }],
   ["count", "🧮 العدّ", function(){ return hasPerm("count"); }],
-  ["distribute", "🎯 التوزيع", function(){ return hasPerm("manageItems") || hasPerm("viewDashboard"); }],
+  ["distribute", "🎯 التوزيع", function(){ if (isGoldCompany()) return hasPerm("manageItems"); return hasPerm("manageItems") || hasPerm("viewDashboard"); }],
   ["requests", "📸 طلبات التعريف", function(){ return hasPerm("count") || hasPerm("manageItems"); }],
-  ["warehouses", "🏭 المخازن والأصناف", function(){ return hasPerm("manageWarehouses") || hasPerm("manageItems") || hasPerm("import") || hasPerm("viewDashboard"); }],
+  ["warehouses", "🏭 المخازن والأصناف", function(){ if (isGoldCompany()) return hasPerm("manageWarehouses") || hasPerm("import"); return hasPerm("manageWarehouses") || hasPerm("manageItems") || hasPerm("import") || hasPerm("viewDashboard"); }],
   ["team", "👥 الفريق", function(){ return hasPerm("manageMembers") || hasPerm("approveMembers") || hasPerm("viewDashboard") || hasPerm("attendance"); }],
-  ["assets", "🗄️ الأصول", function(){ return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
-  ["compare", "📊 المقارنة", function(){ return hasPerm("viewReports"); }],
+  ["assets", "🗄️ الأصول", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
+  ["compare", "📊 المقارنة", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("viewReports"); }],
   ["reports", "📋 التقارير", function(){ return hasPerm("viewReports"); }],
-  ["company", "🏢 الشركة", function(){ return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
-  ["perms", "🔐 الصلاحيات", function(){ return true; }],
+  ["company", "🏢 الشركة", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
+  ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return true; }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
@@ -3123,15 +3344,19 @@ function render(){
   if (!S) { renderGate(""); return; }
   screenName = "app";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
-  if (approved.length && !me) { bootstrapMode = false; renderPicker(myName ? errMsg(new Error("اسمك مش ضمن الأعضاء المعتمدين — اختر اسمك من القائمة أو اطلب الموافقة")) : ""); return; }
   var c = S.company;
   var info = planInfo(c);
+  if (isGoldCompany() && me && !adminMode){
+    loadGoldPrices();
+    var visTabs = TABS.filter(function(t){ return t[2](); }).map(function(t){ return t[0]; });
+    if (visTabs.indexOf(tab) < 0) tab = visTabs[0] || "count";
+  }
   var items = scopedItems();
   var counted = items.filter(function(i){ return i.counted_qty != null; }).length;
   var pct = items.length ? Math.round(counted / items.length * 100) : 0;
   var notifs = deriveNotifications();
   var unread = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
-  var h = '<header class="top">' + demoBannerHtml() + '<div class="row">' +
+  var h = (adminMode ? adminBannerHtml() : "") + '<header class="top">' + demoBannerHtml() + '<div class="row">';
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
     '<div style="min-width:0;overflow:hidden"><b style="font-size:18px;white-space:nowrap">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span><div class="small mut hidesm">Inventory · ' + counted + ' / ' + items.length + ' صنف اتعد (' + pct + '٪)</div></div>' +
@@ -3184,6 +3409,7 @@ function render(){
   showPopups();
   maybeShowGuide();
   navSync();
+  applyPendingWh();
 }
 function switchUser(){ myName = ""; me = null; bootstrapMode = false; localStorage.removeItem("inv-user"); render(); }
 function panelHtml(){
@@ -3274,7 +3500,79 @@ function etaText(w){
   var eta = new Date(Date.now() + remainH * 3600000);
   return "⏱️ بمعدل العدّ الحالي (" + num(Math.round(rate * 10) / 10) + " صنف/ساعة) المتوقع الانتهاء " + fmtDT(eta.getTime()) + " — فاضل حوالي " + num(Math.round(remainH * 10) / 10) + " ساعة";
 }
+function goldPricesHtml(){
+  loadGoldPrices();
+  function inp(k, label){ return '<div><label class="lbl" for="gp-' + k + '">' + label + ' (ج/جم)</label><input id="gp-' + k + '" type="number" step="any" min="0" class="inp" value="' + (GOLD_PRICES[k] != null ? GOLD_PRICES[k] : "") + '" placeholder="سعر الجرام اليوم" /></div>'; }
+  return '<div class="card"><h3>💰 سعر جرام اليوم</h3><p class="small mut">يُدخل مرة واحدة قبل الجرد — القيمة بتتحسب منه وبيتثبت في المحضر. الأسعار دي محفوظة على جهازك بس؛ سعر كل صنف الدائم محفوظ مع الصنف نفسه في قاعدة البيانات.</p><div class="grid g3">' +
+    inp("ذهب24", "ذهب عيار 24") + inp("ذهب22", "ذهب عيار 22") + inp("ذهب21", "ذهب عيار 21") + inp("ذهب18", "ذهب عيار 18") + inp("ذهب14", "ذهب عيار 14") + inp("فضة925", "فضة 925") + inp("فضة999", "فضة 999") + inp("فضة800", "فضة 800") +
+    '</div><div style="margin-top:10px"><button type="button" class="btn" onclick="saveGoldPricesUI()">حفظ أسعار الجرام</button></div></div>';
+}
+function saveGoldPricesUI(){
+  var obj = {};
+  ["ذهب24", "ذهب22", "ذهب21", "ذهب18", "ذهب14", "فضة925", "فضة999", "فضة800"].forEach(function(k){
+    var v = Number(val("gp-" + k) || 0);
+    if (v > 0) obj[k] = v;
+  });
+  saveGoldPrices(obj);
+  setMsg(okMsg("💰 اتحفظت أسعار جرام اليوم — القيمة هتتحسب منها في التقارير والمحضر"));
+  render();
+}
+function goldProgressCard(items){
+  var counted = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; });
+  var pct = items.length ? Math.round(counted.length / items.length * 100) : 0;
+  return '<div class="card"><h3>📊 تقدم الجرد</h3><div class="bar"><i style="width:' + pct + '%"></i></div><p class="small mut">اتعد ' + counted.length + ' من ' + items.length + ' صنف (' + pct + '٪)</p>' +
+    S.warehouses.map(function(w){
+      var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
+      var wc = wi.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
+      var wp = wi.length ? Math.round(wc / wi.length * 100) : 0;
+      return '<div style="border-bottom:1px solid var(--border);padding:7px 0"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small mut">' + wc + ' / ' + wi.length + ' (' + wp + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + wp + '%"></i></div></div>';
+    }).join("") + '</div>';
+}
+function goldConfirmCard(items){
+  var pend = goldNeedsConfirmItems(items);
+  if (!pend.length) return '<div class="card"><h3>✅ تأكيد العادّ الثاني</h3><p class="mut small">مفيش قطع مستنية تأكيد عادّ ثانٍ.</p></div>';
+  return '<div class="card" style="border-color:var(--warn)"><h3>⚠️ قطع تحتاج تأكيد عادّ ثانٍ (' + pend.length + ')</h3>' + pend.map(function(i){
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc(goldNormMaterial(i.metal_type || "ذهب")) + (i.karat ? ' عيار ' + esc(i.karat) : '') + ' · فرق وزن ' + num(goldWeightDiff(i)) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + ' · عدّه ' + esc(i.counted_by || "") + '</span></div>' + (canApproveCount() ? '<button type="button" class="btn" onclick="confirmGoldCount(' + i.id + ')">✅ تأكيد العادّ الثاني</button>' : '<span class="small mut">التأكيد من صاحب المحل / المحاسب / مشرف البرنامج</span>') + '</div>';
+  }).join("") + '</div>';
+}
+function goldHomeHtml(){
+  var items = scopedItems();
+  var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div class="rowflex" style="gap:0;flex-wrap:nowrap"><img src="images/gate-gold.jpg" alt="محل ذهب وفضة" style="width:110px;height:86px;object-fit:cover" /><div style="padding:10px 12px"><b>نشاط شركتك: 💍 محل ذهب وفضة</b><div class="small mut">ذهب وفضة وألماظ وبلاتين وتنجستن وأحجار كريمة ولؤلؤ — الحقول والتقارير مظبوطة على نشاطك.</div><button type="button" class="ghost" style="margin-top:6px" onclick="openGuide()">📖 دليل نشاطي</button></div></div></div>';
+  var h = guideBanner;
+  h += goldProgressCard(items);
+  var conflicts = items.filter(function(i){ return itemHasConflict(i); });
+  if (conflicts.length) h += '<div class="err">⚖️ فيه ' + conflicts.length + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+  if (isGoldSupervisor()){
+    h += '<div class="card"><h3>👥 تقدم العدّادين</h3>' + S.members.filter(function(m){ return m.status === "approved" && memberEffPerms(m).count; }).map(function(m){
+      var mine = items.filter(function(i){ return i.assigned_to === m.name; });
+      var done = mine.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><b>' + esc(m.name) + '</b><span class="spacer"></span><span class="small mut">عدّ ' + done + ' من ' + mine.length + ' مُسند</span></div>';
+    }).join("") + '<div style="margin-top:10px"><button type="button" class="btn" onclick="goTab(\'distribute\')">🎯 فتح التوزيع</button> <button type="button" class="ghost" onclick="goTab(\'team\')">👥 الحضور والفريق</button></div></div>';
+    h += '<div class="card"><h3>⚖️ فروقات الوزن بالجرام (من غير فلوس)</h3>' + goldVarianceHtml(items) + '</div>';
+    h += goldConfirmCard(items);
+    return h;
+  }
+  if (isGoldAccountant()){
+    h += goldKpiHtml(items);
+    h += goldTotalsHtml(items);
+    h += '<div class="card"><h3>⚖️ الفروقات بالجرام والقيمة</h3>' + goldVarianceHtml(items) + '</div>';
+    h += goldConfirmCard(items);
+    h += goldPricesHtml();
+    h += '<div class="card"><h3>📋 تقارير التسوية والمحضر</h3><p class="small mut">التقرير النهائي وتقرير الذهب والمراجع الخارجي وقيود التسوية ومحضر الجرد Excel.</p><button type="button" class="btn" onclick="goTab(\'reports\')">فتح التقارير</button></div>';
+    return h;
+  }
+  /* صاحب المحل: العرض الكامل للذهب */
+  h += goldKpiHtml(items);
+  h += goldTotalsHtml(items);
+  h += '<div class="card"><h3>⚖️ فروقات الوزن</h3>' + goldVarianceHtml(items) + '</div>';
+  h += goldConfirmCard(items);
+  h += goldPricesHtml();
+  var openIssues = S.issues.filter(function(x){ return Number(x.resolved) === 0; });
+  if (openIssues.length) h += '<div class="card"><h3>🚨 مشكلات مفتوحة (' + openIssues.length + ')</h3><p class="small mut">' + openIssues.slice(0, 5).map(function(x){ return "• " + esc(x.title); }).join("<br>") + '</p></div>';
+  return h;
+}
 function homeHtml(){
+  if (S.company.business_type === "gold") return goldHomeHtml();
   var items = scopedItems();
   var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div class="rowflex" style="gap:0;flex-wrap:nowrap"><img src="' + ((ACTIVITY_GUIDES[S.company.business_type] || ACTIVITY_GUIDES.other || {}).img || "images/gate-warehouse.jpg") + '" alt="صورة نشاط ' + esc(bizLabel(S.company.business_type)) + '" style="width:110px;height:86px;object-fit:cover" /><div style="padding:10px 12px"><b>نشاط شركتك: ' + esc(bizLabel(S.company.business_type)) + '</b><div class="small mut">الحقول والتقارير والتنبيهات مظبوطة على نشاطك.</div><button type="button" class="ghost" style="margin-top:6px" onclick="openGuide()">📖 دليل نشاطي</button></div></div></div>';
   var countedItems = items.filter(function(i){ return i.counted_qty != null; });
@@ -3409,6 +3707,15 @@ function activityLabelS(i){
   if (Number(i.warranty_months) > 0) parts.push("🛡 ضمان " + num(i.warranty_months) + " شهر");
   if (Number(i.min_qty) > 0) parts.push("📉 حد أدنى " + num(i.min_qty));
   if (i.compat_alt) parts.push("🔄 بديل متوافق: " + i.compat_alt);
+  if (i.metal_type) parts.push("💍 " + goldNormMaterial(i.metal_type));
+  if (i.karat) parts.push("عيار " + i.karat);
+  if (i.item_kind) parts.push(i.item_kind);
+  if (i.condition) parts.push(i.condition);
+  if (i.location_kind) parts.push("📍 " + i.location_kind);
+  if (Number(i.weight_book_g) > 0) parts.push("⚖️ " + num(Number(i.weight_book_g)) + " جم" + (Number(i.stone_weight_g) > 0 ? " · حجر " + num(Number(i.stone_weight_g)) + " جم · صافي " + num(Math.round((Number(i.weight_book_g) - Number(i.stone_weight_g)) * 100) / 100) + " جم" : ""));
+  if (Number(i.carat_weight) > 0) parts.push("💎 " + num(Number(i.carat_weight)) + " قيراط" + (Number(i.stone_count) > 0 ? " · " + num(Number(i.stone_count)) + " حجر" : "") + (i.stone_type ? " · " + i.stone_type : ""));
+  if (i.certificate) parts.push("📜 شهادة " + i.certificate);
+  if (Number(i.gold_needs_confirm) === 1) parts.push("⚠️ يحتاج تأكيد عادّ ثانٍ");
   if (i.barcode) parts.push("🏷 " + i.barcode);
   return parts.join(" · ");
 }
@@ -3481,6 +3788,13 @@ var ACTIVITY_GUIDES = {
     "سجّلوا بديلًا متوافقًا للقطع اللي بتتطلب كتير — هيتقترح لو الأصلية خلصت.",
     "حدّدوا حدًا أدنى لإعادة الطلب لقطع الشغل اليومي — التنبيه بييجي قبل ما الشغل يقف.",
   ] },
+  gold: { img: "images/gate-gold.jpg", tip: "في الذهب القيمة في الوزن مش في العدد — جرام واحد فرق = فلوس، والقطعة الواحدة ممكن تساوي مرتب شهر. عدّوا بالميزان الدقيق ووثّقوا كل فرق. الملف ده يغطي الذهب والفضة والألماظ والبلاتين والتنجستن والأحجار الكريمة واللؤلؤ — مش الذهب بس.", steps: [
+    "ابدأوا بالفاترينة والخزنة أولاً — مخزنان بس في محل الذهب (فاترينة للعرض وخزنة للحفظ)، وكل قطعة بمكانها: فاترينة / خزنة / ورشة / صيانة / أمانات.",
+    "سجّلوا سعر جرام اليوم لكل عيار (24/22/21/18) والفضة 925 من تبويب الشركة قبل العدّ — القيمة بتتحسب منه وبيتثبت في المحضر.",
+    "عدّوا كل قطعة بوزنها: القطعة + الوزن بالجرام لرقمين عشريين + العيار — والألماظ بالقيراط وعدد الأحجار والشهادة، والتنجستن والبلاتين بالقطعة وسعرها المسجل.",
+    "أي فرق وزن — حتى 0.01 جم — لازم يتوثق بصورة وسبب ويتعلم «يحتاج تأكيد عادّ ثانٍ»، ومحدش يقفل الجرد غير صاحب المحل أو المحاسب بعد التأكيد.",
+    "الأمانات وذهب الورشة والصيانة بنود منفصلة مش مخزون محل — والجرد السريع اليومي للفاترينة والخزنة بيحميكم من أي عجز قبل ما يكبر. والفريق 4 أدوار بس: صاحب المحل ومشرف البرنامج والمحاسب والعادّ.",
+  ] },
   other: { img: "images/gate-warehouse.jpg", tip: "أي نشاط بيجرد بنفس القاعدة: داتا مظبوطة، توزيع واضح، وعدّ موثق بالصور والأسباب.", steps: [
     "جهّزوا الأصناف من أي مصدر: شيت Excel أو CSV، ملف Word فيه جدول، أو صورة جدول بيقراها الذكاء الاصطناعي.",
     "نموذج الشيت الجاهز في شاشة الاستيراد مظبوط على نشاطكم وفيه ورقة تعليمات لكل عمود.",
@@ -3533,8 +3847,31 @@ function typeFieldsHtml(pfx){
   if (bizMinQty()) h += '<div><label class="lbl" for="' + pfx + '-minqty">الحد الأدنى لإعادة الطلب</label><input id="' + pfx + '-minqty" type="number" step="any" min="0" class="inp" placeholder="الكمية اللي عندها يطلع تنبيه طلب…" /></div>';
   if (bizCompat()) h += '<div><label class="lbl" for="' + pfx + '-compat">بديل متوافق مقترح</label><input id="' + pfx + '-compat" class="inp" placeholder="اسم/كود البديل اللي يشتغل مكانها لو خلصت…" /></div>';
   if (bizSerial()) h += '<div><label class="lbl" for="' + pfx + '-serial">السيريال نمبر (للأجهزة الغالية)</label><input id="' + pfx + '-serial" class="inp" dir="ltr" /></div><div><label class="lbl" for="' + pfx + '-warranty">مدة الضمان (شهور)</label><input id="' + pfx + '-warranty" type="number" min="0" class="inp" /></div>';
+  if (bt === "gold"){
+    h += '<div><label class="lbl" for="' + pfx + '-material">الخامة / النوع (اكتب خامة جديدة لو مش في القائمة)</label><input id="' + pfx + '-material" class="inp" list="gold-materials" value="ذهب" placeholder="ذهب، فضة، ألماظ…" onchange="goldFillKarat(\'' + pfx + '\')" oninput="goldFillKarat(\'' + pfx + '\')" /><datalist id="gold-materials">' + GOLD_MATERIALS.map(function(m){ return '<option value="' + m + '">'; }).join("") + '</datalist></div>';
+    h += '<div id="' + pfx + '-karat-wrap"><label class="lbl" for="' + pfx + '-karat">العيار / النقاء</label><select id="' + pfx + '-karat" class="inp">' + GOLD_KARATS["ذهب"].map(function(k){ return '<option value="' + k + '"' + (k === "21" ? " selected" : "") + '>' + k + '</option>'; }).join("") + '</select></div>';
+    h += '<div><label class="lbl" for="' + pfx + '-kind">نوع القطعة</label><input id="' + pfx + '-kind" class="inp" list="gold-kinds" placeholder="خاتم، سلسلة، غويشة…" /><datalist id="gold-kinds">' + GOLD_ITEM_KINDS.map(function(m){ return '<option value="' + m + '">'; }).join("") + '</datalist></div>';
+    h += '<div><label class="lbl" for="' + pfx + '-condition">الحالة</label><select id="' + pfx + '-condition" class="inp">' + GOLD_CONDITIONS.map(function(m){ return '<option value="' + m + '">' + m + '</option>'; }).join("") + '</select></div>';
+    h += '<div><label class="lbl" for="' + pfx + '-location">المكان</label><select id="' + pfx + '-location" class="inp">' + GOLD_LOCATIONS.map(function(m){ return '<option value="' + m + '">' + m + '</option>'; }).join("") + '</select></div>';
+    h += '<div><label class="lbl" for="' + pfx + '-wbook">الوزن الدفتري (جرام — رقمين عشريين)</label><input id="' + pfx + '-wbook" type="number" step="0.01" min="0" class="inp" placeholder="مثال: 5.25" /></div>';
+    h += '<div id="' + pfx + '-stone-wrap"><label class="lbl" for="' + pfx + '-stone">وزن الحجر (جرام — يُخصم من الإجمالي للصافي)</label><input id="' + pfx + '-stone" type="number" step="0.01" min="0" class="inp" value="0" /></div>';
+    h += '<div id="' + pfx + '-ppg-wrap"><label class="lbl" for="' + pfx + '-ppg">سعر الجرام اليوم (ج — للذهب والفضة بس، ولو فاضي بيتاخد من إعدادات سعر الجرام)</label><input id="' + pfx + '-ppg" type="number" step="any" min="0" class="inp" placeholder="مثال: 5200" /></div>';
+    h += '<div id="' + pfx + '-carat-wrap" style="display:none"><label class="lbl" for="' + pfx + '-carat">وزن الحجر (قيراط — للألماظ)</label><input id="' + pfx + '-carat" type="number" step="0.01" min="0" class="inp" placeholder="مثال: 1.25" /><label class="lbl" for="' + pfx + '-stones">عدد الأحجار</label><input id="' + pfx + '-stones" type="number" step="1" min="0" class="inp" value="0" /><label class="lbl" for="' + pfx + '-stonetype">نوع الحجر</label><input id="' + pfx + '-stonetype" class="inp" placeholder="مثال: ألماظ أبيض" /><label class="lbl" for="' + pfx + '-cert">الشهادة (إن وُجدت)</label><input id="' + pfx + '-cert" class="inp" dir="ltr" placeholder="مثال: GIA-123456" /><label class="lbl" for="' + pfx + '-ppcarat">سعر القيراط (ج)</label><input id="' + pfx + '-ppcarat" type="number" step="any" min="0" class="inp" placeholder="سعر القيراط بالجنيه" /></div>';
+    h += '<p class="small mut">💡 الوزن الصافي = الإجمالي − وزن الحجر. التنجستن والبلاتين والأحجار واللؤلؤ سعرها بالقطعة (حقل «سعر الوحدة» فوق)، وسعر الجرام اختياري للذهب والفضة بس.</p>';
+  }
   h += '<div><label class="lbl" for="' + pfx + '-barcode">الباركود (اختياري)</label><div class="rowflex"><input id="' + pfx + '-barcode" class="inp" dir="ltr" style="flex:1" placeholder="من عمود باركود أو بمسح الكاميرا…" /><button type="button" class="ghost" onclick="openScanner(\'itemform\')">📷 مسح</button></div><span id="' + pfx + '-scanmsg" class="small mut"></span></div>';
   return h;
+}
+function goldFillKarat(pfx){
+  var mEl = $(pfx + "-material"); if (!mEl) return;
+  var m = goldNormMaterial(mEl.value);
+  var opts = goldKaratOptions(m);
+  var kw = $(pfx + "-karat-wrap"); var ks = $(pfx + "-karat");
+  if (kw) kw.style.display = opts.length ? "" : "none";
+  if (ks) ks.innerHTML = opts.map(function(k){ return '<option value="' + k + '">' + k + '</option>'; }).join("");
+  var sw = $(pfx + "-stone-wrap"); if (sw) sw.style.display = goldIsGram(m) ? "" : "none";
+  var pw = $(pfx + "-ppg-wrap"); if (pw) pw.style.display = goldIsGram(m) ? "" : "none";
+  var cw = $(pfx + "-carat-wrap"); if (cw) cw.style.display = goldIsDiamond(m) ? "" : "none";
 }
 function typeFieldsRead(pfx){
   var bt = S.company.business_type; var o = {};
@@ -3547,6 +3884,23 @@ function typeFieldsRead(pfx){
   if (bizMinQty()) o.min_qty = Number(val(pfx + "-minqty") || 0);
   if (bizCompat()) o.compat_alt = val(pfx + "-compat").trim();
   if (bizSerial()){ o.serial_no = val(pfx + "-serial").trim(); o.warranty_months = Number(val(pfx + "-warranty") || 0); }
+  if (bt === "gold"){
+    o.metal_type = goldNormMaterial(val(pfx + "-material")) || "ذهب";
+    o.karat = goldKaratOptions(o.metal_type).length ? val(pfx + "-karat") : "";
+    o.item_kind = val(pfx + "-kind").trim();
+    o.condition = val(pfx + "-condition") || "جديد";
+    o.location_kind = val(pfx + "-location") || "فاترينة";
+    o.weight_book_g = Number(val(pfx + "-wbook") || 0);
+    o.stone_weight_g = Number(val(pfx + "-stone") || 0);
+    o.carat_weight = Number(val(pfx + "-carat") || 0);
+    o.stone_count = Math.max(0, Math.round(Number(val(pfx + "-stones") || 0)));
+    o.stone_type = val(pfx + "-stonetype").trim();
+    o.certificate = val(pfx + "-cert").trim();
+    o.price_per_gram = Number(val(pfx + "-ppg") || 0);
+    if (!o.price_per_gram && goldIsGram(o.metal_type)) o.price_per_gram = goldPriceFor(o.metal_type, o.karat);
+    o.price_per_carat = Number(val(pfx + "-ppcarat") || 0);
+    o.gold_needs_confirm = 0;
+  }
   o.barcode = val(pfx + "-barcode").trim();
   return o;
 }
@@ -3577,7 +3931,7 @@ function warehousesHtml(){
     var ctrls = "";
     if ((w.status === "scheduled" || w.status === "paused") && (hasPerm("manageWarehouses") || hasPerm("count"))) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">▶ ابدأ العدّ</button>';
     if (w.status === "active" && hasPerm("count")) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>';
-    var prints = hasPerm("print") ? '<button type="button" class="ghost" onclick="printLabels(' + w.id + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + w.id + ')">🧾 كشوف العدّ الورقية</button><button type="button" class="ghost" onclick="openBarcodePrint(' + w.id + ')">🏷️ طباعة باركود</button>' : "";
+    var prints = hasPerm("print") ? '<button type="button" class="ghost" onclick="printLabels(' + w.id + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + w.id + ')">🧾 كشوف العدّ الورقية</button><button type="button" class="ghost" onclick="openBarcodePrint(' + w.id + ')">🏷️ طباعة باركود</button><button type="button" class="ghost" onclick="openWarehouseLabel(' + w.id + ')">🏷️ اطبع باركود المخزن</button>' : "";
     if (hasPerm("manageWarehouses")){
       if (w.status === "active") ctrls += '<button type="button" class="ghost" onclick="setWhStatus(' + w.id + ',\'done\')">🏁 إنهاء واعتماد المخزن</button>';
       if (w.status === "done") ctrls += '<button type="button" class="ghost" onclick="setWhStatus(' + w.id + ',\'active\')">↩️ إعادة فتح</button>';
@@ -3668,7 +4022,7 @@ async function addItemManual(){
   }
   try {
     try { await sbInsert("items", [row]); }
-    catch(e1){ var slim = {}; for (var k2 in row) if (["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode"].indexOf(k2) < 0) slim[k2] = row[k2]; await sbInsert("items", [slim]); await refresh(true); renderItemsOnly(); setMsg(errMsg(new Error("اتضاف الصنف من غير حقول النشاط والباركود — شغّل ترحيل supabase-migration-activity-fields.sql مرة واحدة في قاعدة البيانات عشان الحقول دي تتحفظ."))); return; }
+    catch(e1){ var slim = {}; var GF = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode","metal_type","karat","item_kind","condition","location_kind","weight_book_g","weight_counted_g","stone_weight_g","carat_weight","carat_counted","stone_count","stone_type","certificate","price_per_gram","price_per_carat","gold_needs_confirm"]; for (var k2 in row) if (GF.indexOf(k2) < 0) slim[k2] = row[k2]; await sbInsert("items", [slim]); await refresh(true); renderItemsOnly(); setMsg(errMsg(new Error("اتضاف الصنف من غير حقول النشاط والباركود وحقول الذهب — شغّل ترحيل supabase-migration-activity-fields.sql أو supabase-migration-gold-fields.sql مرة واحدة في قاعدة البيانات عشان الحقول دي تتحفظ."))); return; }
     await refresh(true); renderItemsOnly(); setMsg(okMsg("📦 اتضاف صنف «" + name + "»"));
   } catch(e){ setMsg(errMsg(e)); }
 }
@@ -3693,6 +4047,21 @@ function downloadTemplate(){
   if (bt === "pharmacy") { cols.push(["محتاج تلاجة", "اكتب «أيوه» لو الدواء محتاج تبريد/تلاجة"]); cols.push(["دواء جدول", "اكتب «أيوه» لو الدواء خاضع للرقابة (جدول)"]); cols.push(["دواء حيوي", "اكتب «أيوه» لو الدواء حيوي ومينفعش يخلص — هيتنبهله بشكل صارم عند الحد الأدنى"]); }
   if (bizMinQty()) cols.push(["الحد الأدنى لإعادة الطلب", "الكمية اللي أول ما الرصيد يوصلها يطلع تنبيه وتدخل تقرير «اللي قرب يخلص»"]);
   if (bizSerial()) { cols.push(["السيريال نمبر", "الرقم التسلسلي للجهاز — للأجهزة الغالية"]); cols.push(["مدة الضمان (شهور)", "مدة الضمان بالشهور من تاريخ الشراء/الاستلام"]); }
+  if (bt === "gold"){
+    cols.push(["الخامة", "الخامة / النوع: ذهب، فضة، ألماظ، بلاتين، تنجستن، أحجار كريمة، لؤلؤ — أو اكتب خامة جديدة بنفسك"]);
+    cols.push(["العيار", "العيار / النقاء: ذهب 24/22/21/18/14، فضة 999/925/800، بلاتين 950/900 — الألماظ والتنجستن من غير عيار"]);
+    cols.push(["نوع القطعة", "نوع القطعة: خاتم، سلسلة، غويشة، حلق، أسورة، سبيكة، جنيه ذهب، كسر…"]);
+    cols.push(["الوزن الدفتري (جرام)", "الوزن الدفتري بالجرام لرقمين عشريين — للذهب والفضة (مثال: 5.25)"]);
+    cols.push(["وزن الحجر (جرام)", "وزن الحجر بالجرام — يُخصم من الإجمالي لحساب الوزن الصافي"]);
+    cols.push(["وزن القيراط", "وزن حجر الألماظ بالقيراط (مثال: 1.25)"]);
+    cols.push(["عدد الأحجار", "عدد أحجار القطعة (للألماظ والأحجار الكريمة)"]);
+    cols.push(["نوع الحجر", "نوع الحجر: ألماظ أبيض، ياقوت…"]);
+    cols.push(["الشهادة", "رقم شهادة الحجر إن وُجدت (مثال: GIA-123456)"]);
+    cols.push(["الحالة", "الحالة: جديد / مستعمل / كسر"]);
+    cols.push(["المكان", "المكان: فاترينة / خزنة / ورشة / صيانة / أمانات"]);
+    cols.push(["سعر الجرام", "سعر جرام اليوم بالجنيه — للذهب والفضة بس (التنجستن والبلاتين سعرهم بالقطعة في عمود «سعر الوحدة»)"]);
+    cols.push(["سعر القيراط", "سعر القيراط بالجنيه — للألماظ بس"]);
+  }
   var headers = cols.map(function(c){ return c[0]; });
   var example = { "اسم الصنف": "مثال: صنف تجريبي (امسح الصف ده واكتب أصنافك)", "الكود SKU": "EX-001", "الباركود": "6223001234567", "الاسم الشائع": "الاسم اللي الفريق يعرفه بيه", "الوحدة": "قطعة", "الكمية الدفترية": "100", "سعر الوحدة": "25.5", "المنطقة": "A" };
   if (bt === "supermarket") { example["تاريخ الصلاحية"] = "2027-05-01"; example["القسم"] = "بقالة"; }
@@ -3701,6 +4070,7 @@ function downloadTemplate(){
   if (bt === "clothing") { example["المقاس"] = "L"; example["اللون"] = "أسود"; example["الموسم"] = "شتوي"; }
   if (bt === "car_parts" || bt === "workshop") { example["رقم OEM"] = "90915-YZZD4"; example["الرقم البديل"] = "OC47"; example["الموديل المتوافق"] = "تويوتا كورولا"; example["سنوات الصنع"] = "2015-2020"; example["بديل متوافق"] = "فلتر بديل متوافق OC48"; example["الحد الأدنى لإعادة الطلب"] = "5"; }
   if (bt === "electronics") { example["السيريال نمبر"] = "SN-2026-0001"; example["مدة الضمان (شهور)"] = "24"; }
+  if (bt === "gold") { example["اسم الصنف"] = "خاتم ذهب عيار 21"; example["الخامة"] = "ذهب"; example["العيار"] = "21"; example["نوع القطعة"] = "خاتم"; example["الوزن الدفتري (جرام)"] = "5.25"; example["وزن الحجر (جرام)"] = "0"; example["الحالة"] = "جديد"; example["المكان"] = "فاترينة"; example["سعر الجرام"] = "5200"; example["الكمية الدفترية"] = "1"; }
   var rowObj = {};
   headers.forEach(function(h){ rowObj[h] = example[h] || ""; });
   var ws = XLSX.utils.json_to_sheet([rowObj], { header: headers });
@@ -3786,7 +4156,7 @@ var SHEET_FIELD_DEFS_S = [
   { key: "name", label: "اسم الصنف", weight: 10, synonyms: ["الاسم", "اسم", "اسم الصنف", "الصنف", "اسم المنتج", "المنتج", "بيان الصنف", "وصف الصنف", "name", "item name", "item", "product", "product name", "description", "item description"], exclude: ["تجاري", "وحده", "وحدة"] },
   { key: "sku", label: "الكود", weight: 8, synonyms: ["كود", "الكود", "كود الصنف", "رقم الصنف", "كود المنتج", "رمز الصنف", "sku", "code", "item code", "item no", "item number", "part no", "part number", "reference", "article no"], exclude: ["باركود", "barcode"] },
   { key: "book_qty", label: "الكمية الدفترية", weight: 6, synonyms: ["الكميه", "كمية", "الكميه الدفتريه", "الكمية الدفترية", "الرصيد", "رصيد", "المتوقع", "الكميه المتوقعه", "المخزون", "qty", "quantity", "stock", "balance", "on hand", "available qty"], exclude: ["ختام", "افتتاح", "وارد", "صادر", "حد ادني", "اعاده طلب"] },
-  { key: "price", label: "سعر الوحدة", weight: 4, synonyms: ["السعر", "سعر", "سعر الوحده", "سعر الوحدة", "تكلفه الوحده", "تكلفة الوحدة", "التكلفه", "سعر البيع", "price", "unit price", "cost", "unit cost", "rate"], exclude: ["اجمالي", "total"] },
+  { key: "price", label: "سعر الوحدة", weight: 4, synonyms: ["السعر", "سعر", "سعر الوحده", "سعر الوحدة", "تكلفه الوحده", "تكلفة الوحدة", "التكلفه", "سعر البيع", "price", "unit price", "cost", "unit cost", "rate"], exclude: ["اجمالي", "total", "جرام", "قيراط"] },
   { key: "unit", label: "الوحدة", weight: 3, synonyms: ["وحده القياس", "وحدة القياس", "الوحده", "الوحدة", "وحده", "وحدة", "unit", "uom"], exclude: ["تجاري", "سعر", "تكلفه"] },
   { key: "barcode", label: "الباركود", weight: 3, synonyms: ["باركود", "الباركود", "barcode", "bar code", "ean", "upc", "gtin"] },
   { key: "common_name", label: "الاسم الشائع", weight: 1, synonyms: ["الاسم الشائع", "شائع", "الدارج", "المعروف به", "common name", "common", "nickname"] },
@@ -3810,7 +4180,20 @@ var SHEET_FIELD_DEFS_S = [
   { key: "min_qty", label: "الحد الأدنى لإعادة الطلب", weight: 1, synonyms: ["الحد الادني", "حد ادني", "اعاده طلب", "اعادة طلب", "reorder", "min qty", "minimum"] },
   { key: "compat_alt", label: "بديل متوافق", weight: 1, synonyms: ["بديل متوافق", "compatible alt", "compatible"], exclude: ["موديل"] },
   { key: "serial_no", label: "السيريال نمبر", weight: 1, synonyms: ["السيريال", "سيريال", "serial no", "serial"] },
-  { key: "warranty_months", label: "مدة الضمان (شهور)", weight: 1, synonyms: ["الضمان", "ضمان", "warranty", "guarantee"] }
+  { key: "warranty_months", label: "مدة الضمان (شهور)", weight: 1, synonyms: ["الضمان", "ضمان", "warranty", "guarantee"] },
+  { key: "metal_type", label: "الخامة", weight: 5, synonyms: ["الخامه", "الخامة", "خامه", "خامة", "المعدن", "معدن", "النوع", "material", "metal", "gold", "silver"] },
+  { key: "karat", label: "العيار", weight: 5, synonyms: ["العيار", "عيار", "النقاء", "نقاء", "karat", "purity", "عيار الذهب"] },
+  { key: "item_kind", label: "نوع القطعة", weight: 2, synonyms: ["نوع القطعه", "نوع القطعة", "النوع", "item kind", "kind", "type of item"] },
+  { key: "condition", label: "الحالة", weight: 2, synonyms: ["الحاله", "الحالة", "حاله", "حالة", "condition", "state"] },
+  { key: "location_kind", label: "المكان", weight: 2, synonyms: ["فاترينه", "فاترينة", "خزنه", "خزنة", "ورشه", "ورشة", "صيانه", "صيانة", "امانات", "أمانات", "مكان القطعه", "مكان القطعة"] },
+  { key: "weight_book_g", label: "الوزن الدفتري (جرام)", weight: 6, synonyms: ["الوزن الدفتري", "الوزن", "وزن", "الوزن بالجرام", "جرام", "weight", "weight g", "gross weight", "gold weight"] },
+  { key: "stone_weight_g", label: "وزن الحجر (جرام)", weight: 2, synonyms: ["وزن الحجر", "وزن الاحجار", "حجر", "stone weight"] },
+  { key: "carat_weight", label: "وزن القيراط", weight: 5, synonyms: ["وزن القيراط", "القيراط", "قيراط", "carat", "carat weight", "ct"] },
+  { key: "stone_count", label: "عدد الأحجار", weight: 2, synonyms: ["عدد الاحجار", "عدد الأحجار", "عدد الحجارة", "stone count", "stones"] },
+  { key: "stone_type", label: "نوع الحجر", weight: 1, synonyms: ["نوع الحجر", "الحجر", "stone type", "gem"] },
+  { key: "certificate", label: "الشهادة", weight: 1, synonyms: ["الشهاده", "الشهادة", "شهاده", "شهادة", "certificate", "cert", "gia"] },
+  { key: "price_per_gram", label: "سعر الجرام", weight: 5, synonyms: ["سعر الجرام", "سعر جرام", "سعر الغرام", "price per gram", "gram price", "gold price"] },
+  { key: "price_per_carat", label: "سعر القيراط", weight: 5, synonyms: ["سعر القيراط", "سعر قيراط", "price per carat", "carat price"] }
 ];
 function sheetNumS(v){
   if (typeof v === "number") return isFinite(v) ? v : 0;
@@ -3919,7 +4302,8 @@ function buildItemsFromLayoutS(rows, layout){
       var val = Math.max(0, sheetNumS(row[closingIdx + 1]));
       var open = grp(row, closingIdx - 6), inw = grp(row, closingIdx - 4), outw = grp(row, closingIdx - 2);
       out.push({ name: name, sku: m.sku >= 0 ? skuText(row[m.sku]) : "", unit: m.unit >= 0 && row[m.unit] != null && String(row[m.unit]).trim() ? String(row[m.unit]).trim() : "قطعة", zone: "", book_qty: qty, price: qty > 0 ? Math.round((val / qty) * 10000) / 10000 : 0, open_qty: open.q, open_value: open.v, in_qty: inw.q, in_value: inw.v, out_qty: outw.q, out_value: outw.v, close_value: val,
-        barcode: "", common_name: "", expiry_date: "", category: "", size: "", color: "", season: "", fast_moving: 0, oem_no: "", alt_no: "", car_model: "", car_years: "", vin: "", batch_no: "", production_date: "", needs_fridge: 0, controlled_drug: 0, vital_drug: 0, min_qty: 0, compat_alt: "", serial_no: "", warranty_months: 0 });
+        barcode: "", common_name: "", expiry_date: "", category: "", size: "", color: "", season: "", fast_moving: 0, oem_no: "", alt_no: "", car_model: "", car_years: "", vin: "", batch_no: "", production_date: "", needs_fridge: 0, controlled_drug: 0, vital_drug: 0, min_qty: 0, compat_alt: "", serial_no: "", warranty_months: 0,
+        metal_type: "", karat: "", item_kind: "", condition: "", location_kind: "", weight_book_g: 0, weight_counted_g: null, stone_weight_g: 0, carat_weight: 0, carat_counted: null, stone_count: 0, stone_type: "", certificate: "", price_per_gram: 0, price_per_carat: 0, gold_needs_confirm: 0 });
       if (out.length >= 3000) break;
     }
     return out;
@@ -3935,7 +4319,11 @@ function buildItemsFromLayoutS(rows, layout){
       barcode: m.barcode >= 0 ? skuText(row2[m.barcode]) : "", common_name: cs(row2, "common_name"), expiry_date: m.expiry_date >= 0 ? sheetCellDateS(row2[m.expiry_date]) : "", category: cs(row2, "category"), size: cs(row2, "size"), color: cs(row2, "color"), season: cs(row2, "season"), fast_moving: m.fast_moving >= 0 ? yes(row2[m.fast_moving]) : 0,
       oem_no: m.oem_no >= 0 ? skuText(row2[m.oem_no]) : "", alt_no: m.alt_no >= 0 ? skuText(row2[m.alt_no]) : "", car_model: cs(row2, "car_model"), car_years: cs(row2, "car_years"), vin: m.vin >= 0 ? skuText(row2[m.vin]) : "",
       batch_no: cs(row2, "batch_no"), production_date: m.production_date >= 0 ? sheetCellDateS(row2[m.production_date]) : "", needs_fridge: m.needs_fridge >= 0 ? yes(row2[m.needs_fridge]) : 0, controlled_drug: m.controlled_drug >= 0 ? yes(row2[m.controlled_drug]) : 0, vital_drug: m.vital_drug >= 0 ? yes(row2[m.vital_drug]) : 0,
-      min_qty: Math.max(0, sheetNumS(m.min_qty >= 0 ? row2[m.min_qty] : undefined)), compat_alt: cs(row2, "compat_alt"), serial_no: m.serial_no >= 0 ? skuText(row2[m.serial_no]) : "", warranty_months: Math.max(0, Math.round(sheetNumS(m.warranty_months >= 0 ? row2[m.warranty_months] : undefined))) });
+      min_qty: Math.max(0, sheetNumS(m.min_qty >= 0 ? row2[m.min_qty] : undefined)), compat_alt: cs(row2, "compat_alt"), serial_no: m.serial_no >= 0 ? skuText(row2[m.serial_no]) : "", warranty_months: Math.max(0, Math.round(sheetNumS(m.warranty_months >= 0 ? row2[m.warranty_months] : undefined))),
+      metal_type: goldNormMaterial(cs(row2, "metal_type")), karat: cs(row2, "karat"), item_kind: cs(row2, "item_kind"), condition: cs(row2, "condition"), location_kind: cs(row2, "location_kind"),
+      weight_book_g: Math.max(0, sheetNumS(m.weight_book_g >= 0 ? row2[m.weight_book_g] : undefined)), weight_counted_g: null, stone_weight_g: Math.max(0, sheetNumS(m.stone_weight_g >= 0 ? row2[m.stone_weight_g] : undefined)),
+      carat_weight: Math.max(0, sheetNumS(m.carat_weight >= 0 ? row2[m.carat_weight] : undefined)), carat_counted: null, stone_count: Math.max(0, Math.round(sheetNumS(m.stone_count >= 0 ? row2[m.stone_count] : undefined))), stone_type: cs(row2, "stone_type"), certificate: cs(row2, "certificate"),
+      price_per_gram: Math.max(0, sheetNumS(m.price_per_gram >= 0 ? row2[m.price_per_gram] : undefined)), price_per_carat: Math.max(0, sheetNumS(m.price_per_carat >= 0 ? row2[m.price_per_carat] : undefined)), gold_needs_confirm: 0 });
     if (out.length >= 3000) break;
   }
   return out;
@@ -4207,11 +4595,53 @@ function printBarcodes(){
   var hasQr = pa.querySelectorAll("[data-qr]").length > 0;
   setTimeout(function(){ window.print(); }, hasQr ? 400 : 60);
 }
+/* ---------- ملصق باركود المخزن: ملصق واحد لكل مخزن من بطاقته نفسه — لوجو التطبيق واسم المخزن واسم الشركة وكود QR برابط
+   عميق (?code= كود الشركة و ?wh= رقم المخزن)؛ مسحه بكاميرا الموبايل من برّه التطبيق بيفتح التطبيق على شاشة تسجيل الدخول
+   الأول، وبعد ما الدخول يخلص بيروح على أصناف المخزن ده على طول، ومسحه من ماسح شاشة العدّ بيفتح نفس المخزن من جوه.
+   وده غير باركود الأصناف (CODE128) اللي للعدّ صنف صنف ---------- */
+var wlWhId = 0, wlSize = "m";
+var WL_SIZES = { s: { qr: 62, logoH: 11, nameFs: 10, coFs: 7, capFs: 7, clamp: 3 }, m: { qr: 100, logoH: 20, nameFs: 16, coFs: 10, capFs: 9, clamp: 2 }, l: { qr: 138, logoH: 28, nameFs: 20, coFs: 12, capFs: 11, clamp: 2 } };
+function wlLabelHtml(){
+  var w = whById(wlWhId); if (!w) return "";
+  var s = BC_SIZES[wlSize], q = WL_SIZES[wlSize];
+  var url = warehouseEntryUrl(S.company.code, w.id);
+  return '<div class="bclabel" style="width:' + s.w + ';height:' + s.h + '">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;height:100%">' +
+      '<div style="display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;align-self:stretch;min-width:0;flex:1;text-align:start;padding:1px 0">' +
+        '<div style="display:flex;align-items:center;gap:4px"><img src="icon-512.png" alt="Inventory" style="height:' + q.logoH + 'px;border-radius:3px" /><span dir="ltr" style="font-weight:900;letter-spacing:.4px;font-size:' + Math.round(q.logoH * 0.72) + 'px">Inventory</span></div>' +
+        '<b style="font-size:' + q.nameFs + 'px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:' + q.clamp + ';-webkit-box-orient:vertical;overflow:hidden;max-width:100%">' + esc(w.name) + '</b>' +
+        '<div style="min-width:0;max-width:100%"><div style="font-size:' + q.coFs + 'px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(S.company.name) + '</div>' +
+        (wlSize === "s" ? "" : '<div style="font-size:' + q.capFs + 'px">امسح بكاميرا الموبايل لفتح أصناف المخزن ده على طول</div>') + '</div>' +
+      '</div>' +
+      '<span data-qr="' + esc(url) + '" data-qrw="' + q.qr + '" data-qrm="1" style="display:block;flex:none" role="img" aria-label="كود QR لفتح أصناف مخزن ' + esc(w.name) + '"></span>' +
+    '</div></div>';
+}
+function wlSizesHtml(){ return Object.keys(BC_SIZES).map(function(k){ var s = BC_SIZES[k]; return '<button type="button" class="chip' + (wlSize === k ? "" : " grey") + '" onclick="setWlSize(\'' + k + '\')">' + s.label + ' (' + s.dims + ')</button>'; }).join(" "); }
+function setWlSize(k){ wlSize = k; var sz = $("wl-sizes"); if (sz) sz.innerHTML = wlSizesHtml(); var lb = $("wl-labels"); if (lb) lb.innerHTML = wlLabelHtml(); bcDraw(document); }
+function openWarehouseLabel(whId){
+  var w = whById(whId); if (!w) return;
+  wlWhId = whId;
+  openModal('<h3 style="margin-top:0">🏷️ باركود المخزن — ' + esc(w.name) + '</h3>' +
+    '<p class="small mut">اطبعوا الملصق ده على ورق عادي والزقوه على باب المخزن أو جنب مدخله — أي حد يعمل له سكان بكاميرا موبايله هيفتح التطبيق على شاشة تسجيل الدخول الأول، وبعد ما يعدّي الدخول (يختار اسمه ويدخل رقمه السري) بيروح على أصناف المخزن ده على طول، ومسحه من جوه شاشة العدّ بيفتح نفس المخزن برضه. وده غير باركود الأصناف اللي للعدّ صنف صنف.</p>' +
+    '<div class="rowflex" id="wl-sizes">' + wlSizesHtml() + '</div>' +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="printWarehouseLabel()">🖨 طباعة الملصق</button></div>' +
+    '<h4 style="margin:12px 0 6px">المعاينة</h4><div id="wl-labels" style="display:flex;flex-wrap:wrap;gap:8px">' + wlLabelHtml() + '</div>' +
+    '<p class="small mut" dir="ltr" style="margin-top:8px">' + esc(warehouseEntryUrl(S.company.code, w.id)) + '</p>' +
+    '<div style="margin-top:12px"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
+  bcDraw(document);
+}
+function printWarehouseLabel(){
+  var pa = $("printarea"); if (!pa) return;
+  var w = whById(wlWhId);
+  pa.innerHTML = '<h2 style="color:#000">🏷️ باركود المخزن — ' + esc(w ? w.name : "") + ' · ' + esc(S.company.name) + '</h2><div style="display:flex;flex-wrap:wrap;gap:8px">' + wlLabelHtml() + '</div>';
+  bcDraw(pa);
+  setTimeout(function(){ window.print(); }, 400);
+}
 async function confirmImport(){
   if (!importData) return;
   var lim = planInfo(S.company).def.items;
   if (S.company.id !== 1 && S.items.length + importData.rows.length > lim) { setMsg(errMsg(new Error("الاستيراد هيعدي حد باقتك في الأصناف (" + num(lim) + ")"))); return; }
-  var ACTF = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode"];
+  var ACTF = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode","metal_type","karat","item_kind","condition","location_kind","weight_book_g","weight_counted_g","stone_weight_g","carat_weight","carat_counted","stone_count","stone_type","certificate","price_per_gram","price_per_carat","gold_needs_confirm"];
   try {
     var takenB = {};
     S.items.forEach(function(x){ if (x.barcode) takenB[x.barcode] = true; });
@@ -4223,7 +4653,8 @@ async function confirmImport(){
       return { company_id: S.company.id, warehouse_id: importData.targetWh, name: i.name, sku: i.sku, unit: i.unit, book_qty: i.book_qty, price: i.price, zone: i.zone, open_qty: i.open_qty, open_value: i.open_value, in_qty: i.in_qty, in_value: i.in_value, out_qty: i.out_qty, out_value: i.out_value, close_value: i.close_value, origin: "system", assigned_to: "", created_at: Date.now(),
         common_name: i.common_name || "", expiry_date: i.expiry_date || "", category: i.category || "", size: i.size || "", color: i.color || "", season: i.season || "", fast_moving: i.fast_moving || 0,
         oem_no: i.oem_no || "", alt_no: i.alt_no || "", car_model: i.car_model || "", car_years: i.car_years || "", vin: i.vin || "",
-        batch_no: i.batch_no || "", production_date: i.production_date || "", needs_fridge: i.needs_fridge || 0, controlled_drug: i.controlled_drug || 0, vital_drug: i.vital_drug || 0, min_qty: i.min_qty || 0, compat_alt: i.compat_alt || "", serial_no: i.serial_no || "", warranty_months: i.warranty_months || 0, barcode: bc };
+        batch_no: i.batch_no || "", production_date: i.production_date || "", needs_fridge: i.needs_fridge || 0, controlled_drug: i.controlled_drug || 0, vital_drug: i.vital_drug || 0, min_qty: i.min_qty || 0, compat_alt: i.compat_alt || "", serial_no: i.serial_no || "", warranty_months: i.warranty_months || 0, barcode: bc,
+        metal_type: i.metal_type || "", karat: i.karat || "", item_kind: i.item_kind || "", condition: i.condition || "", location_kind: i.location_kind || "", weight_book_g: i.weight_book_g || 0, weight_counted_g: null, stone_weight_g: i.stone_weight_g || 0, carat_weight: i.carat_weight || 0, carat_counted: null, stone_count: i.stone_count || 0, stone_type: i.stone_type || "", certificate: i.certificate || "", price_per_gram: i.price_per_gram || 0, price_per_carat: i.price_per_carat || 0, gold_needs_confirm: 0 };
     });
     var stripped = false;
     for (var st = 0; st < rows.length; st += 200){
@@ -4233,7 +4664,7 @@ async function confirmImport(){
     }
     importData = null;
     logAudit("استيراد أصناف", "اتستورد " + rows.length + " صنف من ملف"); await refresh(true);
-    setMsg(okMsg("📥 اتستورد " + rows.length + " صنف بنجاح" + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر (كل باركود لصنف واحد بس)" : "") + (stripped ? " — ملحوظة: حقول النشاط والباركود متخزنتش لأن ترحيل supabase-migration-activity-fields.sql لسه متشغّلش في قاعدة البيانات" : "")));
+    setMsg(okMsg("📥 اتستورد " + rows.length + " صنف بنجاح" + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر (كل باركود لصنف واحد بس)" : "") + (stripped ? " — ملحوظة: حقول النشاط والباركود وحقول الذهب متخزنتش لأن ترحيل supabase-migration-activity-fields.sql أو supabase-migration-gold-fields.sql لسه متشغّلش في قاعدة البيانات" : "")));
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* تحديث المخزن كله من شيت الميزان (لايف): مطابقة بالكود مع أصناف المخزن المستهدف الحاليين — الموجود يتحدّث رصيده الدفتري وقيمته وسعر وحدته (قيمة الختامي ÷ كمية الختامي) وحركته من الشيت، والعدّ المسجّل والإسناد وسبب الفرق والباركود يفضلوا زي ما هم؛ والجديد في الشيت يتضاف للمخزن؛ واللي في المخزن ومش في الشيت يفضل زي ما هو من غير ما يتمسح */
@@ -4265,9 +4696,10 @@ async function confirmSyncSheet(){
         return { company_id: S.company.id, warehouse_id: wh, name: i.name, sku: i.sku, unit: i.unit, book_qty: i.book_qty, price: i.price, zone: i.zone || "", open_qty: i.open_qty, open_value: i.open_value, in_qty: i.in_qty, in_value: i.in_value, out_qty: i.out_qty, out_value: i.out_value, close_value: i.close_value, origin: "system", assigned_to: "", created_at: Date.now(),
           common_name: i.common_name || "", expiry_date: i.expiry_date || "", category: i.category || "", size: i.size || "", color: i.color || "", season: i.season || "", fast_moving: i.fast_moving || 0,
           oem_no: i.oem_no || "", alt_no: i.alt_no || "", car_model: i.car_model || "", car_years: i.car_years || "", vin: i.vin || "",
-          batch_no: i.batch_no || "", production_date: i.production_date || "", needs_fridge: i.needs_fridge || 0, controlled_drug: i.controlled_drug || 0, vital_drug: i.vital_drug || 0, min_qty: i.min_qty || 0, compat_alt: i.compat_alt || "", serial_no: i.serial_no || "", warranty_months: i.warranty_months || 0, barcode: bc };
+          batch_no: i.batch_no || "", production_date: i.production_date || "", needs_fridge: i.needs_fridge || 0, controlled_drug: i.controlled_drug || 0, vital_drug: i.vital_drug || 0, min_qty: i.min_qty || 0, compat_alt: i.compat_alt || "", serial_no: i.serial_no || "", warranty_months: i.warranty_months || 0, barcode: bc,
+        metal_type: i.metal_type || "", karat: i.karat || "", item_kind: i.item_kind || "", condition: i.condition || "", location_kind: i.location_kind || "", weight_book_g: i.weight_book_g || 0, weight_counted_g: null, stone_weight_g: i.stone_weight_g || 0, carat_weight: i.carat_weight || 0, carat_counted: null, stone_count: i.stone_count || 0, stone_type: i.stone_type || "", certificate: i.certificate || "", price_per_gram: i.price_per_gram || 0, price_per_carat: i.price_per_carat || 0, gold_needs_confirm: 0 };
       });
-      var ACTF2 = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode"];
+      var ACTF2 = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode","metal_type","karat","item_kind","condition","location_kind","weight_book_g","weight_counted_g","stone_weight_g","carat_weight","carat_counted","stone_count","stone_type","certificate","price_per_gram","price_per_carat","gold_needs_confirm"];
       for (var st = 0; st < rows.length; st += 200){
         var chunk = rows.slice(st, st + 200);
         try { await sbInsert("items", chunk); }
@@ -4449,7 +4881,20 @@ function pickSuggestion(id){
   countFilter.wh = String(it.warehouse_id);
   openCountItem(id);
 }
+function goldCounterCountHtml(){
+  var items = scopedItems().filter(function(i){ return canCountItem(i); });
+  var done = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
+  var h = '<div class="card" style="border:2px solid var(--accent)"><h3 style="margin-top:0">🧮 العدّ — أصنافك الموزعة عليك بس</h3>' +
+    '<div class="bar"><i style="width:' + (items.length ? Math.round(done / items.length * 100) : 0) + '%"></i></div>' +
+    '<p style="font-weight:800;margin:8px 0 0">تقدمك: عدّيت ' + done + ' من ' + items.length + ' قطعة موزعة عليك' + (items.length - done > 0 ? ' · فاضل ' + (items.length - done) + ' قطعة' : ' — خلصت كل أصنافك ✅') + '</p>' +
+    '<p class="small mut">كل قطعة باسمها وكودها ووزنها الدفتري بالجرام — اكتب الوزن المعدود، ولو فيه فرق صوّر القطعة واكتب السبب.</p></div>';
+  h += countSearchHtml();
+  h += '<div id="count-form">' + countFormHtml(abcClasses()) + '</div>';
+  h += '<div class="card"><h3>🧮 أصنافك (' + items.length + ')</h3><div id="count-list"></div></div>';
+  return h;
+}
 function countHtml(){
+  if (isGoldCounter()) return goldCounterCountHtml();
   var items = scopedItems();
   var abc = abcClasses();
   var h = "";
@@ -4468,7 +4913,7 @@ function countHtml(){
     if (fast.length) h += '<div class="card"><h3>⚡ الجرد السريع اليومي — أصناف سريعة الحركة لسه متعدتش النهاردة (' + fast.length + ')</h3><div class="rowflex">' + fast.slice(0, 20).map(function(i){ return '<button type="button" class="qchip" onclick="openCountItem(' + i.id + ')">' + esc(i.name) + ' · دفتري ' + num(i.book_qty) + '</button>'; }).join("") + '</div></div>';
   }
   /* لوحة ABC */
-  if (hasPerm("viewDashboard")){
+  if (hasPerm("viewDashboard") && !(isGoldCompany() && !isGoldManager())){
     var due = { A: 0, B: 0, C: 0 }, tot = { A: 0, B: 0, C: 0 };
     var now = Date.now();
     items.forEach(function(i){ var cl = abc[i.id]; if (!cl) return; tot[cl]++; var freq = cl === "A" ? 7 : cl === "B" ? 30 : 90; if (!i.counted_at || now - Number(i.counted_at) > freq * 86400000) due[cl]++; });
@@ -4561,6 +5006,7 @@ function renderCountList(){
   var box = $("count-list"); if (!box) return;
   var abc = abcClasses();
   var items = scopedItems();
+  if (isGoldCounter()) items = items.filter(function(i){ return canCountItem(i); });
   if (countFilter.wh) items = items.filter(function(i){ return String(i.warehouse_id) === String(countFilter.wh); });
   if (countFilter.zone) items = items.filter(function(i){ return i.zone === countFilter.zone; });
   if (countFilter.q){ var toks = normSearch(countFilter.q).split(" ").filter(function(x){ return x; }); if (toks.length) items = items.filter(function(i){ var hay = [i.name, i.sku, i.common_name, i.oem_no, i.alt_no, i.car_model, i.vin, i.category, i.barcode, i.serial_no].map(normSearch).join(" "); var haySq = csSquash(hay); return toks.every(function(t){ return csTokenIn(t, hay, haySq); }); }); }
@@ -4577,6 +5023,8 @@ function renderCountList(){
     if (conflict) chips += '<span class="chip danger">⚖️ تعارض عدّات</span> ';
     else if (i.counted_qty != null) chips += d === 0 ? '<span class="chip ok">✅ مطابق</span> ' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span> ' : '<span class="chip danger">عجز ' + num(-d) + '</span> ';
     if (Number(i.diff_pending) === 1) chips += '<span class="chip warn">⏳ فرق معلّق</span> ';
+    if (isGoldCompany() && Number(i.gold_needs_confirm) === 1) chips += '<span class="chip warn">⚠️ يحتاج تأكيد عادّ ثانٍ</span> ';
+    if (isGoldCompany() && (i.weight_counted_g != null || i.carat_counted != null)){ var gdw = goldWeightDiff(i); if (gdw !== 0) chips += '<span class="chip danger">فرق وزن ' + num(gdw) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + '</span> '; }
     if (queuedForItem(i.id).length) chips += '<span class="chip warn">⏳ محفوظ على الجهاز</span> ';
     if (Number(i.arrived_qty) > 0) chips += '<span class="chip ok">📥 وصل +' + num(i.arrived_qty) + '</span> ';
     if (i.origin === "found_new") chips += '<span class="chip ok">اضافة جديدة</span> ';
@@ -4598,13 +5046,19 @@ function countFormHtml(abc){
   h += '<div class="rowflex"><b style="font-size:18px">' + esc(it.name) + '</b> <span class="small mut" dir="ltr">' + esc(it.sku) + '</span>' + (abc[it.id] ? ' <span class="chip grey">فئة ' + abc[it.id] + '</span>' : "") + '<span class="spacer"></span><button type="button" class="ghost" onclick="selItemId=null;render()">✖ إغلاق</button></div>';
   if (it.photo_blob_key) h += '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="max-height:130px;border-radius:12px;margin:8px 0" />';
   h += '<div class="grid g2" style="margin:10px 0"><div class="kpi"><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b><span>الكمية الدفترية</span></div><div class="kpi"><b>' + (it.counted_qty != null ? num(it.counted_qty) + ' ' + esc(it.unit) : "—") + '</b><span>المعدود حتى الآن' + (it.counted_by ? ' — ' + esc(it.counted_by) : "") + '</span></div></div>';
+  if (isGoldCompany()){
+    var gm0 = goldNormMaterial(it.metal_type || "ذهب");
+    var goldInfo = goldIsDiamond(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.carat_weight || 0)) + ' قيراط</b>' + (Number(it.stone_count) > 0 ? ' · ' + num(Number(it.stone_count)) + ' حجر' : '') + (it.certificate ? ' · شهادة ' + esc(it.certificate) : '')) : goldIsGram(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.weight_book_g || 0)) + ' جم</b> · الصافي الدفتري: <b>' + num(goldNet(it, false) || 0) + ' جم</b>' + (Number(it.stone_weight_g) > 0 ? ' · وزن الحجر: ' + num(Number(it.stone_weight_g)) + ' جم' : '')) : 'العدّ بالقطعة — سعر القطعة مسجل.';
+    h += '<p class="small" style="margin:6px 0">💍 ' + esc(gm0) + (it.karat ? ' عيار ' + esc(it.karat) : '') + (it.item_kind ? ' · ' + esc(it.item_kind) : '') + (it.condition ? ' · ' + esc(it.condition) : '') + (it.location_kind ? ' · 📍 ' + esc(it.location_kind) : '') + '<br>' + goldInfo + '</p>';
+    if (Number(it.gold_needs_confirm) === 1) h += '<p class="warnmsg">⚠️ فرق الوزن على القطعة دي لسه محتاج تأكيد عادّ ثانٍ — التأكيد من صاحب المحل / المحاسب / مشرف البرنامج.</p>';
+  }
   if (Number(it.arrived_qty) > 0) h += '<p class="warnmsg">📥 وصل من الصنف ده +' + num(it.arrived_qty) + ' أثناء الجرد' + (it.arrival_permit_no ? ' بإذن إضافة رقم ' + esc(it.arrival_permit_no) : "") + (it.arrived_date ? ' بتاريخ ' + esc(it.arrived_date) : "") + ' — الكمية الدفترية شاملة الواصل.</p>';
   var actLbl = activityLabelS(it);
   if (actLbl) h += '<p class="small" style="margin:6px 0"><b>بيانات النشاط:</b> ' + esc(actLbl) + '</p>';
   if (it.expiry_date) h += '<p class="small mut" style="margin:2px 0">⏰ الصلاحية: ' + esc(it.expiry_date) + (it.batch_no ? ' · 🧾 تشغيلة ' + esc(it.batch_no) : '') + '</p>';
   if (it.compat_alt && actualQty(it) === 0) h += '<p class="okmsg">💡 الصنف ده مش موجود/خلصان — البديل المتوافق المقترح: <b>' + esc(it.compat_alt) + '</b> (دوره في البحث بالاسم أو الكود).</p>';
   if (hasPerm("manageItems")) h += '<div style="margin:8px 0;border:1px dashed var(--border);border-radius:12px;padding:10px"><label class="lbl" for="cf-barcode">🏷 الباركود — مسحه في العدّ بيفتح الصنف على طول</label><div class="rowflex"><input id="cf-barcode" class="inp" dir="ltr" style="flex:1;min-width:170px" value="' + esc(it.barcode || "") + '" placeholder="اكتب أو الصق الباركود…" /><button type="button" class="ghost" onclick="saveItemBarcode(' + it.id + ')">حفظ الباركود</button></div><p class="small mut" style="margin:4px 0">كل باركود بيتربط بصنف واحد بس في الشركة — لو مربوط بصنف تاني الحفظ هيترفض باسم الصنف التاني. سيبه فاضي واحفظ لو عايز تشيل الربط.</p></div>';
-  if (conflict) h += '<div class="err">⚖️ فيه تسجيلات عدّ متعارضة على الصنف ده — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب:<br>' + recs.map(function(r){ return '• ' + avatarHtmlByName(r.counted_by, 22) + ' ' + esc(r.counted_by) + ': <b>' + num(r.counted_qty) + '</b> ' + esc(it.unit) + ' (' + fmtDT(r.created_at) + ')' + ((myRoles().indexOf("manager") >= 0 || myRoles().indexOf("accountant") >= 0) ? ' <button type="button" class="ghost" onclick="resolveConflict(' + it.id + ',' + r.id + ')">اعتماد ده</button>' : ""); }).join("<br>") + ((myRoles().indexOf("manager") >= 0 || myRoles().indexOf("accountant") >= 0) ? '<br><button type="button" class="danger-btn" style="margin-top:8px" onclick="rejectConflict(' + it.id + ')">رفض الكل وإعادة العدّ</button>' : "") + '</div>';
+  if (conflict) h += '<div class="err">⚖️ فيه تسجيلات عدّ متعارضة على الصنف ده — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب:<br>' + recs.map(function(r){ return '• ' + avatarHtmlByName(r.counted_by, 22) + ' ' + esc(r.counted_by) + ': <b>' + num(r.counted_qty) + '</b> ' + esc(it.unit) + ' (' + fmtDT(r.created_at) + ')' + (canApproveCount() ? ' <button type="button" class="ghost" onclick="resolveConflict(' + it.id + ',' + r.id + ')">اعتماد ده</button>' : ""); }).join("<br>") + (canApproveCount() ? '<br><button type="button" class="danger-btn" style="margin-top:8px" onclick="rejectConflict(' + it.id + ')">رفض الكل وإعادة العدّ</button>' : "") + '</div>';
   else if (recs.length > 1) h += '<p class="okmsg">🤝 ' + recs.length + ' تسجيلات متفقة على نفس الكمية — العدّ موحّد رسميًا.</p>';
   if (!hasPerm("count")){ h += '<p class="warnmsg">👀 دورك (' + esc(me ? rolesLabel(me) : "") + ') يقدر يشوف الصنف وعدّاته بس — تسجيل العدّ محتاج صلاحية «العدّ».</p></div>'; return h; }
   if (!canCountItem(it)){ h += '<p class="warnmsg">🔒 الصنف ده مش في نطاق عدّك' + (it.assigned_to ? ' — مُسند لـ«' + esc(it.assigned_to) + '»' : "") + (isStorekeeperScoped(me) ? ' — خارج مخزنك المُسند إليك' : "") + '.</p></div>'; return h; }
@@ -4612,6 +5066,11 @@ function countFormHtml(abc){
   h += '<div class="rowflex" role="group" aria-label="طريقة العد"><button type="button" id="m-manual" class="' + (countMethod === "manual" ? "btn" : "ghost") + '" onclick="setMethod(\'manual\')">✋ يدوي</button><button type="button" id="m-weight" class="' + (countMethod === "weight" ? "btn" : "ghost") + '" onclick="setMethod(\'weight\')">⚖️ بالوزن</button></div>';
   h += '<div id="c-manual"' + (countMethod === "manual" ? "" : ' style="display:none"') + '><label class="lbl" for="c-qty">الكمية المعدودة فعليًا (' + esc(it.unit) + ')</label><input id="c-qty" type="number" step="any" min="0" class="inp" style="font-size:20px;font-weight:700" oninput="countPending()" /></div>';
   h += '<div id="c-weight"' + (countMethod === "weight" ? "" : ' style="display:none"') + '><div class="grid g3"><div><label class="lbl" for="c-wtotal">الوزن الكلي القائم (كجم)</label><input id="c-wtotal" type="number" step="any" min="0" class="inp" placeholder="25" oninput="countPending()" /></div><div><label class="lbl" for="c-wtare">وزن التارة/العبوة (كجم)</label><input id="c-wtare" type="number" step="any" min="0" class="inp" value="0" oninput="countPending()" /></div><div><label class="lbl" for="c-wunit">وزن الوحدة الواحدة (كجم)</label><input id="c-wunit" type="number" step="any" min="0" class="inp" placeholder="0.25" oninput="countPending()" /></div></div><p class="small mut">العدد = (الوزن الكلي القائم − التارة) ÷ وزن الوحدة — وكل الأوزان بالكيلوجرام (كجم)</p></div>';
+  if (isGoldCompany()){
+    var gm = goldNormMaterial(it.metal_type || "ذهب");
+    if (goldIsGram(gm)) h += '<div><label class="lbl" for="c-gweight">⚖️ الوزن المعدود (جرام — رقمين عشريين)</label><input id="c-gweight" type="number" step="0.01" min="0" class="inp" style="font-size:20px;font-weight:700" value="' + (it.weight_counted_g != null ? it.weight_counted_g : "") + '" oninput="countPending()" placeholder="مثال: 5.24" /></div>';
+    else if (goldIsDiamond(gm)) h += '<div><label class="lbl" for="c-gcarat">💎 وزن الحجر المعدود (قيراط)</label><input id="c-gcarat" type="number" step="0.01" min="0" class="inp" style="font-size:20px;font-weight:700" value="' + (it.carat_counted != null ? it.carat_counted : "") + '" oninput="countPending()" placeholder="مثال: 1.25" /></div>';
+  }
   h += '<p id="c-live" class="small" style="font-weight:700;margin:8px 0"></p>';
   h += '<div id="c-var" style="display:none;border:1px dashed var(--warn);border-radius:14px;padding:12px">' +
     '<b>📝 توثيق الفرق (إلزامي عند وجود فرق)</b>' +
@@ -4623,7 +5082,7 @@ function countFormHtml(abc){
     (it.diff_photo_key ? '<p class="small mut">فيه صورة إثبات محفوظة من عدّ سابق للصنف ده — تكفي لو معندكش صورة جديدة.</p>' : "") +
     '</div>';
   h += '<div class="rowflex" style="margin-top:14px"><button type="button" class="btn" style="flex:1;justify-content:center;font-size:17px;padding:13px" onclick="saveCount(false)">💾 حفظ العدّ</button>' + (it.counted_qty != null || recs.length ? '<button type="button" class="ghost" onclick="saveCount(true)">↩️ إعادة عدّ (استبدال الكل)</button>' : "") + ((myRoles().indexOf("manager") >= 0 || myRoles().indexOf("accountant") >= 0) && it.counted_qty != null ? '<button type="button" class="danger-btn" onclick="resetCountItem(' + it.id + ')">تصفير العدّ</button>' : "") + '</div>';
-  h += '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:10px"><b>➕ صنف وُجد فعليًا ومش على السيستم؟</b><div class="rowflex" style="margin-top:8px"><input id="f-name" class="inp" style="flex:2;min-width:150px" placeholder="اسم الصنف الموجود" maxlength="160" /><input id="f-qty" type="number" step="any" min="0" class="inp" style="max-width:110px" placeholder="الكمية" /><select id="f-kind" class="inp" style="max-width:170px"><option value="found_new">اضافة جديدة (تتضاف للسيستم)</option><option value="found_skip">لم يتم الإضافة</option></select><button type="button" class="ghost" onclick="addFoundItem(' + it.warehouse_id + ')">تسجيل الموجود</button></div></div>';
+  if (!isGoldCounter()) h += '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:10px"><b>➕ صنف وُجد فعليًا ومش على السيستم؟</b><div class="rowflex" style="margin-top:8px"><input id="f-name" class="inp" style="flex:2;min-width:150px" placeholder="اسم الصنف الموجود" maxlength="160" /><input id="f-qty" type="number" step="any" min="0" class="inp" style="max-width:110px" placeholder="الكمية" /><select id="f-kind" class="inp" style="max-width:170px"><option value="found_new">اضافة جديدة (تتضاف للسيستم)</option><option value="found_skip">لم يتم الإضافة</option></select><button type="button" class="ghost" onclick="addFoundItem(' + it.warehouse_id + ')">تسجيل الموجود</button></div></div>';
   h += '</div>';
   return h;
 }
@@ -4649,6 +5108,13 @@ function pendingQty(){
   if (v === "" || v == null) return null;
   var n = parseFloat(v); return isNaN(n) ? null : n;
 }
+function goldPendingDiff(it){
+  if (!isGoldCompany() || !it) return 0;
+  var m = goldNormMaterial(it.metal_type || "ذهب");
+  if (goldIsGram(m)){ var v = val("c-gweight"); if (v === "" || v == null) return 0; var nn = parseFloat(v); if (isNaN(nn)) return 0; return Math.round((nn - Number(it.weight_book_g || 0)) * 100) / 100; }
+  if (goldIsDiamond(m)){ var v2 = val("c-gcarat"); if (v2 === "" || v2 == null) return 0; var n2 = parseFloat(v2); if (isNaN(n2)) return 0; return Math.round((n2 - Number(it.carat_weight || 0)) * 100) / 100; }
+  return 0;
+}
 function countPending(){
   var it = selItemId ? itemById(selItemId) : null; if (!it) return;
   var q = pendingQty();
@@ -4656,11 +5122,12 @@ function countPending(){
   if (!live || !varBox) return;
   if (q == null){ live.textContent = countMethod === "weight" ? "⚖️ اكتب الوزن الكلي القائم (كجم) ووزن الوحدة (كجم) وهيظهر العدد المحسوب والفرق هنا على طول." : ""; varBox.style.display = "none"; return; }
   var d = q - Number(it.book_qty);
+  var gd = goldPendingDiff(it);
   /* العدد المحسوب من الوزن ظاهر أثناء الكتابة على طول، وجنبه الفرق عن الدفتري لحظيًا في الوضعين */
   var calc = countMethod === "weight" ? "🧮 العدد المحسوب: <b>" + num(q) + " " + esc(it.unit) + "</b> · " : "";
-  if (d === 0){ live.innerHTML = calc + "✅ مطابق للدفتري تمامًا"; varBox.style.display = "none"; }
+  if (d === 0 && gd === 0){ live.innerHTML = calc + "✅ مطابق للدفتري تمامًا"; varBox.style.display = "none"; }
   else {
-    live.innerHTML = calc + (d > 0 ? "📈 زيادة: +" + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت" : "📉 عجز: " + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت");
+    live.innerHTML = calc + (d > 0 ? "📈 زيادة: +" + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت" : d < 0 ? "📉 عجز: " + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت" : "✅ القطع مطابقة") + (gd !== 0 ? " · ⚖️ فرق وزن: " + (gd > 0 ? "+" : "") + num(gd) + " " + esc(goldUnitFor(it.metal_type || "ذهب")) + " — وثّق السبب والصورة تحت" : "");
     varBox.style.display = "";
     var sel = $("c-reason");
     var list = d < 0 ? SHORTAGE_REASONS : SURPLUS_REASONS;
@@ -4704,13 +5171,15 @@ async function saveCount(force){
   var q = pendingQty();
   if (q == null || q < 0) { setMsg(errMsg(new Error(countMethod === "weight" ? "كمّل بيانات الوزن (الكلي ووزن الوحدة) عشان يتحسب العدد" : "اكتب الكمية المعدودة الأول"))); return; }
   var recorder = me ? me.name : "";
-  var hasDiff = q !== Number(it.book_qty);
+  var goldDiff = goldPendingDiff(it);
+  var hasDiff = q !== Number(it.book_qty) || goldDiff !== 0;
   var reasonCode = "", note = "", counterpartId = null, permitNo = "", pending = 0;
   if (hasDiff || val("c-reason")){
     reasonCode = val("c-reason"); note = val("c-note").trim();
     if (hasDiff){
       if (!reasonCode) { setMsg(errMsg(new Error("العدّ فيه فرق عن الدفتري — اختر سبب الفرق من القائمة قبل الحفظ"))); return; }
-      var list = q < Number(it.book_qty) ? SHORTAGE_REASONS : SURPLUS_REASONS;
+      var dirVal = (q === Number(it.book_qty) && goldDiff !== 0) ? goldDiff : (q - Number(it.book_qty));
+      var list = dirVal < 0 ? SHORTAGE_REASONS : SURPLUS_REASONS;
       if (list.indexOf(reasonCode) < 0) { setMsg(errMsg(new Error("السبب مش مناسب لاتجاه الفرق ده"))); return; }
       if (reasonCode === WRONG_ITEM_REASON){
         counterpartId = Number(val("c-cp") || 0) || null;
@@ -4725,18 +5194,33 @@ async function saveCount(force){
     }
   }
   var storedReason = reasonCode ? (reasonCode === "أخرى" ? note : (note ? reasonCode + " — " + note : reasonCode)) : note;
+  if (goldDiff !== 0) storedReason = (storedReason ? storedReason + " — " : "") + "فرق وزن " + num(goldDiff) + " " + goldUnitFor(it.metal_type || "ذهب") + " — يحتاج تأكيد عادّ ثانٍ";
   var damageDoc = /تلف|تالف|كسر|مكسور/.test(storedReason) || reasonCode === "تلف";
   var photoFile = $("c-photo") && $("c-photo").files ? $("c-photo").files[0] : null;
   var priorPhoto = it.diff_photo_key || itemRecords(it.id).some(function(r){ return r.diff_photo_key; });
   if ((hasDiff || damageDoc) && !photoFile && !priorPhoto) { setMsg(errMsg(new Error("العدّ فيه فرق أو تلف — لازم صورة إثبات للصنف تتحفظ مع العدّ"))); return; }
   var weightNote = "";
   if (countMethod === "weight") weightNote = "وزن كلي " + val("c-wtotal") + " كجم − تارة " + (val("c-wtare") || 0) + " ÷ وزن وحدة " + val("c-wunit") + " كجم = " + q + " " + it.unit;
+  if (isGoldCompany()){
+    var gwv = val("c-gweight"), gcv = val("c-gcarat");
+    if (gwv !== "" && gwv != null) weightNote = (weightNote ? weightNote + " · " : "") + "وزن معدود " + gwv + " جم (دفتري " + num(Number(it.weight_book_g || 0)) + " جم)";
+    if (gcv !== "" && gcv != null) weightNote = (weightNote ? weightNote + " · " : "") + "قيراط معدود " + gcv + " (دفتري " + num(Number(it.carat_weight || 0)) + " قيراط)";
+  }
   /* حمولة العدّ بنفس شكل قائمة المزامنة المحلية — عشان نفس العدّ يقدر يتحفظ على الجهاز لو النت قطع ويتزامن بعدين من غير ما يتغير أي حاجة فيه */
   var payload = { itemId: it.id, countedQty: q, countedBy: recorder, method: countMethod, weightNote: weightNote, diffReason: storedReason, reasonCode: reasonCode, diffCounterpartId: counterpartId, diffPermitNo: permitNo, diffPending: pending, force: !!force, photo: null, queuedAt: new Date().toISOString() };
   if (photoFile){ try { payload.photo = await fileToBase64(photoFile); } catch(e){ payload.photo = null; } }
   if (!onlineNow) { enqueueCount(payload); afterQueuedSave(it, payload); return; }
   try {
     var outcome = await submitCountPayload(it, payload);
+    if (isGoldCompany()){
+      try {
+        var wpatch = {};
+        var gw2 = val("c-gweight"); if (gw2 !== "" && gw2 != null && !isNaN(parseFloat(gw2))) wpatch.weight_counted_g = parseFloat(gw2);
+        var gc2 = val("c-gcarat"); if (gc2 !== "" && gc2 != null && !isNaN(parseFloat(gc2))) wpatch.carat_counted = parseFloat(gc2);
+        if (goldDiff !== 0) wpatch.gold_needs_confirm = 1;
+        if (Object.keys(wpatch).length){ await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, wpatch); for (var wk in wpatch) it[wk] = wpatch[wk]; }
+      } catch(e2){}
+    }
     await refresh(true);
     tab = "count"; render();
     if (outcome === "conflict") setMsg(errMsg(new Error("⚖️ اتسجل عدّك بس فيه تعارض مع تسجيل تاني لنفس الصنف بكميات مختلفة — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب")));
@@ -4991,31 +5475,32 @@ async function saveHelpRecipients(){
 
 /* ---------- الفريق والحضور ---------- */
 function teamHtml(){
+  var hideMembersGold = isGoldCompany() && (isGoldCounter() || isGoldAccountant());
   var pending = S.members.filter(function(m){ return m.status === "pending"; });
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
   var h = "";
-  if (pending.length){
+  if (pending.length && !hideMembersGold){
     h += '<div class="card" style="border-color:var(--warn)"><h3>🙋 طلبات انضمام مستنية الموافقة (' + pending.length + ')</h3><p class="small mut" style="margin-top:0">الدور اللي العضو اختاره وقت التسجيل طلب بس — الدور النهائي هو اللي تحدده هنا عند الموافقة (عدّل الاختيارات قبل ما تدوس موافقة).</p>' + pending.map(function(m){
       var mroles = memberRoles(m);
       return '<div style="border-bottom:1px solid var(--border);padding:8px 0"><div class="rowflex">' + avatarHtml(m, 32) + '<b>' + esc(m.name) + '</b><span class="chip">طلب: ' + esc(rolesLabel(m)) + '</span><span class="small mut">' + esc(m.whatsapp) + ' · طلب في ' + fmtDT(m.created_at) + '</span><span class="spacer"></span>' + (hasPerm("approveMembers") ? '<button type="button" class="btn" onclick="approveMember(' + m.id + ')">✅ موافقة</button><button type="button" class="danger-btn" onclick="removeMember(' + m.id + ')">رفض</button>' : '<span class="small mut">الموافقة من مشرف الجرد</span>') + '</div>' +
-      (hasPerm("approveMembers") ? '<div style="margin-top:6px"><span class="small mut">الدور النهائي: </span>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:12px"><input type="checkbox" class="big ap-role-' + m.id + '" value="' + r + '"' + (mroles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' : "") + '</div>';
+      (hasPerm("approveMembers") ? '<div style="margin-top:6px"><span class="small mut">الدور النهائي: </span>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:12px"><input type="checkbox" class="big ap-role-' + m.id + '" value="' + r + '"' + (mroles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '</div>' : "") + '</div>';
     }).join("") + '</div>';
   }
   if (hasPerm("manageMembers")){
     h += '<div class="card"><h3>➕ إضافة عضو للفريق</h3><div class="grid g3"><div><label class="lbl" for="tm-name">الاسم</label><input id="tm-name" class="inp" maxlength="60" /></div><div><label class="lbl" for="tm-wa">رقم واتساب</label><input id="tm-wa" class="inp" dir="ltr" maxlength="25" /></div><div><label class="lbl" for="tm-wh">مخزن أمين المخزن</label><select id="tm-wh" class="inp"><option value="">— بدون —</option>' + S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select></div></div>' +
       '<div style="max-width:280px"><label class="lbl" for="tm-pin">الرقم السري (PIN) للعضو — ٤ أرقام (اختياري: لو سبته فاضي العضو هيعيّنه بنفسه عند أول دخول)</label>' + pinFieldHtml("tm-pin", "letter-spacing:6px") + '</div>' +
       '<div style="max-width:320px"><label class="lbl" for="tm-photo">الصورة الشخصية (اختيارية — بتتضغط تلقائيًا قبل الرفع)</label><input id="tm-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" /></div>' +
-      '<label class="lbl">الأدوار (العضو الواحد يقدر يجمع أكتر من دور — صلاحياته اتحاد أدواره)</label><div>' + ROLE_LIST.map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big tm-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '</div>' +
+      '<label class="lbl">الأدوار (العضو الواحد يقدر يجمع أكتر من دور — صلاحياته اتحاد أدواره)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big tm-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '</div>' +
       '<div style="margin-top:10px"><button type="button" class="btn" onclick="addMember()">إضافة ومعتمد فورًا</button></div></div>';
   }
-  h += '<div class="card"><h3>👥 أعضاء الفريق المعتمدون (' + approved.length + ')</h3>';
+  if (!hideMembersGold) h += '<div class="card"><h3>👥 أعضاء الفريق المعتمدون (' + approved.length + ')</h3>';
   h += approved.length ? '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الأدوار</th><th>واتساب</th><th>المخزن</th><th>تقدم عدّه</th><th></th></tr></thead><tbody>' + approved.map(function(m){
     var mine = S.items.filter(function(i){ return i.assigned_to === m.name; });
     var done = mine.filter(function(i){ return i.counted_qty != null; }).length;
     var countedByMe = S.items.filter(function(i){ return i.counted_by && i.counted_by.split(" + ").indexOf(m.name) >= 0; }).length;
     return '<tr><td>' + avatarHtml(m, 30) + ' <b>' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? ' <span class="chip warn">🧑‍🔧 مؤقت' + (m.title ? ' — ' + esc(m.title) : "") + '</span>' : "") + ((hasPerm("manageMembers") || (me && me.id === m.id)) ? ' <label class="ghost" style="cursor:pointer;display:inline-block;padding:2px 8px">' + (m.photo ? "📷 تغيير الصورة" : "📷 إضافة صورة") + '<input type="file" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="pickMemberPhoto(' + m.id + ',this)" /></label>' + (m.photo ? ' <button type="button" class="ghost" style="padding:2px 8px" onclick="removeMemberPhoto(' + m.id + ')">إزالة الصورة</button>' : "") : "") + '</td><td>' + esc(rolesLabel(m)) + (hasPerm("manageMembers") ? ' <button type="button" class="ghost" onclick="editRoles(' + m.id + ')">تعديل الأدوار</button> <button type="button" class="ghost" onclick="resetPinPrompt(' + m.id + ')">🔑 ' + (m.pin ? "إعادة تعيين الـ PIN" : "الـ PIN: لسه مش معيّن") + '</button>' : "") + '</td><td dir="ltr" style="text-align:left">' + esc(m.whatsapp) + '</td><td>' + (memberRoles(m).indexOf("storekeeper") >= 0 ? '<select class="inp" style="width:auto" onchange="setMemberWarehouse(' + m.id + ',this.value)"><option value="">— بدون —</option>' + S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (m.warehouse_id === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' : esc((whById(m.warehouse_id) || {}).name || "—")) + '</td><td class="small">مُسند ' + mine.length + ' · اتعد منهم ' + done + ' · عدّ فعليًا ' + countedByMe + '</td><td>' + (hasPerm("manageMembers") ? '<button type="button" class="danger-btn" onclick="removeMember(' + m.id + ')">إزالة</button>' : "") + '</td></tr>';
   }).join("") + '</tbody></table></div>' : '<p class="mut">مفيش أعضاء معتمدين لسه.</p>';
-  h += '</div>';
+  if (!hideMembersGold) h += '</div>';
   /* الحضور */
   if (hasPerm("attendance") || hasPerm("viewDashboard")){
     var myOpen = me ? S.attendance.find(function(a){ return a.member_name === me.name && !a.check_out_at; }) : null;
@@ -5111,7 +5596,7 @@ async function doResetPin(id, clear){
 function editRoles(id){
   var m = S.members.find(function(x){ return x.id === id; }); if (!m) return;
   var roles = memberRoles(m);
-  openModal('<h3 style="margin-top:0">🎭 أدوار «' + esc(m.name) + '»</h3><p class="mut small">العضو الواحد يقدر يجمع أكتر من دور وصلاحياته بتبقى اتحاد أدواره (زي مشرف + محاسب).</p>' + ROLE_LIST.map(function(r){ return '<label class="switchrow"><input type="checkbox" class="big er-role" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + ROLE_AR[r] + '</label>'; }).join("") + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="saveRoles(' + id + ')">حفظ الأدوار</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  openModal('<h3 style="margin-top:0">🎭 أدوار «' + esc(m.name) + '»</h3><p class="mut small">العضو الواحد يقدر يجمع أكتر من دور وصلاحياته بتبقى اتحاد أدواره (زي مشرف + محاسب).</p>' + goldRoleList().map(function(r){ return '<label class="switchrow"><input type="checkbox" class="big er-role" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="saveRoles(' + id + ')">حفظ الأدوار</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 async function saveRoles(id){
   var roles = []; var boxes = document.querySelectorAll(".er-role");
@@ -5265,6 +5750,61 @@ function varianceRows(items){
     return { i: i, d: d, val: Math.abs(d) * Number(i.price || 0) };
   }).sort(function(a, b){ return b.val - a.val; });
 }
+function goldFrozenPricesText(){
+  var parts = [];
+  ["ذهب24", "ذهب22", "ذهب21", "ذهب18", "ذهب14", "فضة999", "فضة925", "فضة800"].forEach(function(k){
+    if (GOLD_PRICES[k] != null) parts.push(k.replace("ذهب", "ذهب عيار ").replace("فضة", "فضة ") + ": " + num(Number(GOLD_PRICES[k])) + " ج/جم");
+  });
+  return parts.length ? "أسعار الجرام المثبتة في هذا المحضر: " + parts.join(" · ") + " (أسعار هذا الجهاز — سعر كل صنف الدائم محفوظ مع الصنف نفسه)" : "لم تُدخل أسعار جرام اليوم بعد — أدخلها من تبويب الشركة (أسعار الذهب) قبل تثبيت المحضر.";
+}
+function goldTotalsHtml(items){
+  var gt = goldTotals(items);
+  var showMoney = hasPerm("viewMoney");
+  if (!gt.length) return '<p class="mut">مفيش أصناف ذهب مسجلة لسه.</p>';
+  return '<h3 class="secttl">💍 الإجماليات حسب الخامة والعيار</h3><div class="tblwrap"><table><thead><tr><th>الخامة</th><th>العيار / النقاء</th><th>عدد القطع</th><th>الوزن الإجمالي</th><th>الوزن الصافي</th>' + (showMoney ? '<th>القيمة (ج)</th>' : '') + '</tr></thead><tbody>' + gt.map(function(g){
+    var unit = goldUnitFor(g.material);
+    var w = goldIsDiamond(g.material) ? (num(g.grossCounted) + " قيراط") : goldIsGram(g.material) ? (num(g.grossCounted) + " جم") : (num(g.pieces) + " قطعة");
+    var wn = goldIsDiamond(g.material) ? (num(g.netCounted) + " قيراط") : goldIsGram(g.material) ? (num(g.netCounted) + " جم") : "—";
+    return '<tr><td><b>' + esc(g.material) + '</b></td><td>' + esc(g.karat || "—") + '</td><td>' + num(g.pieces) + '</td><td>' + w + '</td><td>' + wn + '</td>' + (showMoney ? '<td><b>' + money(g.value) + '</b></td>' : '') + '</tr>';
+  }).join("") + '</tbody></table></div><p class="small mut">' + esc(goldFrozenPricesText()) + '</p>';
+}
+function goldKpiHtml(items){
+  var counted = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; });
+  var gt = goldTotals(items);
+  var netG = 0, val = 0;
+  gt.forEach(function(g){ if (goldIsGram(g.material)) netG += g.netCounted; val += g.value; });
+  var showMoney = hasPerm("viewMoney");
+  return '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>' + counted.length + ' / ' + items.length + '</b><span>أصناف اتعدت</span></div><div class="kpi"><b>' + num(netG) + ' جم</b><span>إجمالي الوزن الصافي (ذهب/فضة)</span></div><div class="kpi"><b>' + goldVarianceRows(items).length + '</b><span>قطع فيها فرق وزن</span></div>' + (showMoney ? '<div class="kpi"><b>' + money(val) + '</b><span>إجمالي القيمة</span></div>' : '<div class="kpi"><b>' + goldNeedsConfirmItems(items).length + '</b><span>قطع تحتاج تأكيد عادّ ثانٍ</span></div>') + '</div>';
+}
+function goldVarianceHtml(items){
+  var vr = goldVarianceRows(items);
+  var showMoney = hasPerm("viewMoney");
+  if (!vr.length) return '<p class="mut small">مفيش فروقات وزن — كل المعدود مطابق للدفتري ✅</p>';
+  return '<h3 class="secttl">⚖️ فروقات الوزن (المعدود − الدفتري) — مرتبة من الأكبر قيمة</h3><div class="tblwrap"><table><thead><tr><th>الصنف</th><th>الخامة / العيار</th><th>دفتري</th><th>معدود</th><th>الفرق</th>' + (showMoney ? '<th>القيمة</th>' : '') + '<th>السبب الموثق</th><th>الحالة</th><th>مين عدّه</th><th>إثبات</th></tr></thead><tbody>' + vr.map(function(r){
+    var m = goldNormMaterial(r.i.metal_type || "ذهب");
+    function wv(v, counted){ if (goldIsDiamond(m)) return num(goldCarat(r.i, counted) != null && counted ? goldCarat(r.i, true) : Number(r.i.carat_weight || 0)) + " قيراط"; if (goldIsGram(m)) return num(counted && goldGross(r.i, true) != null ? goldGross(r.i, true) : Number(r.i.weight_book_g || 0)) + " جم"; return num(counted ? (r.i.counted_qty != null ? r.i.counted_qty : r.i.book_qty) : r.i.book_qty) + " قطعة"; }
+    return '<tr><td><b>' + esc(r.i.name) + '</b><div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + esc(m) + (r.i.karat ? ' عيار ' + esc(r.i.karat) : '') + '</td><td>' + wv(0, false) + '</td><td>' + wv(0, true) + '</td><td>' + (r.d > 0 ? '<span class="chip warn">زيادة ' + num(r.d) + ' ' + esc(r.unit) + '</span>' : '<span class="chip danger">عجز ' + num(-r.d) + ' ' + esc(r.unit) + '</span>') + '</td>' + (showMoney ? '<td>' + money(r.val) + '</td>' : '') + '<td class="small">' + esc(r.i.diff_reason || "") + '</td><td>' + (Number(r.i.gold_needs_confirm) === 1 ? '<span class="chip warn">⚠️ يحتاج تأكيد عادّ ثانٍ</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by || "") + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(pubUrl("photos", r.i.diff_photo_key)) + '" target="_blank" rel="noreferrer">📷 صورة</a>' : "—") + '</td></tr>';
+  }).join("") + '</tbody></table></div>';
+}
+function goldReportHtml(items){
+  var h = '<h2 style="margin-top:0">💍 تقرير الذهب والفضة — ' + esc(S.company.name) + '</h2><p class="mut small">الإجماليات حسب الخامة والعيار بوحدتها الصح (جرام للذهب/الفضة، قيراط للألماظ، قطعة للتنجستن والبلاتين) · ' + fmtD(Date.now()) + '</p>';
+  h += goldKpiHtml(items);
+  h += goldTotalsHtml(items);
+  var pend = goldNeedsConfirmItems(items);
+  if (pend.length) h += '<div class="card" style="border-color:var(--warn)"><h3>⚠️ قطع تحتاج تأكيد عادّ ثانٍ (' + pend.length + ')</h3>' + pend.map(function(i){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc(goldNormMaterial(i.metal_type || "ذهب")) + (i.karat ? ' عيار ' + esc(i.karat) : '') + ' · فرق وزن ' + num(goldWeightDiff(i)) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + ' · ' + esc(i.diff_reason || "") + '</span></div>' + (canApproveCount() ? '<button type="button" class="btn" onclick="confirmGoldCount(' + i.id + ')">✅ تأكيد العادّ الثاني</button>' : '<span class="small mut">التأكيد من صاحب المحل / المحاسب / مشرف البرنامج</span>') + '</div>'; }).join("") + '</div>';
+  h += goldVarianceHtml(items);
+  return h;
+}
+async function confirmGoldCount(id){
+  if (!canApproveCount()){ setMsg(errMsg(new Error("تأكيد العادّ الثاني من صاحب المحل أو المحاسب أو مشرف البرنامج بس"))); return; }
+  var it = itemById(id); if (!it) return;
+  try {
+    await sbUpdate("items", { id: "eq." + id, company_id: "eq." + S.company.id }, { gold_needs_confirm: 0 });
+    it.gold_needs_confirm = 0;
+    logAudit("تأكيد عادّ ثانٍ (ذهب)", "«" + it.name + "» — أكّده " + (me ? me.name : ""));
+    await refresh(true); setMsg(okMsg("✅ اتأكد فرق الوزن على «" + it.name + "» كعدّ ثانٍ"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
 function reportsHtml(){
   var bt = S.company.business_type;
   var modes = [["final", "📋 التقرير النهائي"], ["auditor", "🧾 تقرير المراجع الخارجي"], ["stale", "🗑️ الراكدة والتالفة"], ["journal", "📒 قيود التسوية"]];
@@ -5273,12 +5813,19 @@ function reportsHtml(){
   if (bt === "car_parts") modes.push(["parts", "🚗 القطع المتكررة النواقص"]);
   if (bt === "car_parts" || bt === "workshop" || bt === "pharmacy" || bt === "supermarket") modes.push(["reorder", "📉 اللي قرب يخلص — إعادة الطلب"]);
   if (bt === "pharmacy" || bt === "food_store") modes.push(["expiry", "⏰ قرب انتهاء الصلاحية"]);
+  if (bt === "gold") modes.push(["gold", "💍 تقرير الذهب والفضة"]);
   var pend = scopedItems().filter(function(i){ return Number(i.diff_pending) === 1; });
   var h = "";
   if (pend.length){
     h += '<div class="card" style="border-color:var(--warn)"><h3>⏳ فروقات معلّقة (' + pend.length + ') — مستنية إقفال إذن/حركة</h3>' + pend.map(function(i){
       return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + ' · دفتري ' + num(i.book_qty) + ' / معدود ' + num(i.counted_qty) + ' · ' + esc(i.diff_reason) + ' · إذن: ' + esc(i.diff_permit_no) + ' · عدّه ' + esc(i.counted_by) + '</span></div><button type="button" class="btn" onclick="resolvePending(' + i.id + ')">✅ الإذن اتقفل — إقفال الفرق</button><button type="button" class="ghost" onclick="declinePending(' + i.id + ')">لسه مفتوح</button></div>';
     }).join("") + '</div>';
+  }
+  if (bt === "gold"){
+    var gpend = goldNeedsConfirmItems(scopedItems());
+    if (gpend.length){
+      h += '<div class="card" style="border-color:var(--warn)"><h3>⚠️ قطع تحتاج تأكيد عادّ ثانٍ (' + gpend.length + ') — فرق وزن لم يُؤكَّد بعد</h3>' + gpend.map(function(i){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc(goldNormMaterial(i.metal_type || "ذهب")) + (i.karat ? ' عيار ' + esc(i.karat) : '') + ' · فرق وزن ' + num(goldWeightDiff(i)) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + ' · عدّه ' + esc(i.counted_by || "") + '</span></div>' + (canApproveCount() ? '<button type="button" class="btn" onclick="confirmGoldCount(' + i.id + ')">✅ تأكيد العادّ الثاني</button>' : '<span class="small mut">التأكيد من صاحب المحل / المحاسب / مشرف البرنامج</span>') + '</div>'; }).join("") + '</div>';
+    }
   }
   h += '<div class="card"><div class="rowflex"><div class="tabs" style="margin:0">' + modes.map(function(m){ return '<button type="button" class="' + (reportMode === m[0] ? "on" : "") + '" onclick="reportMode=\'' + m[0] + '\';render()">' + m[1] + '</button>'; }).join("") + '</div><span class="spacer"></span>' +
     (hasPerm("print") ? '<button type="button" class="ghost" onclick="printCurrentReport()">🖨️ طباعة التقرير</button>' : "") +
@@ -5305,9 +5852,24 @@ function reportBodyHtml(){
   if (reportMode === "expiry") return expiryHtml(items);
   if (reportMode === "parts") return partsHtml(items);
   if (reportMode === "reorder") return reorderHtml(items);
+  if (reportMode === "gold") return goldReportHtml(items);
   return finalHtml(items);
 }
 function finalHtml(items){
+  if (S.company.business_type === "gold"){
+    var hG = '<div class="rowflex"><img src="icon-512.png" alt="" style="width:52px;height:52px;border-radius:12px" /><div><h2 style="margin:0">التقرير النهائي لجرد ' + esc(S.company.name) + '</h2><p class="small mut" style="margin:2px 0">Inventory · ' + fmtD(Date.now()) + ' · ' + esc(bizLabel(S.company.business_type)) + '</p></div></div>';
+    hG += goldKpiHtml(items);
+    hG += goldTotalsHtml(items);
+    hG += goldVarianceHtml(items);
+    hG += S.warehouses.map(function(w){
+      var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
+      var wt = totalsBlock(wi);
+      return '<h3 class="secttl">🏭 ' + esc(w.name) + ' — اتعد ' + wt.counted + ' من ' + wt.total + '</h3>' + varianceTable(wi);
+    }).join("");
+    var foundG = items.filter(function(i){ return i.origin === "found_new" || i.origin === "found_skip" || i.origin === "arrived"; });
+    if (foundG.length) hG += '<h3 class="secttl">➕ أصناف وُجدت/وصلت أثناء الجرد</h3><div class="tblwrap"><table><thead><tr><th>الصنف</th><th>النوع</th><th>الكمية</th><th>ملحوظة</th></tr></thead><tbody>' + foundG.map(function(i){ return '<tr><td>' + esc(i.name) + '</td><td>' + (i.origin === "found_new" ? "اضافة جديدة" : i.origin === "found_skip" ? "لم يتم الإضافة" : "📥 وصل أثناء الجرد") + '</td><td>' + num(i.counted_qty != null ? i.counted_qty : i.book_qty) + '</td><td class="small">' + (i.origin === "arrived" ? 'إذن ' + esc(i.arrival_permit_no) + ' · ' + esc(i.arrived_date) : "") + '</td></tr>'; }).join("") + '</tbody></table></div>';
+    return hG;
+  }
   var t = totalsBlock(items);
   var h = '<div class="rowflex"><img src="icon-512.png" alt="" style="width:52px;height:52px;border-radius:12px" /><div><h2 style="margin:0">التقرير النهائي لجرد ' + esc(S.company.name) + '</h2><p class="small mut" style="margin:2px 0">Inventory · ' + fmtD(Date.now()) + ' · ' + esc(bizLabel(S.company.business_type)) + '</p></div></div>';
   h += '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>' + t.counted + ' / ' + t.total + '</b><span>أصناف اتعدت</span></div><div class="kpi"><b>' + money(t.bookVal) + '</b><span>قيمة دفتري المعدود</span></div><div class="kpi"><b>' + money(t.countVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + money(t.surplusVal - t.shortageVal) + '</b><span>صافي الفروقات (زيادة ' + money(t.surplusVal) + ' − عجز ' + money(t.shortageVal) + ')</span></div></div>';
@@ -5321,6 +5883,7 @@ function finalHtml(items){
   return h;
 }
 function varianceTable(items){
+  if (S.company.business_type === "gold") return goldVarianceHtml(items);
   var vr = varianceRows(items);
   if (!vr.length) return '<p class="mut small">مفيش فروقات — كل المعدود مطابق للدفتري ✅</p>';
   return '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>دفتري</th><th>معدود</th><th>الفرق</th><th>القيمة</th><th>السبب الموثق</th><th>الصنف المقابل</th><th>رقم الإذن</th><th>الحالة</th><th>مين عدّه</th><th>إثبات</th></tr></thead><tbody>' + vr.map(function(r){
@@ -5356,8 +5919,10 @@ function staleHtml(items){
   var todayS = todayCairo();
   var expRowsS = items.filter(function(i){ return i.expiry_date; }).map(function(i){ return { i: i, days: Math.round((new Date(i.expiry_date + "T00:00:00") - new Date(todayS + "T00:00:00")) / 86400000) }; }).filter(function(r){ return r.days < 0; });
   var nearRowsS = items.filter(function(i){ return i.expiry_date; }).map(function(i){ return { i: i, days: Math.round((new Date(i.expiry_date + "T00:00:00") - new Date(todayS + "T00:00:00")) / 86400000) }; }).filter(function(r){ return r.days >= 0 && r.days <= expiryDays(); }).sort(function(a, b){ return a.days - b.days; });
-  if (expRowsS.length) h += '<h3 class="secttl">أصناف منتهية الصلاحية (' + expRowsS.length + ')</h3><p>' + expRowsS.map(function(r){ return "• " + esc(r.i.name) + " — انتهت " + esc(r.i.expiry_date); }).join("<br>") + '</p>';
-  if (nearRowsS.length) h += '<h3 class="secttl">' + (S.company.business_type === "pharmacy" ? "أدوية هتنتهي خلال ٩٠ يوم — تنبيه الصيدلية الصارم" : S.company.business_type === "food_store" ? "بضاعة هتنتهي خلال ٣٠ يوم — تتباع الأول (FIFO)" : "أصناف هتنتهي خلال " + expiryWindowAr() + " يوم") + ' (' + nearRowsS.length + ')</h3><p>' + nearRowsS.map(function(r){ return "• " + esc(r.i.name) + " — تنتهي " + esc(r.i.expiry_date) + " (باقي " + num(r.days) + " يوم)" + (r.i.batch_no ? " · تشغيلة " + esc(r.i.batch_no) : ""); }).join("<br>") + '</p>';
+  if (S.company.business_type !== "gold"){
+    if (expRowsS.length) h += '<h3 class="secttl">أصناف منتهية الصلاحية (' + expRowsS.length + ')</h3><p>' + expRowsS.map(function(r){ return "• " + esc(r.i.name) + " — انتهت " + esc(r.i.expiry_date); }).join("<br>") + '</p>';
+    if (nearRowsS.length) h += '<h3 class="secttl">' + (S.company.business_type === "pharmacy" ? "أدوية هتنتهي خلال ٩٠ يوم — تنبيه الصيدلية الصارم" : S.company.business_type === "food_store" ? "بضاعة هتنتهي خلال ٣٠ يوم — تتباع الأول (FIFO)" : "أصناف هتنتهي خلال " + expiryWindowAr() + " يوم") + ' (' + nearRowsS.length + ')</h3><p>' + nearRowsS.map(function(r){ return "• " + esc(r.i.name) + " — تنتهي " + esc(r.i.expiry_date) + " (باقي " + num(r.days) + " يوم)" + (r.i.batch_no ? " · تشغيلة " + esc(r.i.batch_no) : ""); }).join("<br>") + '</p>';
+  }
   var badAssets = S.assets.filter(function(a){ return a.condition === "damaged" || a.condition === "out_of_service" || a.status === "missing"; });
   if (badAssets.length) h += '<h3 class="secttl">أصول تالفة/خارج الخدمة/مفقودة</h3><p>' + badAssets.map(function(a){ return "• " + esc(a.name) + " — " + COND_AR[a.condition] + (a.status === "missing" ? " — مفقود" : ""); }).join("<br>") + '</p>';
   if (!zero.length && !countedZero.length && !damaged.length && !bigVar.length && !badAssets.length) h += '<p class="mut">مفيش بنود في التقرير ده — المخزون نضيف ✅</p>';
@@ -5540,8 +6105,26 @@ function handleScanResult(raw){
     else if (/[?&]code=/i.test(code)) cc = extractGateCode(code);
     else if (code.indexOf(APP_LIVE_URL) === 0) { renderGate(errMsg(new Error("الباركود ده باركود الدخول للتطبيق — بيفتح التطبيق نفسه؛ امسح باركود شركتك أو اكتب كودها"))); return; }
     else cc = code;
+    /* رابط ملصق مخزن اتمسح على الغلاف: بنخزّن هدف مخزنه على الجهاز عشان بعد الدخول واختيار العضو والـ PIN يفتح أصنافه على طول */
+    var wmScan = /[?&]wh=(\d+)/.exec(code);
+    if (wmScan) { pendingWhId = Number(wmScan[1]); pendingWhCode = String(cc || "").toUpperCase(); try { localStorage.setItem("inv-deep-wh", JSON.stringify({ code: pendingWhCode, wh: pendingWhId })); } catch(e){} }
     var inp = $("gate-code");
     if (inp && cc) { inp.value = cc; enterWithCode(); }
+    return;
+  }
+  /* رابط ملصق مخزن (فيه ?wh= ورقم المخزن): مسحه من جوه التطبيق بيفتح أصناف المخزن ده على طول — ولو كود الشركة
+     اللي في الرابط مش الشركة المفتوحة حاليًا بنوقّف ونوضّح بدل ما نفتح مخزن غلط بنفس الرقم */
+  var whUrlM = /[?&]wh=(\d+)/.exec(code);
+  if (whUrlM){
+    var cM = /[?&]code=([^&#\s]+)/i.exec(code);
+    var scannedCo = "";
+    if (cM && cM[1]) { try { scannedCo = decodeURIComponent(cM[1]).toUpperCase(); } catch(e){ scannedCo = cM[1].toUpperCase(); } }
+    if (scannedCo && S && scannedCo !== String(S.company.code || "").toUpperCase()){ setMsg(errMsg(new Error("باركود المخزن ده تابع لشركة تانية — امسحه بكاميرا الموبايل من برّه التطبيق عشان يفتح شركته"))); return; }
+    var whU = whById(Number(whUrlM[1]));
+    if (whU && !(isStorekeeperScoped(me) && me.warehouse_id && whU.id !== me.warehouse_id)){
+      countFilter.wh = String(whU.id); countFilter.zone = ""; countFilter.q = ""; selItemId = null; tab = "count"; render();
+      setMsg(okMsg("📍 تم فتح أصناف مخزن «" + whU.name + "» من باركود المخزن"));
+    } else setMsg(errMsg(new Error("باركود المخزن ده لا يطابق مخزنًا متاحًا لك في الشركة دي")));
     return;
   }
   if (code.indexOf("SHELF|") === 0){
@@ -5606,7 +6189,7 @@ async function createFromUnlinked(){
 var SIGN_ROLES = [["counter", "العدّاد"], ["storekeeper", "أمين المخزن"], ["manager", "مشرف الجرد"], ["cfo", "المدير المالي"], ["chairman", "رئيس مجلس الإدارة"]];
 function signaturesHtml(){
   var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير</h3><div class="grid g3">';
-  SIGN_ROLES.forEach(function(sr){
+  (isGoldCompany() ? GOLD_SIGN_ROLES : SIGN_ROLES).forEach(function(sr){
     var sig = S.signatures.find(function(s){ return s.role === sr[0]; });
     var mine = me && memberRoles(me).indexOf(sr[0]) >= 0;
     /* مصدر صورة التوقيع: التوقيعات الجديدة من الحاوية الخاصة برابط موقّع قصير العمر (sigUrl)، والقديمة (قبل نقل التوقيعات للحاوية الخاصة) برابطها العام من «photos» — ولو الصورة معلّمتش بيظهر خطأ واضح مكانها مش صورة مكسورة */
@@ -5624,7 +6207,7 @@ function clearSig(role){ var c = $("sig-" + role); if (c) { var x = c.getContext
 /* صورة توقيع فشل تحميلها (رابط موقّع انتهى أو اتحذفت): بنخفي الصورة المكسورة ونظهر رسالة الخطأ الواضحة اللي بعدها */
 function sigImgErr(img){ img.style.display = "none"; var p = img.parentNode ? img.parentNode.querySelector(".sig-err") : null; if (p) p.style.display = "block"; }
 function bindSigPads(){
-  SIGN_ROLES.forEach(function(sr){
+  (isGoldCompany() ? GOLD_SIGN_ROLES : SIGN_ROLES).forEach(function(sr){
     var c = $("sig-" + sr[0]); if (!c || c.dataset.bound) return;
     var x = null; try { x = c.getContext("2d"); } catch(e){}
     if (!x) return;
@@ -5674,6 +6257,24 @@ function exportMinutes(){
   sum.push([]);
   sum.push([OWNER_CREDIT]);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sum), "الملخص");
+  if (S.company.business_type === "gold"){
+    var gRows = [["محضر جرد الذهب والفضة — " + S.company.name], ["تاريخ التصدير", fmtD(Date.now())], [goldFrozenPricesText()], []];
+    gRows.push(["الخامة", "العيار / النقاء", "عدد القطع", "الوزن الإجمالي", "الوزن الصافي", "القيمة (ج)"]);
+    goldTotals(items).forEach(function(g){
+      var u = goldUnitFor(g.material);
+      gRows.push([g.material, g.karat || "—", g.pieces, goldIsDiamond(g.material) ? g.grossCounted + " قيراط" : goldIsGram(g.material) ? g.grossCounted + " جم" : g.pieces + " قطعة", goldIsDiamond(g.material) ? g.netCounted + " قيراط" : goldIsGram(g.material) ? g.netCounted + " جم" : "—", Math.round(g.value * 100) / 100]);
+    });
+    gRows.push([]);
+    gRows.push(["فروقات الوزن (المعدود − الدفتري) — مرتبة من الأكبر قيمة"]);
+    gRows.push(["الصنف", "الخامة", "العيار", "دفتري", "معدود", "الفرق", "الوحدة", "القيمة (ج)", "السبب", "يحتاج تأكيد ثانٍ"]);
+    goldVarianceRows(items).forEach(function(r){
+      var m = goldNormMaterial(r.i.metal_type || "ذهب");
+      gRows.push([r.i.name, m, r.i.karat || "", goldIsDiamond(m) ? Number(r.i.carat_weight || 0) : goldIsGram(m) ? Number(r.i.weight_book_g || 0) : Number(r.i.book_qty || 0), goldIsDiamond(m) ? (goldCarat(r.i, true) != null ? goldCarat(r.i, true) : Number(r.i.carat_weight || 0)) : goldIsGram(m) ? (goldGross(r.i, true) != null ? goldGross(r.i, true) : Number(r.i.weight_book_g || 0)) : (r.i.counted_qty != null ? r.i.counted_qty : r.i.book_qty), r.d, r.unit, r.val, r.i.diff_reason || "", Number(r.i.gold_needs_confirm) === 1 ? "أيوه" : "لا"]);
+    });
+    gRows.push([]);
+    gRows.push([OWNER_CREDIT]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(gRows), "الذهب والفضة");
+  }
   var HEAD = ["م", "كود", "الاسم", "وحدة القياس", "الافتتاحى كمية", "الافتتاحى قيمة", "وارد كمية", "وارد قيمة", "صادر كمية", "صادر قيمة", "ختامى كمية", "ختامى قيمة", "الجرد", "locator", "ملاحظات", "تاريخ الجرد", "زيادة", "قيمة الزيادة", "عجز", "قيمة العجز", "تكلفة الوحدة"];
   S.warehouses.forEach(function(w){
     var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
@@ -5755,6 +6356,7 @@ function companyHtml(){
       '<label class="switchrow"><input type="checkbox" id="co-public" class="big"' + (Number(c.show_public) === 1 ? " checked" : "") + ' /> ظهور الشركة في قسم «الشركات المسجلة معانا» على غلاف الدخول</label>' +
       '<div style="margin-top:10px"><button type="button" class="btn" onclick="saveCompany()">حفظ بيانات الشركة</button></div>';
   }
+  if (S.company.business_type === "gold" && (isGoldManager() || isGoldAccountant())) h += goldPricesHtml();
   h += '</div>';
   /* الباقة */
   h += '<div class="card"><h3>💳 الباقة والحدود</h3><p>الباقة الحالية: <b>' + info.def.label + '</b>' + (info.plan === "trial" ? ' — باقي ' + info.trialDaysLeft + ' يوم' : ' — ' + info.def.priceMonthly + ' ج/شهر (الدفع السنوي: ' + (info.def.priceMonthly * 10) + ' ج = ١٠ شهور بسعر ١٢، شهرين هدية)') + '</p>' +
@@ -5946,18 +6548,19 @@ async function doClearAll(){
 /* ---------- الصلاحيات ---------- */
 function permsHtml(){
   var canEdit = hasPerm("managePermissions");
-  var h = '<div class="card"><h3>🔐 صلاحيات الأدوار' + (canEdit ? "" : " (عرض فقط — التعديل لمشرف الجرد)") + '</h3><p class="small mut">كل دور وصلاحياته في شركتك. العضو اللي له أكتر من دور صلاحياته اتحاد أدواره. صلاحية «إدارة الصلاحيات» عند المشرف مقفولة دائمًا عشان محدش يقفل على نفسه.</p><div class="tblwrap"><table><thead><tr><th>الصلاحية</th>' + ROLE_LIST.map(function(r){ return '<th>' + ROLE_AR[r] + '</th>'; }).join("") + '</tr></thead><tbody>';
+  var h = '<div class="card"><h3>🔐 صلاحيات الأدوار' + (canEdit ? "" : " (عرض فقط — التعديل لمشرف الجرد)") + '</h3><p class="small mut">كل دور وصلاحياته في شركتك. العضو اللي له أكتر من دور صلاحياته اتحاد أدواره. صلاحية «إدارة الصلاحيات» عند المشرف مقفولة دائمًا عشان محدش يقفل على نفسه.' + (isGoldCompany() ? ' <b>لشركات الذهب الصلاحيات ثابتة حسب الدور (صاحب المحل / مشرف البرنامج / محاسب / عادّ) — التعديل من هنا لا يغيّرها.</b>' : "") + '</p><div class="tblwrap"><table><thead><tr><th>الصلاحية</th>' + goldRoleList().map(function(r){ return '<th>' + goldRoleLabel(r) + '</th>'; }).join("") + '</tr></thead><tbody>';
   PERM_KEYS.forEach(function(k){
-    h += '<tr><td><b>' + PERM_LABEL_AR[k] + '</b></td>' + ROLE_LIST.map(function(r){
-      var on = S.permissions[r][k];
-      var locked = r === "manager" && k === "managePermissions";
-      return '<td><input type="checkbox" class="big" ' + (on ? "checked" : "") + ((canEdit && !locked) ? ' onchange="setPerm(\'' + r + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + ROLE_AR[r] + '" /></td>';
+    h += '<tr><td><b>' + PERM_LABEL_AR[k] + '</b></td>' + goldRoleList().map(function(r){
+      var on = isGoldCompany() ? !!GOLD_PERMS[r][k] : (S.permissions[r] && S.permissions[r][k]);
+      var locked = (r === "manager" && k === "managePermissions") || isGoldCompany();
+      return '<td><input type="checkbox" class="big" ' + (on ? "checked" : "") + ((canEdit && !locked) ? ' onchange="setPerm(\'' + r + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + goldRoleLabel(r) + '" /></td>';
     }).join("") + '</tr>';
   });
   h += '</tbody></table></div></div>';
   return h;
 }
 async function setPerm(role, key, value){
+  if (isGoldCompany()){ setMsg(errMsg(new Error("صلاحيات شركات الذهب ثابتة حسب الدور ولا تتغير من هنا"))); return; }
   var full = {}; for (var k in S.permissions[role]) full[k] = S.permissions[role][k];
   full[key] = value;
   try {
@@ -6517,6 +7120,47 @@ alter table public.items add column if not exists serial_no text not null defaul
 alter table public.items add column if not exists warranty_months integer not null default 0;
 alter table public.items add column if not exists barcode text not null default '';
 create index if not exists items_barcode_idx on public.items(company_id, barcode);
+-- حقول الذهب والفضة (V17): الخامة/العيار/النوع/الحالة/المكان/الأوزان بالجرام/القيراط/أسعار الجرام والقيراط/علامة التأكيد الثاني
+alter table public.items add column if not exists metal_type text not null default '';
+alter table public.items add column if not exists karat text not null default '';
+alter table public.items add column if not exists item_kind text not null default '';
+alter table public.items add column if not exists condition text not null default '';
+alter table public.items add column if not exists location_kind text not null default '';
+alter table public.items add column if not exists weight_book_g double precision not null default 0;
+alter table public.items add column if not exists weight_counted_g double precision;
+alter table public.items add column if not exists stone_weight_g double precision not null default 0;
+alter table public.items add column if not exists carat_weight double precision not null default 0;
+alter table public.items add column if not exists carat_counted double precision;
+alter table public.items add column if not exists stone_count integer not null default 0;
+alter table public.items add column if not exists stone_type text not null default '';
+alter table public.items add column if not exists certificate text not null default '';
+alter table public.items add column if not exists price_per_gram double precision not null default 0;
+alter table public.items add column if not exists price_per_carat double precision not null default 0;
+alter table public.items add column if not exists gold_needs_confirm integer not null default 0;
+create index if not exists items_metal_idx on public.items(company_id, metal_type);
+create index if not exists items_gold_confirm_idx on public.items(company_id, gold_needs_confirm);
+`;
+var GOLD_MIGRATION_SQL = `-- ترحيل: حقول الذهب والفضة والألماظ (V17) — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
+-- بيضيف لجدول items أعمدة ملف الذهب: الخامة (metal_type: ذهب/فضة/ألماظ/بلاتين/تنجستن/أحجار كريمة/لؤلؤ/أخرى — نص حر)، العيار (karat)، نوع القطعة (item_kind)، الحالة (condition: جديد/مستعمل/كسر)، المكان (location_kind: فاترينة/خزنة/ورشة/صيانة/أمانات)، الوزن الدفتري والمعدود بالجرام (weight_book_g / weight_counted_g)، وزن الحجر بالجرام (stone_weight_g)، وزن القيراط الدفتري والمعدود (carat_weight / carat_counted)، عدد الأحجار ونوعها والشهادة (stone_count / stone_type / certificate)، سعر الجرام وسعر القيراط (price_per_gram / price_per_carat)، وعلامة «يحتاج تأكيد عادّ ثانٍ» (gold_needs_confirm).
+-- آمن للتشغيل المتكرر. التطبيق بيتحمل غياب الأعمدة (بيقراها بمحاولة منفصلة وبيكمل من غيرها)، فشغّل الترحيل ده عشان حقول الذهب تتحفظ وتعيش.
+alter table public.items add column if not exists metal_type text not null default '';
+alter table public.items add column if not exists karat text not null default '';
+alter table public.items add column if not exists item_kind text not null default '';
+alter table public.items add column if not exists condition text not null default '';
+alter table public.items add column if not exists location_kind text not null default '';
+alter table public.items add column if not exists weight_book_g double precision not null default 0;
+alter table public.items add column if not exists weight_counted_g double precision;
+alter table public.items add column if not exists stone_weight_g double precision not null default 0;
+alter table public.items add column if not exists carat_weight double precision not null default 0;
+alter table public.items add column if not exists carat_counted double precision;
+alter table public.items add column if not exists stone_count integer not null default 0;
+alter table public.items add column if not exists stone_type text not null default '';
+alter table public.items add column if not exists certificate text not null default '';
+alter table public.items add column if not exists price_per_gram double precision not null default 0;
+alter table public.items add column if not exists price_per_carat double precision not null default 0;
+alter table public.items add column if not exists gold_needs_confirm integer not null default 0;
+create index if not exists items_metal_idx on public.items(company_id, metal_type);
+create index if not exists items_gold_confirm_idx on public.items(company_id, gold_needs_confirm);
 `;
 var SIGNATURES_MIGRATION_SQL = `-- ترحيل: نقل التوقيعات الإلكترونية لحاوية «signatures» الخاصة — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
 -- التوقيعات كانت بتترفع على حاوية «photos» العامة فأي حد يقدر يحمّلها أو يستبدلها. الترحيل ده بينشئ حاوية «signatures» الخاصة (أو يثبّتها خاصة لو موجودة) وبيضيف سياسات مقصورة على شركة كود الدخول بنفس نمط صور الأعضاء: مفتاح التوقيع بيبدأ برقم الشركة كمجلد أول (<company_id>/<role>-<time>.png)، وأي وصول (قراءة برابط موقّع قصير العمر، كتابة، حذف) لازم يكون المجلد الأول هو شركة الهيدر — فمفيش رابط عام لأي توقيع، ولا شركة توصل لتوقيعات شركة تانية. التوقيعات القديمة المحفوظة في «photos» بتفضل تتعرض زي ما هي لحد ما أصحابها يعيدوا التوقيع (التوقيع الجديد بيروح للحاوية الخاصة). آمن للتشغيل المتكرر.
@@ -6746,13 +7390,13 @@ async function renderOwnerPanel(){
     var h = '<div class="rowflex" style="margin-bottom:10px"><span class="chip">' + companies.length + ' شركة مسجلة</span><span class="spacer"></span><button type="button" class="ghost" onclick="renderOwnerPanel()">🔄 تحديث</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
     h += '<div class="rowflex" style="margin-bottom:10px"><button type="button" class="ghost" onclick="ownerSecSetAll(true)">فتح الكل</button><button type="button" class="ghost" onclick="ownerSecSetAll(false)">طيّ الكل</button></div>';
     /* الشركات */
-    h += '<div class="card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
+    h += '<div class="card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بدور مديرها كدعم فني — بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة. الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
       var inf = planInfo(c); var cc = counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
       return '<tr><td><b>' + esc(c.name) + '</b></td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + Object.keys(PLANS).map(function(pk){ return '<option value="' + pk + '"' + (inf.plan === pk ? " selected" : "") + '>' + PLANS[pk].label + '</option>'; }).join("") + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span></td>' +
         '<td class="small">' + (inf.plan === "trial" ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
-        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button></td></tr>';
+        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button></td></tr>';
     }).join("") + '</tbody></table></div>' : '<p class="mut">مفيش شركات مسجلة لسه.</p>') : '<p class="mut">' + num(companies.length) + ' شركة مسجلة — ' + num(companies.filter(function(c){ return Number(c.active) === 1; }).length) + ' مفعّلة' + (companies.some(function(c){ return Number(c.active) !== 1; }) ? ' · ' + num(companies.filter(function(c){ return Number(c.active) !== 1; }).length) + ' موقوفة' : '') + ' — <span>دوس «المزيد» فوق لعرض القائمة وتعديل الباقات والإيقاف.</span></p>') + '</div>';
     /* صلاحيات الأعضاء + الداشبورد التحليلية */
     h += ownerMembersHtml();
@@ -6797,6 +7441,7 @@ async function renderOwnerPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-photo.sql\', MEMBER_PHOTO_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل الصورة الشخصية للأعضاء</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-perms.sql\', MEMBER_PERMS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل صلاحيات الأعضاء الفردية والداشبورد التحليلية</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-activity-fields.sql\', ACTIVITY_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل حقول ملف النشاط وباركود الصنف</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-gold-fields.sql\', GOLD_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل حقول الذهب والفضة والألماظ</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-signatures-storage.sql\', SIGNATURES_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل التوقيعات الإلكترونية (الحاوية الخاصة)</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-pin-reset.sql\', PIN_RESET_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل نسيت الـ PIN (رابط واتساب) وإصلاح تسجيل الانضمام</button>' +
       '<button type="button" class="ghost" onclick="ownerDownloadConfig()">⬇️ supabase-config.js الحالي</button></div>' +
@@ -6932,7 +7577,7 @@ function ownerMembersHtml(){
         var roles = memberRoles(m);
         var eff = ownerMemberEffPerms(c.id, m);
         h += '<div style="border-top:1px dashed var(--border);margin-top:10px;padding-top:10px"><p class="small" style="font-weight:700;margin:0 0 6px">🔑 أدوار العضو (واحد أو أكثر — صلاحياته مجموعها):</p><div class="rowflex">' +
-          ROLE_LIST.map(function(r){ return '<label class="switchrow" style="border:0;padding:4px 8px"><input type="checkbox" class="big" data-omrole="' + c.id + '-' + m.id + '" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + esc(ROLE_AR[r]) + '</label>'; }).join("") +
+          goldRoleListFor(c.business_type).map(function(r){ return '<label class="switchrow" style="border:0;padding:4px 8px"><input type="checkbox" class="big" data-omrole="' + c.id + '-' + m.id + '" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + esc(goldRoleLabelFor(r, c.business_type)) + '</label>'; }).join("") +
           '</div><div style="margin-top:6px"><button type="button" class="btn" onclick="ownerSaveMemberRoles(' + c.id + ',' + m.id + ')">حفظ الأدوار</button></div>' +
           '<p class="small" style="font-weight:700;margin:14px 0 2px">🎛️ الصلاحيات الفردية — فوق صلاحيات الدور</p>' +
           '<p class="small mut" style="margin:0">«حسب الدور» يعني العضو بياخد الصلاحية من أدواره. «فعّل فرديًا» و«وقّف فرديًا» بيفرضوا الحالة على العضو ده بس مهما كانت أدواره. استثناء أمان واحد: صلاحية «إدارة الصلاحيات» لا تُوقَف أبدًا عن عضو يحمل دور مشرف الجرد — عشان باب تعديل الصلاحيات ميتقفلش عن الجميع.</p>' +
@@ -7163,7 +7808,7 @@ async function ownerDownloadZip(){
   function note(t){ if (msg) msg.textContent = t; }
   note("جارٍ تجميع الحزمة من ملفات الموقع الحالي…");
   var names = ["index.html", "supabase-config.js", "manifest.json", "sw.js", "supabase-schema.sql", "README.md", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
-    "images/gate-company.jpg", "images/gate-supermarket.jpg", "images/gate-clothing.jpg", "images/gate-parts.jpg", "images/gate-warehouse.jpg", "images/gate-pharmacy.jpg", "images/gate-electronics.jpg", "images/gate-home.jpg", "images/gate-food.jpg", "images/gate-workshop.jpg", "images/app-qr.png"];
+    "images/gate-company.jpg", "images/gate-supermarket.jpg", "images/gate-clothing.jpg", "images/gate-parts.jpg", "images/gate-warehouse.jpg", "images/gate-pharmacy.jpg", "images/gate-electronics.jpg", "images/gate-home.jpg", "images/gate-food.jpg", "images/gate-workshop.jpg", "images/gate-gold.jpg", "images/app-qr.png"];
   var files = [];
   var enc = new TextEncoder();
   files.push({ name: "supabase-migration-pin.sql", data: enc.encode(PIN_MIGRATION_SQL) });
@@ -7176,6 +7821,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-member-photo.sql", data: enc.encode(MEMBER_PHOTO_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-member-perms.sql", data: enc.encode(MEMBER_PERMS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-activity-fields.sql", data: enc.encode(ACTIVITY_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-gold-fields.sql", data: enc.encode(GOLD_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-signatures-storage.sql", data: enc.encode(SIGNATURES_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-pin-reset.sql", data: enc.encode(PIN_RESET_MIGRATION_SQL) });
   var fetched = 0;
@@ -7198,6 +7844,15 @@ async function boot(){
   if (urlCode === "DEMO"){
     try { var cleanD = new URL(location.href); cleanD.searchParams.delete("code"); history.replaceState(null, "", cleanD.toString()); } catch(e){}
     await enterDemo();
+    return;
+  }
+  if (urlCode && whFromUrl){
+    /* رابط ملصق مخزن: مفيش دخول تلقائي — شاشة تسجيل الدخول بتظهر الأول بالكود متعبّي جاهز في الخانة،
+       وهدف المخزن محفوظ على الجهاز لحد ما الدخول يخلص (اختيار العضو + الـ PIN) وبعدها بيتفتح المخزن */
+    renderGate(okMsg("📍 جاي من باركود مخزن — سجّل دخولك الأول (كود شركتك متعبّي جاهز)، وبعد ما تختار اسمك وتدخل رقمك السري (PIN) هيتفتح لك المخزن على طول."));
+    var gciW = $("gate-code"); if (gciW) gciW.value = urlCode;
+    drawGateQr();
+    maybeShowInstallCard();
     return;
   }
   if (urlCode){
