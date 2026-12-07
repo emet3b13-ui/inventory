@@ -72,7 +72,7 @@ header.top img.logo{height:44px;width:44px;border-radius:12px;object-fit:cover}
 @keyframes tick{from{transform:translateX(0)}to{transform:translateX(50%)}}
 @media(prefers-reduced-motion:reduce){.ticker .track{animation:none}}
 .modal{position:fixed;inset:0;background:rgba(20,12,4,.55);z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:0}
-.modal .box{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px}
+.modal .box{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
 @media(min-width:700px){.modal{align-items:center;padding:16px}.modal .box{border-radius:20px}}
 .bell{position:relative}
 .bell .bdg{position:absolute;top:-6px;inset-inline-start:-6px;background:var(--danger);color:#fff;border-radius:99px;font-size:11px;font-weight:800;padding:1px 6px}
@@ -115,8 +115,10 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
   #printarea{position:absolute;inset:0;width:100%;display:block;background:#fff;padding:10px}
   .noprint{display:none!important}
 }
-.support-fab{position:fixed;bottom:18px;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.support-fab{position:fixed;bottom:18px;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .25s ease,transform .25s ease}
 .support-fab:active{cursor:grabbing}
+/* أثناء التمرير الزرار بيختفي بهدوء عشان ميغطيش آخر صف في القوايم، وبيرجع أول ما التمرير يقف — ومساحة الصفحة السفلية (padding في .wrap) بتضمن إن آخر عنصر يقدر يطلع فوق مكانه أصلًا */
+.support-fab.fab-hide{opacity:0;pointer-events:none;transform:translateY(16px)}
 .support-panel{position:fixed;bottom:76px;inset-inline-start:14px;z-index:70;width:min(92vw,370px);height:min(70vh,540px);background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 20px 50px rgba(60,30,0,.25);display:flex;flex-direction:column;overflow:hidden}
 .support-panel .msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .msg{max-width:85%;border-radius:14px;padding:8px 12px;font-size:14px;line-height:1.6;white-space:pre-wrap}
@@ -490,6 +492,8 @@ var EN = {
   "كود شركتك:": "Your company code:",
   "وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.": "Demo mode — this is sample data for trying things out only. Count, check variances, reports and exports freely: your real company data is safe and unaffected by anything here.",
   "الخروج من الوضع التجريبي": "Exit demo mode",
+  "🔄 إعادة ضبط الديمو": "🔄 Reset demo",
+  "⬇️ ترحيل التوقيعات الإلكترونية (الحاوية الخاصة)": "⬇️ E-signatures private-bucket migration",
   "🔐 صلاحيات دوري — جدول الصلاحيات الكامل": "🔐 My role permissions — the full permissions table",
   "اضغط للفتح ←": "Tap to open ←",
   "🕌 إيقاف الجرد مؤقتًا — وقت الصلاة": "🕌 Pause counting — prayer time",
@@ -1293,6 +1297,7 @@ async function apiErr(res){
   return new Error("خطأ من Supabase (" + res.status + "): " + msg);
 }
 async function sbSelect(table, params){
+  if (LOCAL_DEMO && LDB_TABLES[table]) return ldbSelect(table, params || {});
   var res = await fetch(REST + "/" + table + qs(params || { select: "*" }), { headers: baseHeaders() });
   if (!res.ok) throw await apiErr(res);
   return res.json();
@@ -1312,6 +1317,7 @@ async function sbSelectAll(table, params){
   return out;
 }
 async function sbInsert(table, rows, opts){
+  if (LOCAL_DEMO && LDB_TABLES[table]) return ldbInsert(table, rows, opts || {});
   opts = opts || {};
   /* جداول members وcompanies وsupport_conversations وsupport_messages: قراءة الصف المكتوب راجع (return=representation) بتفشل 401 —
      members: لأن عمود pin قراءته مسحوبة من المتصفح عمدًا.
@@ -1325,27 +1331,31 @@ async function sbInsert(table, rows, opts){
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
 async function sbUpdate(table, params, patch){
+  if (LOCAL_DEMO && LDB_TABLES[table]) return ldbUpdate(table, params, patch);
   var res = await fetch(REST + "/" + table + qs(params), { method: "PATCH", headers: baseHeaders({ "Prefer": table === "members" ? "return=minimal" : "return=representation" }), body: JSON.stringify(patch) });
   if (!res.ok) throw await apiErr(res);
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
 async function sbDelete(table, params){
+  if (LOCAL_DEMO && LDB_TABLES[table]) return ldbDelete(table, params);
   var res = await fetch(REST + "/" + table + qs(params), { method: "DELETE", headers: baseHeaders() });
   if (!res.ok) throw await apiErr(res);
   return true;
 }
 /* دوال RPC من جهة الخادم (SECURITY DEFINER): التحقق من الـ PIN وكلمة سر صاحب التطبيق بيتم في قاعدة البيانات وبيرجع boolean بس — البصمات المخزّنة لا تصل للمتصفح أبدًا */
 async function sbRpc(name, args){
+  if (LOCAL_DEMO) return ldbRpc(name, args || {});
   var res = await fetch(REST + "/rpc/" + name, { method: "POST", headers: baseHeaders(), body: JSON.stringify(args || {}) });
   if (!res.ok) throw await apiErr(res);
   var t = await res.text(); return t ? JSON.parse(t) : null;
 }
 async function sbUpload(bucket, key, file){
+  if (LOCAL_DEMO) return ldbStoreBlob(key, file);
   var res = await fetch(SB_URL + "/storage/v1/object/" + bucket + "/" + key, { method: "POST", headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": file.type || "application/octet-stream", "x-upsert": "true" }, body: file });
   if (!res.ok) throw await apiErr(res);
   return key;
 }
-function pubUrl(bucket, key){ return key ? STORE_PUBLIC + bucket + "/" + key : null; }
+function pubUrl(bucket, key){ if (LOCAL_DEMO) { var lu = ldbBlobUrl(key); if (lu) return lu; } return key ? STORE_PUBLIC + bucket + "/" + key : null; }
 /* الصورة الشخصية الاختيارية للعضو: مفتاحها في حاوية التخزين الخاصة «member-photos» (مش عامة أبدًا) وبيبدأ برقم الشركة كمجلد أول، وبتتقرأ برابط موقّع قصير العمر بيتحسب في loadState بعد ما سياسة التخزين تتحقق إن المفتاح بتاع شركة كود الدخول — فالصورة بتظهر جوه شركتها بس ومفيش لها رابط عام. بتظهر جنب الاسم في «أنت مين؟» وتبويب الفريق وسجل العدّ والحضور، واللي معندوش صورة بيظهر أول حرف من اسمه في دايرة */
 function memberByName(name){ return S ? (S.members.find(function(m){ return m.name === name; }) || null) : null; }
 function avatarHtml(m, size){
@@ -1374,9 +1384,19 @@ function avatarBlob(file){
 }
 /* رفع الصورة الشخصية لحاوية «member-photos» الخاصة: الهيدر x-company-code لازم يوصل مع طلب التخزين نفسه عشان سياسة الحاوية تتحقق إن المجلد الأول في المفتاح هو شركة الكود — من غيره الرفع بيترفض */
 async function sbUploadMemberPhoto(key, blob){
+  if (LOCAL_DEMO) return ldbStoreBlob(key, blob);
   var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": (blob && blob.type) || "image/jpeg", "x-upsert": "true" };
   if (companyCode) h["x-company-code"] = companyCode;
   var res = await fetch(SB_URL + "/storage/v1/object/member-photos/" + key, { method: "POST", headers: h, body: blob });
+  if (!res.ok) throw await apiErr(res);
+  return key;
+}
+/* رفع صورة التوقيع لحاوية «signatures» الخاصة (مش العامة «photos»): المفتاح بيبدأ برقم الشركة كمجلد أول (<company_id>/<role>-<time>.png)، والهيدر x-company-code لازم يوصل مع طلب التخزين نفسه عشان سياسة الحاوية تتحقق إن المجلد الأول هو شركة كود الدخول — والتوقيع بيتقرأ بعد كده برابط موقّع قصير العمر بس، فمفيش له رابط عام أبدًا */
+async function sbUploadSignature(key, blob){
+  if (LOCAL_DEMO) return ldbStoreBlob(key, blob);
+  var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": (blob && blob.type) || "image/png", "x-upsert": "true" };
+  if (companyCode) h["x-company-code"] = companyCode;
+  var res = await fetch(SB_URL + "/storage/v1/object/signatures/" + key, { method: "POST", headers: h, body: blob });
   if (!res.ok) throw await apiErr(res);
   return key;
 }
@@ -1421,6 +1441,180 @@ async function sha256Hex(text){
 }
 /* بصمة الرقم السري (PIN) للعضو: SHA-256 مع نفس بادئة النسخة الأصلية — الرقم نفسه لا يُحفظ أبدًا، والمقارنة بالبصمة بس */
 function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
+
+/* ================== الوضع التجريبي المحلي (الحل أ) ==================
+   طبقة بيانات كاملة جوه متصفح الزائر بتحاكي PostgREST على الجداول المحلية: طول ما LOCAL_DEMO مفعّلة،
+   كل sbSelect/sbInsert/sbUpdate/sbDelete/sbRpc/sbUpload بتاعة جداول التطبيق بتتنفذ على نسخة محلية في
+   localStorage (مفتاح inv-local-db-v1) والصور كـ data URL — فالديمو مش بيبعت أي طلب ل Supabase إطلاقًا،
+   وكل زائر له نسخته النضيفة على جهازه، والشركات الحقيقية بتفضل على قاعدة البيانات زي ما هي بالظبط. */
+var LOCAL_DEMO = false;
+var LOCAL_COMPANY_ID = 777001;
+var LDB_KEY = "inv-local-db-v1";
+var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, campaign_state: 1, audit_log: 1, companies: 1 };
+var LDB = null;
+function ldbDefaults(table){
+  switch (table) {
+    case "warehouses": return { location: "", planned_date: "", planned_time: "09:00", planned_items: 0, sort_order: 0, status: "scheduled", work_mode: "split", started_at: null };
+    case "members": return { role: "counter", roles: "[]", status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: "", photo: "", perm_overrides: "{}" };
+    case "items": return { sku: "", unit: "قطعة", book_qty: 0, zone: "", expiry_date: "", category: "", size: "", color: "", season: "", fast_moving: 0, oem_no: "", alt_no: "", car_model: "", car_years: "", vin: "", batch_no: "", production_date: "", needs_fridge: 0, controlled_drug: 0, vital_drug: 0, min_qty: 0, compat_alt: "", serial_no: "", warranty_months: 0, barcode: "", origin: "system", common_name: "", photo_blob_key: null, arrived_qty: 0, arrived_date: "", arrival_permit_no: "", open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, close_value: 0, price: 0, assigned_to: "", counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, counted_at: null };
+    case "assets": return { warehouse_id: null, serial: "", category: "", condition: "good", location: "", photo_blob_key: null, status: "pending", verified_by: "", note: "", verified_at: null };
+    case "issues": return { item_name: "", qty: 0, reason: "", reported_by: "", resolved: 0 };
+    case "baselines": return { sku: "", warehouse_name: "", qty: 0, book_qty: 0, year: 2025 };
+    case "attendance": return { check_out_at: null, lat: null, lng: null, out_lat: null, out_lng: null };
+    case "signatures": return { signer_name: "" };
+    case "identify_requests": return { warehouse_id: null, note: "", asked_by: "", status: "pending", answer_item_id: null, answer_name: "", answer_sku: "", answer_location: "", answered_by: "", answered_at: null };
+    case "count_records": return { counted_qty: 0, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, status: "active" };
+    case "notices": return { icon: "🔔", tone: "info" };
+    case "help_requests": return { warehouse_id: null, item_id: null, item_name: "", note: "", status: "open", responder_name: "", response_text: "", responded_at: null };
+    case "role_permissions": return { perms: "{}", updated_at: 0 };
+    case "campaign_state": return { paused: 0, pause_reason: "", paused_at: null };
+    case "audit_log": return { detail: "" };
+    case "companies": return { business_type: "company", logo_blob_key: null, show_public: 0, help_recipients: "[]", accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: null };
+    default: return {};
+  }
+}
+function ldbEmpty(){
+  var d = { v: 1, seq: {}, blobs: {}, tables: {} };
+  for (var t in LDB_TABLES) { d.tables[t] = []; d.seq[t] = 1; }
+  return d;
+}
+function ldbLoad(){
+  if (LDB) return LDB;
+  try { var raw = localStorage.getItem(LDB_KEY); if (raw) { var p = JSON.parse(raw); if (p && p.v === 1 && p.tables && p.blobs) LDB = p; } } catch(e){}
+  if (!LDB) LDB = ldbEmpty();
+  return LDB;
+}
+function ldbSave(){ try { localStorage.setItem(LDB_KEY, JSON.stringify(LDB)); } catch(e){ /* مساحة ممتلئة — النسخة في الذاكرة تفضل شغالة لآخر الجلسة */ } }
+function ldbReset(){ LDB = ldbEmpty(); ldbSave(); return LDB; }
+function ldbClone(o){ return JSON.parse(JSON.stringify(o)); }
+function ldbMatch(row, params){
+  for (var k in params) {
+    if (k === "select" || k === "order" || k === "limit" || k === "offset") continue;
+    var s = String(params[k]); var dot = s.indexOf(".");
+    var op = dot < 0 ? "eq" : s.slice(0, dot); var val = dot < 0 ? s : s.slice(dot + 1);
+    var rv = row[k];
+    if (op === "eq") { if (String(rv) !== val && !(rv == null && val === "null")) return false; }
+    else if (op === "neq") { if (String(rv) === val) return false; }
+    else if (op === "in") { var list = val.replace(/^\(|\)$/g, "").split(","); if (list.indexOf(String(rv)) < 0) return false; }
+    else if (op === "is") { if (val === "null" ? rv != null : String(rv) !== val) return false; }
+  }
+  return true;
+}
+function ldbProject(row, select){
+  if (!select || select === "*") return ldbClone(row);
+  var out = {}; var cols = select.split(",");
+  for (var i = 0; i < cols.length; i++) { var c = cols[i].trim(); if (c && row[c] !== undefined) out[c] = row[c]; }
+  return ldbClone(out);
+}
+function ldbSelect(table, params){
+  params = params || {};
+  var rows = ldbLoad().tables[table].filter(function(r){ return ldbMatch(r, params); });
+  if (params.order) {
+    var parts = String(params.order).split(",");
+    rows.sort(function(a, b){
+      for (var i = 0; i < parts.length; i++) {
+        var seg = parts[i].split("."); var col = seg[0]; var dir = seg[1] === "desc" ? -1 : 1;
+        var av = a[col], bv = b[col];
+        if (av === bv) continue;
+        if (av == null) return -dir; if (bv == null) return dir;
+        return (av < bv ? -1 : 1) * dir;
+      }
+      return 0;
+    });
+  }
+  var off = params.offset ? parseInt(params.offset, 10) || 0 : 0;
+  if (off) rows = rows.slice(off);
+  if (params.limit) rows = rows.slice(0, parseInt(params.limit, 10) || 0);
+  return rows.map(function(r){ return ldbProject(r, params.select); });
+}
+function ldbInsert(table, rows, opts){
+  opts = opts || {};
+  var d = ldbLoad();
+  var out = [];
+  var list = Array.isArray(rows) ? rows : [rows];
+  for (var i = 0; i < list.length; i++) {
+    var r = ldbClone(list[i]);
+    if (opts.upsert && table === "role_permissions") {
+      var ex = null;
+      for (var j = 0; j < d.tables[table].length; j++) { var cand = d.tables[table][j]; if (cand.company_id === r.company_id && cand.role === r.role) { ex = cand; break; } }
+      if (ex) { for (var k in r) ex[k] = r[k]; out.push(ldbClone(ex)); continue; }
+    }
+    var defs = ldbDefaults(table);
+    for (var dk in defs) if (r[dk] === undefined) r[dk] = defs[dk];
+    if (r.id === undefined || r.id === null) { r.id = d.seq[table] || 1; d.seq[table] = r.id + 1; }
+    else if (r.id >= (d.seq[table] || 1)) d.seq[table] = r.id + 1;
+    if (r.created_at === undefined && table !== "campaign_state") r.created_at = Date.now();
+    d.tables[table].push(r);
+    out.push(ldbClone(r));
+  }
+  ldbSave();
+  if (table === "members" || table === "companies" || table === "support_conversations" || table === "support_messages") return [];
+  return out;
+}
+function ldbUpdate(table, params, patch){
+  var d = ldbLoad(); var out = [];
+  for (var i = 0; i < d.tables[table].length; i++) {
+    var r = d.tables[table][i];
+    if (ldbMatch(r, params || {})) { for (var k in patch) r[k] = patch[k]; out.push(ldbClone(r)); }
+  }
+  ldbSave();
+  return table === "members" ? [] : out;
+}
+function ldbDelete(table, params){
+  var d = ldbLoad();
+  d.tables[table] = d.tables[table].filter(function(r){ return !ldbMatch(r, params || {}); });
+  ldbSave();
+  return true;
+}
+async function ldbRpc(name, args){
+  args = args || {};
+  var d = ldbLoad();
+  var cid = S && S.company ? S.company.id : LOCAL_COMPANY_ID;
+  function memberById(id){ for (var i = 0; i < d.tables.members.length; i++) if (d.tables.members[i].id === id) return d.tables.members[i]; return null; }
+  if (name === "members_pin_status") {
+    return d.tables.members.filter(function(m){ return m.company_id === cid; }).map(function(m){ return { member_id: m.id, has_pin: !!m.pin }; });
+  }
+  if (name === "verify_member_pin") {
+    var m1 = memberById(args.p_member_id);
+    if (!m1 || m1.status !== "approved" || !m1.pin) return false;
+    return m1.pin === (await pinHash(String(args.p_pin || "")));
+  }
+  if (name === "claim_member_pin") {
+    var m2 = memberById(args.p_member_id);
+    if (!m2 || m2.pin) return false;
+    m2.pin = await pinHash(String(args.p_pin || ""));
+    ldbSave();
+    return true;
+  }
+  if (name === "reset_member_pin") {
+    var m3 = memberById(args.p_member_id);
+    if (!m3) return false;
+    m3.pin = args.p_pin ? (await pinHash(String(args.p_pin))) : "";
+    ldbSave();
+    return true;
+  }
+  if (name === "register_member" || name === "seed_demo_member") {
+    var nm = { company_id: cid, name: args.p_name || "", role: args.p_role || "counter", roles: args.p_roles || "[]", status: name === "seed_demo_member" ? "approved" : "pending", temporary: 0, title: "", warehouse_id: args.p_warehouse_id != null ? args.p_warehouse_id : null, whatsapp: args.p_whatsapp || "", pin: args.p_pin ? (await pinHash(String(args.p_pin))) : "", photo: args.p_photo || "", perm_overrides: "{}", created_at: Date.now() };
+    var defs = ldbDefaults("members"); for (var dk in defs) if (nm[dk] === undefined) nm[dk] = defs[dk];
+    nm.id = d.seq.members || 1; d.seq.members = nm.id + 1;
+    d.tables.members.push(nm);
+    ldbSave();
+    return nm.id;
+  }
+  throw new Error("دالة غير متاحة في الوضع التجريبي المحلي: " + name);
+}
+function ldbStoreBlob(key, file){
+  return new Promise(function(res, rej){
+    try {
+      var rd = new FileReader();
+      rd.onload = function(){ ldbLoad().blobs[key] = String(rd.result); ldbSave(); res(key); };
+      rd.onerror = function(){ rej(new Error("تعذّرت قراءة الصورة")); };
+      rd.readAsDataURL(file);
+    } catch(e){ rej(e); }
+  });
+}
+function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; return b || null; }
+
 
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 var ROLE_LIST = ["chairman", "cfo", "accountant", "manager", "storekeeper", "counter"];
@@ -1689,7 +1883,8 @@ async function loadState(){
   } catch(e){ S.members.forEach(function(m){ m.perm_overrides = "{}"; }); }
   /* روابط موقّعة قصيرة العمر (ساعة) لصور الأعضاء: حاوية «member-photos» خاصة فمفيش روابط عامة — بنطلب توقيعًا جماعيًا لمفاتيح صور الشركة الحالية بس، وسياسة التخزين بتتحقق إن المجلد الأول في كل مفتاح هو شركة الهيدر قبل ما توقّع، فأي مفتاح مش بتاع الشركة بيرجع من غير رابط وبيظهر مكانه حرف الاسم */
   S.members.forEach(function(m){ m.photoUrl = ""; });
-  try {
+  if (LOCAL_DEMO) { S.members.forEach(function(m){ if (m.photo) m.photoUrl = ldbBlobUrl(m.photo) || ""; }); }
+  else try {
     var photoKeys = [];
     S.members.forEach(function(m){ if (m.photo && photoKeys.indexOf(m.photo) < 0) photoKeys.push(m.photo); });
     if (photoKeys.length) {
@@ -1698,6 +1893,21 @@ async function loadState(){
         var signedRows = await signRes.json();
         var signedMap = {}; (signedRows || []).forEach(function(r){ if (r && r.path && r.signedURL) signedMap[r.path] = SB_URL + r.signedURL; });
         S.members.forEach(function(m){ if (m.photo) m.photoUrl = signedMap[m.photo] || ""; });
+      }
+    }
+  } catch(e){}
+  /* روابط موقّعة قصيرة العمر (ساعة) لصور التوقيعات: حاوية «signatures» خاصة فمفيش روابط عامة — بنوقّع مفاتيح التوقيعات الجديدة بس (اللي بتبدأ برقم الشركة كمجلد أول)، وسياسة التخزين بتتحقق إن المجلد الأول في كل مفتاح هو شركة الهيدر قبل ما توقّع. التوقيعات القديمة (مفاتيحها بتبدأ بـ signatures/ في الحاوية العامة) بتفضل تتعرض برابطها العام زي ما هي لحد ما صاحبها يعيد التوقيع */
+  S.signatures.forEach(function(s){ s.sigUrl = ""; });
+  if (LOCAL_DEMO) { S.signatures.forEach(function(s){ if (s.blob_key) s.sigUrl = ldbBlobUrl(s.blob_key) || ""; }); }
+  else try {
+    var sigKeys = [];
+    S.signatures.forEach(function(s){ if (s.blob_key && s.blob_key.indexOf("signatures/") !== 0 && sigKeys.indexOf(s.blob_key) < 0) sigKeys.push(s.blob_key); });
+    if (sigKeys.length) {
+      var sigRes = await fetch(SB_URL + "/storage/v1/object/sign/signatures", { method: "POST", headers: baseHeaders(), body: JSON.stringify({ expiresIn: 3600, paths: sigKeys }) });
+      if (sigRes.ok) {
+        var sigRows = await sigRes.json();
+        var sigMap = {}; (sigRows || []).forEach(function(r){ if (r && r.path && r.signedURL) sigMap[r.path] = SB_URL + r.signedURL; });
+        S.signatures.forEach(function(s){ if (s.blob_key) s.sigUrl = sigMap[s.blob_key] || ""; });
       }
     }
   } catch(e){}
@@ -1723,7 +1933,7 @@ function configMissing(){
 /* بانر الوضع التجريبي البرتقالي: بيظهر فوق طول ما الشركة الحالية هي DEMO، مع زر خروج واضح */
 function demoBannerHtml(){
   if (!S || !S.company || S.company.code !== "DEMO") return "";
-  return '<div role="status" style="background:#ea580c;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700">🧪 <span style="flex:1;min-width:200px">وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.</span><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="exitCompany()">الخروج من الوضع التجريبي</button></div>';
+  return '<div role="status" style="background:#ea580c;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700">🧪 <span style="flex:1;min-width:200px">وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.</span><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="resetDemoPrompt()">🔄 إعادة ضبط الديمو</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="exitCompany()">الخروج من الوضع التجريبي</button></div>';
 }
 /* سلايدشو غلاف الدخول: صور الأنشطة العشرة من مجلد images/ بمسار نسبي (بيشتغل تحت /inventory/ على GitHub Pages) — تبديل تلقائي كل ٥ ثوانٍ، والضغط على شيب نشاط بينقل لصورته، وبتوقف الحركة مع تقليل الحركة في الجهاز */
 var GATE_SLIDES = [
@@ -2041,6 +2251,8 @@ function renderGate(msg){
   h += '<div class="gate-hero-zone">' + gateHeroHtml() + gateChipsHtml() + '</div>';
   h += '<p style="text-align:center;margin:0 auto 12px;width:fit-content;max-width:100%;background:var(--accent-soft);color:var(--accent);font-weight:800;border-radius:999px;padding:7px 16px;font-size:14px">من ٣٠٠ ج/شهر — وأول ٦ شهور مجاناً للشركات الجديدة</p>';
   h += '<div id="flash">' + (msg || "") + '</div>';
+  /* زرار الوضع التجريبي الكبير: فوق كارت الدخول مباشرة — أول زرار في الصفحة بعد العنوان، ظاهر من غير سكرول، ودوسة واحدة بتفتح التجربة بحساب «منى خالد» من غير تسجيل ولا PIN */
+  h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%;background:#ea580c;font-size:17px;padding:14px 12px" onclick="enterDemo()">🧪 جرّب الوضع التجريبي — من غير تسجيل</button><p class="small mut" style="margin:6px 0 0">بيفتح شركة تجريبية جاهزة ويدخلك بحساب «منى خالد» على طول — جرّب كل حاجة براحتك وبيانات شركتك الحقيقية مش هتتأثر.</p></div>';
   h += '<div class="card"><h2>🔑 الدخول بكود الشركة</h2><p class="mut small">اكتب كود شركتك (زي <b dir="ltr">DEMO-2026</b>) وهتدخل مساحة عمل شركتك على طول — بيانات كل شركة معزولة تمامًا عن غيرها.</p>' +
     '<label class="lbl" for="gate-code">كود الشركة</label><input id="gate-code" class="inp" dir="ltr" style="text-align:center;font-weight:700;letter-spacing:1px" placeholder="DEMO-2026" autocomplete="off" oninput="drawGateQr()" />' +
     '<div style="margin-top:12px"><button type="button" class="btn" style="width:100%" onclick="enterWithCode()">دخول ←</button></div>' +
@@ -2054,8 +2266,6 @@ function renderGate(msg){
     (installIsStandalone() ? "" : '<div style="margin-top:14px"><button type="button" class="btn" style="width:100%" onclick="showInstallCard()">📲 ' + (langIsEn() ? "Install app" : "تثبيت التطبيق") + '</button><p class="small mut" style="text-align:center;margin:5px 0 0">' + (langIsEn() ? "Install it once and it sits on your home screen, opening as a full app with no browser" : "ثبّته مرة واحدة وهتلاقيه على شاشتك الرئيسية بيفتح كتطبيق كامل من غير متصفح") + '</p></div>') +
     appLinkButtonsHtml("", true) +
     '<button type="button" class="gate-reglink" onclick="openGateMore()">معندكش كود؟ سجّل شركتك</button></div>';
-  /* زرار الوضع التجريبي الكبير: تحت كارت الدخول على طول وفوق أي حاجة تانية — دوسة واحدة بتفتح التجربة بحساب «منى خالد» من غير تسجيل ولا PIN */
-  h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%;background:#ea580c;font-size:17px;padding:14px 12px" onclick="enterDemo()">🧪 جرّب الوضع التجريبي — من غير تسجيل</button><p class="small mut" style="margin:6px 0 0">بيفتح شركة تجريبية جاهزة ويدخلك بحساب «منى خالد» على طول — جرّب كل حاجة براحتك وبيانات شركتك الحقيقية مش هتتأثر.</p></div>';
   /* كارت الإعلانات تحت كارت الدخول على طول — على الموبايل والديسكتوب زي بعض (بيتعبى من loadGateExtras، ومش بيظهر خالص لو مفيش إعلانات مفعّلة) */
   h += '<div id="gate-ads"></div>';
   /* قسم الشركات المسجلة معانا على الديسكتوب بس */
@@ -2131,6 +2341,7 @@ async function loadGateExtras(){
 async function enterWithCode(){
   var code = val("gate-code").trim().toUpperCase();
   if (!code) { setMsg(errMsg(new Error("اكتب كود الشركة الأول"))); return; }
+  if (code === "DEMO") { enterDemo(); return; }
   companyCode = code;
   try {
     var rows = await sbSelect("companies", { select: "*", code: "eq." + code });
@@ -2154,25 +2365,21 @@ async function enterDemo(){
   companyCode = "DEMO";
   showLoader("demo");
   try {
-    var rows = await sbSelect("companies", { select: "*", code: "eq.DEMO" });
-    var c = rows[0];
-    if (!c) {
-      /* الإدخال بـ return=minimal (داخل sbInsert) لأن قراءة الصف راجع بتفشل 401 على companies — بعد الإدخال بنقرا الشركة من جديد بالكود */
-      await sbInsert("companies", [{ name: "شركة الأفق — وضع تجريبي", code: "DEMO", business_type: "company", show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", created_at: Date.now() }]);
-      var reread = await sbSelect("companies", { select: "*", code: "eq.DEMO" });
-      c = reread[0];
-    }
-    if (!c) throw new Error("تعذّر تجهيز الوضع التجريبي — حاول مرة تانية");
-    if (Number(c.active) !== 1) { companyCode = ""; renderGate(errMsg(new Error("الوضع التجريبي موقوف حاليًا من صاحب التطبيق"))); return; }
+    /* الوضع التجريبي المحلي (الحل أ): نسخة نضيفة من بيانات الزرع بتتجهز على جهاز الزائر نفسه في localStorage — مفيش أي قراءة أو كتابة في قاعدة البيانات، وكل زائر يبدأ من الزرع الأصلي النضيف مهما عمل اللي قبله */
+    LOCAL_DEMO = true;
+    ldbReset();
+    var c = { id: LOCAL_COMPANY_ID, name: "شركة الأفق — وضع تجريبي", code: "DEMO", business_type: "company", show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", created_at: Date.now() };
+    ldbLoad().tables.companies = [c];
+    ldbSave();
     localStorage.setItem("inv-code", "DEMO");
     S = { company: c };
     /* الدخول التجريبي بيتم على طول بحساب «منى خالد» (مشرفة الجرد في الشركة التجريبية) من غير اختيار اسم ولا PIN */
     myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){}
+    await seedDemo();
     await loadState();
-    if (S.warehouses.length === 0) { await seedDemo(); await loadState(); }
     render();
-    setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
-  } catch(e){ companyCode = ""; S = null; renderGate(errMsg(e)); }
+    setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
+  } catch(e){ LOCAL_DEMO = false; companyCode = ""; S = null; renderGate(errMsg(e)); }
 }
 async function seedDemo(){
   var cid = S.company.id;
@@ -2251,6 +2458,53 @@ async function seedDemo(){
   ]);
   await sbInsert("attendance", [{ company_id: cid, member_name: "سارة محمود", warehouse_id: wh1.id, check_in_at: h(1), check_out_at: null, lat: null, lng: null, out_lat: null, out_lng: null }]);
 }
+/* إعادة ضبط الديمو: الديمو شركة واحدة مشتركة بين كل الزوار، فأي زائر يقدر يرجّعه لحالة الزرع الأصلية بدوسة واحدة — بيتمسح كل اللي اتضاف أو اتعدّ (مخازن/أصناف/عدّات/أعضاء/أي بيانات تانية) وبيتزرع من جديد بنفس seedDemo الأصلية */
+function resetDemoPrompt(){
+  if (!S || S.company.code !== "DEMO") return;
+  openModal('<h3 style="margin-top:0">🔄 إعادة ضبط الوضع التجريبي؟</h3><p class="mut">هيتمسح أي مخزن أو صنف أو عدّ أو عضو اتضاف في الديمو، وهيرجع الديمو المحلي على جهازك لحالته الأصلية زي أول مرة بالظبط (مخزنان و٦ أعضاء و١٣ صنفًا جاهزين). الديمو كله على جهازك بس ومش بيكتب حاجة في قاعدة البيانات، وشركتك الحقيقية مش هتتأثر.</p><div class="rowflex"><button type="button" class="btn" onclick="doResetDemo()">🔄 إعادة الضبط</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function doResetDemo(){
+  if (!S || S.company.code !== "DEMO") return;
+  closeModal();
+  var cid = S.company.id;
+  showLoader("demo");
+  try {
+    if (LOCAL_DEMO) {
+      /* إعادة ضبط الديمو المحلي: مسح النسخة المحلية على الجهاز وزرعها من جديد — قاعدة البيانات مش بتتلمس أصلًا */
+      ldbReset();
+      ldbLoad().tables.companies = [S.company];
+      ldbSave();
+      queue = []; saveQueue();
+      await seedDemo();
+      myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){}
+      await loadState();
+      render();
+      setMsg(okMsg("🔄 اتعاد ضبط الوضع التجريبي لحالته الأصلية على جهازك — مخزنان و٦ أعضاء و١٣ صنفًا جاهزين من جديد."));
+      return;
+    }
+    await sbDelete("count_records", { company_id: "eq." + cid });
+    await sbDelete("items", { company_id: "eq." + cid });
+    await sbDelete("assets", { company_id: "eq." + cid });
+    await sbDelete("issues", { company_id: "eq." + cid });
+    await sbDelete("baselines", { company_id: "eq." + cid });
+    await sbDelete("attendance", { company_id: "eq." + cid });
+    await sbDelete("identify_requests", { company_id: "eq." + cid });
+    await sbDelete("help_requests", { company_id: "eq." + cid });
+    await sbDelete("notices", { company_id: "eq." + cid });
+    await sbDelete("signatures", { company_id: "eq." + cid });
+    try { await sbDelete("role_permissions", { company_id: "eq." + cid }); } catch(e){}
+    try { await sbDelete("campaign_state", { company_id: "eq." + cid }); } catch(e){}
+    await sbDelete("members", { company_id: "eq." + cid });
+    await sbDelete("warehouses", { company_id: "eq." + cid });
+    /* أي عدّات لسه في طابور المزامنة المحلي خاصة بأصناف اتمسحت — بنفضّي الطابور عشان ميحاولش يزامن أصناف مش موجودة */
+    queue = []; saveQueue();
+    await seedDemo();
+    myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){}
+    await loadState();
+    render();
+    setMsg(okMsg("🔄 اتعاد ضبط الوضع التجريبي لحالته الأصلية — مخزنان و٦ أعضاء و١٣ صنفًا جاهزين من جديد."));
+  } catch(e){ companyCode = ""; S = null; renderGate(errMsg(e)); }
+}
 function genCode(){
   var alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   var bytes = new Uint8Array(6); crypto.getRandomValues(bytes);
@@ -2278,6 +2532,7 @@ async function registerCompany(){
   } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
 function clearCompanySession(){
+  LOCAL_DEMO = false;
   localStorage.removeItem("inv-code"); companyCode = ""; S = null; me = null; myName = ""; justReg = ""; localStorage.removeItem("inv-user");
   /* مسح حالة الجلسة كلها — خصوصًا كروت وبوب أب إشعارات الوضع التجريبي/الشركة اللي خارجين منها، عشان متفضلش عايمة على شاشة الدخول */
   bellOpen = false; mobileMenuOpen = false; seenPops = null; activeInfoPops = []; snoozedPops = {}; popsExpanded = false;
@@ -2537,29 +2792,29 @@ function deriveNotifications(){
   if (!S) return out;
   var today = todayCairo();
   if (me) S.notices.filter(function(n){ return n.target_name === me.name; }).slice(0, 15).forEach(function(n){ out.push({ id: "n-" + n.id, icon: n.icon, text: n.text, tone: n.tone, act: "", at: n.created_at }); });
-  if (hasPerm("approveMembers")) S.members.filter(function(m){ return m.status === "pending"; }).forEach(function(m){ out.push({ id: "pm-" + m.id, icon: "🙋", text: "طلب انضمام جديد: «" + m.name + "» (" + rolesLabel(m) + ") مستني الموافقة", tone: "info", act: "goTab('team')", at: m.created_at }); });
+  if (hasPerm("approveMembers")) S.members.filter(function(m){ return m.status === "pending"; }).forEach(function(m){ out.push({ id: "pm-" + m.id, icon: "🙋", text: "طلب انضمام جديد: «" + m.name + "» (" + rolesLabel(m) + ") مستني الموافقة", tone: "info", act: "tab:team", at: m.created_at }); });
   var canSeeAll = hasPerm("viewDashboard");
   S.warehouses.forEach(function(w){
-    if (w.status !== "done" && w.planned_date && w.planned_date < today && canSeeAll) out.push({ id: "od-" + w.id, icon: "⏰", text: "مخزن «" + w.name + "» متأخر عن موعده المخطط (" + w.planned_date + ") ولسه مخلصش", tone: "danger", act: "goTab('warehouses')", at: null });
+    if (w.status !== "done" && w.planned_date && w.planned_date < today && canSeeAll) out.push({ id: "od-" + w.id, icon: "⏰", text: "مخزن «" + w.name + "» متأخر عن موعده المخطط (" + w.planned_date + ") ولسه مخلصش", tone: "danger", act: "tab:warehouses", at: null });
     if (w.status === "scheduled" && w.planned_date){
       var pms = cairoDayStartMs(w.planned_date) + (function(){ var t = (w.planned_time || "09:00").split(":"); return (Number(t[0] || 9) * 60 + Number(t[1] || 0)) * 60000; })();
       var diff = pms - Date.now();
-      if (diff > 0 && diff <= 24 * 3600000 && canSeeAll) out.push({ id: "rem-" + w.id, icon: "🔔", text: "تذكير: جرد مخزن «" + w.name + "» بكرة/قريب — " + w.planned_date + " الساعة " + (w.planned_time || "09:00"), tone: "warn", act: "goTab('warehouses')", at: null });
+      if (diff > 0 && diff <= 24 * 3600000 && canSeeAll) out.push({ id: "rem-" + w.id, icon: "🔔", text: "تذكير: جرد مخزن «" + w.name + "» بكرة/قريب — " + w.planned_date + " الساعة " + (w.planned_time || "09:00"), tone: "warn", act: "tab:warehouses", at: null });
     }
-    if (w.status === "done" && canSeeAll) out.push({ id: "fin-" + w.id, icon: "🏁", text: "مخزن «" + w.name + "» خلص جرده — التقرير النهائي جاهز", tone: "ok", act: "goReport()", at: null });
+    if (w.status === "done" && canSeeAll) out.push({ id: "fin-" + w.id, icon: "🏁", text: "مخزن «" + w.name + "» خلص جرده — التقرير النهائي جاهز", tone: "ok", act: "report", at: null });
   });
   var recips = S.helpRecipients.length ? S.helpRecipients : S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).indexOf("manager") >= 0; }).map(function(m){ return m.name; });
-  if (me && recips.indexOf(me.name) >= 0) S.helpRequests.filter(function(r){ return r.status === "open"; }).forEach(function(r){ out.push({ id: "help-" + r.id, icon: "🆘", text: "«" + r.requested_by + "» محتاج مساعدة" + (r.item_name ? " في صنف «" + r.item_name + "»" : "") + (r.note ? " — " + r.note : ""), tone: "warn", act: "goTab('count')", at: r.created_at }); });
+  if (me && recips.indexOf(me.name) >= 0) S.helpRequests.filter(function(r){ return r.status === "open"; }).forEach(function(r){ out.push({ id: "help-" + r.id, icon: "🆘", text: "«" + r.requested_by + "» محتاج مساعدة" + (r.item_name ? " في صنف «" + r.item_name + "»" : "") + (r.note ? " — " + r.note : ""), tone: "warn", act: "tab:count", at: r.created_at }); });
   var bigVar = scopedItems().filter(function(i){ return i.counted_qty != null && Number(i.book_qty) > 0 && Math.abs(Number(i.counted_qty) - Number(i.book_qty)) / Number(i.book_qty) > 0.10; }).slice(0, 5);
-  if (canSeeAll || hasPerm("count")) bigVar.forEach(function(i){ out.push({ id: "bv-" + i.id, icon: "⚠️", text: "فرق كبير في صنف «" + i.name + "»: دفتري " + num(i.book_qty) + " ومعدود " + num(i.counted_qty) + " " + i.unit, tone: "warn", act: "openCountItem(" + i.id + ")", at: i.counted_at }); });
+  if (canSeeAll || hasPerm("count")) bigVar.forEach(function(i){ out.push({ id: "bv-" + i.id, icon: "⚠️", text: "فرق كبير في صنف «" + i.name + "»: دفتري " + num(i.book_qty) + " ومعدود " + num(i.counted_qty) + " " + i.unit, tone: "warn", act: "item:" + i.id, at: i.counted_at }); });
   var canResolveN = !me || memberRoles(me).indexOf("manager") >= 0 || memberRoles(me).indexOf("accountant") >= 0;
-  if (canResolveN) scopedItems().filter(function(i){ return itemHasConflict(i); }).slice(0, 5).forEach(function(i){ out.push({ id: "cf-" + i.id, icon: "⚖️", text: "تعارض عدّات في صنف «" + i.name + "» — العدّ الرسمي واقف لحد اعتماد التسجيل الصح", tone: "danger", act: "openCountItem(" + i.id + ")", at: null }); });
-  if (me && memberRoles(me).indexOf("manager") >= 0) S.identifyRequests.filter(function(r){ return r.status === "pending"; }).slice(0, 5).forEach(function(r){ out.push({ id: "idn-" + r.id, icon: "📸", text: "طلب تعريف صنف من «" + r.asked_by + "» مستني الرد", tone: "info", act: "goTab('requests')", at: r.created_at }); });
+  if (canResolveN) scopedItems().filter(function(i){ return itemHasConflict(i); }).slice(0, 5).forEach(function(i){ out.push({ id: "cf-" + i.id, icon: "⚖️", text: "تعارض عدّات في صنف «" + i.name + "» — العدّ الرسمي واقف لحد اعتماد التسجيل الصح", tone: "danger", act: "item:" + i.id, at: null }); });
+  if (me && memberRoles(me).indexOf("manager") >= 0) S.identifyRequests.filter(function(r){ return r.status === "pending"; }).slice(0, 5).forEach(function(r){ out.push({ id: "idn-" + r.id, icon: "📸", text: "طلب تعريف صنف من «" + r.asked_by + "» مستني الرد", tone: "info", act: "tab:requests", at: r.created_at }); });
   if (canSeeAll && S.warehouses.some(function(w){ return w.status === "active"; })){
     var twoH = Date.now() - 2 * 3600000;
     S.attendance.filter(function(a){ return !a.check_out_at && Number(a.check_in_at) < twoH; }).forEach(function(a){
       var recent = S.items.some(function(i){ return String(i.counted_by || "").indexOf(a.member_name) >= 0 && i.counted_at && Number(i.counted_at) > twoH; });
-      if (!recent) out.push({ id: "idle-" + a.member_name, icon: "😴", text: "العدّاد «" + a.member_name + "» حاضر من أكتر من ساعتين ولسه مسجلش عدّ من ساعتين — تابعوا معاه", tone: "warn", act: "goTab('team')", at: a.check_in_at });
+      if (!recent) out.push({ id: "idle-" + a.member_name, icon: "😴", text: "العدّاد «" + a.member_name + "» حاضر من أكتر من ساعتين ولسه مسجلش عدّ من ساعتين — تابعوا معاه", tone: "warn", act: "tab:team", at: a.check_in_at });
     });
   }
   /* تنبيهات ملف النشاط: صلاحية حسب النشاط (صيدلية ٩٠ يوم صارم، سوبر ماركت شهر + أسبوع عاجل، مواد غذائية FIFO) + حد أدنى + مقاس وحيد خلص */
@@ -2569,16 +2824,16 @@ function deriveNotifications(){
     scopedItems().filter(function(i){ return i.expiry_date; }).forEach(function(i){
       var days = Math.round((new Date(i.expiry_date + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000);
       if (days < 0 || days > win) return;
-      if (btN === "pharmacy") out.push({ id: "exp90-" + i.id, icon: "⏰", text: "تنبيه صيدلية صارم: دواء «" + i.name + "»" + (i.batch_no ? " (تشغيلة " + i.batch_no + ")" : "") + " صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم — نافذة ٩٠ يوم)", tone: days <= 30 ? "danger" : "warn", act: "goTab('reports')", at: null });
-      else if (btN === "food_store") out.push({ id: "expF-" + i.id, icon: "🥫", text: "FIFO: صنف «" + i.name + "»" + (i.batch_no ? " (تشغيلة " + i.batch_no + ")" : "") + " صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم) — يتباع الأول قبل الأجدد", tone: days <= 7 ? "danger" : "warn", act: "goTab('reports')", at: null });
-      else if (days <= 7) out.push({ id: "exp7-" + i.id, icon: "🚨", text: "عاجل: صنف «" + i.name + "» صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم بس) — اعملوا عليه عرض أو قدّموه على الرف دلوقتي", tone: "danger", act: "goTab('reports')", at: null });
-      else out.push({ id: "exp30-" + i.id, icon: "⏰", text: "صنف «" + i.name + "» صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم)", tone: "warn", act: "goTab('reports')", at: null });
+      if (btN === "pharmacy") out.push({ id: "exp90-" + i.id, icon: "⏰", text: "تنبيه صيدلية صارم: دواء «" + i.name + "»" + (i.batch_no ? " (تشغيلة " + i.batch_no + ")" : "") + " صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم — نافذة ٩٠ يوم)", tone: days <= 30 ? "danger" : "warn", act: "tab:reports", at: null });
+      else if (btN === "food_store") out.push({ id: "expF-" + i.id, icon: "🥫", text: "FIFO: صنف «" + i.name + "»" + (i.batch_no ? " (تشغيلة " + i.batch_no + ")" : "") + " صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم) — يتباع الأول قبل الأجدد", tone: days <= 7 ? "danger" : "warn", act: "tab:reports", at: null });
+      else if (days <= 7) out.push({ id: "exp7-" + i.id, icon: "🚨", text: "عاجل: صنف «" + i.name + "» صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم بس) — اعملوا عليه عرض أو قدّموه على الرف دلوقتي", tone: "danger", act: "tab:reports", at: null });
+      else out.push({ id: "exp30-" + i.id, icon: "⏰", text: "صنف «" + i.name + "» صلاحيته هتنتهي " + i.expiry_date + " (باقي " + num(days) + " يوم)", tone: "warn", act: "tab:reports", at: null });
     });
   }
   if (canSeeAll && bizMinQty()){
     scopedItems().filter(function(i){ return Number(i.min_qty) > 0 && actualQty(i) <= Number(i.min_qty); }).slice(0, 6).forEach(function(i){
       var vital = Number(i.vital_drug) === 1;
-      out.push({ id: "low-" + i.id, icon: vital ? "❤️" : "📉", text: (vital ? "دواء حيوي قرب يخلص: " : "قرب يخلص: ") + "«" + i.name + "» رصيده الفعلي " + num(actualQty(i)) + " " + i.unit + " (الحد الأدنى " + num(i.min_qty) + ") — اطلبوه من تقرير «اللي قرب يخلص»", tone: vital ? "danger" : "warn", act: "goTab('reports')", at: null });
+      out.push({ id: "low-" + i.id, icon: vital ? "❤️" : "📉", text: (vital ? "دواء حيوي قرب يخلص: " : "قرب يخلص: ") + "«" + i.name + "» رصيده الفعلي " + num(actualQty(i)) + " " + i.unit + " (الحد الأدنى " + num(i.min_qty) + ") — اطلبوه من تقرير «اللي قرب يخلص»", tone: vital ? "danger" : "warn", act: "tab:reports", at: null });
     });
   }
   if (canSeeAll && btN === "clothing"){
@@ -2588,7 +2843,7 @@ function deriveNotifications(){
       var g = modelsN[k]; if (g.length < 3) return;
       var zeros = g.filter(function(i){ return actualQty(i) === 0 && Number(i.book_qty) > 0; });
       var avail = g.filter(function(i){ return actualQty(i) > 0; });
-      if (zeros.length === 1 && avail.length >= 2) out.push({ id: "size1-" + zeros[0].id, icon: "👕", text: "مقاس واحد خلص من موديل بيتباع كويس: «" + zeros[0].name + "» لون " + (zeros[0].color || "—") + " مقاس " + zeros[0].size + " كميته صفر وباقي مقاساته متاحة — اطلبوه لوحده بسرعة", tone: "warn", act: "goTab('reports')", at: null });
+      if (zeros.length === 1 && avail.length >= 2) out.push({ id: "size1-" + zeros[0].id, icon: "👕", text: "مقاس واحد خلص من موديل بيتباع كويس: «" + zeros[0].name + "» لون " + (zeros[0].color || "—") + " مقاس " + zeros[0].size + " كميته صفر وباقي مقاساته متاحة — اطلبوه لوحده بسرعة", tone: "warn", act: "tab:reports", at: null });
     });
   }
   if (tempC != null && tempC >= 40) out.push({ id: "heat-" + today, icon: "🥵", text: "حرارة القاهرة النهاردة " + num(tempC) + "° — خلوا بالكم من الفريق في المخازن وخلوا مية قريبة", tone: "warn", act: "", at: null });
@@ -2598,7 +2853,25 @@ function unreadCount(){ return deriveNotifications().filter(function(n){ return 
 function markRead(id){ readNotifs[id] = 1; localStorage.setItem("inv-read-notifs", JSON.stringify(readNotifs)); }
 function markAllRead(){ deriveNotifications().forEach(function(n){ readNotifs[n.id] = 1; }); localStorage.setItem("inv-read-notifs", JSON.stringify(readNotifs)); bellOpen = false; render(); }
 function toggleBell(){ bellOpen = !bellOpen; render(); }
-function notifClick(id, act){ markRead(id); bellOpen = false; if (act) { try { eval(act); } catch(e){} } render(); }
+/* جدول أفعال الإشعارات المسموحة: الفعل نص بصيغة «اسم:معامل» بس — مفيش تنفيذ كود من نص جاي من قاعدة البيانات أبدًا، وأي اسم مش في الجدول بيتم تجاهله بهدوء */
+var NOTIF_ACTIONS = {
+  "tab": function(p){ if (p) goTab(p); },
+  "report": function(){ goReport(); },
+  "item": function(p){ var id = Number(p); if (id) openCountItem(id); },
+  "approve": function(p){ var id = Number(p); if (id) approveMember(id); },
+  "reject": function(p){ var id = Number(p); if (id) popupRejectMember(id); },
+  "resolve": function(p){ var id = Number(p); if (id) resolvePending(id); },
+  "decline": function(p){ var id = Number(p); if (id) declinePending(id); }
+};
+function runNotifAct(act){
+  if (!act) return;
+  var s = String(act), i = s.indexOf(":");
+  var name = i < 0 ? s : s.slice(0, i), param = i < 0 ? "" : s.slice(i + 1);
+  var fn = NOTIF_ACTIONS[name];
+  if (fn) { try { fn(param); } catch(e){} }
+}
+function notifClick(id, act){ markRead(id); bellOpen = false; runNotifAct(act); render(); }
+function popAct(act){ runNotifAct(act); showPopups(); }
 
 /* ---------- بوب أب الإشعارات: الجديد بيطلع فورًا بصوت تنبيه، واللي محتاج قرار (موافقة عضو/إقفال فرق/اعتماد تعارض/رد تعريف) بيفضل ظاهر لحد القرار من البوب أب نفسه ---------- */
 function beep(){ try { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; var ctx = window._ac; if (!ctx) ctx = window._ac = new AC(); var o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.type = "sine"; o.frequency.value = 880; g.gain.value = 0.07; o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35); o.stop(ctx.currentTime + 0.4); } catch(e){} }
@@ -2606,18 +2879,18 @@ function decisionPops(){
   var out = [];
   if (!S) return out;
   if (hasPerm("approveMembers")) S.members.filter(function(m){ return m.status === "pending"; }).forEach(function(m){
-    out.push({ id: "dec-pm-" + m.id, icon: "🙋", tone: "info", title: "طلب انضمام جديد", text: "«" + m.name + "» طلب الانضمام بدور " + rolesLabel(m) + " — وافق أو ارفض من هنا على طول.", acts: [{ label: "✅ موافقة", fn: "approveMember(" + m.id + ")", primary: true }, { label: "❌ رفض", fn: "popupRejectMember(" + m.id + ")" }] });
+    out.push({ id: "dec-pm-" + m.id, icon: "🙋", tone: "info", title: "طلب انضمام جديد", text: "«" + m.name + "» طلب الانضمام بدور " + rolesLabel(m) + " — وافق أو ارفض من هنا على طول.", acts: [{ label: "✅ موافقة", act: "approve:" + m.id, primary: true }, { label: "❌ رفض", act: "reject:" + m.id }] });
   });
   if (hasPerm("viewReports")) scopedItems().filter(function(i){ return Number(i.diff_pending) === 1; }).forEach(function(i){
-    out.push({ id: "dec-pv-" + i.id, icon: "⏳", tone: "warn", title: "فرق معلّق مستني إقفال إذنه", text: "«" + i.name + "»: " + i.diff_reason + " · إذن " + (i.diff_permit_no || "—"), acts: [{ label: "✅ الإذن اتقفل — إقفال الفرق", fn: "resolvePending(" + i.id + ")", primary: true }, { label: "لسه مفتوح", fn: "declinePending(" + i.id + ")" }] });
+    out.push({ id: "dec-pv-" + i.id, icon: "⏳", tone: "warn", title: "فرق معلّق مستني إقفال إذنه", text: "«" + i.name + "»: " + i.diff_reason + " · إذن " + (i.diff_permit_no || "—"), acts: [{ label: "✅ الإذن اتقفل — إقفال الفرق", act: "resolve:" + i.id, primary: true }, { label: "لسه مفتوح", act: "decline:" + i.id }] });
   });
   var canResolve = !me || myRoles().indexOf("manager") >= 0 || myRoles().indexOf("accountant") >= 0;
   if (canResolve) scopedItems().filter(function(i){ return itemHasConflict(i); }).forEach(function(i){
-    out.push({ id: "dec-cf-" + i.id, icon: "⚖️", tone: "danger", title: "تعارض عدّات", text: "صنف «" + i.name + "» له تسجيلات عدّ مختلفة — العدّ الرسمي واقف لحد اعتماد التسجيل الصح.", acts: [{ label: "فتح الصنف للاعتماد", fn: "openCountItem(" + i.id + ")", primary: true }] });
+    out.push({ id: "dec-cf-" + i.id, icon: "⚖️", tone: "danger", title: "تعارض عدّات", text: "صنف «" + i.name + "» له تسجيلات عدّ مختلفة — العدّ الرسمي واقف لحد اعتماد التسجيل الصح.", acts: [{ label: "فتح الصنف للاعتماد", act: "item:" + i.id, primary: true }] });
   });
   var canIdentify = !me || myRoles().indexOf("manager") >= 0;
   if (canIdentify) S.identifyRequests.filter(function(r){ return r.status === "pending"; }).forEach(function(r){
-    out.push({ id: "dec-idn-" + r.id, icon: "📸", tone: "info", title: "طلب تعريف صنف", text: "«" + r.asked_by + "» صوّر صنف ومحتاج تعريفه" + (r.note ? " — " + r.note : "") + ".", acts: [{ label: "فتح طلبات التعريف", fn: "goTab('requests')", primary: true }] });
+    out.push({ id: "dec-idn-" + r.id, icon: "📸", tone: "info", title: "طلب تعريف صنف", text: "«" + r.asked_by + "» صوّر صنف ومحتاج تعريفه" + (r.note ? " — " + r.note : "") + ".", acts: [{ label: "فتح طلبات التعريف", act: "tab:requests", primary: true }] });
   });
   return out;
 }
@@ -2653,7 +2926,7 @@ function showPopups(){
   }
   var h = '<div class="pop" style="padding:6px 10px"><button type="button" class="ghost" style="width:100%;justify-content:center" onclick="collapsePops()">🔔 طيّ التنبيهات ▴</button></div>';
   decs.slice(0, 3).forEach(function(d){
-    h += '<div class="pop ' + d.tone + '" role="alert"><button type="button" class="x" aria-label="إخفاء" onclick="snoozePop(\'' + d.id + '\')">✖</button><b>' + d.icon + ' ' + esc(d.title) + '</b><div>' + esc(d.text) + '</div><div class="acts">' + d.acts.map(function(a){ return '<button type="button" class="' + (a.primary ? "btn" : "ghost") + '" onclick="' + a.fn + '">' + a.label + '</button>'; }).join("") + '</div></div>';
+    h += '<div class="pop ' + d.tone + '" role="alert"><button type="button" class="x" aria-label="إخفاء" onclick="snoozePop(\'' + d.id + '\')">✖</button><b>' + d.icon + ' ' + esc(d.title) + '</b><div>' + esc(d.text) + '</div><div class="acts">' + d.acts.map(function(a){ return '<button type="button" class="' + (a.primary ? "btn" : "ghost") + '" onclick="popAct(\'' + jsq(a.act) + '\')">' + a.label + '</button>'; }).join("") + '</div></div>';
   });
   if (decs.length > 3) h += '<div class="pop"><b>🔔 +' + num(decs.length - 3) + ' قرارات تانية مستنية</b><div class="small mut">افتح الجرس 🔔 من فوق لمراجعتها كلها.</div></div>';
   activeInfoPops.forEach(function(p){
@@ -2727,6 +3000,9 @@ function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scr
 /* حقول رفع الملفات: الليبل عربي «اختار صورة»/«اختار ملف» بدل كلام المتصفح الإنجليزي (Choose File / No file chosen)،
    واسم الملف نفسه مش بيظهر — بيظهر بس تأكيد عربي إن الاختيار تم. الحقل الأصلي بيضل في مكانه مخفي فكل الأكواد اللي بتقراه بتشتغل زي ما هي. */
 function arabizeFileInputs(){
+  /* حقول التاريخ والوقت الأصلية: بنثبّت عليها lang="en-GB" عشان المتصفح يعرضها يوم/شهر/سنة والوقت ٢٤ ساعة بدل الشكل الأمريكي وAM/PM — القيمة الداخلية بتفضل yyyy-mm-dd زي ما هي فمفيش أي منطق بيتأثر */
+  var dtInputs = document.querySelectorAll('input[type="date"],input[type="time"],input[type="datetime-local"]');
+  for (var di = 0; di < dtInputs.length; di++){ if (!dtInputs[di].getAttribute("lang")) dtInputs[di].setAttribute("lang", "en-GB"); }
   var inputs = document.querySelectorAll('input[type="file"]');
   for (var i = 0; i < inputs.length; i++){
     var inp = inputs[i];
@@ -2772,7 +3048,7 @@ function render(){
     '<span id="live-chips" class="small mut hidesm"></span>' +
     '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">🔔' + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
     (bellOpen ? '<span class="drop">' + '<span class="rowflex"><b>الإشعارات</b><span class="spacer"></span><button type="button" class="ghost" onclick="markAllRead()">تعليم الكل كمقروء</button></span>' +
-      (notifs.length ? notifs.map(function(n){ return '<button type="button" class="nitem" onclick="notifClick(\'' + n.id + '\',\'' + esc(n.act || "") + '\')">' + (readNotifs[n.id] ? "" : "🔵 ") + n.icon + " " + esc(n.text) + (n.at ? '<span class="small mut" style="display:block">' + fmtDT(n.at) + '</span>' : "") + '</button>'; }).join("") : '<p class="mut small" style="padding:8px">مفيش إشعارات دلوقتي</p>') + '</span>' : "") +
+      (notifs.length ? notifs.map(function(n){ return '<button type="button" class="nitem" onclick="notifClick(\'' + n.id + '\',\'' + jsq(n.act || "") + '\')">' + (readNotifs[n.id] ? "" : "🔵 ") + n.icon + " " + esc(n.text) + (n.at ? '<span class="small mut" style="display:block">' + fmtDT(n.at) + '</span>' : "") + '</button>'; }).join("") : '<p class="mut small" style="padding:8px">مفيش إشعارات دلوقتي</p>') + '</span>' : "") +
     '</span>' +
     '<button type="button" class="ghost hidesm" onclick="refresh()" aria-label="تحديث البيانات">🔄 تحديث</button>' +
     '<img class="logo hidesm" src="icon-512.png" alt="Inventory" style="margin-inline-start:4px" />' +
@@ -2927,7 +3203,7 @@ function homeHtml(){
   }
   /* تنبيهات ذكية */
   var alerts = deriveNotifications().filter(function(n){ return n.tone === "danger" || n.tone === "warn"; }).slice(0, 6);
-  if (alerts.length) h += '<div class="card"><h3>🚨 تنبيهات ذكية</h3>' + alerts.map(function(a){ return '<button type="button" class="nitem" style="border-bottom:1px solid var(--border);width:100%;text-align:right;background:none;border-top:0;border-left:0;border-right:0;padding:8px 4px" onclick="notifClick(\'' + a.id + '\',\'' + esc(a.act || "") + '\')">' + a.icon + ' ' + esc(a.text) + ' <span class="small" style="color:var(--accent);font-weight:700">اضغط للفتح ←</span></button>'; }).join("") + '</div>';
+  if (alerts.length) h += '<div class="card"><h3>🚨 تنبيهات ذكية</h3>' + alerts.map(function(a){ return '<button type="button" class="nitem" style="border-bottom:1px solid var(--border);width:100%;text-align:right;background:none;border-top:0;border-left:0;border-right:0;padding:8px 4px" onclick="notifClick(\'' + a.id + '\',\'' + jsq(a.act || "") + '\')">' + a.icon + ' ' + esc(a.text) + ' <span class="small" style="color:var(--accent);font-weight:700">اضغط للفتح ←</span></button>'; }).join("") + '</div>';
   /* تقدم المخازن */
   h += '<div class="card"><h3>🏭 تقدم المخازن وترتيبها</h3>' + (S.warehouses.length ? S.warehouses.map(function(w){
     var s2 = whStats(w.id);
@@ -4880,8 +5156,10 @@ function signaturesHtml(){
   SIGN_ROLES.forEach(function(sr){
     var sig = S.signatures.find(function(s){ return s.role === sr[0]; });
     var mine = me && memberRoles(me).indexOf(sr[0]) >= 0;
+    /* مصدر صورة التوقيع: التوقيعات الجديدة من الحاوية الخاصة برابط موقّع قصير العمر (sigUrl)، والقديمة (قبل نقل التوقيعات للحاوية الخاصة) برابطها العام من «photos» — ولو الصورة معلّمتش بيظهر خطأ واضح مكانها مش صورة مكسورة */
+    var sigSrc = sig ? (sig.sigUrl || (sig.blob_key && sig.blob_key.indexOf("signatures/") === 0 ? pubUrl("photos", sig.blob_key) : "")) : "";
     h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;text-align:center"><b>' + sr[1] + '</b>' +
-      (sig ? '<div><img src="' + esc(pubUrl("photos", sig.blob_key)) + '" alt="توقيع ' + sr[1] + '" style="max-height:80px;max-width:100%" /><div class="small mut">' + esc(sig.signer_name) + ' · ' + fmtDT(sig.created_at) + '</div>' + (myRoles().indexOf("manager") >= 0 ? '<button type="button" class="danger-btn" onclick="removeSignature(\'' + sr[0] + '\')">حذف التوقيع</button>' : "") + '</div>'
+      (sig ? '<div>' + (sigSrc ? '<img src="' + esc(sigSrc) + '" alt="توقيع ' + sr[1] + '" style="max-height:80px;max-width:100%" onerror="sigImgErr(this)" /><p class="sig-err small" style="display:none;color:var(--danger);font-weight:700">⚠️ تعذّر تحميل صورة التوقيع — حدّث الصفحة، ولو فضلت كده أعد التوقيع من جديد</p>' : '<p class="small" style="color:var(--danger);font-weight:700">⚠️ تعذّر تحميل صورة التوقيع — حدّث الصفحة، ولو فضلت كده أعد التوقيع من جديد</p>') + '<div class="small mut">' + esc(sig.signer_name) + ' · ' + fmtDT(sig.created_at) + '</div>' + (myRoles().indexOf("manager") >= 0 ? '<button type="button" class="danger-btn" onclick="removeSignature(\'' + sr[0] + '\')">حذف التوقيع</button>' : "") + '</div>'
         : '<p class="mut small">لسه مفيش توقيع</p>') +
       (mine ? '<canvas class="sig" id="sig-' + sr[0] + '" width="520" height="150" aria-label="لوحة توقيع ' + sr[1] + '"></canvas><div class="rowflex" style="justify-content:center;margin-top:6px"><button type="button" class="ghost" onclick="clearSig(\'' + sr[0] + '\')">مسح</button><button type="button" class="btn" onclick="saveSignature(\'' + sr[0] + '\')">حفظ توقيعي</button></div>' : "") +
       '</div>';
@@ -4890,6 +5168,8 @@ function signaturesHtml(){
   return h;
 }
 function clearSig(role){ var c = $("sig-" + role); if (c) { var x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height); } }
+/* صورة توقيع فشل تحميلها (رابط موقّع انتهى أو اتحذفت): بنخفي الصورة المكسورة ونظهر رسالة الخطأ الواضحة اللي بعدها */
+function sigImgErr(img){ img.style.display = "none"; var p = img.parentNode ? img.parentNode.querySelector(".sig-err") : null; if (p) p.style.display = "block"; }
 function bindSigPads(){
   SIGN_ROLES.forEach(function(sr){
     var c = $("sig-" + sr[0]); if (!c || c.dataset.bound) return;
@@ -4910,8 +5190,8 @@ async function saveSignature(role){
   var blob = await new Promise(function(res){ c.toBlob(res, "image/png"); });
   if (!blob) { setMsg(errMsg(new Error("ارسم توقيعك الأول"))); return; }
   try {
-    var key = "signatures/" + S.company.id + "-" + role + "-" + Date.now() + ".png";
-    await sbUpload("photos", key, blob);
+    var key = S.company.id + "/" + role + "-" + Date.now() + ".png";
+    await sbUploadSignature(key, blob);
     await sbDelete("signatures", { company_id: "eq." + S.company.id, role: "eq." + role });
     await sbInsert("signatures", [{ company_id: S.company.id, role: role, signer_name: me.name, blob_key: key, created_at: Date.now() }]);
     await refresh(true); setMsg(okMsg("✍️ اتحفظ توقيعك على التقرير"));
@@ -5303,7 +5583,7 @@ async function ensureSupConv(){
   if (supConv) return supConv;
   var token = ""; var bytes = new Uint8Array(24); crypto.getRandomValues(bytes);
   for (var i = 0; i < bytes.length; i++) token += ("0" + bytes[i].toString(16)).slice(-2);
-  await sbInsertH("support_conversations", [{ company_id: S ? S.company.id : null, company_name: S ? S.company.name : "", user_name: me ? me.name : (myName || ""), screen: tab, status: "ai", access_token: token, created_at: Date.now(), updated_at: Date.now() }], {});
+  await sbInsertH("support_conversations", [{ company_id: S ? (LOCAL_DEMO ? null : S.company.id) : null, company_name: S ? S.company.name : "", user_name: me ? me.name : (myName || ""), screen: tab, status: "ai", access_token: token, created_at: Date.now(), updated_at: Date.now() }], {});
   /* الإدخال اتعمل بـ return=minimal (مفيش قراءة راجعة) — بنقرا المحادثة من جديد برمز الوصول الفريد عشان نجيب الـ id */
   var found = await sbSelectH("support_conversations", { select: "*", access_token: "eq." + token }, { "x-support-token": token });
   if (!found[0]) throw new Error("تعذّر إنشاء محادثة الدعم — حاول مرة تانية");
@@ -5369,6 +5649,14 @@ function closeSupport(){
 }
 /* أيقونة الدعم عائمة وقابلة للسحب والإفلات لأي مكان على الشاشة، ومكانها بيتحفظ على الجهاز وبيفضل ثابت بعد التنقل بين الشاشات */
 var supFabMoved = false;
+/* إخفاء زرار الدعم العائم أثناء التمرير: بيختفي أول ما الصفحة تتحرك وبيرجع بعد ما التمرير يقف بـ ٧٠٠ms — عشان آخر صف في أي قايمة يفضل باين بالكامل ومفيش حاجة واقفة فوقه */
+var fabScrollTimer = null;
+window.addEventListener("scroll", function(){
+  var fab = document.querySelector(".support-fab"); if (!fab) return;
+  fab.classList.add("fab-hide");
+  if (fabScrollTimer) clearTimeout(fabScrollTimer);
+  fabScrollTimer = setTimeout(function(){ var f2 = document.querySelector(".support-fab"); if (f2) f2.classList.remove("fab-hide"); }, 700);
+}, { passive: true });
 function supFabPos(){ try { var v = JSON.parse(localStorage.getItem("jrd-support-fab-pos") || "null"); return v && isFinite(v.x) && isFinite(v.y) ? v : null; } catch(e){ return null; } }
 function positionSupPanel(){
   var p = $("sup-panel"); if (!p) return;
@@ -5748,6 +6036,25 @@ alter table public.items add column if not exists warranty_months integer not nu
 alter table public.items add column if not exists barcode text not null default '';
 create index if not exists items_barcode_idx on public.items(company_id, barcode);
 `;
+var SIGNATURES_MIGRATION_SQL = `-- ترحيل: نقل التوقيعات الإلكترونية لحاوية «signatures» الخاصة — شغّله مرة واحدة في SQL Editor لو قاعدتك أقدم
+-- التوقيعات كانت بتترفع على حاوية «photos» العامة فأي حد يقدر يحمّلها أو يستبدلها. الترحيل ده بينشئ حاوية «signatures» الخاصة (أو يثبّتها خاصة لو موجودة) وبيضيف سياسات مقصورة على شركة كود الدخول بنفس نمط صور الأعضاء: مفتاح التوقيع بيبدأ برقم الشركة كمجلد أول (<company_id>/<role>-<time>.png)، وأي وصول (قراءة برابط موقّع قصير العمر، كتابة، حذف) لازم يكون المجلد الأول هو شركة الهيدر — فمفيش رابط عام لأي توقيع، ولا شركة توصل لتوقيعات شركة تانية. التوقيعات القديمة المحفوظة في «photos» بتفضل تتعرض زي ما هي لحد ما أصحابها يعيدوا التوقيع (التوقيع الجديد بيروح للحاوية الخاصة). آمن للتشغيل المتكرر.
+insert into storage.buckets (id, name, public)
+values ('signatures', 'signatures', false)
+on conflict (id) do update set public = false;
+drop policy if exists "signatures read" on storage.objects;
+create policy "signatures read" on storage.objects for select to anon, authenticated
+  using (bucket_id = 'signatures' and (storage.foldername(name))[1] = public.req_company_id()::text);
+drop policy if exists "signatures write" on storage.objects;
+create policy "signatures write" on storage.objects for insert to anon, authenticated
+  with check (bucket_id = 'signatures' and (storage.foldername(name))[1] = public.req_company_id()::text);
+drop policy if exists "signatures update" on storage.objects;
+create policy "signatures update" on storage.objects for update to anon, authenticated
+  using (bucket_id = 'signatures' and (storage.foldername(name))[1] = public.req_company_id()::text)
+  with check (bucket_id = 'signatures' and (storage.foldername(name))[1] = public.req_company_id()::text);
+drop policy if exists "signatures delete" on storage.objects;
+create policy "signatures delete" on storage.objects for delete to anon, authenticated
+  using (bucket_id = 'signatures' and (storage.foldername(name))[1] = public.req_company_id()::text);
+`;
 
 /* كلمة سر صاحب التطبيق بتفضل في جلسة المتصفح دي بس (sessionStorage) وبتتبعت في هيدر x-owner-pw، وقاعدة البيانات بتحسب بصمتها هناك للمقارنة — البصمة المخزّنة نفسها لا تُقرأ من أي عميل ولا تنفع وسيلة دخول */
 var ownerPw = "";
@@ -5960,6 +6267,7 @@ async function renderOwnerPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-photo.sql\', MEMBER_PHOTO_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل الصورة الشخصية للأعضاء</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-perms.sql\', MEMBER_PERMS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل صلاحيات الأعضاء الفردية والداشبورد التحليلية</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-activity-fields.sql\', ACTIVITY_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل حقول ملف النشاط وباركود الصنف</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-signatures-storage.sql\', SIGNATURES_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل التوقيعات الإلكترونية (الحاوية الخاصة)</button>' +
       '<button type="button" class="ghost" onclick="ownerDownloadConfig()">⬇️ supabase-config.js الحالي</button></div>' +
       '<p id="ow-zip-msg" class="small mut"></p>' : '<p class="mut small"><span>حزمة النشر الكاملة وخطوات النشر وروابط المشروع والريبو — دوس «المزيد» لعرض ملفات التنزيل والخطوات.</span></p>') + '</div>';
     h += '<div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ شاشة الدخول</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
@@ -6337,6 +6645,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-member-photo.sql", data: enc.encode(MEMBER_PHOTO_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-member-perms.sql", data: enc.encode(MEMBER_PERMS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-activity-fields.sql", data: enc.encode(ACTIVITY_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-signatures-storage.sql", data: enc.encode(SIGNATURES_MIGRATION_SQL) });
   var fetched = 0;
   for (var i = 0; i < names.length; i++) {
     try { var r = await fetch(names[i]); if (r.ok) { files.push({ name: names[i], data: new Uint8Array(await r.arrayBuffer()) }); fetched++; } } catch(e){}
@@ -6354,6 +6663,11 @@ async function boot(){
   if (configMissing()){ renderGate(""); return; }
   /* فتح التطبيق من باركود الدخول (الرابط فيه الكود متعبّي ?code=): ندخل بالكود على طول مرة واحدة وننضّف الرابط */
   var urlCode = codeFromUrl();
+  if (urlCode === "DEMO"){
+    try { var cleanD = new URL(location.href); cleanD.searchParams.delete("code"); history.replaceState(null, "", cleanD.toString()); } catch(e){}
+    await enterDemo();
+    return;
+  }
   if (urlCode){
     try { var cleanU = new URL(location.href); cleanU.searchParams.delete("code"); history.replaceState(null, "", cleanU.toString()); } catch(e){}
     showLoader("data");
@@ -6374,6 +6688,21 @@ async function boot(){
     var gci = $("gate-code"); if (gci) gci.value = urlCode;
     drawGateQr();
     maybeShowInstallCard();
+    return;
+  }
+  if (companyCode === "DEMO"){
+    /* استرجاع جلسة الوضع التجريبي المحلي: البيانات على الجهاز نفسه — لو النسخة المحلية موجودة بنكمّل عليها من غير إعادة زرع، ولو مش موجودة بنجهز نسخة نضيفة */
+    var ldbNow = ldbLoad();
+    var demoCo = (ldbNow.tables.companies || [])[0];
+    if (demoCo && ldbNow.tables.warehouses.length) {
+      LOCAL_DEMO = true;
+      showLoader("demo");
+      S = { company: demoCo };
+      await loadState();
+      render();
+      return;
+    }
+    await enterDemo();
     return;
   }
   if (companyCode){
