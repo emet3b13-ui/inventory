@@ -46,6 +46,19 @@ label.lbl{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;text-align:center}
 .kpi b{display:block;font-size:26px;color:var(--accent)}
 .kpi span{font-size:13px;color:var(--dim);font-weight:600}
+/* ستايل الداشبورد رقم 1 (الكلاسيك الفاتح) لشركات الذهب — V22: محصور في main.gold-classic (الرئيسية + أسعار الذهب لشركات الذهب فقط) — لا يمسّ باقي الأنشطة ولا باقي التبويبات */
+.gold-classic{background:#fdf9ef;border:1px solid #e8dcc3;border-radius:20px;padding:14px}
+.gold-classic .card{background:#fffdf7;border:1px solid #e8dcc3;border-radius:18px;box-shadow:0 2px 12px rgba(15,53,96,.06)}
+.gold-classic h2,.gold-classic h3,.gold-classic .secttl{color:#0F3560}
+.gold-classic .kpi{background:#fffdf7;border:1px solid #e8dcc3;border-radius:16px;box-shadow:0 1px 6px rgba(15,53,96,.05)}
+.gold-classic .kpi b{color:#9a7b0a}
+.gold-classic .kpi span{color:#0F3560}
+.gold-classic .bar{background:#f1e6cf}
+.gold-classic .bar>i{background:linear-gradient(90deg,#0F3560,#c9a227)}
+.gold-classic .btn{background:#0F3560}
+.gold-classic .btn:hover{background:#0a2547}
+.gold-classic .ghost{border-color:#d9c9a8}
+.gold-classic .chip{background:#f7ecd2;color:#8a6d1b}
 .chip{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;background:var(--accent-soft);color:var(--accent)}
 .mavatar{display:inline-grid;place-items:center;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:800;vertical-align:middle;flex:none}
 .chip.warn{background:var(--warn-soft);color:#92400e}.chip.danger{background:var(--danger-soft);color:var(--danger)}
@@ -3353,13 +3366,14 @@ var TABS = [
   ["compare", "📊 المقارنة", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("viewReports"); }],
   ["reports", "📋 التقارير", function(){ return hasPerm("viewReports"); }],
   ["market", "📈 أسعار الذهب", function(){ return goldMarketCanSee(); }],
+  ["zakat", "🕌 حاسبة الزكاة", function(){ return zakatCanSee(); }],
   ["company", "🏢 الشركة", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return true; }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
-var TAB_TR = { home: ["🏠", "لوحة المتابعة"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
+var TAB_TR = { home: ["🏠", "لوحة المتابعة"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
 function goTab(t){ tab = t; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 }); }
 function toggleMobileMenu(){ mobileMenuOpen = !mobileMenuOpen; render(); }
 function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scrollTo({ top: 0 }); }
@@ -3407,7 +3421,7 @@ function render(){
   /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
   if (!me && !bootstrapMode && !adminMode) { renderPicker(); return; }
   /* أسعار الذهب (V21): جلب جديد عند فتح التبويب/الرئيسية إن مرّ 15 دقيقة، ومؤقت تلقائي كل 15 دقيقة */
-  if (isGoldCompany()) { goldMarketEnsureTimer(); if (tab === "market" || tab === "home") goldMarketMaybeFetch(); }
+  if (isGoldCompany()) { goldMarketEnsureTimer(); if (tab === "market" || tab === "home" || tab === "zakat") goldMarketMaybeFetch(); }
   screenName = "app";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
   var c = S.company;
@@ -3463,7 +3477,8 @@ function render(){
     '<button type="button" class="ghost" onclick="switchUser()">تبديل المستخدم</button>' +
     '<button type="button" class="danger-btn" onclick="exitCompany()">خروج</button></div></div>';
   h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + TABS.filter(function(t){ return t[2](); }).map(function(t){ var tr = TAB_TR[t[0]]; return '<button type="button" class="' + (tab === t[0] ? "on" : "") + '" onclick="goTab(\'' + t[0] + '\')"' + (tr ? ' data-tr="' + esc(tr[1]) + '" data-emoji="' + tr[0] + '"' : "") + '>' + t[1] + '</button>'; }).join("") + '</nav>';
-  h += '<main id="view">' + panelHtml() + '</main>';
+  var goldClassicCls = (isGoldCompany() && (tab === "home" || tab === "market")) ? ' class="gold-classic"' : "";
+  h += '<main id="view"' + goldClassicCls + '>' + panelHtml() + '</main>';
   h += '</div>' + exitFabHtml() + '<div id="printarea" class="printonly"></div>';
   $("app").innerHTML = h;
   renderSupport("app");
@@ -3499,6 +3514,7 @@ function panelHtml(){
     case "compare": return compareHtml();
     case "reports": return reportsHtml();
     case "market": return goldMarketHtml();
+    case "zakat": return zakatHtml();
     case "company": return companyHtml();
     case "perms": return permsHtml();
     case "help": return '<div class="card"><h2>📖 تعليمات الاستخدام</h2>' + helpHtml() + '</div>';
@@ -3613,6 +3629,9 @@ function goldMarketLoad(){ try { var a = JSON.parse(localStorage.getItem(GOLD_MA
 function goldMarketSave(samples){ try { localStorage.setItem(GOLD_MARKET_KEY, JSON.stringify(samples)); } catch(e){} }
 function goldMarketLast(){ var s = goldMarketLoad(); return s.length ? s[s.length - 1] : null; }
 function goldMarketCanSee(){ return isGoldCompany() && (adminMode || bootstrapMode || isGoldManager() || myRoles().indexOf("accountant") >= 0 || myRoles().indexOf("supervisor") >= 0); }
+/* بطاقة ملخّص الذهب على الرئيسية (V22): صاحب المحل ومشرف البرنامج فقط — لا المحاسب ولا العادّ.
+   تبويب التحليل الكامل «أسعار الذهب» نفسه يبقى متاحاً لصاحب المحل والمحاسب ومشرف البرنامج كما في V21. */
+function goldMarketSummaryCanSee(){ return isGoldCompany() && (adminMode || bootstrapMode || isGoldManager() || myRoles().indexOf("supervisor") >= 0); }
 async function goldMarketFetch(force){
   if (goldMarketState.fetching) return false;
   var now = Date.now();
@@ -3714,19 +3733,23 @@ function goldMarketSparkSvg(samples){
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:56px;display:block" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg>';
 }
 function goldMarketWidgetHtml(){
-  if (!goldMarketCanSee()) return "";
+  if (!goldMarketSummaryCanSee()) return "";
   var samples = goldMarketLoad();
   var last = samples.length ? samples[samples.length - 1] : null;
-  if (!last) return '<div class="card" style="border-color:var(--accent);cursor:pointer" onclick="goTab(\'market\')" role="button" tabindex="0"><div class="rowflex"><b>📈 سعر الذهب</b><span class="spacer"></span><span class="small" style="color:var(--accent);font-weight:800">اضغط لعرض التفاصيل ←</span></div><p class="mut" style="margin:8px 0 0">جارٍ جلب سعر الذهب…</p></div>';
+  if (!last) return '<div class="card gold-summary-card" style="border-color:var(--accent);cursor:pointer" onclick="goTab(\'market\')" role="button" tabindex="0"><div class="rowflex"><b>📈 سعر الذهب</b><span class="spacer"></span><span class="small" style="color:var(--accent);font-weight:800">اضغط لعرض التفاصيل ←</span></div><p class="mut" style="margin:8px 0 0">جارٍ جلب سعر الذهب…</p></div>';
   var ref = goldMarketRefSample(samples);
   var chg = goldMarketChange(last, ref);
   var day = samples.filter(function(s){ return s.t >= Date.now() - 86400000; });
+  var todayS = goldMarketTodaySamples(samples);
+  var hi21 = todayS.length ? Math.max.apply(null, todayS.map(function(s){ return s.g21; })) : last.g21;
+  var lo21 = todayS.length ? Math.min.apply(null, todayS.map(function(s){ return s.g21; })) : last.g21;
   var color = !chg || chg.dir === "flat" ? "var(--dim)" : chg.dir === "up" ? "#15803d" : "#b91c1c";
   var arrow = !chg ? "➡️" : chg.dir === "up" ? "▲" : chg.dir === "down" ? "▼" : "➡️";
   var chgTxt = !chg ? "لا مقارنة متاحة بعد — بتتجمع مع أول تحديثات اليوم" : chg.dir === "flat" ? "مستقر — بدون تغير مقارنةً بأمس" : (chg.dir === "up" ? "زاد " : "قلّ ") + num(Math.abs(chg.d)) + " جنيه (" + (chg.pct >= 0 ? "+" : "−") + num(Math.abs(chg.pct)) + "٪) مقارنةً بأمس";
-  return '<div class="card" style="border-color:var(--accent);cursor:pointer" onclick="goTab(\'market\')" role="button" tabindex="0"><div class="rowflex"><b style="font-size:18px">📈 عيار 21: ' + num(last.g21) + ' ج/جم</b><span class="spacer"></span><span class="small mut">عيار 24: ' + num(last.g24) + ' ج</span></div>' +
+  return '<div class="card gold-summary-card" style="border-color:var(--accent);cursor:pointer" onclick="goTab(\'market\')" role="button" tabindex="0"><div class="rowflex"><b style="font-size:18px">📈 عيار 21: ' + num(last.g21) + ' ج/جم</b><span class="spacer"></span><span class="small mut">عيار 24: ' + num(last.g24) + ' ج</span></div>' +
     '<div style="margin-top:6px;font-weight:800;color:' + color + '">' + arrow + ' ' + chgTxt + '</div>' +
     goldMarketSparkSvg(day) +
+    '<div class="small mut" style="margin-top:4px">أعلى سعر اليوم: ' + num(hi21) + ' ج · أدنى سعر اليوم: ' + num(lo21) + ' ج (عيار 21)</div>' +
     '<div class="rowflex" style="margin-top:6px"><span class="small mut">آخر تحديث: ' + esc(fmtDT(last.t)) + '</span><span class="spacer"></span><span class="small" style="color:var(--accent);font-weight:800">اضغط لعرض التفاصيل ←</span></div></div>';
 }
 function goldMarketHtml(){
@@ -3768,6 +3791,129 @@ function goldMarketHtml(){
   h += '<div class="rowflex" style="margin-top:10px"><span class="small mut">آخر تحديث: ' + esc(fmtDT(last.t)) + '</span><span class="spacer"></span><button type="button" class="btn" onclick="goldMarketFetch(true)">🔄 تحديث الآن</button></div>';
   h += '<p class="small mut">سعر استرشادي من السعر العالمي — بدون مصنعية وبدون فرق السوق المحلي.</p></div>';
   return h;
+}
+
+/* ---------- حاسبة الزكاة لمحلات الذهب (V22) ----------
+   الأساس الفقهي: زكاة عروض التجارة 2.5٪ على الوعاء الزكوي متى بلغ النصاب (85 جم ذهب خالص عيار 24).
+   كل عيار يُحوَّل لما يعادله ذهباً خالصاً (الوزن × العيار/24)، وسعر جرام العيار = سعر جرام 24 × العيار/24.
+   الوعاء = قيمة الذهب + قيمة الفضة + الألماظ المعروض للبيع + النقدية + المستحقات − الديون على المحل.
+   سعر جرام الفضة: من سعر الفضة الحي (تبويب الأسعار) إن توفر، وإلا من الحقل اليدوي. المدخلات تُحفظ على الجهاز لكل شركة. */
+var ZAKAT_NISAB_GRAMS = 85;
+var ZAKAT_RATE = 0.025;
+var ZAKAT_KARATS = [24, 22, 21, 18, 14];
+function zakatCanSee(){ return isGoldCompany() && (adminMode || bootstrapMode || isGoldManager() || myRoles().indexOf("accountant") >= 0); }
+function zakatKey(){ return "jrd-zakat-" + (S && S.company ? S.company.id : "0"); }
+function zakatEmpty(){ return { g24: 0, g22: 0, g21: 0, g18: 0, g14: 0, s999: 0, s925: 0, diamonds: 0, cashShop: 0, cashBank: 0, receivables: 0, debts: 0, price24: 0, priceSilver: 0, hawlStart: "" }; }
+function zakatLoad(){ try { var a = JSON.parse(localStorage.getItem(zakatKey()) || "null"); if (a && typeof a === "object") return Object.assign(zakatEmpty(), a); } catch(e){} return zakatEmpty(); }
+function zakatSave(v){ try { localStorage.setItem(zakatKey(), JSON.stringify(v)); } catch(e){} }
+function zakatDefaultPrice24(){ var l = goldMarketLast(); return l ? l.g24 : 0; }
+function zakatDefaultSilverPrice(){ var l = goldMarketLast(); return l ? l.s999 : 0; }
+function zakatNum(v){ var n = Number(v); return (isFinite(n) && n > 0) ? n : 0; }
+function zakatCompute(inp){
+  var price24 = zakatNum(inp.price24);
+  var priceSilver = zakatNum(inp.priceSilver);
+  var pureGold = 0, goldValue = 0;
+  var goldRows = ZAKAT_KARATS.map(function(k){
+    var w = zakatNum(inp["g" + k]);
+    var pure = w * k / 24;
+    var price = price24 * k / 24;
+    var value = w * price;
+    pureGold += pure; goldValue += value;
+    return { karat: k, weight: w, pure: pure, price: price, value: value };
+  });
+  var s999 = zakatNum(inp.s999), s925 = zakatNum(inp.s925);
+  var silverValue = s999 * priceSilver + s925 * priceSilver * 925 / 999;
+  var diamonds = zakatNum(inp.diamonds);
+  var cashShop = zakatNum(inp.cashShop), cashBank = zakatNum(inp.cashBank);
+  var receivables = zakatNum(inp.receivables);
+  var debts = zakatNum(inp.debts);
+  var base = goldValue + silverValue + diamonds + cashShop + cashBank + receivables - debts;
+  var nisabValue = ZAKAT_NISAB_GRAMS * price24;
+  var reached = price24 > 0 && base >= nisabValue;
+  return { pureGold: pureGold, goldValue: goldValue, goldRows: goldRows, silverValue: silverValue, s999: s999, s925: s925, diamonds: diamonds, cashShop: cashShop, cashBank: cashBank, receivables: receivables, debts: debts, base: base, nisabValue: nisabValue, reached: reached, zakat: reached ? base * ZAKAT_RATE : 0, shortfall: reached ? 0 : Math.max(0, nisabValue - base), price24: price24, priceSilver: priceSilver };
+}
+function zakatReadInputs(){
+  var v = zakatEmpty();
+  ZAKAT_KARATS.forEach(function(k){ v["g" + k] = zakatNum(val("zak-g" + k)); });
+  v.s999 = zakatNum(val("zak-s999")); v.s925 = zakatNum(val("zak-s925"));
+  v.diamonds = zakatNum(val("zak-diamonds"));
+  v.cashShop = zakatNum(val("zak-cash-shop")); v.cashBank = zakatNum(val("zak-cash-bank"));
+  v.receivables = zakatNum(val("zak-receivables")); v.debts = zakatNum(val("zak-debts"));
+  v.price24 = zakatNum(val("zak-price24")) || zakatDefaultPrice24();
+  v.priceSilver = zakatNum(val("zak-price-silver")) || zakatDefaultSilverPrice();
+  v.hawlStart = val("zak-hawl") || "";
+  return v;
+}
+function zakatField(id, label, value, hint){
+  return '<div><label class="lbl" for="' + id + '">' + label + '</label><input id="' + id + '" class="inp" type="number" inputmode="decimal" min="0" step="any" value="' + esc(value ? String(value) : "") + '" oninput="zakatOnInput()" />' + (hint ? '<div class="small mut">' + hint + '</div>' : "") + '</div>';
+}
+function zakatResultHtml(r){
+  if (!(r.price24 > 0)) return '<div class="warnmsg">⚠️ أدخل سعر جرام 24 أولاً — أو حدّث سعر السوق من تبويب «أسعار الذهب» فيمتلئ تلقائياً.</div>';
+  var rows = "";
+  r.goldRows.forEach(function(g){ if (g.weight > 0) rows += '<tr><td><b>ذهب عيار ' + g.karat + '</b></td><td>' + num(g.weight) + ' جم</td><td>' + num(g.pure) + ' جم خالص</td><td>' + money(g.price) + ' / جم</td><td><b>' + money(g.value) + '</b></td></tr>'; });
+  if (r.s999 > 0) rows += '<tr><td><b>فضة 999</b></td><td>' + num(r.s999) + ' جم</td><td>—</td><td>' + money(r.priceSilver) + ' / جم</td><td><b>' + money(r.s999 * r.priceSilver) + '</b></td></tr>';
+  if (r.s925 > 0) rows += '<tr><td><b>فضة 925</b></td><td>' + num(r.s925) + ' جم</td><td>—</td><td>' + money(r.priceSilver * 925 / 999) + ' / جم</td><td><b>' + money(r.s925 * r.priceSilver * 925 / 999) + '</b></td></tr>';
+  if (r.diamonds > 0) rows += '<tr><td><b>ألماظ وأحجار معروضة للبيع</b></td><td colspan="3">قيمة سوقية</td><td><b>' + money(r.diamonds) + '</b></td></tr>';
+  if (r.cashShop > 0) rows += '<tr><td><b>نقدية في المحل</b></td><td colspan="3">—</td><td><b>' + money(r.cashShop) + '</b></td></tr>';
+  if (r.cashBank > 0) rows += '<tr><td><b>نقدية في البنك</b></td><td colspan="3">—</td><td><b>' + money(r.cashBank) + '</b></td></tr>';
+  if (r.receivables > 0) rows += '<tr><td><b>ديون مستحقة للمحل</b></td><td colspan="3">—</td><td><b>' + money(r.receivables) + '</b></td></tr>';
+  if (r.debts > 0) rows += '<tr><td><b>ديون على المحل (تُخصم)</b></td><td colspan="3">—</td><td><b>− ' + money(r.debts) + '</b></td></tr>';
+  var h = '<div class="tblwrap"><table><thead><tr><th>البند</th><th>الوزن / البيان</th><th>ذهب خالص</th><th>سعر الجرام</th><th>القيمة</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="mut">لسه مفيش بنود — دخّل الأوزان والمبالغ فوق.</td></tr>') + '</tbody></table></div>';
+  h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b>' + money(r.base) + '</b><span>الوعاء الزكوي الكلي</span></div><div class="kpi"><b>' + money(r.nisabValue) + '</b><span>قيمة النصاب (85 جم ذهب خالص)</span></div><div class="kpi"><b>' + num(r.pureGold) + ' جم</b><span>إجمالي الذهب الخالص</span></div></div>';
+  if (r.reached) h += '<div class="okmsg" style="font-size:19px;text-align:center;margin-top:12px">✅ الزكاة المستحقة: <b>' + money(r.zakat) + '</b> <span class="small">(2.5٪ من الوعاء الزكوي)</span></div>';
+  else h += '<div class="warnmsg" style="font-size:17px;text-align:center;margin-top:12px">لم يبلغ النصاب بعد — الفرق ' + money(r.shortfall) + ' جنيه حتى بلوغ النصاب (' + money(r.nisabValue) + ').</div>';
+  return h;
+}
+function zakatHtml(){
+  var v = zakatLoad();
+  if (!(v.price24 > 0)) v.price24 = zakatDefaultPrice24();
+  if (!(v.priceSilver > 0)) v.priceSilver = zakatDefaultSilverPrice();
+  var r = zakatCompute(v);
+  var live = goldMarketLast();
+  var h = '<div class="card"><h2 style="margin-top:0">🕌 حاسبة الزكاة — زكاة عروض التجارة لمحل الذهب</h2>' +
+    '<p class="small mut">الذهب والفضة والألماظ المعروضة للبيع في المحل تُزكّى بقيمتها السوقية متى بلغ الوعاء النصاب وحال عليه الحول. سعر جرام 24 يُملأ تلقائياً من سعر السوق الحي (تبويب «أسعار الذهب») ويمكن تعديله يدوياً.</p>' +
+    (live ? '<p class="small">سعر السوق الحي الآن: جرام 24 = <b>' + money(live.g24) + '</b> · فضة 999 = <b>' + money(live.s999) + '</b> <span class="mut">(آخر تحديث: ' + esc(fmtDT(live.t)) + ')</span></p>' : '<p class="small mut">مفيش سعر سوق محفوظ لسه — افتح تبويب «أسعار الذهب» مرة ليُجلب السعر الحي، أو أدخل الأسعار يدوياً.</p>') +
+    '<h3 class="secttl">⚖️ وزن الذهب المخزون (بالجرام)</h3><div class="grid g3">' +
+    zakatField("zak-g24", "ذهب عيار 24 (جم)", v.g24) + zakatField("zak-g22", "ذهب عيار 22 (جم)", v.g22) + zakatField("zak-g21", "ذهب عيار 21 (جم)", v.g21) + zakatField("zak-g18", "ذهب عيار 18 (جم)", v.g18) + zakatField("zak-g14", "ذهب عيار 14 (جم)", v.g14) + '</div>' +
+    '<h3 class="secttl">🥈 الفضة (بالجرام)</h3><div class="grid g3">' +
+    zakatField("zak-s999", "فضة 999 (جم)", v.s999) + zakatField("zak-s925", "فضة 925 (جم)", v.s925) + zakatField("zak-price-silver", "سعر جرام الفضة 999 (ج)", v.priceSilver, "يُملأ من سعر الفضة الحي إن توفر — عدّله يدوياً عند الحاجة") + '</div>' +
+    '<h3 class="secttl">💰 أموال وديون (بالجنيه)</h3><div class="grid g3">' +
+    zakatField("zak-diamonds", "ألماظ وأحجار معروضة للبيع (ج)", v.diamonds, "اختياري — بس المعروض للبيع") + zakatField("zak-cash-shop", "نقدية في المحل (ج)", v.cashShop) + zakatField("zak-cash-bank", "نقدية في البنك (ج)", v.cashBank) + zakatField("zak-receivables", "ديون مستحقة للمحل (ج)", v.receivables) + zakatField("zak-debts", "ديون على المحل (ج)", v.debts, "تُخصم من الوعاء الزكوي") + '</div>' +
+    '<h3 class="secttl">📅 السعر وتاريخ الحول</h3><div class="grid g3">' +
+    zakatField("zak-price24", "سعر جرام 24 الحالي (ج)", v.price24, "يُملأ تلقائياً من سعر السوق الحي — قابل للتعديل") +
+    '<div><label class="lbl" for="zak-hawl">تاريخ بداية الحول (اختياري — للعرض فقط)</label><input id="zak-hawl" class="inp" type="date" lang="en-GB" value="' + esc(v.hawlStart || "") + '" onchange="zakatOnInput()" /></div>' +
+    '<div><label class="lbl">النصاب</label><div class="inp" style="background:var(--accent-soft);font-weight:700">85 جم ذهب خالص = ' + money(r.nisabValue) + '</div></div></div>' +
+    '<div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="zakatCalc()">🧮 احسب الزكاة</button><button type="button" class="ghost" onclick="printZakat()">🖨️ طباعة نتيجة الزكاة</button><button type="button" class="ghost" onclick="zakatClear()">🗑️ مسح المدخلات</button></div>' +
+    '<div id="zakat-result" style="margin-top:12px">' + zakatResultHtml(r) + '</div>' +
+    '<p class="small mut" style="margin-top:12px">⚠️ الزكاة على عروض التجارة — مخزون المحل معروض للبيع فيزكّى بقيمته السوقية — واستشر عالماً أو مفتياً للتأكد من حالتك الخاصة.</p></div>';
+  return h;
+}
+function zakatCalc(){
+  var v = zakatReadInputs();
+  zakatSave(v);
+  var el = $("zakat-result"); if (el) el.innerHTML = zakatResultHtml(zakatCompute(v));
+}
+function zakatOnInput(){ zakatCalc(); }
+function zakatClear(){ try { localStorage.removeItem(zakatKey()); } catch(e){} render(); setMsg(okMsg("🗑️ اتمسحت مدخلات الزكاة المحفوظة")); }
+function printZakat(){
+  var pa = $("printarea"); if (!pa) return;
+  var v = zakatReadInputs(); var r = zakatCompute(v);
+  var rows = "";
+  r.goldRows.forEach(function(g){ if (g.weight > 0) rows += '<tr><td>ذهب عيار ' + g.karat + '</td><td>' + num(g.weight) + ' جم</td><td>' + num(g.pure) + ' جم خالص</td><td>' + money(g.value) + '</td></tr>'; });
+  if (r.s999 > 0) rows += '<tr><td>فضة 999</td><td>' + num(r.s999) + ' جم</td><td>—</td><td>' + money(r.s999 * r.priceSilver) + '</td></tr>';
+  if (r.s925 > 0) rows += '<tr><td>فضة 925</td><td>' + num(r.s925) + ' جم</td><td>—</td><td>' + money(r.s925 * r.priceSilver * 925 / 999) + '</td></tr>';
+  if (r.diamonds > 0) rows += '<tr><td>ألماظ وأحجار معروضة للبيع</td><td>—</td><td>—</td><td>' + money(r.diamonds) + '</td></tr>';
+  if (r.cashShop > 0) rows += '<tr><td>نقدية في المحل</td><td>—</td><td>—</td><td>' + money(r.cashShop) + '</td></tr>';
+  if (r.cashBank > 0) rows += '<tr><td>نقدية في البنك</td><td>—</td><td>—</td><td>' + money(r.cashBank) + '</td></tr>';
+  if (r.receivables > 0) rows += '<tr><td>ديون مستحقة للمحل</td><td>—</td><td>—</td><td>' + money(r.receivables) + '</td></tr>';
+  if (r.debts > 0) rows += '<tr><td>ديون على المحل (تُخصم)</td><td>—</td><td>—</td><td>− ' + money(r.debts) + '</td></tr>';
+  var h = '<div style="color:#000"><h2 style="margin:0">🕌 نتيجة حساب الزكاة — ' + esc(S.company.name) + '</h2><p style="color:#333">التاريخ: ' + esc(fmtD(Date.now())) + ' · سعر جرام 24: ' + money(r.price24) + (v.hawlStart ? ' · بداية الحول: ' + esc(v.hawlStart) + '' : '') + '</p>' +
+    '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="border:1px solid #555;padding:6px;text-align:right">البند</th><th style="border:1px solid #555;padding:6px;text-align:right">الوزن / البيان</th><th style="border:1px solid #555;padding:6px;text-align:right">ذهب خالص</th><th style="border:1px solid #555;padding:6px;text-align:right">القيمة</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" style="border:1px solid #555;padding:6px">لا بنود مدخلة</td></tr>') + '</tbody></table>' +
+    '<p><b>الوعاء الزكوي:</b> ' + money(r.base) + ' · <b>قيمة النصاب (85 جم ذهب خالص):</b> ' + money(r.nisabValue) + ' · <b>إجمالي الذهب الخالص:</b> ' + num(r.pureGold) + ' جم</p>' +
+    (r.reached ? '<p style="font-size:19px"><b>الزكاة المستحقة: ' + money(r.zakat) + '</b> (2.5٪ من الوعاء الزكوي)</p>' : '<p style="font-size:17px"><b>لم يبلغ النصاب بعد — الفرق ' + money(r.shortfall) + ' جنيه حتى بلوغ النصاب.</b></p>') +
+    '<p style="color:#333">الزكاة على عروض التجارة — مخزون المحل معروض للبيع فيزكّى بقيمته السوقية — واستشر عالماً أو مفتياً للتأكد من حالتك الخاصة.</p></div>';
+  pa.innerHTML = h;
+  window.print();
 }
 function goldProgressCard(items){
   var counted = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; });

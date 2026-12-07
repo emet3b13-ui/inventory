@@ -1,5 +1,5 @@
 // Inventory — Service Worker: كاش لملفات التطبيق عشان التثبيت كـ PWA والفتح السريع
-var CACHE = "inventory-v21";
+var CACHE = "inventory-v22";
 var CORE = ["./", "./index.html", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
