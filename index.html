@@ -1802,7 +1802,7 @@ function goldNeedsConfirmItems(items){ return items.filter(function(i){ return N
 /* صلاحيات الذهب الأربعة — تجاوز خاص بالذهب فقط، لا يمسّ DEFAULT_PERMS ولا شركات الأنشطة الأخرى */
 var GOLD_PERMS = {
   manager: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: true, export: true, print: true, manageWarehouses: true, manageItems: true, manageMembers: true, approveMembers: true, import: true, manageAssets: true, verifyAssets: true, issues: true, attendance: true, pause: true, backup: true, viewAudit: true, managePermissions: true }),
-  supervisor: P({ count: false, viewDashboard: true, viewReports: true, viewMoney: false, export: false, print: true, manageWarehouses: false, manageItems: true, manageMembers: false, approveMembers: false, import: false, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: false, backup: false, viewAudit: false, managePermissions: false }),
+  supervisor: P({ count: false, viewDashboard: true, viewReports: true, viewMoney: false, export: false, print: true, manageWarehouses: false, manageItems: true, manageMembers: false, approveMembers: true, import: false, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: false, backup: false, viewAudit: false, managePermissions: false }),
   accountant: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: true, export: true, print: true, manageWarehouses: false, manageItems: false, manageMembers: false, approveMembers: false, import: true, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: true, backup: false, viewAudit: true, managePermissions: false }),
   counter: P({ count: true, viewDashboard: false, viewReports: false, viewMoney: false, export: false, print: false, manageWarehouses: false, manageItems: false, manageMembers: false, approveMembers: false, import: false, manageAssets: false, verifyAssets: false, issues: true, attendance: true, pause: false, backup: false, viewAudit: false, managePermissions: false })
 };
@@ -1887,7 +1887,8 @@ function memberEffPerms(m){
 }
 function hasPerm(k){
   if (!S) return false;
-  if (!me) return true; /* وضع الإعداد الأولي: لا أعضاء معتمدين بعد */
+  /* بلا مستخدم مختار لا صلاحيات إطلاقاً — إلا في وضع الإعداد الأولي (bootstrapMode) أو دخول الأدمن المباشر، وهما الحالتان الوحيدتان اللتان يُرسم فيهما التطبيق بلا me (V21: الكود وحده لا يعطي أي صلاحية قبل اختيار الاسم والـ PIN) */
+  if (!me) return bootstrapMode || adminMode;
   return !!memberEffPerms(me)[k];
 }
 function isStorekeeperScoped(m){ if (!m) return false; var r = memberRoles(m); return r.indexOf("storekeeper") >= 0 && r.indexOf("manager") < 0 && r.indexOf("accountant") < 0 && r.indexOf("cfo") < 0 && r.indexOf("chairman") < 0; }
@@ -2563,6 +2564,8 @@ async function loadGateExtras(){
     gateAdRestart();
   } catch(e){}
 }
+/* مسح هوية المستخدم عند أي دخول جديد بالكود (V21): loadState() تستعيد me تلقائياً من inv-user المحفوظ على الجهاز، فبدون هذا المسح الكود وحده كان يدخل التطبيق بكل الصلاحيات من غير اسم ولا PIN */
+function clearEntryIdentity(){ myName = ""; me = null; bootstrapMode = false; try { localStorage.removeItem("inv-user"); } catch(e){} }
 async function enterWithCode(){
   var code = val("gate-code").trim().toUpperCase();
   if (!code) { setMsg(errMsg(new Error("اكتب كود الشركة الأول"))); return; }
@@ -2575,9 +2578,10 @@ async function enterWithCode(){
     if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error("شركة «" + c.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
     localStorage.setItem("inv-code", code);
     S = { company: c };
+    clearEntryIdentity();
     showLoader("data");
     await loadState();
-    render();
+    renderPicker();
   } catch(e){ companyCode = ""; if (S) { S = null; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
 /* ---------- الوضع التجريبي: شركة DEMO معزولة ببيانات جاهزة، تُزرع مرة واحدة بس ---------- */
@@ -2901,7 +2905,8 @@ async function applyNavSnap(target){
     if (target.screen === "gate") { if (S) clearCompanySession(); else renderGate(""); return; }
     if (target.screen === "ownergate") { renderOwnerGate(); return; }
     if (target.screen === "ownerpanel") { if (ownerPw) renderOwnerPanel(); else renderOwnerGate(); return; }
-    /* رجوع/تقديم لشاشة شركة: لو الشركة مش محمّلة (رجعنا من شاشة الدخول بالتقديم) بنعيد الدخول بكودها المحفوظ في اللقطة */
+    /* رجوع/تقديم لشاشة شركة: لو الشركة مش محمّلة (رجعنا من شاشة الدخول بالتقديم) بنعيد الدخول بكودها المحفوظ في اللقطة — وبلا هوية مستخدم (V21): الدخول من جديد يعني شاشة اختيار الاسم، مش التطبيق مباشرة */
+    var reloaded = false;
     if (!S || S.company.code !== target.code) {
       var rows = await sbSelect("companies", { select: "*", code: "eq." + target.code });
       var c = rows[0];
@@ -2909,13 +2914,14 @@ async function applyNavSnap(target){
       companyCode = target.code;
       try { localStorage.setItem("inv-code", target.code); } catch(e){}
       S = { company: c };
+      clearEntryIdentity();
       showLoader("data");
       await loadState();
+      reloaded = true;
     }
-    if (target.screen === "picker") {
-      myName = ""; me = null; bootstrapMode = false;
-      try { localStorage.removeItem("inv-user"); } catch(e){}
-      render();
+    if (target.screen === "picker" || reloaded) {
+      if (target.screen === "picker") clearEntryIdentity();
+      renderPicker();
     } else {
       tab = target.tab || "home";
       render();
@@ -3346,13 +3352,14 @@ var TABS = [
   ["assets", "🗄️ الأصول", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
   ["compare", "📊 المقارنة", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("viewReports"); }],
   ["reports", "📋 التقارير", function(){ return hasPerm("viewReports"); }],
+  ["market", "📈 أسعار الذهب", function(){ return goldMarketCanSee(); }],
   ["company", "🏢 الشركة", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return true; }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
-var TAB_TR = { home: ["🏠", "لوحة المتابعة"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
+var TAB_TR = { home: ["🏠", "لوحة المتابعة"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
 function goTab(t){ tab = t; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 }); }
 function toggleMobileMenu(){ mobileMenuOpen = !mobileMenuOpen; render(); }
 function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scrollTo({ top: 0 }); }
@@ -3397,6 +3404,10 @@ function syncTopPad(){ try { var hd = document.querySelector("header.top"); docu
 function exitFabHtml(){ if (LOCAL_DEMO) return ""; if (S && S.company && S.company.code === "DEMO") return ""; return '<button type="button" class="exit-fab noprint" onclick="exitCompany()" aria-label="خروج من الشركة">🚪 خروج</button>'; }
 function render(){
   if (!S) { renderGate(""); return; }
+  /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
+  if (!me && !bootstrapMode && !adminMode) { renderPicker(); return; }
+  /* أسعار الذهب (V21): جلب جديد عند فتح التبويب/الرئيسية إن مرّ 15 دقيقة، ومؤقت تلقائي كل 15 دقيقة */
+  if (isGoldCompany()) { goldMarketEnsureTimer(); if (tab === "market" || tab === "home") goldMarketMaybeFetch(); }
   screenName = "app";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
   var c = S.company;
@@ -3467,7 +3478,14 @@ function render(){
   applyPendingWh();
   syncTopPad();
 }
-function switchUser(){ myName = ""; me = null; bootstrapMode = false; localStorage.removeItem("inv-user"); render(); }
+/* تبديل المستخدم (V21): كان بيمسح me ويعيد رسم التطبيق، لكن render() لا يتحقق من me وhasPerm() ترجع true عند غيابه — فلم يكن يتغير شيء عملياً. الآن يرجع لشاشة اختيار الاسم، ومن دخول الأدمن يعود للوحة صاحب التطبيق */
+function switchUser(){
+  if (adminMode){ adminExitCompany(); return; }
+  mobileMenuOpen = false; bellOpen = false;
+  myName = ""; me = null; bootstrapMode = false; justReg = "";
+  localStorage.removeItem("inv-user");
+  renderPicker(okMsg("👤 اختر المستخدم الجديد"));
+}
 function panelHtml(){
   switch (tab) {
     case "home": return homeHtml();
@@ -3480,6 +3498,7 @@ function panelHtml(){
     case "assets": return assetsHtml();
     case "compare": return compareHtml();
     case "reports": return reportsHtml();
+    case "market": return goldMarketHtml();
     case "company": return companyHtml();
     case "perms": return permsHtml();
     case "help": return '<div class="card"><h2>📖 تعليمات الاستخدام</h2>' + helpHtml() + '</div>';
@@ -3573,6 +3592,183 @@ function saveGoldPricesUI(){
   setMsg(okMsg("💰 اتحفظت أسعار جرام اليوم — القيمة هتتحسب منها في التقارير والمحضر"));
   render();
 }
+/* ---------- أسعار الذهب العالمية (V21): تبويب «📈 أسعار الذهب» + ويدجت الرئيسية ----------
+   المصدر (بلا مفتاح API): السعر العالمي للأونصة بالدولار من api.gold-api.com (XAU للذهب وXAG للفضة)،
+   وسعر صرف الدولار/جنيه من open.er-api.com. جرام 24 = (أونصة ÷ 31.1034768) × سعر الدولار؛
+   والعيارات الأخرى نسبة من 24. العينات تُحفظ على الجهاز فقط (localStorage، 7 أيام كحد أقصى —
+   672 عينة) ومنها يُرسم الشارت ويُحسب التغير اليومي والأعلى/الأدنى؛ لا يُحفظ أي سعر في قاعدة البيانات. */
+var GOLD_OZ_G = 31.1034768;
+var GOLD_MARKET_KEY = "jrd-gold-market-samples";
+var GOLD_MARKET_FETCH_MS = 15 * 60 * 1000;
+var GOLD_MARKET_MAX = 672;
+var goldMarketState = { fetching: false, lastFetch: 0, error: "" };
+var goldMarketKarat = "g21";
+var goldMarketRange = "today";
+var goldMarketTimerOn = false;
+function goldMarketCompute(xau, xag, egp){
+  var g24 = xau / GOLD_OZ_G * egp;
+  return { g24: Math.round(g24), g22: Math.round(g24 * 22 / 24), g21: Math.round(g24 * 21 / 24), g18: Math.round(g24 * 18 / 24), g14: Math.round(g24 * 14 / 24), s999: Math.round(xag / GOLD_OZ_G * egp), s925: Math.round(xag / GOLD_OZ_G * egp * 925 / 999) };
+}
+function goldMarketLoad(){ try { var a = JSON.parse(localStorage.getItem(GOLD_MARKET_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function goldMarketSave(samples){ try { localStorage.setItem(GOLD_MARKET_KEY, JSON.stringify(samples)); } catch(e){} }
+function goldMarketLast(){ var s = goldMarketLoad(); return s.length ? s[s.length - 1] : null; }
+function goldMarketCanSee(){ return isGoldCompany() && (adminMode || bootstrapMode || isGoldManager() || myRoles().indexOf("accountant") >= 0 || myRoles().indexOf("supervisor") >= 0); }
+async function goldMarketFetch(force){
+  if (goldMarketState.fetching) return false;
+  var now = Date.now();
+  if (!force && goldMarketState.lastFetch && now - goldMarketState.lastFetch < GOLD_MARKET_FETCH_MS) return false;
+  goldMarketState.fetching = true; goldMarketState.error = "";
+  try {
+    var ctrl = null, timer = null;
+    try { ctrl = new AbortController(); timer = setTimeout(function(){ try { ctrl.abort(); } catch(e){} }, 15000); } catch(e){}
+    var opts = ctrl ? { signal: ctrl.signal } : {};
+    var rs = await Promise.all([
+      fetch("https://api.gold-api.com/price/XAU", opts),
+      fetch("https://api.gold-api.com/price/XAG", opts),
+      fetch("https://open.er-api.com/v6/latest/USD", opts)
+    ]);
+    if (timer) clearTimeout(timer);
+    for (var i = 0; i < rs.length; i++) if (!rs[i].ok) throw new Error("مصدر الأسعار ردّ " + rs[i].status);
+    var xauJ = await rs[0].json(), xagJ = await rs[1].json(), fxJ = await rs[2].json();
+    var xau = Number(xauJ.price), xag = Number(xagJ.price), egp = Number(fxJ.rates && fxJ.rates.EGP);
+    if (!(xau > 0) || !(xag > 0) || !(egp > 0)) throw new Error("بيانات سعر غير مكتملة من المصدر");
+    var p = goldMarketCompute(xau, xag, egp);
+    var samples = goldMarketLoad();
+    samples.push(Object.assign({ t: now }, p));
+    var cutoff = now - 7 * 86400000;
+    samples = samples.filter(function(s){ return s.t >= cutoff; });
+    if (samples.length > GOLD_MARKET_MAX) samples = samples.slice(samples.length - GOLD_MARKET_MAX);
+    goldMarketSave(samples);
+    goldMarketState.lastFetch = now;
+    goldMarketState.fetching = false;
+    if (screenName === "app" && (tab === "market" || tab === "home")) render();
+    return true;
+  } catch(e){
+    goldMarketState.fetching = false;
+    goldMarketState.error = (e && e.name === "AbortError") ? "انتهت مهلة جلب السعر (15 ثانية)" : (e && e.message ? e.message : String(e));
+    /* الفشل أيضاً يثبّت وقت آخر محاولة (V21): من غيره كل فشل يعيد الرسم، والرسم يعيد الجلب، في حلقة لا نهائية — إعادة المحاولة بعد 15 دقيقة أو بزر «تحديث الآن» فقط */
+    goldMarketState.lastFetch = now;
+    if (screenName === "app" && (tab === "market" || tab === "home")) render();
+    return false;
+  }
+}
+function goldMarketMaybeFetch(){
+  if (!goldMarketCanSee()) return;
+  if (goldMarketState.fetching) return;
+  if (goldMarketState.lastFetch && Date.now() - goldMarketState.lastFetch < GOLD_MARKET_FETCH_MS) return;
+  var last = goldMarketLast();
+  if (!last || Date.now() - last.t >= GOLD_MARKET_FETCH_MS) goldMarketFetch(false);
+}
+function goldMarketEnsureTimer(){
+  if (goldMarketTimerOn) return; goldMarketTimerOn = true;
+  setInterval(function(){ if (S && isGoldCompany() && screenName === "app") goldMarketFetch(false); }, GOLD_MARKET_FETCH_MS);
+}
+function goldMarketDayStart(t){ var d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function goldMarketTodaySamples(samples){ var start = goldMarketDayStart(Date.now()); return samples.filter(function(s){ return s.t >= start; }); }
+/* مرجع المقارنة: أول عينة في نفس اليوم إن وجدت، وإلا آخر عينة قبل 24 ساعة */
+function goldMarketRefSample(samples){
+  var today = goldMarketTodaySamples(samples);
+  if (today.length) return today[0];
+  var before = samples.filter(function(s){ return s.t <= Date.now() - 86400000; });
+  if (before.length) return before[before.length - 1];
+  return samples.length > 1 ? samples[0] : null;
+}
+function goldMarketChange(last, ref){
+  if (!last || !ref) return null;
+  var d = last.g21 - ref.g21;
+  var pct = ref.g21 ? d / ref.g21 * 100 : 0;
+  return { d: d, pct: pct, dir: d > 0 ? "up" : d < 0 ? "down" : "flat" };
+}
+function goldMarketChartSvg(samples, key, openPrice, openLabel){
+  var W = 600, H = 220, PL = 52, PR = 12, PT = 16, PB = 26;
+  if (!samples.length) return '<p class="mut">مفيش عينات سعر لسه للرسم.</p>';
+  var vals = samples.map(function(s){ return s[key]; });
+  var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+  if (openPrice != null) { min = Math.min(min, openPrice); max = Math.max(max, openPrice); }
+  if (max === min) max = min + 1;
+  var x = function(i){ return PL + (samples.length === 1 ? (W - PL - PR) / 2 : i / (samples.length - 1) * (W - PL - PR)); };
+  var y = function(v){ return PT + (1 - (v - min) / (max - min)) * (H - PT - PB); };
+  var pts = samples.map(function(s, i){ return x(i).toFixed(1) + "," + y(s[key]).toFixed(1); }).join(" ");
+  var up = vals[vals.length - 1] >= vals[0];
+  var color = up ? "#15803d" : "#b91c1c";
+  var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img" aria-label="شارت سعر الذهب">';
+  h += '<line x1="' + PL + '" y1="' + y(max) + '" x2="' + (W - PR) + '" y2="' + y(max) + '" stroke="#e5e0d8" /><line x1="' + PL + '" y1="' + y(min) + '" x2="' + (W - PR) + '" y2="' + y(min) + '" stroke="#e5e0d8" />';
+  if (openPrice != null) h += '<line x1="' + PL + '" y1="' + y(openPrice) + '" x2="' + (W - PR) + '" y2="' + y(openPrice) + '" stroke="#17569F" stroke-dasharray="6 4" stroke-width="1.5" />';
+  h += '<polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />';
+  h += '<circle cx="' + x(samples.length - 1).toFixed(1) + '" cy="' + y(vals[vals.length - 1]).toFixed(1) + '" r="4.5" fill="' + color + '" />';
+  h += '<text x="4" y="' + (y(max) + 4) + '" font-size="12" fill="#78716c">' + num(max) + '</text>';
+  h += '<text x="4" y="' + (y(min) + 4) + '" font-size="12" fill="#78716c">' + num(min) + '</text>';
+  if (openPrice != null) h += '<text x="4" y="' + Math.max(12, y(openPrice) - 5) + '" font-size="11" fill="#17569F">' + esc(openLabel || "افتتاح") + ' ' + num(openPrice) + '</text>';
+  h += '<text x="' + (W - PR) + '" y="' + (H - 6) + '" font-size="11" fill="#78716c" text-anchor="end">' + esc(fmtDT(samples[samples.length - 1].t)) + '</text>';
+  return h + '</svg>';
+}
+function goldMarketSparkSvg(samples){
+  var W = 260, H = 56;
+  if (samples.length < 2) return "";
+  var vals = samples.map(function(s){ return s.g21; });
+  var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+  if (max === min) max = min + 1;
+  var pts = samples.map(function(s, i){ return (i / (samples.length - 1) * W).toFixed(1) + "," + (4 + (1 - (s.g21 - min) / (max - min)) * (H - 8)).toFixed(1); }).join(" ");
+  var up = vals[vals.length - 1] >= vals[0];
+  var color = up ? "#15803d" : "#b91c1c";
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:56px;display:block" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg>';
+}
+function goldMarketWidgetHtml(){
+  if (!goldMarketCanSee()) return "";
+  var samples = goldMarketLoad();
+  var last = samples.length ? samples[samples.length - 1] : null;
+  if (!last) return '<div class="card" style="border-color:var(--accent);cursor:pointer" onclick="goTab(\'market\')" role="button" tabindex="0"><div class="rowflex"><b>📈 سعر الذهب</b><span class="spacer"></span><span class="small" style="color:var(--accent);font-weight:800">اضغط لعرض التفاصيل ←</span></div><p class="mut" style="margin:8px 0 0">جارٍ جلب سعر الذهب…</p></div>';
+  var ref = goldMarketRefSample(samples);
+  var chg = goldMarketChange(last, ref);
+  var day = samples.filter(function(s){ return s.t >= Date.now() - 86400000; });
+  var color = !chg || chg.dir === "flat" ? "var(--dim)" : chg.dir === "up" ? "#15803d" : "#b91c1c";
+  var arrow = !chg ? "➡️" : chg.dir === "up" ? "▲" : chg.dir === "down" ? "▼" : "➡️";
+  var chgTxt = !chg ? "لا مقارنة متاحة بعد — بتتجمع مع أول تحديثات اليوم" : chg.dir === "flat" ? "مستقر — بدون تغير مقارنةً بأمس" : (chg.dir === "up" ? "زاد " : "قلّ ") + num(Math.abs(chg.d)) + " جنيه (" + (chg.pct >= 0 ? "+" : "−") + num(Math.abs(chg.pct)) + "٪) مقارنةً بأمس";
+  return '<div class="card" style="border-color:var(--accent);cursor:pointer" onclick="goTab(\'market\')" role="button" tabindex="0"><div class="rowflex"><b style="font-size:18px">📈 عيار 21: ' + num(last.g21) + ' ج/جم</b><span class="spacer"></span><span class="small mut">عيار 24: ' + num(last.g24) + ' ج</span></div>' +
+    '<div style="margin-top:6px;font-weight:800;color:' + color + '">' + arrow + ' ' + chgTxt + '</div>' +
+    goldMarketSparkSvg(day) +
+    '<div class="rowflex" style="margin-top:6px"><span class="small mut">آخر تحديث: ' + esc(fmtDT(last.t)) + '</span><span class="spacer"></span><span class="small" style="color:var(--accent);font-weight:800">اضغط لعرض التفاصيل ←</span></div></div>';
+}
+function goldMarketHtml(){
+  var samples = goldMarketLoad();
+  var last = samples.length ? samples[samples.length - 1] : null;
+  var h = '<div class="card"><h2 style="margin-top:0">📈 أسعار الذهب</h2>';
+  if (goldMarketState.error && last) h += '<div class="warnmsg">⚠️ تعذّر التحديث (' + esc(goldMarketState.error) + ') — معروض آخر سعر محفوظ.</div>';
+  if (!last) {
+    h += '<p class="mut">' + (goldMarketState.fetching ? 'جارٍ جلب سعر الذهب…' : (goldMarketState.error ? 'تعذّر جلب سعر الذهب — تحقق من النت وحاول تاني.' : 'جارٍ جلب سعر الذهب…')) + '</p><div class="rowflex"><button type="button" class="btn" onclick="goldMarketFetch(true)">🔄 إعادة المحاولة</button></div>';
+    h += '<p class="small mut">سعر استرشادي من السعر العالمي — بدون مصنعية وبدون فرق السوق المحلي.</p></div>';
+    return h;
+  }
+  var today = goldMarketTodaySamples(samples);
+  var open = today.length ? today[0] : null;
+  var chg = goldMarketChange(last, open);
+  var prev = samples.length > 1 ? samples[samples.length - 2] : null;
+  var prevChg = prev ? { d: last.g21 - prev.g21, pct: prev.g21 ? (last.g21 - prev.g21) / prev.g21 * 100 : 0 } : null;
+  var hi = today.length ? Math.max.apply(null, today.map(function(s){ return s.g21; })) : last.g21;
+  var lo = today.length ? Math.min.apply(null, today.map(function(s){ return s.g21; })) : last.g21;
+  var trendTxt = !chg ? "➡️ مستقر" : chg.dir === "up" ? "📈 صاعد" : chg.dir === "down" ? "📉 هابط" : "➡️ مستقر";
+  var trendColor = !chg || chg.dir === "flat" ? "var(--dim)" : chg.dir === "up" ? "#15803d" : "#b91c1c";
+  var pc = function(label, v){ return '<div class="kpi"><b>' + num(v) + ' ج</b><span>' + label + '</span></div>'; };
+  h += '<div class="grid g3">' + pc("ذهب عيار 24", last.g24) + pc("ذهب عيار 22", last.g22) + pc("ذهب عيار 21", last.g21) + pc("ذهب عيار 18", last.g18) + pc("ذهب عيار 14", last.g14) + pc("فضة 999", last.s999) + pc("فضة 925", last.s925) + '</div>';
+  h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b style="color:' + trendColor + '">' + trendTxt + '</b><span>اتجاه السوق (عيار 21 اليوم)</span></div>' +
+    '<div class="kpi"><b>' + (chg ? (chg.d >= 0 ? "+" : "−") + num(Math.abs(chg.d)) + ' ج (' + (chg.pct >= 0 ? "+" : "−") + num(Math.abs(chg.pct)) + '٪)' : "—") + '</b><span>التغير اليومي مقابل افتتاح اليوم</span></div>' +
+    '<div class="kpi"><b>' + (prevChg ? (prevChg.d >= 0 ? "+" : "−") + num(Math.abs(prevChg.d)) + ' ج (' + (prevChg.pct >= 0 ? "+" : "−") + num(Math.abs(prevChg.pct)) + '٪)' : "—") + '</b><span>التغير مقابل آخر تحديث</span></div>' +
+    '<div class="kpi"><b>' + num(hi) + ' ج</b><span>أعلى سعر اليوم (عيار 21)</span></div>' +
+    '<div class="kpi"><b>' + num(lo) + ' ج</b><span>أدنى سعر اليوم (عيار 21)</span></div>' +
+    '<div class="kpi"><b>' + (open ? num(open.g21) + ' ج' : "—") + '</b><span>سعر افتتاح اليوم (عيار 21)</span></div></div>';
+  var rangeSamples = goldMarketRange === "today" ? today : samples.filter(function(s){ return s.t >= Date.now() - 7 * 86400000; });
+  var openPrice = rangeSamples.length ? rangeSamples[0][goldMarketKarat] : null;
+  h += '<div class="card" style="margin-top:12px"><h3 style="margin-top:0">📊 شارت سعر الجرام</h3><div class="rowflex" style="flex-wrap:wrap">' +
+    ["g21", "g24", "g18"].map(function(k){ return '<button type="button" class="' + (goldMarketKarat === k ? "btn" : "ghost") + '" onclick="goldMarketKarat=\'' + k + '\';render()">عيار ' + (k === "g21" ? "21" : k === "g24" ? "24" : "18") + '</button>'; }).join("") +
+    '<span class="spacer"></span>' +
+    '<button type="button" class="' + (goldMarketRange === "today" ? "btn" : "ghost") + '" onclick="goldMarketRange=\'today\';render()">اليوم</button>' +
+    '<button type="button" class="' + (goldMarketRange === "7d" ? "btn" : "ghost") + '" onclick="goldMarketRange=\'7d\';render()">7 أيام</button></div>' +
+    '<div style="margin-top:10px">' + goldMarketChartSvg(rangeSamples, goldMarketKarat, openPrice, goldMarketRange === "today" ? "افتتاح" : "بداية المدة") + '</div>' +
+    '<p class="small mut">الخط الأزرق المتقطع: سعر ' + (goldMarketRange === "today" ? "الافتتاح اليومي" : "بداية المدة") + ' للمقارنة.</p></div>';
+  h += '<div class="rowflex" style="margin-top:10px"><span class="small mut">آخر تحديث: ' + esc(fmtDT(last.t)) + '</span><span class="spacer"></span><button type="button" class="btn" onclick="goldMarketFetch(true)">🔄 تحديث الآن</button></div>';
+  h += '<p class="small mut">سعر استرشادي من السعر العالمي — بدون مصنعية وبدون فرق السوق المحلي.</p></div>';
+  return h;
+}
 function goldProgressCard(items){
   var counted = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; });
   var pct = items.length ? Math.round(counted.length / items.length * 100) : 0;
@@ -3595,6 +3791,7 @@ function goldHomeHtml(){
   var items = scopedItems();
   var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div class="rowflex" style="gap:0;flex-wrap:nowrap"><img src="images/gate-gold.jpg" alt="محل ذهب وفضة" style="width:110px;height:86px;object-fit:cover" /><div style="padding:10px 12px"><b>نشاط شركتك: 💍 محل ذهب وفضة</b><div class="small mut">ذهب وفضة وألماظ وبلاتين وتنجستن وأحجار كريمة ولؤلؤ — الحقول والتقارير مظبوطة على نشاطك.</div><button type="button" class="ghost" style="margin-top:6px" onclick="openGuide()">📖 دليل نشاطي</button></div></div></div>';
   var h = guideBanner;
+  h += goldMarketWidgetHtml();
   h += goldProgressCard(items);
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
   if (conflicts.length) h += '<div class="err">⚖️ فيه ' + conflicts.length + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
@@ -7493,6 +7690,9 @@ function ownerPaintPanel(){
   ownerMembersData = d.members.length || d.warehouses.length ? { companies: companies, members: d.members, warehouses: d.warehouses, rolePerms: d.rolePerms } : null;
   ownerAnalyticsData = computeOwnerAnalytics(companies, d.members, d.warehouses, d.items, d.issues, d.help, d.assets, ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length);
   var notifs = ownerBuildNotifs();
+  /* مسح إشعارات الأدمن (V21): الممسوح يُحفظ في localStorage فلا يعود — زرار ✕ لكل إشعار و«مسح الكل» */
+  var dismissedSet = ownerNotifDismissedSet();
+  notifs = notifs.filter(function(n){ return !dismissedSet[n.key]; });
   var notifReadSet = ownerNotifReadSet();
   var unreadNotifs = notifs.filter(function(n){ return !notifReadSet[n.key]; }).length;
   var nb = $("owner-notif-badge");
@@ -7521,25 +7721,14 @@ function ownerPaintPanel(){
         '<div class="rowflex" style="margin-top:8px"><label class="switchrow" style="border:0"><input type="checkbox" class="big" id="ow-ad-a-' + ad.id + '"' + (Number(ad.active) === 1 ? " checked" : "") + ' /> مفعّل ويظهر على الغلاف</label><span class="spacer"></span><button type="button" class="btn" onclick="ownerSaveAd(' + ad.id + ')">حفظ</button><button type="button" class="danger-btn" onclick="ownerDelAd(' + ad.id + ')">حذف</button></div></div>';
     }).join("") : '<p class="mut">مفيش إعلانات لسه.</p>') +
       '<div style="border-top:1px dashed var(--border);padding-top:10px"><b>➕ إعلان جديد</b><div class="grid g3" style="margin-top:6px"><div><label class="lbl" for="ow-nad-t">العنوان *</label><input id="ow-nad-t" class="inp" maxlength="120" /></div><div><label class="lbl" for="ow-nad-l">رابط (اختياري)</label><input id="ow-nad-l" class="inp" dir="ltr" maxlength="500" /></div><div><label class="lbl" for="ow-nad-b">النص</label><input id="ow-nad-b" class="inp" maxlength="300" /></div></div><div style="margin-top:8px"><button type="button" class="btn" onclick="ownerAddAd(' + ads.length + ')">إضافة الإعلان</button></div></div>' : '<p class="mut">' + (ads.length === 0 ? '<span>مفيش إعلانات لسه — دوس «المزيد» تضيف أول إعلان</span>' : num(ads.length) + ' إعلان — ' + num(ads.filter(function(a){ return Number(a.active) === 1; }).length) + ' مفعّل ظاهر على الغلاف') + '</p>') + '</div>';
-    /* صندوق الدعم */
+    /* صندوق الدعم (V21): العرض داخل الصفحة استُبدل بصندوق منبثق «💬 رسائل الدعم» — العرض الداخلي كان يعيد رسم اللوحة كلها ويضيع موضع التمرير فبدا كأن الزرار لا يفتح شيئاً */
     h += '<div class="card" id="owner-support-card">' + ownerSecHead("💬 محادثات الدعم المحوّلة لموظف (" + ownerConvs.length + ")", "support");
     if (!ownerSecOpen("support")) {
       var owWaiting = ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length;
       h += '<p class="mut">' + (ownerConvs.length === 0 ? '<span>مفيش محادثات محوّلة لسه</span>' : num(ownerConvs.length) + ' محادثة — ' + num(owWaiting) + ' بانتظار ردك') + '</p>';
-    } else if (ownerOpenConvId) {
-      var oc = null;
-      for (var oi = 0; oi < ownerConvs.length; oi++) if (ownerConvs[oi].id === ownerOpenConvId) oc = ownerConvs[oi];
-      h += '<button type="button" class="ghost" onclick="ownerCloseThreadView()">→ كل المحادثات</button>';
-      if (oc) {
-        h += '<p style="margin:8px 0"><b>' + esc(oc.user_name || "زائر") + '</b> <span class="small mut">' + esc(oc.company_name || "") + (oc.screen ? " · " + esc(oc.screen) : "") + ' · ' + fmtDT(oc.updated_at) + '</span></p><div style="display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto;border:1px solid var(--border);border-radius:14px;padding:10px">' +
-          ownerOpenMsgs.map(function(mm){ return '<div style="max-width:85%;padding:8px 12px;border-radius:14px;' + (mm.sender === "user" ? "align-self:flex-start;background:var(--accent-soft)" : mm.sender === "agent" ? "align-self:flex-end;background:#e7f6e7" : "align-self:flex-end;background:#f1f1f1") + '"><div class="small mut">' + (mm.sender === "user" ? "👤 المستخدم" : mm.sender === "agent" ? "🧑‍💼 الدعم الفني" : "🤖 المساعد الذكي") + ' · ' + fmtDT(mm.created_at) + '</div>' + esc(mm.text) + '</div>'; }).join("") + '</div>' +
-          '<label class="lbl" for="ow-reply">ردّك كموظف دعم فني</label><textarea id="ow-reply" class="inp" rows="3" maxlength="2000"></textarea>' +
-          '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="ownerReply()">إرسال الرد</button><button type="button" class="danger-btn" onclick="ownerCloseConv()">إقفال المحادثة</button></div>';
-      } else h += '<p class="mut">المحادثة دي مش في قائمة المحوّلة حاليًا (يمكن اتقفلت).</p>';
     } else {
-      h += ownerConvs.length ? ownerConvs.map(function(cv){
-        return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(cv.user_name || "زائر") + '</b><span class="small mut">' + esc(cv.company_name || "") + (cv.screen ? " · " + esc(cv.screen) : "") + '</span><span class="chip ' + (cv.status === "escalated" ? "warn" : "ok") + '">' + (cv.status === "escalated" ? "⏳ مستنية رد" : "✔️ اترد عليها") + '</span><span class="small mut">' + fmtDT(cv.updated_at) + '</span><span class="spacer"></span><button type="button" class="ghost" onclick="ownerOpenConv(' + cv.id + ')">فتح والرد</button></div>';
-      }).join("") : '<p class="mut">مفيش محادثات محوّلة لموظف دلوقتي — لما مستخدم يطلب موظف دعم من شات الدعم هتظهر هنا.</p>';
+      var owWaiting2 = ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length;
+      h += '<p class="mut">' + (ownerConvs.length === 0 ? '<span>مفيش محادثات محوّلة لموظف دلوقتي — لما مستخدم يطلب موظف دعم من شات الدعم هتظهر هنا.</span>' : num(ownerConvs.length) + ' محادثة — ' + num(owWaiting2) + ' بانتظار ردك — الرد والحذف من صندوق منبثق.') + '</p><div class="rowflex"><button type="button" class="btn" onclick="ownerSupportModal()">💬 فتح صندوق رسائل الدعم</button></div>';
     }
     h += '</div>';
     /* نسخة النشر */
@@ -7602,6 +7791,9 @@ function ownerBuildNotifs(){
   return out;
 }
 function ownerNotifReadSet(){ try { return JSON.parse(localStorage.getItem("inventory-owner-notifs-read") || "{}") || {}; } catch(e){ return {}; } }
+function ownerNotifDismissedSet(){ try { return JSON.parse(localStorage.getItem("inventory-owner-notifs-dismissed") || "{}") || {}; } catch(e){ return {}; } }
+function ownerDismissNotif(key){ var s = ownerNotifDismissedSet(); s[key] = true; try { localStorage.setItem("inventory-owner-notifs-dismissed", JSON.stringify(s)); } catch(e){} renderOwnerPanel(); }
+function ownerDismissAllNotifs(){ var list = ownerBuildNotifs(); var s = ownerNotifDismissedSet(); list.forEach(function(n){ s[n.key] = true; }); try { localStorage.setItem("inventory-owner-notifs-dismissed", JSON.stringify(s)); } catch(e){} renderOwnerPanel(); }
 function ownerMarkNotifsRead(){
   var list = ownerBuildNotifs(); if (!list.length) return;
   var s = ownerNotifReadSet(); list.forEach(function(n){ s[n.key] = true; });
@@ -7615,8 +7807,9 @@ function ownerNotifsHtml(notifs, readSet, unread){
   } else if (!notifs.length) {
     h += '<p class="mut">مفيش حاجة مستنية ردك 🎉</p>';
   } else {
+    h += '<div class="rowflex" style="margin-bottom:8px"><span class="small mut">' + num(notifs.length) + ' إشعار</span><span class="spacer"></span><button type="button" class="ghost" onclick="ownerDismissAllNotifs()">مسح الكل ✕</button></div>';
     h += notifs.map(function(n){
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;align-items:flex-start"><span style="font-size:20px">' + n.icon + '</span><span style="flex:1;min-width:200px"><b>' + esc(n.text) + '</b><br /><span class="small mut">' + (n.company ? esc(n.company) : '') + (n.date ? ' · ' + fmtDT(n.date) : '') + '</span> ' + (readSet[n.key] ? '<span class="chip">مقروء</span>' : '<span class="chip warn">جديد</span>') + '</span>' + (n.action ? '<button type="button" class="btn" onclick="' + n.action + '">' + n.actionLabel + '</button>' : '') + '</div>';
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;align-items:flex-start"><span style="font-size:20px">' + n.icon + '</span><span style="flex:1;min-width:200px"><b>' + esc(n.text) + '</b><br /><span class="small mut">' + (n.company ? esc(n.company) : '') + (n.date ? ' · ' + fmtDT(n.date) : '') + '</span> ' + (readSet[n.key] ? '<span class="chip">مقروء</span>' : '<span class="chip warn">جديد</span>') + '</span>' + (n.action ? '<button type="button" class="btn" onclick="' + n.action + '">' + n.actionLabel + '</button>' : '') + '<button type="button" class="ghost" onclick="ownerDismissNotif(\'' + jsq(n.key) + '\')" aria-label="مسح الإشعار">✕</button></div>';
     }).join("");
   }
   return h + '</div>';
@@ -7661,31 +7854,150 @@ async function ownerDoDelAd(id){
   try { await obDelete("gate_ads", { id: "eq." + id }); await renderOwnerPanel(true); setMsg(okMsg("اتحذف الإعلان")); }
   catch(e){ setMsg(errMsg(e)); }
 }
+/* ---------- صندوق رسائل الدعم المنبثق (V21) ----------
+   تشخيص عطل «فتح والرد» (مُعاد إنتاجه والتحقق منه): ownerOpenConv نفسه كان يعمل في jsdom،
+   لكنه كان يستنى جلب الرسائل من الشبكة بلا أي مؤشر تحميل، وبعدها يعيد رسم اللوحة كلها بـ innerHTML
+   — فعلى الموبايل المستخدم يفضل شايف نفس الصفحة الطويلة والخيط بعيد تحت، فيحس إن الزرار لم يفتح
+   شيئاً. المودال يفتح فوراً على الضغطة (مع حالة «جارٍ تحميل الرسائل…» جواه)، ويجلب الرسائل
+   داخله، ولا يعتمد على إعادة رسم اللوحة أو موضع التمرير إطلاقاً. */
+var ownerSupportThreadId = null;   /* المحادثة المفتوحة في المودال: null = قائمة المحادثات */
+var ownerSupportSel = {};          /* id -> true للمحادثات المحددة للحذف */
+var ownerSupportConfirmDel = null; /* null أو {ids:[...]} بانتظار تأكيد الحذف */
+var ownerSupportLoading = false;
+var ownerSupportEscOn = false;
+function ownerSupportEscArm(){
+  if (ownerSupportEscOn) return; ownerSupportEscOn = true;
+  document.addEventListener("keydown", function(e){
+    if (e.key !== "Escape") return;
+    if (!$("owner-support-modal")) return;
+    ownerSupportCloseModal();
+  });
+}
+function ownerSupportCloseModal(){
+  ownerSupportThreadId = null; ownerOpenConvId = null; ownerOpenMsgs = [];
+  ownerSupportSel = {}; ownerSupportConfirmDel = null; ownerSupportLoading = false;
+  closeModal();
+}
+function ownerSupportModal(openId){
+  ownerSupportThreadId = openId || null;
+  ownerSupportLoading = !!openId;
+  if (openId) ownerOpenConvId = openId;
+  openModal('<div id="owner-support-modal"><div class="rowflex" style="margin-bottom:8px"><h3 style="margin:0;flex:1">💬 رسائل الدعم</h3><button type="button" class="ghost" onclick="ownerSupportCloseModal()" aria-label="إغلاق">✕</button></div><div id="owner-support-modal-body"></div></div>');
+  ownerSupportEscArm();
+  ownerSupportRenderBody();
+  if (openId) ownerSupportLoadThread(openId);
+}
+function ownerSupportRenderBody(){
+  var body = $("owner-support-modal-body"); if (!body) return;
+  var h = "";
+  if (ownerSupportConfirmDel) {
+    h += '<div class="warnmsg" style="margin-bottom:10px">🗑️ هتحذف ' + (ownerSupportConfirmDel.ids.length === 1 ? "المحادثة دي" : num(ownerSupportConfirmDel.ids.length) + " محادثات") + ' نهائياً مع كل رسائلها؟<div class="rowflex" style="margin-top:8px"><button type="button" class="danger-btn" onclick="ownerSupportDoDelete()">تأكيد الحذف</button><button type="button" class="ghost" onclick="ownerSupportConfirmDel=null;ownerSupportRenderBody()">إلغاء</button></div></div>';
+  }
+  h += ownerSupportThreadId ? ownerSupportThreadHtml() : ownerSupportListHtml();
+  body.innerHTML = h;
+}
+function ownerSupportListHtml(){
+  var convs = ownerConvs || [];
+  var selCount = 0; for (var k in ownerSupportSel) if (ownerSupportSel[k]) selCount++;
+  var h = '<div class="rowflex" style="margin-bottom:8px"><label class="switchrow" style="border:0"><input type="checkbox" class="big" ' + (convs.length && selCount === convs.length ? " checked" : "") + ' onchange="ownerSupportToggleAll(this.checked)" /> تحديد الكل</label><span class="spacer"></span><button type="button" class="danger-btn" ' + (selCount ? "" : "disabled") + ' onclick="ownerSupportAskDelete()">🗑️ حذف المحدد (' + num(selCount) + ')</button></div>';
+  if (!convs.length) h += '<p class="mut">مفيش محادثات محوّلة لموظف دلوقتي — لما مستخدم يطلب موظف دعم من شات الدعم هتظهر هنا.</p>';
+  else h += convs.map(function(cv){
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:10px 0;align-items:flex-start"><input type="checkbox" class="big" ' + (ownerSupportSel[cv.id] ? " checked" : "") + ' onchange="ownerSupportToggleSel(' + cv.id + ',this.checked)" /><span style="flex:1;min-width:0"><b>' + esc(cv.user_name || "زائر") + '</b> <span class="chip ' + (cv.status === "escalated" ? "warn" : "ok") + '">' + (cv.status === "escalated" ? "⏳ مستنية رد" : "✔️ اترد عليها") + '</span><br /><span class="small mut">' + esc(cv.company_name || "") + (cv.screen ? " · " + esc(cv.screen) : "") + ' · ' + fmtDT(cv.updated_at) + '</span></span><button type="button" class="btn" onclick="ownerSupportOpenThread(' + cv.id + ')">فتح والرد</button><button type="button" class="ghost" onclick="ownerSupportAskDeleteOne(' + cv.id + ')" aria-label="حذف المحادثة">🗑️</button></div>';
+  }).join("");
+  return h;
+}
+function ownerSupportThreadHtml(){
+  var oc = null;
+  for (var i = 0; i < (ownerConvs || []).length; i++) if (ownerConvs[i].id === ownerSupportThreadId) oc = ownerConvs[i];
+  if (!oc) return '<p class="mut">المحادثة دي مش في قائمة المحوّلة حاليًا (يمكن اتقفلت أو اتحذفت).</p><button type="button" class="ghost" onclick="ownerSupportBackToList()">→ كل المحادثات</button>';
+  var h = '<button type="button" class="ghost" onclick="ownerSupportBackToList()">→ كل المحادثات</button>';
+  h += '<p style="margin:8px 0"><b>' + esc(oc.user_name || "زائر") + '</b> <span class="small mut">' + esc(oc.company_name || "") + (oc.screen ? " · " + esc(oc.screen) : "") + ' · ' + fmtDT(oc.updated_at) + '</span></p>';
+  if (ownerSupportLoading) h += '<p class="mut">جارٍ تحميل الرسائل…</p>';
+  else h += '<div style="display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;border:1px solid var(--border);border-radius:14px;padding:10px">' +
+    (ownerOpenMsgs.length ? ownerOpenMsgs.map(function(mm){ return '<div style="max-width:85%;padding:8px 12px;border-radius:14px;' + (mm.sender === "user" ? "align-self:flex-start;background:var(--accent-soft)" : mm.sender === "agent" ? "align-self:flex-end;background:#e7f6e7" : "align-self:flex-end;background:#f1f1f1") + '"><div class="small mut">' + (mm.sender === "user" ? "👤 المستخدم" : mm.sender === "agent" ? "🧑‍💼 الدعم الفني" : "🤖 المساعد الذكي") + ' · ' + fmtDT(mm.created_at) + '</div>' + esc(mm.text) + '</div>'; }).join("") : '<p class="mut">مفيش رسائل في المحادثة دي لسه.</p>') + '</div>';
+  h += '<label class="lbl" for="ow-support-reply">ردّك كموظف دعم فني</label><textarea id="ow-support-reply" class="inp" rows="3" maxlength="2000"></textarea>';
+  h += '<div class="rowflex" style="margin-top:8px;flex-wrap:wrap"><button type="button" class="btn" onclick="ownerSupportReply()">إرسال الرد</button><button type="button" class="danger-btn" onclick="ownerSupportCloseConv()">إقفال المحادثة</button><button type="button" class="ghost" onclick="ownerSupportAskDeleteOne(' + oc.id + ')">🗑️ حذف المحادثة</button></div>';
+  return h;
+}
+function ownerSupportBackToList(){ ownerSupportThreadId = null; ownerOpenConvId = null; ownerOpenMsgs = []; ownerSupportConfirmDel = null; ownerSupportRenderBody(); }
+function ownerSupportOpenThread(id){
+  ownerSupportThreadId = id; ownerOpenConvId = id; ownerSupportConfirmDel = null; ownerSupportLoading = true;
+  ownerSupportRenderBody();
+  ownerSupportLoadThread(id);
+}
+async function ownerSupportLoadThread(id){
+  ownerSupportLoading = true; ownerSupportRenderBody();
+  try { ownerOpenMsgs = await obSelect("support_messages", { select: "*", conversation_id: "eq." + id, order: "id.asc", limit: "500" }); }
+  catch(e){ ownerOpenMsgs = []; }
+  ownerSupportLoading = false;
+  if (ownerSupportThreadId === id) ownerSupportRenderBody();
+}
+function ownerSupportToggleSel(id, on){ ownerSupportSel[id] = !!on; ownerSupportRenderBody(); }
+function ownerSupportToggleAll(on){ (ownerConvs || []).forEach(function(cv){ ownerSupportSel[cv.id] = !!on; }); ownerSupportRenderBody(); }
+function ownerSupportAskDelete(){
+  var ids = []; for (var k in ownerSupportSel) if (ownerSupportSel[k]) ids.push(Number(k));
+  if (!ids.length) return;
+  ownerSupportConfirmDel = { ids: ids }; ownerSupportRenderBody();
+}
+function ownerSupportAskDeleteOne(id){ ownerSupportConfirmDel = { ids: [id] }; ownerSupportRenderBody(); }
+async function ownerSupportDoDelete(){
+  var ids = (ownerSupportConfirmDel && ownerSupportConfirmDel.ids) || [];
+  ownerSupportConfirmDel = null;
+  if (!ids.length) return;
+  try {
+    for (var i = 0; i < ids.length; i++){
+      try { await obDelete("support_messages", { conversation_id: "eq." + ids[i] }); } catch(e){}
+      await obDelete("support_conversations", { id: "eq." + ids[i] });
+    }
+    var keep = function(list){ return (list || []).filter(function(cv){ return ids.indexOf(cv.id) < 0; }); };
+    ownerConvs = keep(ownerConvs);
+    if (ownerCache) ownerCache.convs = keep(ownerCache.convs);
+    ids.forEach(function(x){ delete ownerSupportSel[x]; });
+    if (ownerSupportThreadId && ids.indexOf(ownerSupportThreadId) >= 0) { ownerSupportThreadId = null; ownerOpenConvId = null; ownerOpenMsgs = []; }
+    ownerSupportRenderBody();
+    renderOwnerPanel();
+    setMsg(okMsg("🗑️ اتحذفت " + (ids.length === 1 ? "المحادثة ورسائلها نهائياً" : num(ids.length) + " محادثات ورسائلها نهائياً")));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerSupportReply(){
+  var text = val("ow-support-reply").trim();
+  if (!text) { setMsg(errMsg(new Error("اكتب الرد الأول"))); return; }
+  var id = ownerSupportThreadId;
+  if (!id) return;
+  try {
+    await obInsert("support_messages", [{ conversation_id: id, sender: "agent", text: text, created_at: Date.now() }]);
+    await obUpdate("support_conversations", { id: "eq." + id }, { status: "answered", updated_at: Date.now() });
+    ownerOpenMsgs = await obSelect("support_messages", { select: "*", conversation_id: "eq." + id, order: "id.asc", limit: "500" });
+    var markAnswered = function(list){ (list || []).forEach(function(cv){ if (cv.id === id) { cv.status = "answered"; cv.updated_at = Date.now(); } }); };
+    markAnswered(ownerConvs); if (ownerCache) markAnswered(ownerCache.convs);
+    ownerSupportRenderBody();
+    renderOwnerPanel(true);
+    setMsg(okMsg("✅ اتبعت الرد — هيظهر للمستخدم في شات الدعم عنده"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerSupportCloseConv(){
+  var id = ownerSupportThreadId;
+  if (!id) return;
+  try {
+    await obUpdate("support_conversations", { id: "eq." + id }, { status: "closed", updated_at: Date.now() });
+    var drop = function(list){ return (list || []).filter(function(cv){ return cv.id !== id; }); };
+    ownerConvs = drop(ownerConvs);
+    if (ownerCache) ownerCache.convs = drop(ownerCache.convs);
+    ownerSupportThreadId = null; ownerOpenConvId = null; ownerOpenMsgs = [];
+    ownerSupportRenderBody();
+    renderOwnerPanel(true);
+    setMsg(okMsg("اتقفلت المحادثة"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
 async function ownerOpenConv(id){
   ownerOpenConvId = id;
   ownerSections.support = true; ownerSecStore();
-  try { ownerOpenMsgs = await obSelect("support_messages", { select: "*", conversation_id: "eq." + id, order: "id.asc", limit: "500" }); }
-  catch(e){ ownerOpenMsgs = []; }
-  renderOwnerPanel();
+  ownerSupportModal(id);
 }
-function ownerCloseThreadView(){ ownerOpenConvId = null; ownerOpenMsgs = []; renderOwnerPanel(); }
-async function ownerReply(){
-  var text = val("ow-reply").trim();
-  if (!text) { setMsg(errMsg(new Error("اكتب الرد الأول"))); return; }
-  try {
-    await obInsert("support_messages", [{ conversation_id: ownerOpenConvId, sender: "agent", text: text, created_at: Date.now() }]);
-    await obUpdate("support_conversations", { id: "eq." + ownerOpenConvId }, { status: "answered", updated_at: Date.now() });
-    ownerOpenMsgs = await obSelect("support_messages", { select: "*", conversation_id: "eq." + ownerOpenConvId, order: "id.asc", limit: "500" });
-    await renderOwnerPanel(true); setMsg(okMsg("✅ اتبعت الرد — هيظهر للمستخدم في شات الدعم عنده"));
-  } catch(e){ setMsg(errMsg(e)); }
-}
-async function ownerCloseConv(){
-  try {
-    await obUpdate("support_conversations", { id: "eq." + ownerOpenConvId }, { status: "closed", updated_at: Date.now() });
-    ownerOpenConvId = null; ownerOpenMsgs = [];
-    await renderOwnerPanel(true); setMsg(okMsg("اتقفلت المحادثة"));
-  } catch(e){ setMsg(errMsg(e)); }
-}
+function ownerCloseThreadView(){ ownerOpenConvId = null; ownerOpenMsgs = []; if ($("owner-support-modal")) ownerSupportBackToList(); else renderOwnerPanel(); }
+/* الرد/الإقفال القدمان من العرض داخل الصفحة — يحوّلان لصندوق الدعم المنبثق */
+async function ownerReply(){ return ownerSupportReply(); }
+async function ownerCloseConv(){ return ownerSupportCloseConv(); }
 /* ---------- لوحة صاحب التطبيق: صلاحيات أعضاء كل الشركات + الداشبورد التحليلية ----------
    نفس قسمي نسخة Hatch: صاحب التطبيق بيشوف أعضاء كل شركة بأدوارهم وصلاحياتهم الفعلية
    (اتحاد أدوارهم بإعدادات شركتهم + تجاوزاتهم الفردية من عمود perm_overrides) وبيعدّل
@@ -8031,8 +8343,9 @@ async function boot(){
         companyCode = urlCode;
         localStorage.setItem("inv-code", urlCode);
         S = { company: uc };
+        clearEntryIdentity();
         await loadState();
-        render();
+        renderPicker();
         maybeShowInstallCard();
         return;
       }
@@ -8051,6 +8364,8 @@ async function boot(){
       LOCAL_DEMO = true;
       showLoader("demo");
       S = { company: demoCo };
+      /* استرجاع جلسة الديمو: المستخدم الافتراضي «منى خالد» (V21: حارس render() يمنع رسم التطبيق بلا me، فلو اتمسح inv-user من الجهاز نرجّع الاسم الافتراضي قبل التحميل) */
+      if (!myName) { myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){} }
       await loadState();
       render();
       return;
@@ -8065,8 +8380,9 @@ async function boot(){
       var rows = await sbSelect("companies", { select: "*", code: "eq." + companyCode });
       if (rows[0] && Number(rows[0].active) === 1){
         S = { company: rows[0] };
+        clearEntryIdentity();
         await loadState();
-        render();
+        renderPicker();
         return;
       }
     } catch(e){}
