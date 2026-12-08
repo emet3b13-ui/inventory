@@ -170,6 +170,11 @@ select.inp{appearance:auto}
 canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;touch-action:none;width:100%;height:150px}
 .bclabel{border:2px solid #000;background:#fff;color:#000;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4px;overflow:hidden;border-radius:6px}
 .printonly{display:none}
+.simple-count{font-size:1.125rem}
+.simple-count input,.simple-count select,.simple-count textarea{font-size:1.25rem!important;min-height:3.5rem}
+.simple-count button{min-height:3.25rem;font-size:1.05rem}
+.cs-mic{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);border:1px solid var(--border);background:var(--accent-soft);border-radius:999px;width:40px;height:40px;font-size:19px;cursor:pointer}
+.cs-mic.listening{background:var(--danger);color:#fff;animation:loader-dot-blink 1s infinite}
 @media print{
   body *{visibility:hidden}
   #printarea,#printarea *{visibility:visible}
@@ -2094,8 +2099,11 @@ function canCountItem(it){
   if (isStorekeeperScoped(me) && me.warehouse_id && it.warehouse_id !== me.warehouse_id) return false;
   var wh = whById(it.warehouse_id);
   if (wh && wh.work_mode === "together") return true;
-  if (isCounterScoped(me) && it.assigned_to !== me.name) return false;
-  if (it.assigned_to && it.assigned_to !== me.name && myRoles().indexOf("accountant") < 0 && myRoles().indexOf("manager") < 0 && !(adminMode && adminRole && !adminMemberId)) return false;
+  /* استثناء العدّ المزدوج (V30): صنف غالي عليه عدّة أولى من عدّاد تاني ومستنية تأكيد — أي عدّاد تاني يقدر يسجّل عدّته المؤكِّدة حتى لو الصنف مش مُسند له */
+  var awaitingDbl = false;
+  try { awaitingDbl = itemAwaitingSecondS(it) && itemRecords(it.id)[0].counted_by !== me.name; } catch(e) {}
+  if (isCounterScoped(me) && it.assigned_to !== me.name && !awaitingDbl) return false;
+  if (it.assigned_to && it.assigned_to !== me.name && myRoles().indexOf("accountant") < 0 && myRoles().indexOf("manager") < 0 && !(adminMode && adminRole && !adminMemberId) && !awaitingDbl) return false;
   return true;
 }
 async function logAudit(action, detail){
@@ -4081,6 +4089,7 @@ function tickerItems(){
 /* ---------- الهيكل الرئيسي ---------- */
 var TABS = [
   ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || hasPerm("count"); }],
+  ["countday", "🗓️ يوم الجرد", function(){ return hasPerm("viewDashboard") || hasPerm("viewReports"); }],
   ["count", "🧮 العدّ", function(){ return hasPerm("count"); }],
   ["distribute", "🎯 التوزيع", function(){ if (isGoldCompany()) return hasPerm("manageItems"); return hasPerm("manageItems") || hasPerm("viewDashboard"); }],
   ["requests", "📸 طلبات التعريف", function(){ return hasPerm("count") || hasPerm("manageItems"); }],
@@ -4097,7 +4106,7 @@ var TABS = [
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
-var TAB_TR = { home: ["🏠", "لوحة المتابعة"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
+var TAB_TR = { home: ["🏠", "لوحة المتابعة"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
 function goTab(t){ tab = t; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 }); }
 function toggleMobileMenu(){ mobileMenuOpen = !mobileMenuOpen; render(); }
 function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scrollTo({ top: 0 }); }
@@ -4226,9 +4235,134 @@ function switchUser(){
   sessionUserClear();
   renderPicker(okMsg("👤 اختر المستخدم الجديد"));
 }
+
+/* ================= V30: عدّ مزدوج + يوم الجرد + التذكير + الوضع المبسط + البحث الصوتي ================= */
+function doubleThresholdS(){ var v = S && S.company ? Number(S.company.double_threshold) : NaN; return isFinite(v) && v > 0 ? v : 10000; }
+function isGoldSilverS(it){ var t = ((it.name || "") + " " + (it.category || "") + " " + (it.common_name || "") + " " + (it.metal_type || "")).toLowerCase(); return /دهب|ذهب|فضة|فضي|gold|silver/.test(t); }
+function itemNeedsDoubleS(it){ if (!it) return false; if (isGoldSilverS(it)) return true; return Number(it.price || 0) * Number(it.book_qty || 0) >= doubleThresholdS(); }
+function itemAwaitingSecondS(it){ if (!it || !itemNeedsDoubleS(it) || it.counted_qty != null) return false; var rs = itemRecords(it.id); if (rs.length !== 1) return false; var recs2 = {}; rs.forEach(function(r){ recs2[r.counted_by] = 1; }); return Object.keys(recs2).length === 1; }
+function fmtAgoS(ts){ var ms = Date.now() - Number(ts || 0); if (!isFinite(ms) || ms < 0) return ""; var m = Math.floor(ms / 60000); if (m < 1) return "دلوقتي"; if (m < 60) return "من " + num(m) + " دقيقة"; var h = Math.floor(m / 60); if (h < 24) return "من " + num(h) + " ساعة"; return "من " + num(Math.floor(h / 24)) + " يوم"; }
+function waLinkS(member, text){ var d = String((member && member.whatsapp) || "").replace(/[^0-9]/g, ""); if (!d) return ""; if (d.charAt(0) === "0") d = "2" + d; return "https://wa.me/" + d + "?text=" + encodeURIComponent(text); }
+function simpleModeS(){ try { return localStorage.getItem("inv-simple-" + (S ? S.company.id : 0) + "-" + (me ? me.name : "")) === "1"; } catch(e){ return false; } }
+function toggleSimpleS(){ try { var k = "inv-simple-" + S.company.id + "-" + (me ? me.name : ""); if (simpleModeS()) localStorage.removeItem(k); else localStorage.setItem(k, "1"); } catch(e){} render(); }
+function voiceSearchS(){
+  var msgEl = $("voice-msg");
+  function say(t){ if (msgEl) msgEl.innerHTML = esc(t); }
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR){ say("🎙️ متصفحك مش بيدعم البحث الصوتي — اكتب اسم الصنف أو كوده عادي في خانة البحث."); return; }
+  if (!navigator.onLine){ say("🎙️ البحث الصوتي محتاج اتصال بالإنترنت — اكتب اسم الصنف أو كوده عادي في خانة البحث."); return; }
+  var btn = $("cs-mic");
+  try {
+    var rec = new SR(); rec.lang = "ar-EG"; rec.interimResults = false; rec.maxAlternatives = 1;
+    if (btn) btn.classList.add("listening"); say("🎙️ بسمعك… قول اسم الصنف أو كوده");
+    rec.onresult = function(ev){ var t = ev.results && ev.results[0] && ev.results[0][0] ? String(ev.results[0][0].transcript || "").trim() : ""; var inp = $("count-search-input"); if (inp && t){ inp.value = t; csOnInput(); say("سمعتك: «" + t + "» — الاقتراحات ظاهرة تحت."); } };
+    rec.onerror = function(){ if (btn) btn.classList.remove("listening"); say("🎙️ البحث الصوتي مكمّلش — جرّب تاني أو اكتب الاسم عادي."); };
+    rec.onend = function(){ if (btn) btn.classList.remove("listening"); };
+    rec.start();
+  } catch(e){ if (btn) btn.classList.remove("listening"); say("🎙️ البحث الصوتي مش متاح دلوقتي — اكتب اسم الصنف أو كوده عادي."); }
+}
+/* تذكير قبل الجرد (V30): مخزن العدّاد المخطط النهاردة أو بكرة وله أصناف مُسندة */
+function reminderTargetS(){
+  if (!me || !S) return null;
+  var today = todayCairo();
+  var tom = new Date(); tom.setDate(tom.getDate() + 1);
+  var tomS = tom.getFullYear() + "-" + String(tom.getMonth() + 1).padStart(2, "0") + "-" + String(tom.getDate()).padStart(2, "0");
+  var cands = S.warehouses.filter(function(w){ return w.planned_date === today || w.planned_date === tomS; }).sort(function(a, b){ return a.planned_date < b.planned_date ? -1 : 1; });
+  for (var ci = 0; ci < cands.length; ci++){
+    var w = cands[ci];
+    var mine = S.items.filter(function(i){ return i.warehouse_id === w.id && i.assigned_to === me.name; });
+    if (mine.length) return { wh: w, mine: mine, isToday: w.planned_date === today };
+  }
+  return null;
+}
+function reminderBannerHtml(){
+  var t = reminderTargetS(); if (!t) return "";
+  var zones = {}; t.mine.forEach(function(i){ if (i.zone) zones[i.zone] = 1; });
+  var zl = Object.keys(zones);
+  return '<div class="card" style="border-color:var(--warn);background:var(--warn-soft)"><h3 style="margin-top:0">⏰ تذكير: ' + (t.isToday ? "النهاردة" : "بكرة") + ' يوم الجرد</h3>' +
+    '<p style="margin:4px 0">مخزنك: <b>' + esc(t.wh.name) + '</b>' + (zl.length ? ' · منطقتك: <b>' + esc(zl.join("، ")) + '</b>' : '') + '<br>البدء: <b>' + esc(t.wh.planned_date) + '</b> الساعة <b>' + esc(t.wh.planned_time || "09:00") + '</b> · عليك <b>' + num(t.mine.length) + '</b> صنف للعدّ.</p>' +
+    '<button type="button" class="btn" onclick="dismissReminderS()">تمام ✓</button></div>';
+}
+async function maybeMarkReminderSeen(){
+  var t = reminderTargetS(); if (!t || !S || !S.company) return;
+  var key = "inv-reminder-marked-" + S.company.id + "-" + t.wh.id + "-" + t.wh.planned_date + "-" + me.name;
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch(e){ return; }
+  var map = {}; try { map = (S.company.reminder_seen && typeof S.company.reminder_seen === "object") ? JSON.parse(JSON.stringify(S.company.reminder_seen)) : {}; } catch(e){ map = {}; }
+  map[me.name] = { date: t.wh.planned_date, at: Date.now() };
+  S.company.reminder_seen = map;
+  try { await sbUpdate("companies", { id: "eq." + S.company.id }, { reminder_seen: map }); } catch(e){ /* عمود reminder_seen لسه مش موجود (ترحيل V30) — العلامة المحلية تكفي مؤقتًا */ }
+}
+function dismissReminderS(){ maybeMarkReminderSeen(); render(); }
+async function remindUncountedS(name){
+  if (!S) return;
+  var mine = S.items.filter(function(i){ return i.counted_qty == null && itemRecords(i.id).length === 0 && i.assigned_to === name; });
+  if (!mine.length){ setMsg(okMsg("مفيش أصناف لسه متعدّتش على «" + name + "»")); return; }
+  var text = "⏰ تذكير جرد: لسه عليك " + mine.length + " صنف متعدّش: " + mine.slice(0, 12).map(function(i){ return i.name; }).join("، ") + (mine.length > 12 ? "… وكمان " + (mine.length - 12) : "") + " — كمّل عدّهم من تبويب «العدّ».";
+  try { await sbInsert("notices", [{ company_id: S.company.id, target_name: name, icon: "⏰", text: text, tone: "warn" }]); setMsg(okMsg("اتنبّه «" + esc(name) + "» جوه التطبيق ✓")); }
+  catch(e){ setMsg(errMsg(new Error("التذكير موصلش — جرّب تاني"))); }
+  render();
+}
+function countDayHtml(){
+  var items = scopedItems();
+  var h = '<div class="card"><h3 style="margin-top:0">🗓️ يوم الجرد — متابعة حية</h3><p class="small mut" style="margin:0">الشاشة دي بتتحدث تلقائيًا مع كل تحديث للبيانات — تقدم المخازن، العدّادين النشطين والواقفين، والتعارضات اللي مستنية حسم، واللي لسه متعدّش.</p></div>';
+  /* تقدم المخازن */
+  h += '<div class="card"><h3 style="margin-top:0">🏭 تقدم المخازن</h3>' + (S.warehouses.length ? S.warehouses.map(function(w){
+    var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
+    var done = wi.filter(function(i){ return i.counted_qty != null; }).length;
+    var pct = wi.length ? Math.round(done / wi.length * 100) : 0;
+    return '<div style="margin-bottom:12px"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small">' + num(done) + ' / ' + num(wi.length) + ' صنف · <b>' + num(pct) + '%</b></span></div><div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px"><div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div>' + (w.planned_date ? '<div class="small mut">📅 مخطط: ' + esc(w.planned_date) + ' · ' + esc(w.planned_time || "09:00") + '</div>' : '') + '</div>';
+  }).join("") : '<p class="mut small">مفيش مخازن لسه.</p>') + '</div>';
+  /* النشطون والواقفون */
+  var IDLE_MS = 45 * 60000, now = Date.now();
+  var lastBy = {};
+  S.countRecords.forEach(function(r){ var t = Number(r.created_at || 0); if (!lastBy[r.counted_by] || t > lastBy[r.counted_by].at) lastBy[r.counted_by] = { at: t, itemId: r.item_id }; });
+  var counters = S.members.filter(function(m){ return m.status === "approved" && (memberRoles(m).indexOf("counter") >= 0 || memberRoles(m).indexOf("accountant") >= 0 || memberRoles(m).indexOf("storekeeper") >= 0); });
+  var active = [], idle = [];
+  counters.forEach(function(m){ var lb = lastBy[m.name]; if (lb && now - lb.at <= IDLE_MS) active.push({ m: m, lb: lb }); else idle.push({ m: m, lb: lb }); });
+  active.sort(function(a, b){ return b.lb.at - a.lb.at; });
+  h += '<div class="card"><h3 style="margin-top:0">🟢 العدّادون النشطون دلوقتي (' + num(active.length) + ')</h3>' + (active.length ? active.map(function(a){ var it = itemById(a.lb.itemId); return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(a.m, 30) + '<b>' + esc(a.m.name) + '</b><span class="small mut">آخر عدّة: ' + esc(it ? it.name : "—") + ' · ' + fmtAgoS(a.lb.at) + ' (' + fmtDT(a.lb.at) + ')</span></div>'; }).join("") : '<p class="mut small">مفيش عدّاد نشط في آخر ٤٥ دقيقة.</p>') + '</div>';
+  h += '<div class="card"><h3 style="margin-top:0">⏸️ العدّادون الواقفون (' + num(idle.length) + ')</h3><p class="small mut">معدّوش من أكتر من ٤٥ دقيقة (أو لسه مبدأوش).</p>' + (idle.length ? idle.map(function(a){ var pend = items.filter(function(i){ return i.counted_qty == null && i.assigned_to === a.m.name; }).length; return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(a.m, 30) + '<b>' + esc(a.m.name) + '</b><span class="small mut">' + (a.lb ? 'آخر عدّة ' + fmtAgoS(a.lb.at) : 'لسه مبدأش') + ' · لسه عليه ' + num(pend) + ' صنف</span></div>'; }).join("") : '<p class="mut small">الكل نشط 🎉</p>') + '</div>';
+  /* التعارضات */
+  var conflicts = items.filter(function(i){ return itemHasConflict(i); });
+  h += '<div class="card"><h3 style="margin-top:0">⚖️ تعارضات مستنية حسم (' + num(conflicts.length) + ')</h3>' + (conflicts.length ? conflicts.map(function(i){ var rs = itemRecords(i.id); return '<div style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (i.zone ? ' · منطقة ' + esc(i.zone) : '') + '</span><div class="small">' + rs.map(function(r){ return esc(r.counted_by) + ': <b>' + num(r.counted_qty) + '</b> (' + fmtDT(r.created_at) + ')'; }).join(" · ") + '</div><button type="button" class="btn" style="margin-top:6px" onclick="goTab(\'reports\')">الذهاب لحسم التعارض ←</button></div>'; }).join("") : '<p class="mut small">مفيش تعارضات 🎉</p>') + '</div>';
+  /* اللي لسه متعدّش */
+  var uncounted = items.filter(function(i){ return i.counted_qty == null && itemRecords(i.id).length === 0; });
+  h += '<div class="card"><h3 style="margin-top:0">📋 اللي لسه متعدّش — فاضل ' + num(uncounted.length) + ' صنف متعدّش</h3>';
+  if (!uncounted.length) h += '<p class="mut small">🎉 كل الأصناف اتعدّت.</p>';
+  else {
+    var byCounter = {};
+    uncounted.forEach(function(i){ var k = i.assigned_to || ""; if (!byCounter[k]) byCounter[k] = []; byCounter[k].push(i); });
+    Object.keys(byCounter).sort().forEach(function(name){
+      var list = byCounter[name];
+      var member = S.members.find(function(m){ return m.name === name; });
+      var waMsg = "⏰ تذكير جرد من «" + S.company.name + "»: لسه عليك " + list.length + " صنف متعدّش:\n" + list.slice(0, 15).map(function(i){ return "• " + i.name + " (" + ((whById(i.warehouse_id) || {}).name || "") + (i.zone ? " · منطقة " + i.zone : "") + ")"; }).join("\n") + (list.length > 15 ? "\n… وكمان " + (list.length - 15) + " صنف" : "");
+      var wa = member ? waLinkS(member, waMsg) : "";
+      h += '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px"><div class="rowflex"><b>' + esc(name || "غير مُسند لعدّاد") + '</b><span class="chip warn">' + num(list.length) + ' صنف</span><span class="spacer"></span>' + (name ? '<button type="button" class="ghost" onclick="remindUncountedS(\'' + esc(name).replace(/'/g, "\\'") + '\')">🔔 تذكير داخل التطبيق</button>' : '') + (wa ? '<a class="btn" href="' + esc(wa) + '" target="_blank" rel="noreferrer">📲 تذكير واتساب</a>' : '') + '</div>';
+      var byWh = {};
+      list.forEach(function(i){ var wk = (whById(i.warehouse_id) || {}).name || "—"; var zk = i.zone || "من غير منطقة"; var k2 = wk + "||" + zk; if (!byWh[k2]) byWh[k2] = []; byWh[k2].push(i); });
+      Object.keys(byWh).sort().forEach(function(k2){ var parts = k2.split("||"); h += '<div class="small" style="margin-top:6px"><b>' + esc(parts[0]) + ' · ' + esc(parts[1]) + ':</b> ' + byWh[k2].map(function(i){ return esc(i.name); }).join("، ") + '</div>'; });
+      h += '</div>';
+    });
+  }
+  h += '</div>';
+  /* مين اتذكّر ومين لسه */
+  var seenMap = {}; try { seenMap = (S.company.reminder_seen && typeof S.company.reminder_seen === "object") ? S.company.reminder_seen : {}; } catch(e){}
+  h += '<div class="card"><h3 style="margin-top:0">⏰ تذكير قبل الجرد — مين اتذكّر ومين لسه</h3>' + (counters.length ? counters.map(function(m){
+    var myWh = S.warehouses.filter(function(w){ return items.some(function(i){ return i.warehouse_id === w.id && i.assigned_to === m.name; }); });
+    if (!myWh.length) return "";
+    var seen = seenMap[m.name];
+    return myWh.map(function(w){
+      var waR = waLinkS(m, "⏰ تذكير جرد من «" + S.company.name + "»: الجرد في مخزن «" + w.name + "» يوم " + (w.planned_date || "—") + " الساعة " + (w.planned_time || "09:00") + " — جهّز نفسك والأصناف المُسندة ليك هتلاقيها في تبويب «العدّ».");
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(m, 30) + '<b>' + esc(m.name) + '</b><span class="small mut">' + esc(w.name) + (w.planned_date ? ' · ' + esc(w.planned_date) + ' ' + esc(w.planned_time || "09:00") : '') + '</span><span class="spacer"></span>' + (seen ? '<span class="chip ok">✅ اتذكّر (' + fmtAgoS(seen.at) + ')</span>' : '<span class="chip warn">⏳ لسه مشافش التذكير</span>') + (waR ? '<a class="btn" href="' + esc(waR) + '" target="_blank" rel="noreferrer">📲 تذكير واتساب</a>' : '') + '</div>';
+    }).join("");
+  }).join("") : '<p class="mut small">مفيش عدّادين معتمدين لسه.</p>') + '</div>';
+  return h;
+}
+
 function panelHtml(){
   switch (tab) {
     case "home": return homeHtml();
+    case "countday": return countDayHtml();
     case "count": return countHtml();
     case "distribute": return distributeHtml();
     case "requests": return requestsHtml();
@@ -4969,6 +5103,7 @@ function goldHomeHtml(){
 function homeHtml(){
   if (S.company.business_type === "gold") return goldHomeHtml();
   var items = scopedItems();
+  var remBanner = reminderBannerHtml();
   var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div class="rowflex" style="gap:0;flex-wrap:nowrap"><img src="' + ((ACTIVITY_GUIDES[S.company.business_type] || ACTIVITY_GUIDES.other || {}).img || "images/gate-warehouse.jpg") + '" alt="صورة نشاط ' + esc(bizLabel(S.company.business_type)) + '" style="width:110px;height:86px;object-fit:cover" /><div style="padding:10px 12px"><b>نشاط شركتك: ' + esc(bizLabel(S.company.business_type)) + '</b><div class="small mut">الحقول والتقارير والتنبيهات مظبوطة على نشاطك.</div><button type="button" class="ghost" style="margin-top:6px" onclick="openGuide()">📖 دليل نشاطي</button></div></div></div>';
   var countedItems = items.filter(function(i){ return i.counted_qty != null; });
   var pct = items.length ? Math.round(countedItems.length / items.length * 100) : 0;
@@ -4980,7 +5115,7 @@ function homeHtml(){
   var openIssues = S.issues.filter(function(x){ return Number(x.resolved) === 0; });
   var active = S.warehouses.find(function(w){ return w.status === "active"; });
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
-  var h = guideBanner;
+  var h = remBanner + guideBanner;
   h += '<div class="grid g4">' +
     '<div class="kpi"><b>' + pct + '٪</b><span>نسبة إنجاز الجرد (' + countedItems.length + ' / ' + items.length + ' صنف)</span></div>' +
     '<div class="kpi"><b>' + S.warehouses.filter(function(w){ return w.status === "done"; }).length + ' / ' + S.warehouses.length + '</b><span>مخازن خلصت جردها</span></div>' +
@@ -6374,7 +6509,8 @@ function countSearchHtml(){
     '<button type="button" id="cs-mode-name" aria-pressed="' + (codeMode ? "false" : "true") + '"' + (codeMode ? "" : ' class="on"') + ' onclick="csSetMode(\'name\')">🔤 بحث بالاسم</button>' +
     '<button type="button" id="cs-mode-code" aria-pressed="' + (codeMode ? "true" : "false") + '"' + (codeMode ? ' class="on"' : "") + ' onclick="csSetMode(\'code\')">🏷️ بحث بالكود</button></div>' +
     '<div class="cs-wrap"><input id="count-search-input" class="cs-input" role="combobox" aria-expanded="false" aria-controls="count-suggest-list" aria-labelledby="cs-label" autocomplete="off" placeholder="' + (codeMode ? "اكتب جزء من كود الصنف (SKU)…" : "اكتب جزء من اسم الصنف — عربي أو إنجليزي…") + '" value="' + esc(countSearch.q) + '" oninput="csOnInput()" onfocus="renderCountSuggest()" onkeydown="csOnKey(event)" />' +
-    '<div id="count-suggest"></div></div>' +
+    '<button type="button" id="cs-mic" class="cs-mic" onclick="voiceSearchS()" aria-label="بحث صوتي — قول اسم الصنف أو كوده">🎙️</button><div id="count-suggest"></div></div>' +
+    '<div id="voice-msg" class="small" style="margin-top:6px"></div>' +
     '<p class="small mut" style="margin:6px 0 0">اكتب ولو جزءًا من ' + (codeMode ? "الكود" : "الاسم") + ' وهتظهر لك الاقتراحات المرتبطة — أو اختر الصنف من القائمة بالأسفل. لا حاجة لأي كود QR.</p></div>';
 }
 function csSetMode(m){
@@ -6414,7 +6550,7 @@ function renderCountSuggest(){
       return '<li role="option" id="cs-opt-' + i.id + '" aria-selected="' + (ix === countSearch.idx ? "true" : "false") + '"><button type="button" class="cs-item' + (ix === countSearch.idx ? " on" : "") + '" onmousedown="event.preventDefault();pickSuggestion(' + i.id + ')" onmouseenter="if(countSearch.idx!==' + ix + '){countSearch.idx=' + ix + ';renderCountSuggest();}">' +
         (i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:36px;height:36px;border-radius:9px;object-fit:cover" />' : "") +
         '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + '</span><span class="meta">' + esc(i.sku) + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (wh ? ' · ' + esc(wh.name) : "") + ' · الدفتري: ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.common_name ? ' · شائع: ' + esc(i.common_name) : "") + '</span></span>' +
-        (i.counted_qty != null ? '<span class="chip">تم عدّه: ' + num(i.counted_qty) + '</span>' : '<span class="chip grey">لم يُعدّ</span>') +
+        (itemAwaitingSecondS(i) ? '<span class="chip warn">🔂 عدّة أولى مستنية تأكيدك</span>' : i.counted_qty != null ? '<span class="chip">تم عدّه: ' + num(i.counted_qty) + '</span>' : '<span class="chip grey">لم يُعدّ</span>') + (itemNeedsDoubleS(i) ? '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span>' : '') +
         '</button></li>';
     }).join("") + '</ul>';
 }
@@ -6535,6 +6671,8 @@ function countHtml(){
   var items = scopedItems();
   var abc = abcClasses();
   var h = "";
+  if (simpleModeS()) h += '<div class="simple-count">';
+  h += '<div class="card"><div class="rowflex"><b>👁️ وضع العرض</b><span class="spacer"></span><button type="button" class="ghost" onclick="toggleSimpleS()">' + (simpleModeS() ? "الوضع المبسط شغال — دوس للرجوع للوضع العادي" : "🔠 تفعيل الوضع المبسط (أزرار وخط كبير)") + '</button></div>' + (simpleModeS() ? '<p class="small mut" style="margin:6px 0 0">الخطوات بس: ١) اختار الصنف ← ٢) اكتب العدد ← ٣) سجّل. كل قواعد العدّ (التحذيرات، الإضافة/الإجمالي، صورة التلفيات) شغالة زي ما هي.</p>' : "") + '</div>';
   /* طلبات المساعدة المفتوحة للمستلمين */
   var recips = S.helpRecipients.length ? S.helpRecipients : S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).indexOf("manager") >= 0; }).map(function(m){ return m.name; });
   var openHelp = S.helpRequests.filter(function(r){ return r.status === "open"; });
@@ -6618,6 +6756,7 @@ function countHtml(){
   /* طلبات التعريف لها تبويبها الخاص — هنا إشارة سريعة بس */
   var pendIdn = S.identifyRequests.filter(function(r){ return r.status === "pending"; }).length;
   h += '<div class="card"><h3>📸 تعريف صنف بالصورة</h3><p class="small mut">شايف صنف ومش عارف اسمه على السيستم؟ صوّره من تبويب «طلبات التعريف» — المشرف/مديرة المخازن يرد بالاسم على السيستم والكود والمكان.' + (pendIdn ? ' فيه <b>' + num(pendIdn) + '</b> طلب مستني الرد.' : '') + '</p><button type="button" class="ghost" onclick="goTab(\'requests\')">فتح طلبات التعريف</button></div>';
+  if (simpleModeS()) h += '</div>';
   return h;
 }
 /* ---------- تبويب طلبات التعريف ---------- */
@@ -6671,6 +6810,8 @@ function renderCountList(){
     if (conflict) chips += '<span class="chip danger">⚖️ تعارض عدّات</span> ';
     else if (i.counted_qty != null) chips += d === 0 ? '<span class="chip ok">✅ مطابق</span> ' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span> ' : '<span class="chip danger">عجز ' + num(-d) + '</span> ';
     if (Number(i.diff_pending) === 1) chips += '<span class="chip warn">⏳ فرق معلّق</span> ';
+    if (itemNeedsDoubleS(i)) chips += '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span> ';
+    if (itemAwaitingSecondS(i)) chips += '<span class="chip warn">🔂 عدّة أولى من ' + esc(itemRecords(i.id)[0].counted_by) + ' مستنية تأكيد عدّاد تاني</span> ';
     if (isGoldCompany() && Number(i.gold_needs_confirm) === 1) chips += '<span class="chip warn">⚠️ يحتاج تأكيد عادّ ثانٍ</span> ';
     if (isGoldCompany() && (i.weight_counted_g != null || i.carat_counted != null)){ var gdw = goldWeightDiff(i); if (gdw !== 0) chips += '<span class="chip danger">فرق وزن ' + num(gdw) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + '</span> '; }
     if (queuedForItem(i.id).length) chips += '<span class="chip warn">⏳ محفوظ على الجهاز</span> ';
@@ -6708,6 +6849,8 @@ function countFormHtml(abc){
   if (hasPerm("manageItems")) h += '<div style="margin:8px 0;border:1px dashed var(--border);border-radius:12px;padding:10px"><label class="lbl" for="cf-barcode">🏷 الباركود — مسحه في العدّ بيفتح الصنف على طول</label><div class="rowflex"><input id="cf-barcode" class="inp" dir="ltr" style="flex:1;min-width:170px" value="' + esc(it.barcode || "") + '" placeholder="اكتب أو الصق الباركود…" /><button type="button" class="ghost" onclick="saveItemBarcode(' + it.id + ')">حفظ الباركود</button></div><p class="small mut" style="margin:4px 0">كل باركود بيتربط بصنف واحد بس في الشركة — لو مربوط بصنف تاني الحفظ هيترفض باسم الصنف التاني. سيبه فاضي واحفظ لو عايز تشيل الربط.</p></div>';
   if (conflict) h += '<div class="err">⚖️ فيه تسجيلات عدّ متعارضة على الصنف ده — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب:<br>' + recs.map(function(r){ return '• ' + avatarHtmlByName(r.counted_by, 22) + ' ' + esc(r.counted_by) + ': <b>' + num(r.counted_qty) + '</b> ' + esc(it.unit) + ' (' + fmtDT(r.created_at) + ')' + (canApproveCount() ? ' <button type="button" class="ghost" onclick="resolveConflict(' + it.id + ',' + r.id + ')">اعتماد ده</button>' : ""); }).join("<br>") + (canApproveCount() ? '<br><button type="button" class="danger-btn" style="margin-top:8px" onclick="rejectConflict(' + it.id + ')">رفض الكل وإعادة العدّ</button>' : "") + '</div>';
   else if (recs.length > 1) h += '<p class="okmsg">🤝 ' + recs.length + ' تسجيلات متفقة على نفس الكمية — العدّ موحّد رسميًا.</p>';
+  else if (itemAwaitingSecondS(it)) h += '<p class="warnmsg">🔂 <b>عدّ مزدوج إجباري:</b> «' + esc(recs[0].counted_by) + '» سجّل عدّة أولى على الصنف ده، ورقمها <b>مخفي عنك</b> لحد ما تسجّل رقمك بنفسك — لو رقمك طابقها العدّ بيتقفل، ولو اختلف بيبقى تعارض يستنى حسم المشرف أو المحاسب.</p>';
+  else if (itemNeedsDoubleS(it)) h += '<p class="warnmsg">🔂 <b>عدّ مزدوج إجباري:</b> الصنف ده غالي — عدّتك هتبقى «عدّة أولى» ومش هتتقفل غير لما عدّاد تاني مختلف يسجّل نفس الرقم.</p>';
   if (it.counted_qty != null && !conflict) h += '<div class="warnmsg">⚠️ الصنف ده اتعدّ قبل كده: <b>' + num(it.counted_qty) + ' ' + esc(it.unit) + '</b> — عدّه ' + esc(it.counted_by || "—") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : '') + ' (الدفتري ' + num(it.book_qty) + ' ' + esc(it.unit) + ')<br>الرقم اللي هتكتبه تحت معناه إيه؟ اختر قبل ما تحفظ:<div class="rowflex" style="margin-top:8px"><button type="button" id="cm-add" class="' + (countEntryMode === "add" ? "btn" : "ghost") + '" onclick="setCountMode(\'add\')">➕ إضافة للعدّة الحالية</button><button type="button" id="cm-total" class="' + (countEntryMode === "total" ? "btn" : "ghost") + '" onclick="setCountMode(\'total\')">✏️ تعديل الإجمالي</button></div><p id="cm-preview" class="small" style="font-weight:700;margin-top:6px"></p></div>';
   if (!hasPerm("count")){ h += '<p class="warnmsg">👀 دورك (' + esc(me ? rolesLabel(me) : "") + ') يقدر يشوف الصنف وعدّاته بس — تسجيل العدّ محتاج صلاحية «العدّ».</p></div>'; return h; }
   if (!canCountItem(it)){ h += '<p class="warnmsg">🔒 الصنف ده مش في نطاق عدّك' + (it.assigned_to ? ' — مُسند لـ«' + esc(it.assigned_to) + '»' : "") + (isStorekeeperScoped(me) ? ' — خارج مخزنك المُسند إليك' : "") + '.</p></div>'; return h; }
@@ -6848,6 +6991,8 @@ async function syncItemFromRecords(itemId){
     var bcL = null; for (var bi2 = recs.length - 1; bi2 >= 0; bi2--) if (recs[bi2].diff_barcode) { bcL = recs[bi2].diff_barcode; break; }
     if (bcL) patch.diff_barcode = bcL;
     outcome = recs.length > 1 ? "unified" : "single";
+    /* عدّ مزدوج إجباري (V30): اتفاق من عدّاد واحد بس على صنف غالي → العدّ الرسمي يفضل واقف لحد عدّاد تاني مختلف يؤكد نفس الرقم */
+    if (itemNeedsDoubleS(it) && recorders.length < 2) { patch = clear; outcome = "pending"; }
   }
   await sbUpdate("items", { id: "eq." + itemId, company_id: "eq." + S.company.id }, patch);
   for (var k in patch) it[k] = patch[k];
@@ -6926,6 +7071,7 @@ async function saveCount(force){
     await refresh(true);
     tab = "count"; render();
     if (outcome === "conflict") setMsg(errMsg(new Error("⚖️ اتسجل عدّك بس فيه تعارض مع تسجيل تاني لنفس الصنف بكميات مختلفة — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب")));
+    else if (outcome === "pending") setMsg(okMsg("🔂 اتسجلت عدّتك — بس الصنف ده عدّ مزدوج إجباري: لسه محتاج عدّاد تاني مختلف يسجّل نفس الرقم عشان العدّ يتقفل، ولو سجّل رقم مختلف هيبقى تعارض يستنى حسم المشرف أو المحاسب"));
     else if (outcome === "unified") setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + " (اتوحّد مع تسجيلات متفقة)"));
     else setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + (shortageNoPhoto ? " — 📷 تنبيه: العجز اتسجل من غير صورة توثيقية وهيتسجل في محضر الجرد إنه «بدون صورة»" : "") + (surplusNoPhoto ? " — 📷 تنبيه: الزيادة اتسجلت من غير صورة توثيقية وهتتسجل في محضر الجرد إنها «بدون صورة»" : "")));
     diffScannedBarcode = "";
@@ -7537,8 +7683,42 @@ function reportsHtml(){
     (hasPerm("print") ? '<button type="button" class="ghost" onclick="printCurrentReport()">🖨️ طباعة التقرير</button>' : "") +
     (hasPerm("export") ? '<button type="button" class="btn" onclick="exportMinutes()">⬇️ تصدير محضر الجرد Excel</button><button type="button" class="ghost" onclick="exportCsv()">⬇️ CSV</button>' : "") + '</div></div>';
   h += '<div class="card" id="report-view">' + reportBodyHtml() + '</div>';
-  if (reportMode === "final") h += signaturesHtml();
+  if (reportMode === "final") h += signaturesHtml() + officialMinutesCardHtml();
   return h;
+}
+function officialMinutesCardHtml(){
+  if (chainDoneS()) return '<div class="card" style="border-color:#15803d"><h3 style="margin-top:0">📄 المحضر الرسمي — جاهز للمراجع</h3><p class="small" style="margin:4px 0">اكتملت توقيعات الاعتماد الأربعة (عدّاد ← مشرف ← محاسب ← مدير مالي). اطبع المحضر الرسمي بهوية الشركة (اللوجو والاسم والتاريخ والإجماليات والفروقات والتوقيعات بوقتها) واحفظه PDF للمراجع — بجانب تصدير Excel الموجود.</p><button type="button" class="btn" onclick="printOfficialMinutes()">📄 طباعة / حفظ المحضر الرسمي PDF</button></div>';
+  var doneN = APPROVAL_CHAIN_S.filter(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }).length;
+  return '<div class="card"><h3 style="margin-top:0">📄 المحضر الرسمي</h3><p class="small mut" style="margin:0">بيتولد تلقائيًا بعد اكتمال توقيعات الاعتماد الأربعة بالترتيب (عدّاد ← مشرف جرد ← محاسب ← مدير مالي) — اكتمل ' + num(doneN) + ' من ٤ لحد دلوقتي.</p></div>';
+}
+function printOfficialMinutes(){
+  if (!chainDoneS()){ setMsg(errMsg(new Error("المحضر الرسمي محتاج اكتمال التوقيعات الأربعة بالترتيب الأول"))); return; }
+  var items = scopedItems();
+  var counted = items.filter(function(i){ return i.counted_qty != null; });
+  var vr = varianceRows(items);
+  var bookVal = items.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
+  var countVal = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
+  var shortVal = vr.filter(function(r){ return r.d < 0; }).reduce(function(s, r){ return s - r.val; }, 0);
+  var surpVal = vr.filter(function(r){ return r.d > 0; }).reduce(function(s, r){ return s + r.val; }, 0);
+  var logo = S.company.logo_blob_key ? '<img src="' + esc(pubUrl("company-logos", S.company.logo_blob_key)) + '" alt="شعار الشركة" style="max-height:64px;max-width:160px" />' : "";
+  var sigCell = function(r){
+    var sg = S.signatures.find(function(s){ return s.role === r; });
+    var src2 = sg ? (sg.sigUrl || (sg.blob_key && sg.blob_key.indexOf("signatures/") === 0 ? pubUrl("photos", sg.blob_key) : "")) : "";
+    return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br>' + (src2 ? '<img src="' + esc(src2) + '" alt="توقيع" style="max-height:56px;max-width:100%" />' : '✔ وُقّع إلكترونيًا') + '<br><span style="font-size:12px">' + esc(sg ? sg.signer_name : "") + '<br>' + (sg ? fmtDT(sg.created_at) : "") + '</span></td>';
+  };
+  var html = '<div dir="rtl" style="font-family:inherit;color:#111">' +
+    '<div style="text-align:center;border-bottom:2px solid #333;padding-bottom:10px">' + logo + '<h2 style="margin:6px 0">' + esc(S.company.name) + '</h2><h3 style="margin:2px 0">محضر جرد رسمي</h3><div style="font-size:13px">تاريخ الطباعة: ' + fmtDT(Date.now()) + '</div></div>' +
+    '<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14px">' +
+    '<tr><td style="border:1px solid #999;padding:8px">إجمالي الأصناف</td><td style="border:1px solid #999;padding:8px"><b>' + num(items.length) + '</b></td><td style="border:1px solid #999;padding:8px">الأصناف المعدودة</td><td style="border:1px solid #999;padding:8px"><b>' + num(counted.length) + '</b></td></tr>' +
+    '<tr><td style="border:1px solid #999;padding:8px">أصناف فيها فروقات</td><td style="border:1px solid #999;padding:8px"><b>' + num(vr.length) + '</b> (عجز ' + num(vr.filter(function(r){ return r.d < 0; }).length) + ' · زيادة ' + num(vr.filter(function(r){ return r.d > 0; }).length) + ')</td><td style="border:1px solid #999;padding:8px">قيمة المخزون الدفترية</td><td style="border:1px solid #999;padding:8px"><b>' + money(bookVal) + '</b></td></tr>' +
+    '<tr><td style="border:1px solid #999;padding:8px">قيمة المعدود الفعلي</td><td style="border:1px solid #999;padding:8px"><b>' + money(countVal) + '</b></td><td style="border:1px solid #999;padding:8px">قيمة العجز</td><td style="border:1px solid #999;padding:8px"><b>' + money(shortVal) + '</b></td></tr>' +
+    '<tr><td style="border:1px solid #999;padding:8px">قيمة الزيادة</td><td style="border:1px solid #999;padding:8px"><b>' + money(surpVal) + '</b></td><td style="border:1px solid #999;padding:8px">صافي الفرق</td><td style="border:1px solid #999;padding:8px"><b>' + money(countVal - bookVal) + '</b></td></tr></table>' +
+    '<h4 style="margin:16px 0 6px">اعتماد المحضر بالتوقيع (بالترتيب)</h4>' +
+    '<table style="width:100%;border-collapse:collapse"><tr>' + APPROVAL_CHAIN_S.map(sigCell).join("") + '</tr></table>' +
+    '<p style="font-size:12px;color:#555;margin-top:14px;text-align:center">محضر رسمي مُولّد من تطبيق Inventory — إعداد وتطوير: Mahmoud Elalfy</p></div>';
+  var pa = $("printarea"); if (!pa) return;
+  pa.innerHTML = html;
+  setTimeout(function(){ window.print(); }, 150);
 }
 function totalsBlock(items){
   var counted = items.filter(function(i){ return i.counted_qty != null; });
@@ -7917,9 +8097,15 @@ async function createFromUnlinked(){
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- التوقيعات الإلكترونية ---------- */
-var SIGN_ROLES = [["counter", "العدّاد"], ["storekeeper", "أمين المخزن"], ["manager", "مشرف الجرد"], ["cfo", "المدير المالي"], ["chairman", "رئيس مجلس الإدارة"]];
+var SIGN_ROLES = [["counter", "العدّاد"], ["storekeeper", "أمين المخزن"], ["manager", "مشرف الجرد"], ["accountant", "المحاسب"], ["cfo", "المدير المالي"], ["chairman", "رئيس مجلس الإدارة"]];
+/* سلسلة اعتماد المحضر (V30): عدّاد ← مشرف جرد ← محاسب ← مدير مالي — بالترتيب، ومفيش توقيع قبل اللي قبله */
+var APPROVAL_CHAIN_S = ["counter", "manager", "accountant", "cfo"];
+var CHAIN_LABEL_S = { counter: "العدّاد", manager: "مشرف الجرد", accountant: "المحاسب", cfo: "المدير المالي" };
+function chainPrevMissingS(role){ var ci = APPROVAL_CHAIN_S.indexOf(role); if (ci <= 0) return null; for (var k = 0; k < ci; k++){ if (!S.signatures.some(function(s){ return s.role === APPROVAL_CHAIN_S[k]; })) return APPROVAL_CHAIN_S[k]; } return null; }
+function chainDoneS(){ return APPROVAL_CHAIN_S.every(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }); }
 function signaturesHtml(){
-  var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير</h3><div class="grid g3">';
+  var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير</h3>' +
+    '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 اعتماد المحضر بالترتيب:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = S.signatures.find(function(s){ return s.role === r; }); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : miss ? " 🔒" : " — بانتظار التوقيع") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
   (isGoldCompany() ? GOLD_SIGN_ROLES : SIGN_ROLES).forEach(function(sr){
     var sig = S.signatures.find(function(s){ return s.role === sr[0]; });
     var mine = me && memberRoles(me).indexOf(sr[0]) >= 0;
@@ -7928,7 +8114,7 @@ function signaturesHtml(){
     h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;text-align:center"><b>' + sr[1] + '</b>' +
       (sig ? '<div>' + (sigSrc ? '<img src="' + esc(sigSrc) + '" alt="توقيع ' + sr[1] + '" style="max-height:80px;max-width:100%" onerror="sigImgErr(this)" /><p class="sig-err small" style="display:none;color:var(--danger);font-weight:700">⚠️ تعذّر تحميل صورة التوقيع — حدّث الصفحة، ولو فضلت كده أعد التوقيع من جديد</p>' : '<p class="small" style="color:var(--danger);font-weight:700">⚠️ تعذّر تحميل صورة التوقيع — حدّث الصفحة، ولو فضلت كده أعد التوقيع من جديد</p>') + '<div class="small mut">' + esc(sig.signer_name) + ' · ' + fmtDT(sig.created_at) + '</div>' + (myRoles().indexOf("manager") >= 0 ? '<button type="button" class="danger-btn" onclick="removeSignature(\'' + sr[0] + '\')">حذف التوقيع</button>' : "") + '</div>'
         : '<p class="mut small">لسه مفيش توقيع</p>') +
-      (mine ? '<canvas class="sig" id="sig-' + sr[0] + '" width="520" height="150" aria-label="لوحة توقيع ' + sr[1] + '"></canvas><div class="rowflex" style="justify-content:center;margin-top:6px"><button type="button" class="ghost" onclick="clearSig(\'' + sr[0] + '\')">مسح</button><button type="button" class="btn" onclick="saveSignature(\'' + sr[0] + '\')">حفظ توقيعي</button></div>' : "") +
+      (mine && chainPrevMissingS(sr[0]) ? '<p class="small" style="color:var(--warn);font-weight:700">🔒 لازم توقيع «' + CHAIN_LABEL_S[chainPrevMissingS(sr[0])] + '» الأول — الاعتماد بالترتيب: عدّاد ← مشرف جرد ← محاسب ← مدير مالي</p>' : mine ? '<canvas class="sig" id="sig-' + sr[0] + '" width="520" height="150" aria-label="لوحة توقيع ' + sr[1] + '"></canvas><div class="rowflex" style="justify-content:center;margin-top:6px"><button type="button" class="ghost" onclick="clearSig(\'' + sr[0] + '\')">مسح</button><button type="button" class="btn" onclick="saveSignature(\'' + sr[0] + '\')">حفظ توقيعي</button></div>' : "") +
       '</div>';
   });
   h += '</div><p class="small mut" style="margin-top:14px;text-align:center">إعداد وتطوير التطبيق: Mahmoud Elalfy</p></div>';
@@ -7953,6 +8139,8 @@ function bindSigPads(){
   });
 }
 async function saveSignature(role){
+  var missR = chainPrevMissingS(role);
+  if (missR){ setMsg(errMsg(new Error("اعتماد المحضر بالترتيب: لازم «" + CHAIN_LABEL_S[missR] + "» يوقّع الأول قبل «" + CHAIN_LABEL_S[role] + "» — الترتيب: عدّاد ← مشرف جرد ← محاسب ← مدير مالي"))); return; }
   var c = $("sig-" + role); if (!c || !me) return;
   var blob = await new Promise(function(res){ c.toBlob(res, "image/png"); });
   if (!blob) { setMsg(errMsg(new Error("ارسم توقيعك الأول"))); return; }
@@ -8591,6 +8779,31 @@ function initSupFab(){
   fab.addEventListener("pointercancel", endDrag);
 }
 function quickSupport(btn){ var inp = $("sup-input"); if (inp) { inp.value = btn.textContent; sendSupport(); } }
+var lastAppErrorS = "";
+window.addEventListener("error", function(ev){ try { if (ev && ev.message) lastAppErrorS = String(ev.message).slice(0, 200); } catch(e){} });
+async function supportAiReplyS(text){
+  /* الدعم الذكي (V30): بينده دالة Supabase الحافية «support-ai» — مفتاح النموذج سرّ على السيرفر بس ومش موجود في ملف التطبيق إطلاقًا.
+     بترجع null لو الدالة مش منشورة أو المفتاح مش متظبط أو الشبكة وقعت → الشات يكمل بالردود الثابتة. */
+  try {
+    var hist = supMsgs.slice(-10).map(function(m){ return { sender: m.sender, text: m.text }; });
+    var res = await fetch(SB_URL + "/functions/v1/support-ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY },
+      body: JSON.stringify({ message: text, history: hist, context: {
+        companyName: S && S.company ? S.company.name : "",
+        companyId: S && S.company ? S.company.id : null,
+        userName: me ? me.name : "",
+        role: me ? rolesLabel(me) : "",
+        screen: (typeof tab !== "undefined" && tab) ? tab : "",
+        lastError: lastAppErrorS || ""
+      } })
+    });
+    if (!res.ok) return null;
+    var j = await res.json().catch(function(){ return null; });
+    if (j && typeof j.reply === "string" && j.reply.trim()) return j.reply;
+    return null;
+  } catch(e){ return null; }
+}
 async function sendSupport(){
   var inp = $("sup-input"); var text = inp ? inp.value.trim() : "";
   if (!text) return;
@@ -8608,7 +8821,14 @@ async function sendSupport(){
   try {
     await ensureSupConv();
     await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "user", text: text, created_at: Date.now() }], supHeaders());
-    var reply = supStatus === "ai" || supStatus === "answered" ? faqAnswer(text) : "وصلت رسالتك لموظف الدعم الفني — هيرد عليك هنا في أقرب وقت.";
+    var reply;
+    if (supStatus === "ai" || supStatus === "answered") {
+      reply = await supportAiReplyS(text);
+      if (reply === null) {
+        reply = faqAnswer(text);
+        if (!window.__supAiNoticeShown) { window.__supAiNoticeShown = true; reply += "\n\nℹ️ ملحوظة: وضع الدعم الذكي لسه متظبطش من صاحب التطبيق (مفتاح الذكاء الاصطناعي لسه متحطش على السيرفر)، فدي ردود جاهزة مؤقتًا — ولو محتاج إنسان دوس «تحويل المحادثة لموظف دعم فني»."; }
+      }
+    } else reply = "وصلت رسالتك لموظف الدعم الفني — هيرد عليك هنا في أقرب وقت.";
     if (supStatus === "ai") await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: reply, created_at: Date.now() }], supHeaders());
     var supPatch = { updated_at: Date.now(), screen: tab };
     if (me) supPatch.user_name = me.name;
@@ -8629,7 +8849,10 @@ async function escalateSupport(){
     await ensureSupConv();
     await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "user", text: "طلب تحويل المحادثة لموظف دعم فني", created_at: Date.now() }], supHeaders());
     await sbUpdateH("support_conversations", { id: "eq." + supConv.id }, { status: "escalated", updated_at: Date.now() }, supHeaders());
-    await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: "تمام — اتحولت محادثتك لموظف دعم فني (صاحب التطبيق). اكتب مشكلتك بالتفاصيل هنا وهيرد عليك في نفس المحادثة.", created_at: Date.now() }], supHeaders());
+    var lastQ = ""; for (var qi = supMsgs.length - 1; qi >= 0; qi--){ if (supMsgs[qi].sender === "user") { lastQ = supMsgs[qi].text; break; } }
+    var sumTxt = "📋 ملخص المحادثة للموظف: الشركة: " + (S && S.company ? S.company.name : "زائر على غلاف الدخول") + " · المستخدم: " + (me ? me.name + " (" + rolesLabel(me) + ")" : "—") + " · الشاشة الحالية: " + tab + " · رسائل المحادثة: " + supMsgs.length + (lastQ ? " · آخر سؤال من المستخدم: «" + lastQ.slice(0, 220) + "»" : "");
+    await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: sumTxt, created_at: Date.now() }], supHeaders());
+    await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: "تمام — اتحولت محادثتك لموظف دعم فني (صاحب التطبيق) ووصله ملخص المحادثة والمشكلة. اكتب أي تفاصيل إضافية هنا وهيرد عليك في نفس المحادثة.", created_at: Date.now() }], supHeaders());
     supStatus = "escalated";
     await loadSupThread();
   } catch(e){ setMsg(errMsg(e)); }
@@ -8680,6 +8903,7 @@ function afterRender(){
   if (tab === "warehouses"){ renderItemsOnly(); var imp = $("imp-file"); if (imp) imp.addEventListener("change", function(){ if (imp.files[0]) onImportFile(imp.files[0]); }); var arr = $("arr-file"); if (arr) arr.addEventListener("change", function(){ if (arr.files[0]) onArrivalsFile(arr.files[0]); }); }
   if (tab === "distribute") renderDistList();
   if (tab === "reports"){ bindSigPads(); }
+  if (tab === "home" && me) maybeMarkReminderSeen();
   if (tab === "company"){ loadSupportAdmin(); drawQrInto($("co-qr"), "INVENTORY://company/" + S.company.code); }
   if (tab === "compare"){ var bf = $("bl-file"); if (bf) bf.addEventListener("change", function(){ if (bf.files[0]) onBaselineFile(bf.files[0]); }); }
 }
