@@ -1751,8 +1751,8 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
 
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
-var ROLE_LIST = ["chairman", "cfo", "accountant", "manager", "storekeeper", "counter", "supervisor"];
-var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", accountant: "محاسب", manager: "مشرف جرد", storekeeper: "أمين مخزن", counter: "عدّاد", supervisor: "مشرف البرنامج" };
+var ROLE_LIST = ["chairman", "cfo", "accountant", "manager", "division_manager", "storekeeper", "counter", "supervisor"];
+var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", supervisor: "مشرف البرنامج" };
 var PLANS = {
   trial: { label: "تجربة مجانية (٣٠ يوم)", priceMonthly: 0, warehouses: 2, members: 10, items: 500 },
   basic: { label: "الأساسية", priceMonthly: 300, warehouses: 3, members: 15, items: 2000 },
@@ -1776,6 +1776,8 @@ var DEFAULT_PERMS = {
   accountant: P({ count:true, viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, verifyAssets:true, attendance:true, pause:true, viewAudit:true }),
   /* حوكمة القيم (V26): «عرض القيم المالية» مقفولة افتراضيًا لمدير المخازن/مشرف الجرد — القيم للمحاسب والمدير المالي ورئيس مجلس الإدارة بس، وبتتفتح للمشرف بقرار صريح من صفحة الصلاحيات */
   manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, manageWarehouses:true, manageItems:true, manageMembers:true, approveMembers:true, import:true, manageAssets:true, verifyAssets:true, issues:true, backup:true, viewAudit:true, managePermissions:true, pause:true }),
+  /* مدير مخازن القطاع: مدير مخازن خاص بقطاعه — هو بس اللي يضيف مخزن جديد (في قطاعه)، ويدير مخازن وأصناف وأصول قطاعه */
+  division_manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, manageWarehouses:true, manageItems:true, import:true, manageAssets:true, issues:true, viewAudit:true, pause:true }),
   storekeeper: P({ count:true, viewDashboard:true, print:true, manageItems:true, import:true, manageAssets:true, verifyAssets:true, issues:true, attendance:true, pause:true }),
   counter: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true })
 };
@@ -1905,6 +1907,9 @@ var GOLD_PERMS = {
 var adminMode = false;
 var adminCompanyId = 0;
 var adminEntryAt = null;
+/* الدخول المباشر بأي دور: الدور المختار من لوحة صاحب التطبيق (فاضي = دخول الأدمن الكلاسيكي كدعم فني بكل الصلاحيات) + العضو المختار (0 = الدور العام من غير عضو بعينه) */
+var adminRole = "";
+var adminMemberId = 0;
 function canApproveCount(){ var r = myRoles(); return r.indexOf("manager") >= 0 || r.indexOf("accountant") >= 0 || (isGoldCompany() && r.indexOf("supervisor") >= 0); }
 
 var SHORTAGE_REASONS = [WRONG_ITEM_REASON, "صرف مرتين (دابل)", "إذن إضافة مشتريات لسه متوافقش عليه", "بضاعة اتصرفت وحركة الصرف لسه مفتوحة", "تلف", "سرقة", "خطأ تسجيل", "وحدة قياس غلط", "أخرى"];
@@ -1921,8 +1926,14 @@ var myName = localStorage.getItem("inv-user") || "";
 var tab = "home";
 var reportMode = "final";
 var selItemId = null;    /* الصنف المفتوح في نموذج العدّ */
+var lastSavedCount = null; /* آخر عدّة اتسجلت في الجلسة دي {itemId, qty, at, offline} — بتظهر في عرض «العدّة اللي اتسجلت» فوق نموذج العدّ ومنها الرجوع للإدخال */
 var distSel = {};        /* تحديد الأصناف في لوحة التوزيع */
 var countFilter = { wh: "", q: "", status: "all", zone: "" };
+/* إظهار/إخفاء الأصناف اللي رصيدها الدفتري صفر في قوايم العدّ: اختيار بيتحفظ لكل شركة على الجهاز، وبيتظبط من زرار التبديل في شاشة العدّ أو شاشة رفع الشيت — الإخفاء من القايمة بس: الصنف اللي بصفر بيظهر في البحث وبيتعدّ عادي في كل الأحوال */
+var showZeroItems = true;
+function loadZeroPref(){ try { var v = localStorage.getItem("inv-show-zero-" + (S && S.company ? S.company.id : 0)); showZeroItems = v === null ? true : v === "1"; } catch(e){ showZeroItems = true; } }
+function setShowZero(v){ showZeroItems = !!v; try { localStorage.setItem("inv-show-zero-" + (S && S.company ? S.company.id : 0), showZeroItems ? "1" : "0"); } catch(e){} }
+function zeroToggleHtml(extra){ return '<label class="switchrow" style="border:0"><input type="checkbox" class="big"' + (showZeroItems ? " checked" : "") + ' onchange="setShowZero(this.checked);' + (extra || "") + '" /> إظهار الأصناف اللي بصفر في قوايم العدّ</label>'; }
 /* بحث العدّ بالاقتراحات المرتبطة: النص المكتوب وطريقة البحث (اسم/كود) وفهرس الاقتراح المظلّل بالكيبورد وآخر اقتراحات محسوبة */
 var countSearch = { q: "", mode: "name", idx: -1 };
 var gridOpen = true;
@@ -1967,7 +1978,7 @@ function memberPermOverrides(m){
 function memberEffPerms(m){
   var roles = memberRoles(m);
   var out = {};
-  if (adminMode){ for (var ai = 0; ai < PERM_KEYS.length; ai++) out[PERM_KEYS[ai]] = true; return out; }
+  if (adminMode && !adminRole){ for (var ai = 0; ai < PERM_KEYS.length; ai++) out[PERM_KEYS[ai]] = true; return out; }
   if (isGoldCompany()){
     for (var gi = 0; gi < PERM_KEYS.length; gi++){ var gk = PERM_KEYS[gi]; out[gk] = roles.some(function(r){ return GOLD_PERMS[r] && GOLD_PERMS[r][gk]; }); }
     var gov = memberPermOverrides(m);
@@ -1988,7 +1999,7 @@ function hasPerm(k){
   return !!memberEffPerms(me)[k];
 }
 function isStorekeeperScoped(m){ if (!m) return false; var r = memberRoles(m); return r.indexOf("storekeeper") >= 0 && r.indexOf("manager") < 0 && r.indexOf("accountant") < 0 && r.indexOf("cfo") < 0 && r.indexOf("chairman") < 0; }
-function isCounterScoped(m){ if (!m) return false; var r = memberRoles(m); return r.indexOf("counter") >= 0 && r.indexOf("accountant") < 0 && r.indexOf("manager") < 0; }
+function isCounterScoped(m){ if (!m) return false; if (adminMode && adminRole && !adminMemberId && Number(m.id) === 0) return false; var r = memberRoles(m); return r.indexOf("counter") >= 0 && r.indexOf("accountant") < 0 && r.indexOf("manager") < 0; }
 /* الباقات المخصصة بتاعة صاحب التطبيق (جدول plans): بتتعبى كلها في لوحة المالك، ولجلسة شركة بتتعبى باقتها المربوطة بيها بس — planInfo بيحلّ مفتاح «custom:<id>» منها */
 var CUSTOM_PLANS = [];
 function customPlanDef(pid){
@@ -2067,7 +2078,7 @@ function canCountItem(it){
   var wh = whById(it.warehouse_id);
   if (wh && wh.work_mode === "together") return true;
   if (isCounterScoped(me) && it.assigned_to !== me.name) return false;
-  if (it.assigned_to && it.assigned_to !== me.name && myRoles().indexOf("accountant") < 0 && myRoles().indexOf("manager") < 0) return false;
+  if (it.assigned_to && it.assigned_to !== me.name && myRoles().indexOf("accountant") < 0 && myRoles().indexOf("manager") < 0 && !(adminMode && adminRole && !adminMemberId)) return false;
   return true;
 }
 async function logAudit(action, detail){
@@ -2145,6 +2156,7 @@ async function flushQueue(){
   if (failed.length) setMsg(errMsg(new Error("تعذّرت مزامنة " + num(failed.length) + " عدّ — هيفضلوا محفوظين على الجهاز (ممكن يكون الصنف اتعدّ من جهاز تاني أو اتشال). راجعهم في تبويب العدّ")));
 }
 function afterQueuedSave(it, p){
+  lastSavedCount = { itemId: it.id, qty: p.countedQty, at: Date.now(), offline: true };
   render();
   setMsg(okMsg("📴 مفيش اتصال — اتحفظ عدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") على الجهاز، وهيتزامن تلقائيًا أول ما النت يرجع (" + num(queue.length) + " في الانتظار)"));
   setTimeout(function(){ var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
@@ -2263,7 +2275,7 @@ async function loadState(){
       }
     }
   } catch(e){}
-  if (adminMode) { me = adminFakeMe(); myName = me.name; bootstrapMode = false; }
+  if (adminMode) { me = adminBuildMe(); myName = me.name; bootstrapMode = false; }
   else { me = null; if (myName) { var found = S.members.find(function(m){ return m.name === myName && m.status === "approved"; }); if (found) me = found; } }
   loadQueue();
   /* سجل التدقيق: قراءته مقصورة على الشركة بسياسات RLS — لو الترحيل لسه متشغّلش القراءة بتترفض وبنتجاهلها بهدوء */
@@ -3274,17 +3286,48 @@ function exitCompany(){
   clearCompanySession();
 }
 function adminBannerHtml(){
-  return '<div style="background:#7a1f1f;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:800">🛡️ دخول أدمن — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' كدعم فني<span style="flex:1"></span><button type="button" class="btn" style="background:#fff;color:#7a1f1f" onclick="adminExitCompany()">خروج من الشركة والعودة للوحة الأدمن</button></div>';
+  var who = adminRole ? ('🚪 دخول مباشر من صاحب التطبيق — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' بدور «' + esc(goldRoleLabel(adminRole)) + '»' + (me && adminMemberId ? ' باسم العضو «' + esc(me.name) + '»' : ' (الدور العام — من غير عضو بعينه)')) : ('🛡️ دخول أدمن — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' كدعم فني');
+  return '<div style="background:#7a1f1f;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:800">' + who + '<span style="flex:1"></span><button type="button" class="btn" style="background:#fff;color:#7a1f1f" onclick="adminExitCompany()">خروج والعودة للوحة صاحب التطبيق</button></div>';
+}
+/* أعضاء شركة من كاش لوحة المالك (لاختيار العضو في الدخول المباشر) */
+function adminCompanyMembers(cid){ return (ownerCache.members || []).filter(function(m){ return Number(m.company_id) === Number(cid) && m.status === "approved"; }); }
+function adminMemberOptionsHtml(cid, role){
+  var ms = adminCompanyMembers(cid).filter(function(m){ return memberRoles(m).indexOf(role) >= 0; });
+  return '<option value="0">الدور العام — من غير عضو بعينه</option>' + ms.map(function(m){ return '<option value="' + m.id + '">' + esc(m.name) + '</option>'; }).join("");
+}
+function adminRolePick(cid){
+  var sel = document.querySelector('input[name="admin-role"]:checked');
+  var wrap = $("admin-member-wrap");
+  if (!sel || !wrap) return;
+  wrap.innerHTML = '<label class="lbl" for="admin-member">العضو (اختياري)</label><select id="admin-member" class="inp">' + adminMemberOptionsHtml(cid, sel.value) + '</select><p class="small mut">اختار عضو بعينه تدخل باسمه وشاشته، أو سيب «الدور العام» عشان تدخل بصلاحيات الدور نفسه.</p>';
 }
 function adminEnterPrompt(cid){
-  openModal('<h3 style="margin-top:0">🚪 دخول مباشر كأدمن</h3><p class="small mut">هتدخل الشركة فوراً بدور مديرها كدعم فني — لازم باسورد الأدمن من جديد في كل دخول، والدخول بيتسجل في سجل تدقيق الشركة.</p><label class="lbl" for="admin-pw">باسورد الأدمن</label><input id="admin-pw" type="password" class="inp" autocomplete="current-password" placeholder="اكتب باسورد الأدمن" onkeydown="enterKeySubmit(event,function(){adminEnterCompany(' + cid + ')})" /><p id="admin-pw-err" class="small" style="color:var(--danger);font-weight:700"></p>' + rememberCheckHtml("admin-remember", !!(rememberedLoad() && rememberedLoad().kind === "admin" && rememberedLoad().companyId === cid)) + rememberForgetHtml() + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="adminEnterCompany(' + cid + ')">دخول</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
-  setTimeout(function(){ var el = $("admin-pw"); if (el) el.focus(); var remAd = rememberedLoad(); if (remAd && remAd.kind === "admin" && remAd.companyId === cid && remAd.pw && !rememberAutoTried) { rememberAutoTried = true; if (el) el.value = remAd.pw; adminEnterCompany(cid); } }, 50);
+  var comp = (ownerCache.companies || []).find(function(x){ return Number(x.id) === Number(cid); });
+  var roles = goldRoleListFor(comp ? comp.business_type : "company");
+  var radios = roles.map(function(r, ix){
+    return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="radio" name="admin-role" class="big" value="' + r + '"' + (ix === 0 ? " checked" : "") + ' onchange="adminRolePick(' + cid + ')" /> ' + esc(goldRoleLabelFor(r, comp ? comp.business_type : "company")) + '</label>';
+  }).join("");
+  openModal('<h3 style="margin-top:0">🚪 دخول مباشر بأي دور</h3><p class="small mut">اختار الشركة والدور اللي هتدخل بيه — هتشوف شاشة الدور وصلاحياته زي ما العضو بيه بيشوفها بالظبط. لازم باسورد الأدمن من جديد في كل دخول، والدخول بيتسجل في سجل تدقيق الشركة (الشركة + الدور + الوقت).</p><label class="lbl" for="admin-pw">باسورد الأدمن</label><input id="admin-pw" type="password" class="inp" autocomplete="current-password" placeholder="اكتب باسورد الأدمن" onkeydown="enterKeySubmit(event,function(){adminEnterCompany(' + cid + ')})" /><p id="admin-pw-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<p class="lbl" style="margin-top:10px">الدور اللي هتدخل بيه</p><div>' + radios + '</div>' +
+    '<div id="admin-member-wrap" style="margin-top:8px"></div>' +
+    rememberCheckHtml("admin-remember", !!(rememberedLoad() && rememberedLoad().kind === "admin" && rememberedLoad().companyId === cid)) + rememberForgetHtml() + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="adminEnterCompany(' + cid + ')">🚪 دخول بالدور ده</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  adminRolePick(cid);
+  setTimeout(function(){ var el = $("admin-pw"); if (el) el.focus(); var remAd = rememberedLoad(); if (remAd && remAd.kind === "admin" && remAd.companyId === cid && remAd.pw && !rememberAutoTried) { rememberAutoTried = true; if (el) el.value = remAd.pw; } }, 50);
 }
 /* العضو الوهمي لدخول الأدمن المباشر (V24): ليس عضواً حقيقياً في S.members، فيُعاد تثبيته بعد كل loadState() — وإلا يمسحه البحث عن الاسم فيمسح هوية الأدمن */
 function adminFakeMe(){ return { id: 0, name: "دعم فني (أدمن)", role: "manager", roles: '["manager"]', status: "approved" }; }
-/* علامة دخول الأدمن في sessionStorage (V24): معرّف الشركة فقط، لا كلمة سر — تموت مع إغلاق التبويب */
-function adminSessionSave(){ try { sessionStorage.setItem("inv-admin-company", String(adminCompanyId)); } catch(e){} }
-function adminSessionClear(){ try { sessionStorage.removeItem("inv-admin-company"); } catch(e){} }
+/* هوية الدخول المباشر: عضو حقيقي لو اتختار عضو بعينه، وإلا عضو وهمي شايل الدور المختار بس (صلاحياته = صلاحيات الدور بالظبط) واسمه «دخول مباشر من صاحب التطبيق — <الدور>» عشان كل عدّ/اعتماد/عملية من الجلسة دي تتسجل بالاسم ده في السجلات والتدقيق ومتبقاش محسوبة على عضو وهمي ملتبس، وإلا هوية الأدمن الكلاسيكية */
+function adminBuildMe(){
+  if (adminMemberId){
+    var src = (S && S.members ? S.members : []).find(function(m){ return Number(m.id) === Number(adminMemberId); }) || adminCompanyMembers(adminCompanyId).find(function(m){ return Number(m.id) === Number(adminMemberId); });
+    if (src) return src;
+  }
+  if (adminRole) return { id: 0, name: "دخول مباشر من صاحب التطبيق — " + (ROLE_AR[adminRole] || adminRole), role: adminRole, roles: JSON.stringify([adminRole]), status: "approved" };
+  return adminFakeMe();
+}
+/* علامة دخول الأدمن في sessionStorage (V24): معرّف الشركة + الدور والعضو المختارين، لا كلمة سر — تموت مع إغلاق التبويب */
+function adminSessionSave(){ try { sessionStorage.setItem("inv-admin-company", String(adminCompanyId)); sessionStorage.setItem("inv-admin-entry", JSON.stringify({ role: adminRole || "", memberId: adminMemberId || 0 })); } catch(e){} }
+function adminSessionClear(){ try { sessionStorage.removeItem("inv-admin-company"); sessionStorage.removeItem("inv-admin-entry"); } catch(e){} }
 /* هوية جلسة المستخدم بعد PIN ناجح (V25 — بقاء الجلسة بعد الريفريش): sessionStorage فقط — تموت بإغلاق التبويب، ولا تُستخدم من تبويب جديد */
 var SESSION_USER_KEY = "inv-session-user";
 function sessionUserSave(name){ try { sessionStorage.setItem(SESSION_USER_KEY, name); } catch(e){} }
@@ -3324,6 +3367,10 @@ async function adminEnterCompany(cid){
   var pw = val("admin-pw") || "";
   var errEl = $("admin-pw-err");
   if (!pw){ if (errEl) errEl.textContent = "اكتب باسورد الأدمن الأول"; return; }
+  var roleSel = document.querySelector('input[name="admin-role"]:checked');
+  var role = roleSel ? roleSel.value : "";
+  var memSel = $("admin-member");
+  var memberId = memSel ? Number(memSel.value) || 0 : 0;
   try {
     var ok = await sbRpc("owner_check_password", { p_pw: pw });
     if (!ok){ if (errEl) errEl.textContent = "باسورد الأدمن غلط"; var remA = rememberedLoad(); if (remA && remA.kind === "admin") rememberedClear(); return; }
@@ -3331,25 +3378,27 @@ async function adminEnterCompany(cid){
     var rows = await obSelect("companies", { select: "*", id: "eq." + cid, limit: "1" });
     var c = rows && rows[0];
     if (!c){ setMsg(errMsg(new Error("الشركة مش موجودة"))); return; }
-    adminMode = true; adminCompanyId = c.id; adminEntryAt = Date.now(); adminSessionSave();
+    adminMode = true; adminCompanyId = c.id; adminEntryAt = Date.now(); adminRole = role; adminMemberId = memberId; adminSessionSave();
     companyCode = c.code;
     localStorage.setItem("inv-code", c.code);
     S = { company: c };
     var admRem = $("admin-remember"); if (admRem && admRem.checked) rememberedSave({ kind: "admin", companyId: c.id, pw: pw });
-    me = adminFakeMe();
+    me = adminBuildMe();
     myName = me.name;
     bootstrapMode = false;
     tab = "home";
     showLoader("data");
     await loadState();
-    logAudit("دخول أدمن", "دخول مباشر من لوحة صاحب التطبيق إلى شركة «" + c.name + "» كدعم فني في " + fmtDT(new Date()));
+    me = adminBuildMe();
+    myName = me.name;
+    logAudit("دخول مباشر", "دخول مباشر من لوحة صاحب التطبيق إلى شركة «" + c.name + "» بدور «" + goldRoleLabel(role) + "»" + (memberId && me ? " باسم العضو «" + me.name + "»" : " (الدور العام — من غير عضو بعينه)") + " في " + fmtDT(new Date()));
     render();
-    setMsg(okMsg("🛡️ دخلت شركة «" + c.name + "» كأدمن — كل الصلاحيات مفعّلة داخل الشركة"));
+    setMsg(okMsg("🚪 دخلت شركة «" + c.name + "» بدور «" + goldRoleLabel(role) + "»" + (memberId && me ? " باسم «" + me.name + "»" : "") + " — شايف شاشته وصلاحياته بالظبط"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 function adminExitCompany(){
   adminSessionClear();
-  adminMode = false; adminCompanyId = 0; adminEntryAt = null;
+  adminMode = false; adminCompanyId = 0; adminEntryAt = null; adminRole = ""; adminMemberId = 0;
   clearCompanySession();
   renderOwnerPanel();
 }
@@ -3971,7 +4020,7 @@ var TABS = [
   ["reports", "📋 التقارير", function(){ return hasPerm("viewReports"); }],
   ["market", "📈 أسعار الذهب", function(){ return goldMarketCanSee(); }],
   ["zakat", "🕌 حاسبة الزكاة", function(){ return zakatCanSee(); }],
-  ["company", "🏢 الشركة", function(){ if (isGoldCompany()) return isGoldManager() || adminMode || bootstrapMode; return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
+  ["company", "🏢 الشركة", function(){ if (isGoldCompany()) return isGoldManager() || (adminMode && !adminRole) || bootstrapMode; return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return true; }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
   ["help", "📖 التعليمات", function(){ return true; }]
@@ -4030,7 +4079,7 @@ function render(){
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
   var c = S.company;
   var info = planInfo(c);
-  if (isGoldCompany() && me && !adminMode){
+  if (isGoldCompany() && me && (!adminMode || adminRole)){
     loadGoldPrices();
     var visTabs = TABS.filter(function(t){ return t[2](); }).map(function(t){ return t[0]; });
     if (visTabs.indexOf(tab) < 0) tab = visTabs[0] || "count";
@@ -4055,7 +4104,7 @@ function render(){
     '</div>' +
     /* قائمة الموبايل (☰): التبويبات عموديًا + بيانات المستخدم واللغة والصلاة/الطقس وحالة المزامنة — على الموبايل بس، والديسكتوب له شريط التبويبات وكارت المستخدم تحت */
     (mobileMenuOpen ? '<div class="mmenu">' +
-      '<div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? '<b>' + esc(me.name) + '</b><span class="chip">' + (adminMode ? '🛡️ أدمن' : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
+      '<div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? '<b>' + esc(me.name) + '</b><span class="chip">' + (adminMode ? (adminRole ? '🚪 ' + esc(goldRoleLabel(adminRole)) : '🛡️ أدمن') : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
       '<span class="spacer"></span>' + langBtnHtml() + '</div>' +
       '<div class="small mut" id="live-chips-m" style="margin-top:6px"></div>' +
       '<div class="rowflex" style="margin-top:8px">' +
@@ -4073,7 +4122,7 @@ function render(){
   if (S.paused) h += '<div class="warnmsg">⏸️ الجرد متوقف مؤقتًا' + (S.pauseReason ? " — " + esc(S.pauseReason) : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + (hasPerm("pause") ? ' <button type="button" class="ghost" onclick="setPaused(false)">▶️ استئناف الجرد</button>' : "") + '</div>';
   if (info.trialExpired) h += '<div class="err">🎁 انتهت التجربة المجانية لشركة «' + esc(c.name) + '» — تواصلوا مع صاحب التطبيق (Mahmoud Elalfy) لتفعيل باقة مدفوعة، وستُحدد الأسعار قريباً.</div>';
   else if (info.plan === "trial") h += '<div class="warnmsg">🎁 الباقة: تجربة مجانية — باقي ' + info.trialDaysLeft + ' يوم (حدودها: ' + info.def.warehouses + ' مخازن · ' + info.def.members + ' عضو · ' + num(info.def.items) + ' صنف)</div>';
-  h += '<div class="card usercard" style="padding:10px 14px"><div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? '<b>' + esc(me.name) + '</b><span class="chip">' + (adminMode ? '🛡️ أدمن' : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
+  h += '<div class="card usercard" style="padding:10px 14px"><div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? '<b>' + esc(me.name) + '</b><span class="chip">' + (adminMode ? (adminRole ? '🚪 ' + esc(goldRoleLabel(adminRole)) : '🛡️ أدمن') : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
     '<span class="spacer"></span>' +
     (queue.length ? '<span class="chip warn">⏳ ' + num(queue.length) + ' عدّ بانتظار المزامنة</span>' + (onlineNow ? '<button type="button" class="ghost" onclick="flushQueue()">🔄 مزامنة الآن</button>' : '<span class="chip danger">🔴 غير متصل</span>') : (!onlineNow ? '<span class="chip danger">🔴 غير متصل — العدّ يتحفظ على الجهاز</span>' : "")) +
     langBtnHtml() +
@@ -4233,10 +4282,10 @@ function goldMarketCompute(xau, xag, egp){
 function goldMarketLoad(){ try { var a = JSON.parse(localStorage.getItem(GOLD_MARKET_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
 function goldMarketSave(samples){ try { localStorage.setItem(GOLD_MARKET_KEY, JSON.stringify(samples)); } catch(e){} }
 function goldMarketLast(){ var s = goldMarketLoad(); return s.length ? s[s.length - 1] : null; }
-function goldMarketCanSee(){ return isGoldCompany() && (adminMode || bootstrapMode || isGoldManager() || myRoles().indexOf("accountant") >= 0 || myRoles().indexOf("supervisor") >= 0); }
+function goldMarketCanSee(){ return isGoldCompany() && ((adminMode && !adminRole) || bootstrapMode || isGoldManager() || myRoles().indexOf("accountant") >= 0 || myRoles().indexOf("supervisor") >= 0); }
 /* بطاقة ملخّص الذهب على الرئيسية (V22): صاحب المحل ومشرف البرنامج فقط — لا المحاسب ولا العادّ.
    تبويب التحليل الكامل «أسعار الذهب» نفسه يبقى متاحاً لصاحب المحل والمحاسب ومشرف البرنامج كما في V21. */
-function goldMarketSummaryCanSee(){ return isGoldCompany() && (adminMode || bootstrapMode || isGoldManager() || myRoles().indexOf("supervisor") >= 0); }
+function goldMarketSummaryCanSee(){ return isGoldCompany() && ((adminMode && !adminRole) || bootstrapMode || isGoldManager() || myRoles().indexOf("supervisor") >= 0); }
 async function goldMarketFetch(force){
   if (goldMarketState.fetching) return false;
   var now = Date.now();
@@ -4626,7 +4675,7 @@ function goldMarketHtml(){
   h += '<div class="goldly-mtop">' + goldlyLogoImg(c, "width:44px;height:44px;border-radius:12px;object-fit:cover;flex:none") + '<b>' + esc(c.name) + '</b><button type="button" class="ghost" aria-label="قائمة التنقل" onclick="var g=this.closest(\'.goldly\');if(g)g.classList.toggle(\'nav-open\')">☰</button></div>';
   h += '<aside class="goldly-side" aria-label="تنقل محل الذهب">' + (c.cover_blob_key ? '<div class="gcover"><img src="' + esc(pubUrl("company-logos", c.cover_blob_key)) + '" alt="غلاف ' + esc(c.name) + '" /></div>' : '') + '<div class="glogo">' + goldlyLogoImg(c, "width:52px;height:52px;border-radius:14px;object-fit:cover;flex:none") + '<div style="min-width:0"><b>' + esc(c.name) + '</b><span>💍 ' + esc(bizLabel(c.business_type)) + '</span></div></div><nav class="goldly-nav">' + goldlyNavHtml() + '</nav><div class="glogout"><button type="button" class="danger-btn" style="width:100%;justify-content:center;min-height:44px" onclick="exitCompany()">🚪 خروج</button></div></aside>';
   h += '<div class="goldly-main">';
-  h += '<div class="goldly-top"><h2>📈 تحليل الذهب</h2><div class="gsearch cs-wrap"><input id="goldly-q" type="search" placeholder="🔍 ابحث في الأصناف بالاسم أو الكود…" value="' + esc(goldlySearchQ) + '" autocomplete="off" oninput="goldlyFilterTable(this.value);renderGoldlySuggest()" onfocus="renderGoldlySuggest()" aria-label="بحث في أصناف الذهب" /><div id="goldly-suggest"></div></div><button type="button" class="gbell" aria-label="الإشعارات" onclick="toggleBell();window.scrollTo({top:0})">🔔' + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button><div class="guser">' + (me ? avatarHtml(me, 36) : '<span>👤</span>') + '<div><b>' + esc(me ? me.name : "وضع الإعداد الأولي") + '</b><br /><span>' + esc(adminMode ? "🛡️ دعم فني" : me ? rolesLabel(me) : "كل الصلاحيات") + '</span></div></div></div>';
+  h += '<div class="goldly-top"><h2>📈 تحليل الذهب</h2><div class="gsearch cs-wrap"><input id="goldly-q" type="search" placeholder="🔍 ابحث في الأصناف بالاسم أو الكود…" value="' + esc(goldlySearchQ) + '" autocomplete="off" oninput="goldlyFilterTable(this.value);renderGoldlySuggest()" onfocus="renderGoldlySuggest()" aria-label="بحث في أصناف الذهب" /><div id="goldly-suggest"></div></div><button type="button" class="gbell" aria-label="الإشعارات" onclick="toggleBell();window.scrollTo({top:0})">🔔' + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button><div class="guser">' + (me ? avatarHtml(me, 36) : '<span>👤</span>') + '<div><b>' + esc(me ? me.name : "وضع الإعداد الأولي") + '</b><br /><span>' + esc(adminMode ? (adminRole ? "🚪 دخول مباشر — " + goldRoleLabel(adminRole) : "🛡️ دعم فني") : me ? rolesLabel(me) : "كل الصلاحيات") + '</span></div></div></div>';
   h += goldlyKpisHtml(items);
   h += '<div class="card goldly-chart"><h3 style="margin-top:0">📊 سعر الذهب (للجرام)</h3>';
   if (goldMarketState.error && last) h += '<div class="warnmsg">⚠️ تعذّر التحديث (' + esc(goldMarketState.error) + ') — معروض آخر سعر محفوظ.</div>';
@@ -4676,7 +4725,7 @@ function goldMarketHtml(){
 var ZAKAT_NISAB_GRAMS = 85;
 var ZAKAT_RATE = 0.025;
 var ZAKAT_KARATS = [24, 22, 21, 18, 14];
-function zakatCanSee(){ return isGoldCompany() && (adminMode || bootstrapMode || ((isGoldManager() || myRoles().indexOf("accountant") >= 0) && hasPerm("viewMoney"))); }
+function zakatCanSee(){ return isGoldCompany() && ((adminMode && !adminRole) || bootstrapMode || ((isGoldManager() || myRoles().indexOf("accountant") >= 0) && hasPerm("viewMoney"))); }
 function zakatKey(){ return "jrd-zakat-" + (S && S.company ? S.company.id : "0"); }
 function zakatEmpty(){ return { g24: 0, g22: 0, g21: 0, g18: 0, g14: 0, s999: 0, s925: 0, diamonds: 0, cashShop: 0, cashBank: 0, receivables: 0, debts: 0, price24: 0, priceSilver: 0, hawlStart: "" }; }
 function zakatLoad(){ try { var a = JSON.parse(localStorage.getItem(zakatKey()) || "null"); if (a && typeof a === "object") return Object.assign(zakatEmpty(), a); } catch(e){} return zakatEmpty(); }
@@ -5178,17 +5227,34 @@ function typeFieldsRead(pfx){
   o.barcode = val(pfx + "-barcode").trim();
   return o;
 }
+/* إضافة مخزن جديد لمدير مخازن القطاع بس (في قطاعه) — المشرف يدير المخازن الموجودة (تواريخ ومناطق وتعيين) بس. وضع الإعداد الأولي ودخول الأدمن الكلاسيكي مستثنيان */
+function canAddWarehouseS(){
+  if (!me) return bootstrapMode || adminMode;
+  if (adminMode && !adminRole) return true;
+  return myRoles().indexOf("division_manager") >= 0;
+}
+function myActiveDivisions(){
+  if (!me) return [];
+  var ids = memberDivisionIds(me);
+  return (S.divisions || []).filter(function(d){ return Number(d.active) === 1 && ids.indexOf(d.id) >= 0; });
+}
 function warehousesHtml(){
+  loadZeroPref();
   var h = "";
   if (!whSel && S.warehouses.length) whSel = (S.warehouses.find(function(w){ return w.status === "active"; }) || S.warehouses[0]).id;
-  if (hasPerm("manageWarehouses")){
+  if (hasPerm("manageWarehouses") && !canAddWarehouseS()){
+    h += '<div class="card" style="border-color:var(--warn)"><h3>🏢 إضافة مخزن جديد</h3><p class="small mut">إضافة مخزن جديد بقت لمدير مخازن القطاع بس — دورك يقدر يدير المخازن الموجودة (التواريخ والحالة ووضع الشغل وتعيين العدّادين) من بطاقات المخازن تحت.</p></div>';
+  }
+  if (hasPerm("manageWarehouses") && canAddWarehouseS()){
+    var iAmDivMgr = me && myRoles().indexOf("division_manager") >= 0 && !(adminMode && !adminRole);
+    var divOpts = iAmDivMgr ? myActiveDivisions() : (S.divisions || []).filter(function(d){ return Number(d.active) === 1; });
     h += '<div class="card"><h3>➕ إضافة مخزن جديد وجدولته</h3><div class="grid g3">' +
       '<div><label class="lbl" for="wh-name">اسم المخزن</label><input id="wh-name" class="inp" maxlength="80" /></div>' +
       '<div><label class="lbl" for="wh-loc">المكان / العنوان</label><input id="wh-loc" class="inp" maxlength="120" /></div>' +
       '<div><label class="lbl" for="wh-date">تاريخ الجرد المخطط *</label><input id="wh-date" type="date" class="inp" value="' + todayCairo() + '" required /></div>' +
       '<div><label class="lbl" for="wh-time">وقت البدء</label><input id="wh-time" type="time" class="inp" value="09:00" /></div>' +
       '<div><label class="lbl" for="wh-plan">عدد الأصناف المخطط</label><input id="wh-plan" type="number" class="inp" min="0" value="0" /></div>' +
-      (S.divisions && S.divisions.length ? '<div><label class="lbl" for="wh-div">' + divisionWord() + ' (اختياري)</label><select id="wh-div" class="inp"><option value="">عام — كل الشركة</option>' + S.divisions.filter(function(d){ return Number(d.active) === 1; }).map(function(d){ return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join("") + '</select></div>' : "") +
+      (S.divisions && S.divisions.length ? '<div><label class="lbl" for="wh-div">' + divisionWord() + (iAmDivMgr ? '' : ' (اختياري)') + '</label><select id="wh-div" class="inp">' + (iAmDivMgr ? "" : '<option value="">عام — كل الشركة</option>') + divOpts.map(function(d){ return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join("") + '</select>' + (iAmDivMgr ? '<p class="small mut">بصفتك مدير مخازن القطاع، بتضيف مخازن في قطاعك بس.</p>' : "") + '</div>' : "") +
       '<div style="display:flex;align-items:flex-end"><button type="button" class="btn" onclick="addWarehouse()">إضافة المخزن</button></div></div></div>';
   }
   h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
@@ -5239,7 +5305,7 @@ function warehousesHtml(){
   if (hasPerm("import")){
     h += '<div class="card" id="import-card" style="border:2px solid var(--accent);box-shadow:0 6px 22px rgba(194,65,12,.13)" ondragover="event.preventDefault();this.classList.add(\'drop-on\')" ondragleave="this.classList.remove(\'drop-on\')" ondrop="onImpDrop(event)"><h3>📥 استيراد الأصناف — من أي مصدر</h3>' +
       '<p class="small mut">ارفع ملف Excel أو CSV أو Word ‏(docx) أو PDF (جداول نصية) — التطبيق بيتعرف تلقائيًا على صيغة «ميزان مراجعة المخزون» (كود، الاسم، وحدة القياس، رصيد ختامى كمية/قيمة) أو أي جدول فيه أعمدة كود واسم وكمية وباركود، وبيعرض معاينة مصنّفة قبل التأكيد. الكود والباركود بيتحفظوا كنص زي ما هما (أصفار بادئة وحروف)، وعمود الباركود بيتربط بالصنف تلقائيًا — ولو الباركود مربوط بصنف تاني أو متكرر في الشيت هيتلغي ربطه وهيطلعلك تنبيه. قراءة صور القوائم الورقية (OCR) غير مدعومة في التطبيق — اكتب الجدول في Excel أو Word وارفعه.</p>' +
-      '<div class="rowflex"><input type="file" id="imp-file" data-flabel="📁 اختار ملف Excel أو CSV أو Word أو PDF" accept=".xlsx,.xls,.csv,.docx,.pdf" class="inp" style="max-width:320px" aria-label="اختار ملف Excel أو CSV أو Word أو PDF لاستيراد الأصناف" /><label class="switchrow" style="border:0"><input type="checkbox" id="imp-skipzero" class="big" checked /> تخطي الأصناف اللي رصيدها الختامي صفر</label>' +
+      '<div class="rowflex"><input type="file" id="imp-file" data-flabel="📁 اختار ملف Excel أو CSV أو Word أو PDF" accept=".xlsx,.xls,.csv,.docx,.pdf" class="inp" style="max-width:320px" aria-label="اختار ملف Excel أو CSV أو Word أو PDF لاستيراد الأصناف" /><label class="switchrow" style="border:0"><input type="checkbox" id="imp-skipzero" class="big" checked /> تخطي الأصناف اللي رصيدها الختامي صفر</label>' + zeroToggleHtml("") +
       '<button type="button" class="ghost" onclick="downloadTemplate()">📋 تحميل نموذج الشيت الجاهز لنشاطك</button></div>' +
       '<p class="small mut">💡 أو اسحب ملف Excel/CSV/Word/PDF وأفلته هنا.</p>' +
       '<div id="imp-preview"></div></div>';
@@ -5266,6 +5332,7 @@ function renderItemsOnly(){
   }).join("") + '</tbody></table></div>' + (items.length > 200 ? '<p class="small mut">بيتعرض أول ٢٠٠ صنف — ضيّق البحث.</p>' : "") : '<p class="mut">مفيش أصناف في المخزن ده لسه.</p>';
 }
 async function addWarehouse(){
+  if (!canAddWarehouseS()) { setMsg(errMsg(new Error("إضافة مخزن جديد بقت لمدير مخازن القطاع بس — المشرف يدير المخازن الموجودة (التواريخ والمناطق وتعيين العدّادين)، وإضافة مخزن جديد من اختصاص مدير مخازن القطاع"))); return; }
   var name = val("wh-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسم المخزن"))); return; }
   var wdate = val("wh-date");
@@ -5275,8 +5342,17 @@ async function addWarehouse(){
   try {
     var newWh = { company_id: S.company.id, name: name, location: val("wh-loc").trim(), planned_date: wdate, planned_time: val("wh-time") || "09:00", planned_items: Number(val("wh-plan") || 0), sort_order: S.warehouses.length, status: "scheduled", work_mode: "split", started_at: null, created_at: Date.now() };
     var whDivEl = $("wh-div"); if (whDivEl && whDivEl.value) newWh.division_id = Number(whDivEl.value);
+    /* مدير مخازن القطاع بيضيف في قطاعه بس: لو الشركة فيها قطاعات، القطاع لازم يبقى من قطاعاته */
+    var iAmDivMgr2 = me && myRoles().indexOf("division_manager") >= 0 && !(adminMode && !adminRole);
+    var divName = "";
+    if (iAmDivMgr2 && S.divisions && S.divisions.length){
+      var mine = myActiveDivisions();
+      if (!newWh.division_id || !mine.some(function(d){ return d.id === newWh.division_id; })) newWh.division_id = mine.length ? mine[0].id : null;
+      if (!newWh.division_id) { setMsg(errMsg(new Error("تقدر تضيف مخازن في قطاعك بس — وانت مش مربوط بأي قطاع لسه. اطلب من المشرف يربطك بقطاعك من إدارة الأعضاء"))); return; }
+    }
+    if (newWh.division_id) { var dv = (S.divisions || []).find(function(d){ return d.id === newWh.division_id; }); if (dv) divName = dv.name; }
     try { await sbInsert("warehouses", [newWh]); } catch(eIns){ if (newWh.division_id) { delete newWh.division_id; await sbInsert("warehouses", [newWh]); } else throw eIns; }
-    logAudit("إضافة مخزن", "«" + name + "»"); await refresh(true); setMsg(okMsg("🏭 اتضاف مخزن «" + name + "» واتجدول"));
+    logAudit("إضافة مخزن", "«" + name + "»" + (divName ? " — " + divisionWord() + " «" + divName + "»" : "") + " — ضافه «" + (me ? me.name : "وضع الإعداد") + "»" + (iAmDivMgr2 ? " (مدير مخازن القطاع)" : "")); await refresh(true); setMsg(okMsg("🏭 اتضاف مخزن «" + name + "» واتجدول"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function deleteWarehouse(id){
@@ -6284,11 +6360,104 @@ function goldCounterCountHtml(){
     '<p style="font-weight:800;margin:8px 0 0">تقدمك: عدّيت ' + done + ' من ' + items.length + ' قطعة موزعة عليك' + (items.length - done > 0 ? ' · فاضل ' + (items.length - done) + ' قطعة' : ' — خلصت كل أصنافك ✅') + '</p>' +
     '<p class="small mut">كل قطعة باسمها وكودها ووزنها الدفتري بالجرام — اكتب الوزن المعدود، ولو فيه فرق صوّر القطعة واكتب السبب.</p></div>';
   h += countSearchHtml();
+  h += '<div class="card">' + zeroToggleHtml("renderCountList()") + '</div>';
   h += '<div id="count-form">' + countFormHtml(abcClasses()) + '</div>';
   h += '<div class="card"><h3>🧮 أصنافك (' + items.length + ')</h3><div id="count-list"></div></div>';
   return h;
 }
+/* ---------- عرض العدّة اللي لسه متسجلة + عدّاتي: تعديل/مسح لعدّاتي أنا بس، والصنف بيتزامن فورًا ---------- */
+function myLatestRecord(itemId){
+  if (!me) return null;
+  var recs = itemRecords(itemId).filter(function(r){ return r.counted_by === me.name; });
+  return recs.length ? recs[recs.length - 1] : null;
+}
+function savedCountHtml(){
+  if (!lastSavedCount || !me) return "";
+  var it = itemById(lastSavedCount.itemId); if (!it) return "";
+  var rec = myLatestRecord(it.id);
+  var qty = rec ? Number(rec.counted_qty) : lastSavedCount.qty;
+  var at = rec ? rec.created_at : lastSavedCount.at;
+  var d = qty - Number(it.book_qty);
+  var wh = whById(it.warehouse_id);
+  return '<div class="card" id="saved-count-view" style="border:2px solid var(--ok,#16a34a);background:#f0fdf4"><div class="rowflex"><span style="font-size:22px">✅</span><b style="flex:1">اتسجل العدّ — ' + esc(it.name) + '</b><span class="chip ok" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
+    '<p class="small mut" style="margin:6px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + (d === 0 ? ' · <b style="color:#16a34a">مطابق للدفتري</b>' : ' · <b style="color:var(--danger)">فرق ' + (d > 0 ? "+" : "") + num(d) + ' ' + esc(it.unit) + '</b>') + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (lastSavedCount.offline ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : "") + '</p>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="backToCountEntry()">↩️ رجوع للإدخال</button>' +
+    (rec ? '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + rec.id + ')">✏️ تعديل العدد</button><button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + rec.id + ')">🗑 مسح التسجيل</button>' : "") +
+    '</div></div>';
+}
+/* الرجوع من عرض العدّة المتسجلة لنموذج الإدخال — بنفضل في نفس المخزن والمنطقة (countFilter مش بيتمس) */
+function backToCountEntry(){
+  lastSavedCount = null; selItemId = null;
+  render();
+  setTimeout(function(){ var inp = $("count-search-input"); if (inp) { if (inp.scrollIntoView) inp.scrollIntoView({ behavior: "smooth", block: "center" }); inp.focus(); } }, 60);
+}
+function myCountsHtml(){
+  if (!me) return "";
+  var mine = (S.countRecords || []).filter(function(r){ return r.counted_by === me.name && r.status !== "rejected"; }).slice().sort(function(a, b){ return Number(b.created_at) - Number(a.created_at) || b.id - a.id; });
+  var h = '<div class="card"><h3>🧮 عدّاتي الأخيرة' + (mine.length ? ' (' + num(mine.length) + ')' : '') + '</h3><p class="small mut">دي عدّاتك أنت بس — تقدر تعدّل عدد أي واحدة أو تمسح تسجيلها، والتعديل أو المسح بيحدّث إجماليات الصنف وفروقاته على طول.</p>';
+  if (!mine.length) return h + '<p class="mut small">لسه معملتش أي عدّ باسمك — أول عدّة تسجلها هتظهر هنا على طول.</p></div>';
+  h += mine.slice(0, 30).map(function(r){
+    var it = itemById(r.item_id); if (!it) return "";
+    var d = Number(r.counted_qty) - Number(it.book_qty);
+    var wh = whById(it.warehouse_id);
+    return '<div class="rowflex" style="border-top:1px solid var(--border);padding:8px 0"><div style="flex:1;min-width:150px"><b>' + esc(it.name) + '</b><div class="small mut">' + (wh ? esc(wh.name) + ' · ' : "") + fmtDT(r.created_at) + (r.status === "approved" ? ' · معتمد كعدّ رسمي' : "") + '</div></div>' +
+      '<span class="chip ' + (d === 0 ? "ok" : "danger") + '">' + num(r.counted_qty) + ' ' + esc(it.unit) + (d !== 0 ? ' · فرق ' + (d > 0 ? "+" : "") + num(d) : ' · مطابق') + '</span>' +
+      '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + r.id + ')">✏️ تعديل العدد</button>' +
+      '<button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + r.id + ')">🗑 مسح</button></div>';
+  }).join("");
+  if (mine.length > 30) h += '<p class="small mut">بيظهر آخر ٣٠ عدّة بس هنا — باقي عدّاتك موجودة في سجل العدّ والتقارير.</p>';
+  return h + '</div>';
+}
+function editMyRecordPrompt(recId){
+  var rec = (S.countRecords || []).find(function(r){ return r.id === recId; }); if (!rec) return;
+  if (!me || rec.counted_by !== me.name) { setMsg(errMsg(new Error("تقدر تعدّل عدّاتك بس — التسجيل ده بتاع «" + rec.counted_by + "»"))); return; }
+  var it = itemById(rec.item_id); if (!it) return;
+  openModal('<h3 style="margin-top:0">✏️ تعديل عدد «' + esc(it.name) + '»</h3><p class="small mut">عدّك الحالي: <b>' + num(rec.counted_qty) + ' ' + esc(it.unit) + '</b> · الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + ' · اتسجل ' + fmtDT(rec.created_at) + '. التعديل بيحدّث إجماليات الصنف وفروقاته فورًا وبيتسجل في سجل التدقيق.</p><label class="lbl" for="myrec-qty">الكمية المعدودة الجديدة</label><input id="myrec-qty" type="number" min="0" step="any" class="inp" value="' + esc(rec.counted_qty) + '" /><p id="myrec-err" class="small" style="color:var(--danger);font-weight:700"></p><div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="saveMyRecordEdit(' + recId + ')">حفظ التعديل</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  setTimeout(function(){ var el = $("myrec-qty"); if (el) { el.focus(); el.select(); } }, 50);
+}
+async function saveMyRecordEdit(recId){
+  var rec = (S.countRecords || []).find(function(r){ return r.id === recId; }); if (!rec) return;
+  var errEl = $("myrec-err");
+  if (!me || rec.counted_by !== me.name) { if (errEl) errEl.textContent = "تقدر تعدّل عدّاتك بس"; return; }
+  var it = itemById(rec.item_id); if (!it) return;
+  var q = parseFloat(val("myrec-qty"));
+  if (isNaN(q) || q < 0) { if (errEl) errEl.textContent = "اكتب كمية صحيحة (صفر أو أكتر)"; return; }
+  var patch = { counted_qty: q };
+  if (q === Number(it.book_qty)) { patch.diff_reason = ""; patch.diff_counterpart_id = null; patch.diff_permit_no = ""; patch.diff_pending = 0; }
+  else if (!rec.diff_reason) { if (errEl) errEl.textContent = "العدد الجديد عامل فرق عن الدفتري وتسجيلك الأصلي مكانش فيه فرق — امسح التسجيل وعدّ الصنف من نموذج العدّ واختار سبب الفرق عشان التعديل يتوثّق صح"; return; }
+  try {
+    await sbUpdate("count_records", { id: "eq." + recId, company_id: "eq." + S.company.id }, patch);
+    var oldQ = rec.counted_qty;
+    await syncItemFromRecords(it.id);
+    logAudit("تعديل عدّ ✏️", "«" + it.name + "»: عدّل «" + me.name + "» عدّه من " + oldQ + " إلى " + q + " " + it.unit + " — الإجماليات والفروقات اتحدثت فورًا");
+    if (lastSavedCount && lastSavedCount.itemId === it.id) lastSavedCount.qty = q;
+    closeModal();
+    await refresh(true); render();
+    setMsg(okMsg("✏️ اتعدّل عدد «" + it.name + "» إلى " + num(q) + " " + it.unit + " واتحدثت الإجماليات والفروقات"));
+  } catch(e){ if (errEl) errEl.textContent = e.message || String(e); }
+}
+function deleteMyRecordPrompt(recId){
+  var rec = (S.countRecords || []).find(function(r){ return r.id === recId; }); if (!rec) return;
+  if (!me || rec.counted_by !== me.name) { setMsg(errMsg(new Error("تقدر تمسح عدّاتك بس — التسجيل ده بتاع «" + rec.counted_by + "»"))); return; }
+  var it = itemById(rec.item_id); if (!it) return;
+  openModal('<h3 style="margin-top:0">🗑 مسح تسجيل عدّ «' + esc(it.name) + '»؟</h3><p class="mut">المسح بيلغي العدّة دي خالص (' + num(rec.counted_qty) + ' ' + esc(it.unit) + ' — اتسجلت ' + fmtDT(rec.created_at) + '). الصنف هيتزامن من تسجيلاته الباقية: لو فاضل تسجيلات هتبقى هي العدّ، ولو مفيش هيرجع غير معدود.</p><div class="rowflex" style="margin-top:12px"><button type="button" class="danger-btn" onclick="closeModal();doDeleteMyRecord(' + recId + ')">أيوه، امسح التسجيل</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function doDeleteMyRecord(recId){
+  var rec = (S.countRecords || []).find(function(r){ return r.id === recId; }); if (!rec) return;
+  if (!me || rec.counted_by !== me.name) { setMsg(errMsg(new Error("تقدر تمسح عدّاتك بس"))); return; }
+  var it = itemById(rec.item_id); if (!it) return;
+  try {
+    await sbUpdate("count_records", { id: "eq." + recId, company_id: "eq." + S.company.id }, { status: "rejected" });
+    rec.status = "rejected";
+    await syncItemFromRecords(it.id);
+    logAudit("مسح تسجيل عدّ 🗑", "«" + it.name + "»: مسح «" + me.name + "» تسجيل عدّه (" + rec.counted_qty + " " + it.unit + ") — الصنف اتزامن من التسجيلات الباقية فورًا");
+    if (lastSavedCount && lastSavedCount.itemId === it.id && !myLatestRecord(it.id)) lastSavedCount = null;
+    await refresh(true); render();
+    setMsg(okMsg("🗑 اتمسح تسجيل عدّ «" + it.name + "» واتحدثت الإجماليات والفروقات"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
 function countHtml(){
+  loadZeroPref();
   if (isGoldCounter()) return goldCounterCountHtml();
   var items = scopedItems();
   var abc = abcClasses();
@@ -6320,6 +6489,9 @@ function countHtml(){
       queue.map(function(c){ var qi = itemById(c.itemId); return '<p style="margin:4px 0">• <b>' + esc(qi ? qi.name : "صنف #" + c.itemId) + '</b>: ' + num(c.countedQty) + ' ' + esc(qi ? qi.unit : "") + ' — عدّه ' + esc(c.countedBy || "—") + '</p>'; }).join("") +
       (onlineNow ? '<button type="button" class="btn" onclick="flushQueue()">🔄 مزامنة الآن</button>' : '<p class="small mut">🔴 مفيش اتصال دلوقتي — أول ما النت يرجع العدّات دي هتتزامن لوحدها.</p>') + '</div>';
   }
+  /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
+  h += savedCountHtml();
+  h += myCountsHtml();
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
   h += countSearchHtml();
   if (hasPerm("import")) h += '<div class="card" style="border:2px solid var(--accent)"><h3 style="margin-top:0">📥 استيراد أصناف</h3><p class="small mut">عندك شيت أصناف جاهز؟ ارفعه من تبويب المخازن والأصناف — Excel أو CSV أو Word أو PDF (جداول نصية).</p><button type="button" class="btn" onclick="goImportFromCount()">📥 روح لاستيراد الأصناف</button></div>';
@@ -6368,6 +6540,7 @@ function countHtml(){
     '<button type="button" class="ghost" onclick="openScanner(\'count\')">📷 مسح كود صنف (اختياري)</button>' +
     (hasPerm("print") && printWh ? '<button type="button" class="ghost" onclick="printLabels(' + printWh + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + printWh + ')">🧾 كشوف العدّ</button>' : "") +
     (me ? '<button type="button" class="ghost" onclick="helpPrompt()">🆘 محتاج مساعدة</button>' : "") +
+    zeroToggleHtml("renderCountList()") +
     '</div><div id="count-list"></div></div>';
   /* طلبات التعريف لها تبويبها الخاص — هنا إشارة سريعة بس */
   var pendIdn = S.identifyRequests.filter(function(r){ return r.status === "pending"; }).length;
@@ -6411,7 +6584,11 @@ function renderCountList(){
   if (countFilter.status === "diff") items = items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); });
   if (countFilter.status === "conflict") items = items.filter(function(i){ return itemHasConflict(i); });
   if (countFilter.status === "mine" && me) items = items.filter(function(i){ return i.assigned_to === me.name; });
-  box.innerHTML = items.length ? items.slice(0, 250).map(function(i){
+  /* إخفاء الأصناف اللي بصفر من القايمة (اختيار العدّاد من زرار التبديل): اللي اتعدّ منها بيظهر دايمًا، والبحث بيلاقيها في كل الأحوال */
+  var zeroHidden = 0;
+  if (!showZeroItems){ var beforeZero = items.length; items = items.filter(function(i){ return Number(i.book_qty) !== 0 || i.counted_qty != null; }); zeroHidden = beforeZero - items.length; }
+  var zeroNote = zeroHidden ? '<p class="small mut" style="margin:0 0 8px">🙈 فيه ' + num(zeroHidden) + ' صنف رصيده الدفتري صفر مخفي من القايمة — فعّل «إظهار الأصناف اللي بصفر» عشان تشوفهم هنا، أو دور عليهم بالبحث فوق وهتلاقيهم وتقدر تعدّهم عادي.</p>' : "";
+  box.innerHTML = zeroNote + (items.length ? items.slice(0, 250).map(function(i){
     var d = i.counted_qty != null ? Number(i.counted_qty) - Number(i.book_qty) : null;
     var conflict = itemHasConflict(i);
     var chips = "";
@@ -6431,7 +6608,7 @@ function renderCountList(){
       '<span class="small">دفتري <b>' + num(i.book_qty) + '</b> ' + esc(i.unit) + (i.counted_qty != null ? ' · معدود <b>' + num(i.counted_qty) + '</b>' : "") + '</span>' + chips +
       (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") +
       '</div></div>';
-  }).join("") + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ صنف — ضيّق البحث أو الفلاتر.</p>' : "") : '<p class="mut">مفيش أصناف مطابقة للفلاتر دي.</p>';
+  }).join("") + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ صنف — ضيّق البحث أو الفلاتر.</p>' : "") : '<p class="mut">مفيش أصناف مطابقة للفلاتر دي.</p>');
 }
 function countFormHtml(abc){
   var it = selItemId ? itemById(selItemId) : null;
@@ -6474,8 +6651,9 @@ function countFormHtml(abc){
     '<div id="c-cp-wrap" style="display:none"><label class="lbl" for="c-cp">الصنف المقابل (اللي اتصرف منه/اتسجل عليه بالغلط)</label><select id="c-cp" class="inp"><option value="">— اختر الصنف المقابل —</option>' + S.items.filter(function(x){ return x.id !== it.id; }).map(function(x){ return '<option value="' + x.id + '">' + esc(x.name) + ' (' + esc(x.sku) + ') — دفتري ' + num(x.book_qty) + (x.counted_qty != null ? ' / معدود ' + num(x.counted_qty) : ' / لسه متعدش') + '</option>'; }).join("") + '</select><p id="c-cp-panel" class="small mut"></p></div>' +
     '<div id="c-permit-wrap" style="display:none"><label class="lbl" for="c-permit">رقم الإذن / الحركة</label><input id="c-permit" class="inp" maxlength="60" placeholder="مثال: إذن إضافة ١٢٤" /></div>' +
     '<label class="lbl" for="c-note">ملاحظة إضافية' + '</label><input id="c-note" class="inp" maxlength="300" placeholder="تفاصيل زيادة عن الفرق (إلزامية مع سبب «أخرى»)" />' +
-    '<label class="lbl" for="c-photo">📷 صورة إثبات الفرق/التلف (إلزامية عند الزيادة أو التلف — اختيارية عند العجز ويُنصح بيها)</label><input id="c-photo" type="file" accept="image/*" class="inp" />' +
-    '<p id="c-photo-remind" class="warnmsg" style="display:none">📸 تذكير: ده عجز — يُنصح بتصوير المكان/الرف لتوثيق العجز قبل ما تثبّت. الصورة مش إجبارية عند العجز وتقدر تحفظ من غيرها، بس العجز هيتسجل في محضر الجرد إنه «بدون صورة».</p>' +
+    '<label class="lbl" for="c-photo">📷 صورة إثبات الفرق/التلف (اختيارية عند العجز والزيادة ويُنصح بيها — إلزامية عند التلف بس)</label><input id="c-photo" type="file" accept="image/*" class="inp" />' +
+    '<div class="rowflex" style="margin-top:6px"><button type="button" class="ghost" onclick="var pf=$(\'c-photo\'); if(pf) pf.click();">📷 صوّر الفرق بسرعة</button><span class="small mut">بيفتح الكاميرا/المعرض على طول لتصوير الفرق أو التلف.</span></div>' +
+    '<p id="c-photo-remind" class="warnmsg" style="display:none">📸 تذكير: صوّر الفرق لو تقدر — الصورة اختيارية للعجز والزيادة الاتنين وتقدر تحفظ من غيرها، بس الفرق هيتسجل في محضر الجرد إنه «بدون صورة». صورة التلف بس هي الإلزامية.</p>' +
     '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="scanDiffBarcode()">📷 امسح باركود الصنف</button><span id="c-scan-status" class="small" style="font-weight:700"></span></div>' +
     (it.diff_barcode ? '<p class="small mut">🏷 باركود موثّق محفوظ مع عدّ سابق: <b dir="ltr">' + esc(it.diff_barcode) + '</b></p>' : "") +
     (it.diff_photo_key ? '<p class="small mut">فيه صورة إثبات محفوظة من عدّ سابق للصنف ده — تكفي لو معندكش صورة جديدة.</p>' : "") +
@@ -6529,7 +6707,8 @@ function countPending(){
   else {
     live.innerHTML = calc + (d > 0 ? "📈 زيادة: +" + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت" : d < 0 ? "📉 عجز: " + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت" : "✅ القطع مطابقة") + (gd !== 0 ? " · ⚖️ فرق وزن: " + (gd > 0 ? "+" : "") + num(gd) + " " + esc(goldUnitFor(it.metal_type || "ذهب")) + " — وثّق السبب والصورة تحت" : "");
     varBox.style.display = "";
-    if (remindEl) remindEl.style.display = (d < 0 || gd < 0) ? "" : "none";
+    if (remindEl) remindEl.style.display = "";
+
     var sel = $("c-reason");
     var list = d < 0 ? SHORTAGE_REASONS : SURPLUS_REASONS;
     var cur = sel.value;
@@ -6601,11 +6780,12 @@ async function saveCount(force){
   var damageDoc = /تلف|تالف|كسر|مكسور/.test(storedReason) || reasonCode === "تلف";
   var photoFile = $("c-photo") && $("c-photo").files ? $("c-photo").files[0] : null;
   var priorPhoto = it.diff_photo_key || itemRecords(it.id).some(function(r){ return r.diff_photo_key; });
-  /* الصورة إلزامية عند الزيادة أو التلف بس — العجز اختياري وبيتسجل «بدون صورة» في المحضر */
+  /* الصورة إلزامية عند التلف بس — العجز والزيادة اختياري، وأي فرق من غير صورة بيتسجل «بدون صورة» في المحضر */
   var dirVal2 = (q === Number(it.book_qty) && goldDiff !== 0) ? goldDiff : (q - Number(it.book_qty));
-  var photoMandatory = damageDoc || (hasDiff && dirVal2 > 0);
-  if (photoMandatory && !photoFile && !priorPhoto) { setMsg(errMsg(new Error("العدّ فيه زيادة أو تلف — لازم صورة إثبات للصنف تتحفظ مع العدّ (الصورة اختيارية عند العجز بس)"))); return; }
+  var photoMandatory = damageDoc;
+  if (photoMandatory && !photoFile && !priorPhoto) { setMsg(errMsg(new Error("العدّ فيه تلف — لازم صورة إثبات للتلف تتحفظ مع العدّ (الصورة اختيارية عند العجز والزيادة)"))); return; }
   var shortageNoPhoto = hasDiff && dirVal2 < 0 && !photoFile && !priorPhoto;
+  var surplusNoPhoto = hasDiff && dirVal2 > 0 && !photoFile && !priorPhoto;
   var weightNote = "";
   if (countMethod === "weight") weightNote = "وزن كلي " + val("c-wtotal") + " كجم − تارة " + (val("c-wtare") || 0) + " ÷ وزن وحدة " + val("c-wunit") + " كجم = " + q + " " + it.unit;
   if (isGoldCompany()){
@@ -6628,14 +6808,15 @@ async function saveCount(force){
         if (Object.keys(wpatch).length){ await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, wpatch); for (var wk in wpatch) it[wk] = wpatch[wk]; }
       } catch(e2){}
     }
+    lastSavedCount = { itemId: it.id, qty: q, at: Date.now(), offline: false };
     await refresh(true);
     tab = "count"; render();
     if (outcome === "conflict") setMsg(errMsg(new Error("⚖️ اتسجل عدّك بس فيه تعارض مع تسجيل تاني لنفس الصنف بكميات مختلفة — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب")));
     else if (outcome === "unified") setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + " (اتوحّد مع تسجيلات متفقة)"));
-    else setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + (shortageNoPhoto ? " — 📷 تنبيه: العجز اتسجل من غير صورة توثيقية وهيتسجل في محضر الجرد إنه «بدون صورة»" : "")));
+    else setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + (shortageNoPhoto ? " — 📷 تنبيه: العجز اتسجل من غير صورة توثيقية وهيتسجل في محضر الجرد إنه «بدون صورة»" : "") + (surplusNoPhoto ? " — 📷 تنبيه: الزيادة اتسجلت من غير صورة توثيقية وهتتسجل في محضر الجرد إنها «بدون صورة»" : "")));
     diffScannedBarcode = "";
     logAudit("تسجيل عدّ", "«" + it.name + "»: " + q + " " + it.unit + " بواسطة " + (recorder || "وضع الإعداد"));
-    setTimeout(function(){ var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
+    setTimeout(function(){ var card = $("saved-count-view"); if (card) { if (card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" }); return; } var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
   } catch(e){
     if (isNetErr(e)) { enqueueCount(payload); afterQueuedSave(it, payload); }
     else setMsg(errMsg(e));
@@ -6651,7 +6832,7 @@ async function resolveConflict(itemId, recordId){
     await sbUpdate("items", { id: "eq." + itemId, company_id: "eq." + S.company.id }, { counted_qty: Number(chosen.counted_qty), counted_by: chosen.counted_by, method: chosen.method, weight_note: chosen.weight_note, diff_reason: chosen.diff_reason, diff_counterpart_id: chosen.diff_counterpart_id, diff_permit_no: chosen.diff_permit_no, diff_pending: chosen.diff_pending, diff_photo_key: chosen.diff_photo_key, counted_at: chosen.created_at });
     await notifyMember(chosen.counted_by, "✅", "تم اعتماد تسجيلك على صنف «" + it.name + "» (" + chosen.counted_qty + " " + it.unit + ") كعدّ رسمي — اعتمده " + (me ? me.name : "") + ".", "ok");
     for (var i = 0; i < recs.length; i++){ var r = recs[i]; if (r.id !== recordId && r.counted_by !== chosen.counted_by) await notifyMember(r.counted_by, "⚖️", "على صنف «" + it.name + "» اعتمد " + (me ? me.name : "") + " تسجيل «" + chosen.counted_by + "» (" + chosen.counted_qty + " " + it.unit + ") كعدّ رسمي بدل تسجيلك (" + r.counted_qty + " " + it.unit + ").", "warn"); }
-    logAudit("اعتماد تسجيل عند تعارض", "صنف «" + it.name + "» — اتعتمد تسجيل " + chosen.counted_by); await refresh(true); setMsg(okMsg("⚖️ اتعتمد التسجيل الصح وبقى هو العدّ الرسمي"));
+    logAudit("اعتماد تسجيل عند تعارض", "صنف «" + it.name + "» — اعتمد " + (me ? me.name : "") + " تسجيل " + chosen.counted_by); await refresh(true); setMsg(okMsg("⚖️ اتعتمد التسجيل الصح وبقى هو العدّ الرسمي"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function rejectConflict(itemId){
@@ -6665,6 +6846,7 @@ async function doRejectConflict(itemId, reason){
   try {
     await sbUpdate("count_records", { company_id: "eq." + S.company.id, item_id: "eq." + itemId, status: "neq.rejected" }, { status: "rejected" });
     await syncItemFromRecords(itemId);
+    logAudit("رفض تسجيلات متعارضة", "صنف «" + it.name + "» — رفض " + (me ? me.name : "") + " كل التسجيلات المتعارضة (" + recs.length + ") والصنف رجع غير معدود" + (reason ? " — السبب: " + reason : ""));
     var names = []; recs.forEach(function(r){ if (names.indexOf(r.counted_by) < 0) names.push(r.counted_by); });
     for (var i = 0; i < names.length; i++) await notifyMember(names[i], "⚖️", "اترفضت كل التسجيلات المتعارضة على صنف «" + it.name + "» بواسطة " + (me ? me.name : "") + "، والصنف رجع غير معدود — عدّوه من جديد بالاتفاق" + (reason ? " — سبب الرفض: " + reason : "") + ".", "danger");
     await refresh(true); setMsg(okMsg("↩️ اترفضت التسجيلات والصنف رجع غير معدود"));
@@ -7191,7 +7373,7 @@ function goldVarianceHtml(items){
   return '<h3 class="secttl">⚖️ فروقات الوزن (المعدود − الدفتري) — مرتبة من الأكبر قيمة</h3><div class="tblwrap"><table><thead><tr><th>الصنف</th><th>الخامة / العيار</th><th>دفتري</th><th>معدود</th><th>الفرق</th>' + (showMoney ? '<th>القيمة</th>' : '') + '<th>السبب الموثق</th><th>الحالة</th><th>مين عدّه</th><th>إثبات</th></tr></thead><tbody>' + vr.map(function(r){
     var m = goldNormMaterial(r.i.metal_type || "ذهب");
     function wv(v, counted){ if (goldIsDiamond(m)) return num(goldCarat(r.i, counted) != null && counted ? goldCarat(r.i, true) : Number(r.i.carat_weight || 0)) + " قيراط"; if (goldIsGram(m)) return num(counted && goldGross(r.i, true) != null ? goldGross(r.i, true) : Number(r.i.weight_book_g || 0)) + " جم"; return num(counted ? (r.i.counted_qty != null ? r.i.counted_qty : r.i.book_qty) : r.i.book_qty) + " قطعة"; }
-    return '<tr><td><b>' + esc(r.i.name) + '</b><div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + esc(m) + (r.i.karat ? ' عيار ' + esc(r.i.karat) : '') + '</td><td>' + wv(0, false) + '</td><td>' + wv(0, true) + '</td><td>' + (r.d > 0 ? '<span class="chip warn">زيادة ' + num(r.d) + ' ' + esc(r.unit) + '</span>' : '<span class="chip danger">عجز ' + num(-r.d) + ' ' + esc(r.unit) + '</span>') + '</td>' + (showMoney ? '<td>' + money(r.val) + '</td>' : '') + '<td class="small">' + esc(r.i.diff_reason || "") + '</td><td>' + (Number(r.i.gold_needs_confirm) === 1 ? '<span class="chip warn">⚠️ يحتاج تأكيد عادّ ثانٍ</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by || "") + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(pubUrl("photos", r.i.diff_photo_key)) + '" target="_blank" rel="noreferrer">📷 صورة</a>' : (r.d < 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
+    return '<tr><td><b>' + esc(r.i.name) + '</b><div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + esc(m) + (r.i.karat ? ' عيار ' + esc(r.i.karat) : '') + '</td><td>' + wv(0, false) + '</td><td>' + wv(0, true) + '</td><td>' + (r.d > 0 ? '<span class="chip warn">زيادة ' + num(r.d) + ' ' + esc(r.unit) + '</span>' : '<span class="chip danger">عجز ' + num(-r.d) + ' ' + esc(r.unit) + '</span>') + '</td>' + (showMoney ? '<td>' + money(r.val) + '</td>' : '') + '<td class="small">' + esc(r.i.diff_reason || "") + '</td><td>' + (Number(r.i.gold_needs_confirm) === 1 ? '<span class="chip warn">⚠️ يحتاج تأكيد عادّ ثانٍ</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by || "") + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(pubUrl("photos", r.i.diff_photo_key)) + '" target="_blank" rel="noreferrer">📷 صورة</a>' : (r.d !== 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
   }).join("") + '</tbody></table></div>';
 }
 function goldReportHtml(items){
@@ -7296,7 +7478,7 @@ function varianceTable(items){
   if (!vr.length) return '<p class="mut small">مفيش فروقات — كل المعدود مطابق للدفتري ✅</p>';
   return '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>دفتري</th><th>معدود</th><th>الفرق</th><th>القيمة</th><th>السبب الموثق</th><th>الصنف المقابل</th><th>رقم الإذن</th><th>الحالة</th><th>مين عدّه</th><th>إثبات</th></tr></thead><tbody>' + vr.map(function(r){
     var cp = r.i.diff_counterpart_id ? itemById(r.i.diff_counterpart_id) : null;
-    return '<tr><td><b>' + esc(r.i.name) + '</b><div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + num(r.i.book_qty) + '</td><td>' + num(r.i.counted_qty) + '</td><td>' + (r.d > 0 ? '<span class="chip warn">زيادة ' + num(r.d) + '</span>' : '<span class="chip danger">عجز ' + num(-r.d) + '</span>') + '</td><td>' + moneyCell(r.val) + '</td><td class="small">' + esc(r.i.diff_reason) + '</td><td class="small">' + (cp ? esc(cp.name) + ' (دفتري ' + num(cp.book_qty) + (cp.counted_qty != null ? ' / معدود ' + num(cp.counted_qty) : ' / لسه متعدش') + ')' : "—") + '</td><td>' + esc(r.i.diff_permit_no || "—") + '</td><td>' + (Number(r.i.diff_pending) === 1 ? '<span class="chip warn">⏳ معلّق</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by) + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(pubUrl("photos", r.i.diff_photo_key)) + '" target="_blank" rel="noreferrer">📷 صورة</a>' : (r.d < 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
+    return '<tr><td><b>' + esc(r.i.name) + '</b><div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + num(r.i.book_qty) + '</td><td>' + num(r.i.counted_qty) + '</td><td>' + (r.d > 0 ? '<span class="chip warn">زيادة ' + num(r.d) + '</span>' : '<span class="chip danger">عجز ' + num(-r.d) + '</span>') + '</td><td>' + moneyCell(r.val) + '</td><td class="small">' + esc(r.i.diff_reason) + '</td><td class="small">' + (cp ? esc(cp.name) + ' (دفتري ' + num(cp.book_qty) + (cp.counted_qty != null ? ' / معدود ' + num(cp.counted_qty) : ' / لسه متعدش') + ')' : "—") + '</td><td>' + esc(r.i.diff_permit_no || "—") + '</td><td>' + (Number(r.i.diff_pending) === 1 ? '<span class="chip warn">⏳ معلّق</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by) + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(pubUrl("photos", r.i.diff_photo_key)) + '" target="_blank" rel="noreferrer">📷 صورة</a>' : (r.d !== 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
   }).join("") + '</tbody></table></div>';
 }
 function auditorHtml(items){
@@ -7813,7 +7995,7 @@ async function addDivisionS(){
   var name = val("dv-name").trim(); if (!name) { setMsg(errMsg(new Error("اكتب اسم " + divisionWord() + " الأول"))); return; }
   try { await sbInsert("divisions", [{ company_id: S.company.id, name: name, active: 1, created_at: Date.now() }]); logAudit("إضافة " + divisionWord() + " 🏢", name); await refresh(true); setMsg(okMsg("🏢 اتضاف " + divisionWord() + " «" + name + "»")); } catch(e){ setMsg(errMsg(divErr(e))); }
 }
-async function renameDivisionS(id){ var name = val("dv-ren-" + id).trim(); if (!name) return; try { await sbUpdate("divisions", { id: "eq." + id, company_id: "eq." + S.company.id }, { name: name }); await refresh(true); setMsg(okMsg("اتحفظ الاسم")); } catch(e){ setMsg(errMsg(divErr(e))); } }
+async function renameDivisionS(id){ var name = val("dv-ren-" + id).trim(); if (!name) return; var old = S.divisions.find(function(x){ return x.id === id; }); try { await sbUpdate("divisions", { id: "eq." + id, company_id: "eq." + S.company.id }, { name: name }); logAudit("تعديل " + divisionWord() + " 🏢", (old ? old.name : "") + " ← " + name); await refresh(true); setMsg(okMsg("اتحفظ الاسم")); } catch(e){ setMsg(errMsg(divErr(e))); } }
 async function toggleDivisionS(id){ var d = S.divisions.find(function(x){ return x.id === id; }); if (!d) return; try { await sbUpdate("divisions", { id: "eq." + id, company_id: "eq." + S.company.id }, { active: Number(d.active) === 1 ? 0 : 1 }); await refresh(true); } catch(e){ setMsg(errMsg(divErr(e))); } }
 var divDelArm = 0;
 function deleteDivisionS(id){
@@ -8100,7 +8282,7 @@ function helpHtml(){
     ["🏭 إضافة مخزن وجدولته", "١) من تبويب «المخازن والأصناف» ضيف المخزن باسمه ومكانه وتاريخ ووقت الجرد المخطط. ٢) يوم الجرد دوس «بدء الجرد» عند المخزن. ٣) وضع الشغل: «تقسيم الشغل» كل واحد على أصنافه، و«عدّ مع بعض» الفريق كله على نفس المخزن بمزامنة حية. 💡 مثال: مخزن المنتج النهائي اتجدول يوم ٣١ ديسمبر ٩ صباحًا وبدأ في معاده."],
     ["📥 استيراد الأصناف من ميزان المراجعة", "١) صدّر شيت ميزان مراجعة المخزون من السيستم زي ما هو. ٢) من تبويب المخازن اختر المخزن وارفع الشيت — التطبيق بيتعرف على الصيغة لوحده وبيعرض معاينة بالقيمة الإجمالية. ٣) راجع المعاينة ودوس تأكيد الاستيراد. 💡 مثال: شيت ٢٥٠ صنف اتعرف عليه، واتخطت أرصدة الصفر فاتستورد ٤٧ صنف فعلي."],
     ["🎯 التوزيع والمساعدون المؤقتون", "١) من تبويب «التوزيع» اسحب كل صنف على بطاقة صاحبه، أو حدّد مجموعة واسندها مرة واحدة، أو استخدم التوزيع التلقائي (متساوٍ/بالمناطق). ٢) المساعد المؤقت بيضاف بالاسم والموبايل والمسمى بس وبيبقى معتمد فورًا. ٣) حدد مين يستلم إشعارات «محتاج مساعدة». 💡 مثال: يوم الجرد جه فني من بره الشركة، اتضاف كمساعد مؤقت واتسندت له منطقة الرفوف وعدّها كلها."],
-    ["🧮 العدّ اليدوي وبالوزن", "١) من تبويب «العدّ» اختر الصنف (بحث بالاسم أو الكود أو الاسم الشائع). ٢) يدوي: اكتب الكمية المعدودة. بالوزن: اكتب الوزن الكلي والتارة ووزن الوحدة وهيتحسب العدد. ٣) لو فيه فرق عن الدفتري: اختر سبب الفرق من القائمة المناسبة للاتجاه، واكتب رقم الإذن لو السبب إذن/حركة، واختر الصنف المقابل لو «صرف من صنف خطأ»، وصوّر صورة الإثبات — من غيرها الفرق مبيتحفظش. 💡 مثال: صنف دفتريه ١٠٠ واتعد ٩٦ — عجز ٤ بسبب «صرف من صنف خطأ» مع اختيار الصنف المقابل فبان إن الفرقين بيصفّوا بعض."],
+    ["🧮 العدّ اليدوي وبالوزن", "١) من تبويب «العدّ» اختر الصنف (بحث بالاسم أو الكود أو الاسم الشائع). ٢) يدوي: اكتب الكمية المعدودة. بالوزن: اكتب الوزن الكلي والتارة ووزن الوحدة وهيتحسب العدد. ٣) لو فيه فرق عن الدفتري: اختر سبب الفرق من القائمة المناسبة للاتجاه، واكتب رقم الإذن لو السبب إذن/حركة، واختر الصنف المقابل لو «صرف من صنف خطأ»، وصوّر صورة الإثبات لو تقدر — الصورة اختيارية للعجز والزيادة (ومن غيرها الفرق بيتوسم «بدون صورة» في محضر الجرد)، وإلزامية عند التلف بس. 💡 مثال: صنف دفتريه ١٠٠ واتعد ٩٦ — عجز ٤ بسبب «صرف من صنف خطأ» مع اختيار الصنف المقابل فبان إن الفرقين بيصفّوا بعض."],
     ["⏸️ إيقاف الجرد للصلاة", "١) من الشريط العلوي دوس «إيقاف الجرد (صلاة)» واكتب السبب. ٢) التسجيل بيقف على الكل لحد ما حد له صلاحية الإيقاف يدوس «استئناف». 💡 الشريط العلوي بيوريك الصلاة الجاية وموعدها طول الوقت."],
     ["📋 التقارير ومحضر الجرد", "١) من تبويب «التقارير» راجع التقرير النهائي وتقرير المراجع الخارجي والراكدة والتالفة وقيود التسوية. ٢) الفروقات المعلّقة (أذون لسه مفتوحة) بتتقفل من نفس التبويب بعد مراجعتها. ٣) «تصدير محضر الجرد Excel» بيطلع ملف بنفس أعمدة ملفك المرجعي بالظبط مع أقسام «اضافة جديدة» و«لم يتم الإضافة». ٤) وقّع إلكترونيًا من أسفل التقرير النهائي بدورك. 💡 مثال: بعد اعتماد آخر مخزن، المحاسب صدّر المحضر ووقّع المدير المالي ورئيس مجلس الإدارة عليه."],
     ["🆘 الدعم الفني", "١) زر «الدعم الفني» موجود في كل الشاشات تحت. ٢) المساعد بيجاوب على أسئلة الاستخدام على طول. ٣) لو محتاج بشر: دوس «تحويل لموظف دعم فني» وسيب رسالتك — الرد هيوصلك في نفس المحادثة."],
@@ -8115,11 +8297,11 @@ function helpHtml(){
 /* ---------- الدعم الفني (مساعد مدمج + تحويل لموظف) ---------- */
 var SUPPORT_FAQ = [
   [["كود", "دخول", "ادخل", "تسجيل شركه", "شركه جديده"], "الدخول بيتم بكود الشركة من شاشة الدخول (زي DEMO-2026). الشركة الجديدة بتتسجل من نفس الشاشة وبيتولد لها كود خاص. بعد الدخول اختر اسمك من أعضاء الفريق المعتمدين، أو اطلب الانضمام واستنى موافقة المشرف."],
-  [["مخزن", "جدول", "موعد"], "إضافة مخزن: من تبويب «المخازن والأصناف» (صلاحية مشرف الجرد) — اسم ومكان وتاريخ ووقت مخطط، ويوم الجرد دوس «بدء الجرد». ترتيب المخازن هو ترتيب إضافتها، والمخزن الحالي بيظهر في الرئيسية والشريط المتحرك."],
+  [["مخزن", "جدول", "موعد"], "إضافة مخزن: من تبويب «المخازن والأصناف» — إضافة مخزن جديد اختصاص مدير مخازن القطاع (في قطاعه)، والمشرف يدير المخازن الموجودة ومواعيدها — اسم ومكان وتاريخ ووقت مخطط، ويوم الجرد دوس «بدء الجرد». ترتيب المخازن هو ترتيب إضافتها، والمخزن الحالي بيظهر في الرئيسية والشريط المتحرك."],
   [["استيراد", "شيت", "ميزان", "اكسيل", "excel"], "الاستيراد: من تبويب «المخازن والأصناف» ارفع شيت ميزان مراجعة المخزون زي ما هو — التطبيق بيتعرف على أعمدته (كود، الاسم، وحدة القياس، رصيد ختامى كمية/قيمة) وبيعرض معاينة قبل التأكيد. الكود بيتحفظ كنص بأصفاره وحروفه."],
   [["توزيع", "اسناد", "مساعد", "فريق"], "التوزيع: من تبويب «التوزيع» اسحب الصنف على بطاقة صاحبه أو حدّد مجموعة واسندها، أو التوزيع التلقائي (متساوٍ أو بالمناطق). المساعد المؤقت بيضاف بالاسم والموبايل والمسمى وبيبقى معتمد فورًا كعدّاد على أصنافه."],
   [["عد", "وزن", "يدوي"], "العدّ: من تبويب «العدّ» اختر الصنف — يدوي بكتابة الكمية، أو بالوزن (وزن كلي − تارة ÷ وزن الوحدة). أكتر من واحد يقدر يعدّ نفس الصنف: التسجيلات المتفقة بتتوحد، والمختلفة بتقف كتعارض لحد اعتماد المشرف/المحاسب."],
-  [["فرق", "عجز", "زياده", "سبب", "صوره", "اثبات"], "عند أي فرق عن الدفتري لازم: سبب من قائمة اتجاه الفرق (عجز/زيادة)، وصورة إثبات. «صرف من صنف خطأ» لازم معاه الصنف المقابل، وأسباب الأذون/الحركات لازم رقم إذن وبتفضل «معلّقة» لحد ما المراجع يقفلها من التقارير، و«أخرى» لازم ملاحظة."],
+  [["فرق", "عجز", "زياده", "سبب", "صوره", "اثبات"], "عند أي فرق عن الدفتري لازم: سبب من قائمة اتجاه الفرق (عجز/زيادة). صورة الإثبات اختيارية للعجز والزيادة (الفرق من غير صورة بيتوسم «بدون صورة» في محضر الجرد) وإلزامية عند التلف بس. «صرف من صنف خطأ» لازم معاه الصنف المقابل، وأسباب الأذون/الحركات لازم رقم إذن وبتفضل «معلّقة» لحد ما المراجع يقفلها من التقارير، و«أخرى» لازم ملاحظة."],
   [["مش لاقي", "تعريف", "صوره صنف", "مش عارف"], "لو شايف صنف ومش عارف اسمه على السيستم: من تبويب «العدّ» في قسم «تعريف صنف بالصورة» صوّره وابعت الطلب — الرد بيجيلك بالاسم والكود والمكان وبيتربط بالصنف وصورته بتبقى صورة الصنف."],
   [["محضر", "تقرير", "تصدير", "طباعه"], "من تبويب «التقارير»: التقرير النهائي، تقرير المراجع الخارجي، الراكدة والتالفة، قيود التسوية المحاسبية، وزر «تصدير محضر الجرد Excel» بيطلع الملف بنفس أعمدة ملفك المرجعي (٢١ عمود) مع أقسام «اضافة جديدة» و«لم يتم الإضافة» وشيت ملخص. التوقيعات الإلكترونية من أسفل التقرير النهائي."],
   [["صلاحي", "دور", "مشرف", "محاسب", "امين", "عداد", "رئيس"], "الأدوار الستة: رئيس مجلس الإدارة والمدير المالي (متابعة وتقارير واعتماد، من غير عدّ ولا تعديل)، المحاسب (بيعدّ + تقارير)، مشرف الجرد (كل الإدارة)، أمين المخزن (مخزنه بس)، العدّاد (أصنافه المُسندة بس). العضو يقدر يجمع أكتر من دور، والصلاحيات التفصيلية بتتعدل من تبويب «الصلاحيات»."],
@@ -9509,7 +9691,7 @@ function ownerPaintPanel(){
     var waitN = companies.filter(function(c){ return Number(c.waitlisted) === 1; }).length;
     h += '<div class="card"><div class="rowflex"><span class="chip">🏆 العرض التأسيسي (أول ١٠ شركات — ١٨٠ يوم مجانًا): اتسجلت ' + num(fTaken) + ' من ١٠ — ' + (fLeft > 0 ? 'لسه فاضل ' + num(fLeft) + ' مكان، والعرض مفتوح' : 'العرض اتقفل (اكتملت العشرة) ومفيش شركة جديدة هتاخده') + '</span><span class="chip">📅 قبول الشركات الجديدة: اتقبلت ' + num(accWeek) + ' من ٥ شركات في آخر ٧ أيام' + (waitN ? ' — وفي قائمة الانتظار ' + num(waitN) + ' شركة' : '') + '</span></div><p class="small mut" style="margin-top:6px">التجربة العادية ٣٠ يوم. القواعد دي بيفرضها السيرفر (ترحيل أمان V26) مش المتصفح.</p></div>';
     /* الشركات */
-    h += '<div class="card" id="owner-companies-card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بدور مديرها كدعم فني — بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة. الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
+    h += '<div class="card" id="owner-companies-card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بأي دور تختاره (مشرف، محاسب، مدير مالي، رئيس مجلس إدارة، أمين مخزن، عدّاد، مدير مخازن القطاع) — ولو الدور ليه أكتر من عضو تقدر تختار العضو كمان أو تدخل بالدور العام، وبتشوف شاشته وصلاحياته بالظبط. بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة (الشركة + الدور + الوقت). الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
       var inf = planInfo(c); var cc = counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
       return '<tr><td><b>' + esc(c.name) + '</b>' + (Number(c.founders) === 1 ? ' <span class="chip">🏆 عرض تأسيسي — ١٨٠ يوم</span>' : '') + (Number(c.waitlisted) === 1 ? ' <span class="chip warn">⏳ قائمة انتظار</span>' : '') + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span>' + (function(){ var ds = applicableDiscountsS(c.id, inf.plan); return ds.length ? '<div style="margin-top:4px">' + ds.map(function(d){ return '<span class="chip ok">🏷️ خصم سارٍ: ' + (d.kind === "percent" ? num(d.value) + "٪" : num(d.value) + " ج ثابت") + (d.scope === "plan" ? " (على الباقة)" : " (خاص بالشركة)") + '</span>'; }).join(" ") + '</div>' : ""; })() + '</td>' +
@@ -10624,10 +10806,11 @@ async function boot(){
         var ac = arows && arows[0];
         if (ac && Number(ac.active) === 1) {
           adminMode = true; adminCompanyId = ac.id; adminEntryAt = Date.now();
+          try { var ent = JSON.parse(sessionStorage.getItem("inv-admin-entry") || "null"); if (ent) { adminRole = ent.role || ""; adminMemberId = Number(ent.memberId) || 0; } } catch(e){}
           companyCode = ac.code;
           try { localStorage.setItem("inv-code", ac.code); } catch(e){}
           S = { company: ac };
-          me = adminFakeMe(); myName = me.name; bootstrapMode = false;
+          me = adminBuildMe(); myName = me.name; bootstrapMode = false;
           tab = "home"; applyLastTab();
           await loadState();
           render();
