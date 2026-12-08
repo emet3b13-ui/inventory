@@ -1911,6 +1911,23 @@ var adminEntryAt = null;
 var adminRole = "";
 var adminMemberId = 0;
 function canApproveCount(){ var r = myRoles(); return r.indexOf("manager") >= 0 || r.indexOf("accountant") >= 0 || (isGoldCompany() && r.indexOf("supervisor") >= 0); }
+/* قسم حسم التعارض (V29): كل صنف متعارض بتسجيلاته جنب بعض — الرقم واسم العدّاد وتاريخ كل عدّة —
+   والمشرف/المحاسب يعتمد الرقم الصح من هنا (الداشبورد والتقارير) بدل ما الكمية تبان فاضية */
+function conflictsHtml(conflicts){
+  if (!conflicts || !conflicts.length) return "";
+  var canA = canApproveCount();
+  var h = '<div class="card" style="border:2px solid var(--danger)"><h3>⚖️ حسم العدّات المتعارضة (' + num(conflicts.length) + ')</h3><p class="small mut">العدّ الرسمي للأصناف دي واقف فكميتها المعدودة بتبان فاضية في الجداول لحد الحسم. التسجيلات المختلفة معروضة جنب بعض — الرقم واسم اللي عدّ وتاريخ كل عدّة' + (canA ? ' — اختر الرقم الصح واعتمده فيبقى هو العدّ الرسمي.' : ' — بانتظار اعتماد المشرف أو المحاسب.') + '</p>';
+  conflicts.forEach(function(ci){
+    var recs = itemRecords(ci.id);
+    h += '<div style="border-top:1px solid var(--border);padding:10px 0"><b>' + esc(ci.name) + '</b> <span class="small mut" dir="ltr">' + esc(ci.sku || "") + '</span> <span class="small mut">· ' + esc((whById(ci.warehouse_id) || {}).name || "") + ' · دفتري ' + num(ci.book_qty) + ' ' + esc(ci.unit) + '</span>';
+    recs.forEach(function(r){
+      h += '<div class="rowflex" style="margin-top:6px;background:#fff7f7;border:1px solid #f3c2c2;border-radius:12px;padding:8px 10px"><span style="font-size:20px;font-weight:900">' + num(r.counted_qty) + ' ' + esc(ci.unit) + '</span><span class="small">سجّلها: ' + avatarHtmlByName(r.counted_by, 22) + ' <b>' + esc(r.counted_by) + '</b> · ' + (r.method === "weight" ? "بالوزن" : "يدوي") + ' · ' + fmtDT(r.created_at) + (r.diff_reason ? ' · سبب الفرق: ' + esc(r.diff_reason) : "") + '</span>' + (canA ? '<button type="button" class="btn" onclick="resolveConflict(' + ci.id + ',' + r.id + ')">✓ اعتماد هذا التسجيل (' + num(r.counted_qty) + ')</button>' : "") + '</div>';
+    });
+    if (canA) h += '<div style="margin-top:6px"><button type="button" class="danger-btn" onclick="rejectConflict(' + ci.id + ')">رفض الكل وإعادة العدّ</button></div>';
+    h += '</div>';
+  });
+  return h + '</div>';
+}
 
 var SHORTAGE_REASONS = [WRONG_ITEM_REASON, "صرف مرتين (دابل)", "إذن إضافة مشتريات لسه متوافقش عليه", "بضاعة اتصرفت وحركة الصرف لسه مفتوحة", "تلف", "سرقة", "خطأ تسجيل", "وحدة قياس غلط", "أخرى"];
 var SURPLUS_REASONS = [WRONG_ITEM_REASON, "بضاعة وصلت وحركة الإضافة لسه مفتوحة", "إضافة اتسجلت مرتين (دابل)", "خطأ تسجيل", "وحدة قياس غلط", "أخرى"];
@@ -2109,6 +2126,16 @@ async function submitCountPayload(it, p){
   }
   var recVals = { counted_qty: p.countedQty, counted_by: p.countedBy, method: p.method, weight_note: p.weightNote, diff_reason: p.diffReason, diff_counterpart_id: p.diffCounterpartId, diff_permit_no: p.diffPermitNo, diff_pending: p.diffPending };
   var existing = itemRecords(it.id);
+  if (!p.force && existing.length === 0 && it.counted_qty != null){
+    /* عدّ رسمي قديم بلا تسجيلات وراه (بيانات مزروعة في الديمو أو مستوردة): بيتحوّل لتسجيل أول قبل ما
+       العدّ الجديد يتسجل — مرآة سلوك السيرفر والتطبيق الكامل بالظبط (V29)، فالعدّ الجديد بيتحّد مع
+       العدّة القديمة لو اتطابقوا وبيعمل تعارض لو اختلفوا، بدل ما يبدّلها في صمت زي ما كان بيحصل في الديمو */
+    try {
+      await sbInsert("count_records", [{ company_id: S.company.id, item_id: it.id, counted_qty: Number(it.counted_qty), counted_by: it.counted_by || "", method: it.method || null, weight_note: it.weight_note || "", diff_reason: it.diff_reason || "", diff_counterpart_id: it.diff_counterpart_id || null, diff_permit_no: it.diff_permit_no || "", diff_pending: Number(it.diff_pending || 0), diff_photo_key: it.diff_photo_key || null, status: "active", created_at: it.counted_at || Date.now() }]);
+      await syncItemFromRecords(it.id);
+      existing = itemRecords(it.id);
+    } catch(e){}
+  }
   if (p.force){
     if (existing.length) await sbUpdate("count_records", { company_id: "eq." + S.company.id, item_id: "eq." + it.id, status: "neq.rejected" }, { status: "rejected" });
     var ins = { company_id: S.company.id, item_id: it.id, status: "active", diff_photo_key: photoKey || it.diff_photo_key || null, created_at: Date.now() };
@@ -2179,6 +2206,46 @@ function effectivePerms(rpRows){
   }
   out.manager.managePermissions = true;
   return out;
+}
+/* نسخة محلية من حالة الشركة (V29 — شغل الأوفلاين): كل تحميل ناجح من السيرفر بيحفظ نسخة كاملة على
+   الجهاز لكل شركة، فلو النت قطع أو التطبيق اتقفل واتفتح من غير نت بيفتح من النسخة دي — الأصناف تظهر
+   والعدّ يشتغل وبيتحفظ في قائمة انتظار المزامنة. أول دخول خالص للشركة لسه محتاج نت (تحقق الـ PIN
+   وتحميل البيانات أول مرة) — والنسخة بتتحدث مع كل تحميل ناجح بعد كده */
+var stateFromCache = false;
+var stateCacheSavedAt = 0;
+function saveStateCacheS(){
+  try {
+    if (!S || !S.company || LOCAL_DEMO || adminMode) return;
+    var snap = { savedAt: Date.now(), company: S.company, warehouses: S.warehouses, members: S.members, items: S.items, assets: S.assets, issues: S.issues, baselines: S.baselines, attendance: S.attendance, signatures: S.signatures, identifyRequests: S.identifyRequests, countRecords: S.countRecords, notices: S.notices, helpRequests: S.helpRequests, permissions: S.permissions, paused: S.paused, pauseReason: S.pauseReason, pausedAt: S.pausedAt, helpRecipients: S.helpRecipients, divisions: S.divisions, invoices: S.invoices, auditLog: S.auditLog };
+    localStorage.setItem("inv-state-cache-" + S.company.id, JSON.stringify(snap));
+    localStorage.setItem("inv-state-cache-code-" + String(S.company.code || "").toUpperCase(), String(S.company.id));
+  } catch(e){}
+}
+function loadStateCacheByCodeS(code){
+  try {
+    var id = localStorage.getItem("inv-state-cache-code-" + String(code || "").toUpperCase());
+    if (!id) return null;
+    var raw = localStorage.getItem("inv-state-cache-" + id);
+    if (!raw) return null;
+    var p = JSON.parse(raw);
+    if (!p || !p.company || !Array.isArray(p.items)) return null;
+    return p;
+  } catch(e){ return null; }
+}
+function applyStateCacheS(p){
+  S = { company: p.company };
+  S.warehouses = p.warehouses || []; S.members = p.members || []; S.items = p.items || []; S.assets = p.assets || [];
+  S.issues = p.issues || []; S.baselines = p.baselines || []; S.attendance = p.attendance || []; S.signatures = p.signatures || [];
+  S.identifyRequests = p.identifyRequests || []; S.countRecords = p.countRecords || []; S.notices = p.notices || [];
+  S.helpRequests = p.helpRequests || []; S.permissions = p.permissions || {}; S.paused = !!p.paused;
+  S.pauseReason = p.pauseReason || ""; S.pausedAt = p.pausedAt || null; S.helpRecipients = p.helpRecipients || [];
+  S.divisions = p.divisions || []; S.invoices = p.invoices || []; S.auditLog = p.auditLog || [];
+  S.members.forEach(function(m){ if (m.photoUrl == null) m.photoUrl = ""; });
+  S.signatures.forEach(function(s){ if (s.sigUrl == null) s.sigUrl = ""; });
+  stateFromCache = true; stateCacheSavedAt = p.savedAt || 0;
+  me = null;
+  if (myName) { var f = S.members.find(function(m){ return m.name === myName && m.status === "approved"; }); if (f) me = f; }
+  loadQueue();
 }
 async function loadState(){
   var cid = S.company.id;
@@ -2283,6 +2350,8 @@ async function loadState(){
     S.auditLog = await sbSelect("audit_log", { select: "*", company_id: "eq." + cid, order: "id.desc", limit: "200" });
     auditDenied = false;
   } catch(e){ S.auditLog = []; auditDenied = true; }
+  stateFromCache = false;
+  saveStateCacheS();
   maybeAutoBackup();
 }
 async function refresh(keepMsg){
@@ -3328,11 +3397,12 @@ function adminBuildMe(){
 /* علامة دخول الأدمن في sessionStorage (V24): معرّف الشركة + الدور والعضو المختارين، لا كلمة سر — تموت مع إغلاق التبويب */
 function adminSessionSave(){ try { sessionStorage.setItem("inv-admin-company", String(adminCompanyId)); sessionStorage.setItem("inv-admin-entry", JSON.stringify({ role: adminRole || "", memberId: adminMemberId || 0 })); } catch(e){} }
 function adminSessionClear(){ try { sessionStorage.removeItem("inv-admin-company"); sessionStorage.removeItem("inv-admin-entry"); } catch(e){} }
-/* هوية جلسة المستخدم بعد PIN ناجح (V25 — بقاء الجلسة بعد الريفريش): sessionStorage فقط — تموت بإغلاق التبويب، ولا تُستخدم من تبويب جديد */
+/* هوية جلسة المستخدم بعد PIN ناجح (V25 — بقاء الجلسة بعد الريفريش، واتمددت في V29.1 لبقاء الجلسة بعد قفل التطبيق): الاسم فقط — الـ PIN نفسه لا يُحفظ أبدًا — بيتحفظ في sessionStorage لجلسة التبويب الحالية وفي localStorage كمان فتفضل الجلسة بعد قفل التبويب أو التطبيق وإعادة فتحه ويدخل العضو على شركته على طول من غير كود ولا PIN. الاستعادة لا تدخل إلا بعضو معتمد: loadState بيثبّت me من الأعضاء المعتمدين بس، ولو العضو اتوقف أو اتمسح بتفشل الاستعادة بهدوء وترجع شاشة الاختيار + PIN. تسجيل الخروج وتبديل المستخدم بيمسحوا النسختين معًا */
 var SESSION_USER_KEY = "inv-session-user";
-function sessionUserSave(name){ try { sessionStorage.setItem(SESSION_USER_KEY, name); } catch(e){} }
-function sessionUserLoad(){ try { return sessionStorage.getItem(SESSION_USER_KEY) || ""; } catch(e){ return ""; } }
-function sessionUserClear(){ try { sessionStorage.removeItem(SESSION_USER_KEY); } catch(e){} }
+var SESSION_USER_LS_KEY = "inv-session-user-persist";
+function sessionUserSave(name){ try { sessionStorage.setItem(SESSION_USER_KEY, name); } catch(e){} try { localStorage.setItem(SESSION_USER_LS_KEY, name); } catch(e){} }
+function sessionUserLoad(){ try { var s = sessionStorage.getItem(SESSION_USER_KEY); if (s) return s; } catch(e){} try { return localStorage.getItem(SESSION_USER_LS_KEY) || ""; } catch(e){ return ""; } }
+function sessionUserClear(){ try { sessionStorage.removeItem(SESSION_USER_KEY); } catch(e){} try { localStorage.removeItem(SESSION_USER_LS_KEY); } catch(e){} }
 /* «حفظ بيانات الدخول» (V25): opt-in فقط — كلمة السر / الـ PIN + اسم المستخدم والشركة في localStorage على هذا الجهاز، مع تحذير بعدم تعليمها على جهاز مشترك */
 var REMEMBER_KEY = "inv-remembered-login";
 var rememberAutoTried = false;
@@ -3983,6 +4053,7 @@ function popupRejectMember(id){
 function tickerItems(){
   var out = [];
   if (!S) return out;
+  if (stateFromCache) out.push("📴 شغال من نسخة الأصناف المحفوظة على الجهاز" + (stateCacheSavedAt ? " (آخر تحديث " + fmtDT(stateCacheSavedAt) + ")" : "") + " — العدّ يتحفظ على الجهاز ويتزامن أول ما النت يرجع");
   if (!onlineNow) out.push("🔴 غير متصل الآن — العدّ يُحفظ على الجهاز (" + num(queue.length) + " بانتظار المزامنة)");
   else if (queue.length) out.push("⏳ " + num(queue.length) + " عدّ محفوظ محليًا بانتظار المزامنة — هيتزامن تلقائيًا");
   var active = S.warehouses.find(function(w){ return w.status === "active"; });
@@ -4865,6 +4936,7 @@ function goldHomeHtml(){
   h += goldProgressCard(items);
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
   if (conflicts.length) h += '<div class="err">⚖️ فيه ' + conflicts.length + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+  if (conflicts.length) h += conflictsHtml(conflicts);
   if (isGoldSupervisor()){
     h += '<div class="card"><h3>👥 تقدم العدّادين</h3>' + S.members.filter(function(m){ return m.status === "approved" && memberEffPerms(m).count; }).map(function(m){
       var mine = items.filter(function(i){ return i.assigned_to === m.name; });
@@ -4916,6 +4988,7 @@ function homeHtml(){
     '<div class="kpi"><b>' + openIssues.length + '</b><span>مشكلات طوارئ مفتوحة</span></div></div>';
   if (showMoney) h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b>' + money(totBookVal) + '</b><span>القيمة الدفترية للمخزون</span></div><div class="kpi"><b>' + money(totCountVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + money(totCountVal - items.filter(function(i){ return i.counted_qty != null; }).reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) + '</b><span>صافي فرق المعدود عن دفتريه</span></div></div>';
   if (conflicts.length) h += '<div class="err">⚖️ فيه ' + conflicts.length + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+  if (conflicts.length) h += conflictsHtml(conflicts);
   if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + pendingN + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
   if (active){
     var st = whStats(active.id);
@@ -6587,6 +6660,8 @@ function renderCountList(){
   /* إخفاء الأصناف اللي بصفر من القايمة (اختيار العدّاد من زرار التبديل): اللي اتعدّ منها بيظهر دايمًا، والبحث بيلاقيها في كل الأحوال */
   var zeroHidden = 0;
   if (!showZeroItems){ var beforeZero = items.length; items = items.filter(function(i){ return Number(i.book_qty) !== 0 || i.counted_qty != null; }); zeroHidden = beforeZero - items.length; }
+  /* الصنف اللي لسه متسجّل دلوقتي بيتصدّر القايمة (V29) عشان العدّاد يشوف عدّته قدّامه بدل ما ينزل آخر القايمة — وباقي الترتيب زي ما هو */
+  if (lastSavedCount && lastSavedCount.itemId){ var liS = -1; for (var lix = 0; lix < items.length; lix++) if (items[lix].id === lastSavedCount.itemId) { liS = lix; break; } if (liS > 0){ var mvS = items.splice(liS, 1)[0]; items.unshift(mvS); } }
   var zeroNote = zeroHidden ? '<p class="small mut" style="margin:0 0 8px">🙈 فيه ' + num(zeroHidden) + ' صنف رصيده الدفتري صفر مخفي من القايمة — فعّل «إظهار الأصناف اللي بصفر» عشان تشوفهم هنا، أو دور عليهم بالبحث فوق وهتلاقيهم وتقدر تعدّهم عادي.</p>' : "";
   box.innerHTML = zeroNote + (items.length ? items.slice(0, 250).map(function(i){
     var d = i.counted_qty != null ? Number(i.counted_qty) - Number(i.book_qty) : null;
@@ -6618,7 +6693,7 @@ function countFormHtml(abc){
   var conflict = itemHasConflict(it);
   h += '<div class="rowflex"><b style="font-size:18px">' + esc(it.name) + '</b> <span class="small mut" dir="ltr">' + esc(it.sku) + '</span>' + (abc[it.id] ? ' <span class="chip grey">فئة ' + abc[it.id] + '</span>' : "") + '<span class="spacer"></span><button type="button" class="ghost" onclick="selItemId=null;render()">✖ إغلاق</button></div>';
   if (it.photo_blob_key) h += '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="max-height:130px;border-radius:12px;margin:8px 0" />';
-  h += '<div class="grid g2" style="margin:10px 0"><div class="kpi"><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b><span>الكمية الدفترية</span></div><div class="kpi"><b>' + (it.counted_qty != null ? num(it.counted_qty) + ' ' + esc(it.unit) : "—") + '</b><span>المعدود حتى الآن' + (it.counted_by ? ' — ' + esc(it.counted_by) : "") + '</span></div></div>';
+  h += '<div class="grid g2" style="margin:10px 0"><div class="kpi"><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b><span>الكمية الدفترية</span></div><div class="kpi"><b>' + (it.counted_qty != null ? num(it.counted_qty) + ' ' + esc(it.unit) : "—") + '</b><span>المعدود حتى الآن' + (it.counted_by ? ' — ' + esc(it.counted_by) : "") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : "") + '</span></div></div>';
   if (isGoldCompany()){
     var gm0 = goldNormMaterial(it.metal_type || "ذهب");
     var goldInfo = goldIsDiamond(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.carat_weight || 0)) + ' قيراط</b>' + (Number(it.stone_count) > 0 ? ' · ' + num(Number(it.stone_count)) + ' حجر' : '') + (it.certificate ? ' · شهادة ' + esc(it.certificate) : '')) : goldIsGram(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.weight_book_g || 0)) + ' جم</b> · الصافي الدفتري: <b>' + num(goldNet(it, false) || 0) + ' جم</b>' + (Number(it.stone_weight_g) > 0 ? ' · وزن الحجر: ' + num(Number(it.stone_weight_g)) + ' جم' : '')) : 'العدّ بالقطعة — سعر القطعة مسجل.';
@@ -6633,6 +6708,7 @@ function countFormHtml(abc){
   if (hasPerm("manageItems")) h += '<div style="margin:8px 0;border:1px dashed var(--border);border-radius:12px;padding:10px"><label class="lbl" for="cf-barcode">🏷 الباركود — مسحه في العدّ بيفتح الصنف على طول</label><div class="rowflex"><input id="cf-barcode" class="inp" dir="ltr" style="flex:1;min-width:170px" value="' + esc(it.barcode || "") + '" placeholder="اكتب أو الصق الباركود…" /><button type="button" class="ghost" onclick="saveItemBarcode(' + it.id + ')">حفظ الباركود</button></div><p class="small mut" style="margin:4px 0">كل باركود بيتربط بصنف واحد بس في الشركة — لو مربوط بصنف تاني الحفظ هيترفض باسم الصنف التاني. سيبه فاضي واحفظ لو عايز تشيل الربط.</p></div>';
   if (conflict) h += '<div class="err">⚖️ فيه تسجيلات عدّ متعارضة على الصنف ده — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب:<br>' + recs.map(function(r){ return '• ' + avatarHtmlByName(r.counted_by, 22) + ' ' + esc(r.counted_by) + ': <b>' + num(r.counted_qty) + '</b> ' + esc(it.unit) + ' (' + fmtDT(r.created_at) + ')' + (canApproveCount() ? ' <button type="button" class="ghost" onclick="resolveConflict(' + it.id + ',' + r.id + ')">اعتماد ده</button>' : ""); }).join("<br>") + (canApproveCount() ? '<br><button type="button" class="danger-btn" style="margin-top:8px" onclick="rejectConflict(' + it.id + ')">رفض الكل وإعادة العدّ</button>' : "") + '</div>';
   else if (recs.length > 1) h += '<p class="okmsg">🤝 ' + recs.length + ' تسجيلات متفقة على نفس الكمية — العدّ موحّد رسميًا.</p>';
+  if (it.counted_qty != null && !conflict) h += '<div class="warnmsg">⚠️ الصنف ده اتعدّ قبل كده: <b>' + num(it.counted_qty) + ' ' + esc(it.unit) + '</b> — عدّه ' + esc(it.counted_by || "—") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : '') + ' (الدفتري ' + num(it.book_qty) + ' ' + esc(it.unit) + ')<br>الرقم اللي هتكتبه تحت معناه إيه؟ اختر قبل ما تحفظ:<div class="rowflex" style="margin-top:8px"><button type="button" id="cm-add" class="' + (countEntryMode === "add" ? "btn" : "ghost") + '" onclick="setCountMode(\'add\')">➕ إضافة للعدّة الحالية</button><button type="button" id="cm-total" class="' + (countEntryMode === "total" ? "btn" : "ghost") + '" onclick="setCountMode(\'total\')">✏️ تعديل الإجمالي</button></div><p id="cm-preview" class="small" style="font-weight:700;margin-top:6px"></p></div>';
   if (!hasPerm("count")){ h += '<p class="warnmsg">👀 دورك (' + esc(me ? rolesLabel(me) : "") + ') يقدر يشوف الصنف وعدّاته بس — تسجيل العدّ محتاج صلاحية «العدّ».</p></div>'; return h; }
   if (!canCountItem(it)){ h += '<p class="warnmsg">🔒 الصنف ده مش في نطاق عدّك' + (it.assigned_to ? ' — مُسند لـ«' + esc(it.assigned_to) + '»' : "") + (isStorekeeperScoped(me) ? ' — خارج مخزنك المُسند إليك' : "") + '.</p></div>'; return h; }
   if (S.paused){ h += '<p class="warnmsg">⏸️ الجرد متوقف مؤقتًا — التسجيل مقفول لحد الاستئناف.</p></div>'; return h; }
@@ -6666,6 +6742,32 @@ function countFormHtml(abc){
 /* طريقة العدّ بتفضل على آخر وضع استخدمه العدّاد (محفوظة على الجهاز) — مش بترجع لليدوي بعد كل حفظ أو تنقّل بين الأصناف */
 var countMethod = "manual";
 try { countMethod = localStorage.getItem("inv-count-method") === "weight" ? "weight" : "manual"; } catch(e){}
+/* وضع تسجيل عدّ صنف متعدود (V29): «إضافة» بتجمع المكتوب على العدّة الحالية و«تعديل الإجمالي» بيستبدلها —
+   والاتنين بيعدّوا على تأكيد صريح قبل الحفظ (recountOk بيتصدّق مرة واحدة من نافذة التأكيد) */
+var countEntryMode = "add";
+var recountOk = false;
+var pendingForceFlag = false;
+function setCountMode(m){
+  countEntryMode = m;
+  var a = $("cm-add"), t2 = $("cm-total");
+  if (a) a.className = m === "add" ? "btn" : "ghost";
+  if (t2) t2.className = m === "total" ? "btn" : "ghost";
+  countPending();
+}
+function effectiveCountQty(it, raw){
+  if (raw == null) return null;
+  if (!it || it.counted_qty == null || itemHasConflict(it)) return raw;
+  return countEntryMode === "add" ? Number(it.counted_qty) + raw : raw;
+}
+function openRecountConfirm(it, q, raw, asForce){
+  var half = q < Number(it.counted_qty) / 2;
+  var expl = countEntryMode === "add"
+    ? 'وضع «إضافة للعدّة الحالية»: كتبت ' + num(raw) + ' ' + esc(it.unit) + ' زيادة، فالإجمالي الرسمي هيبقى ' + num(q) + ' ' + esc(it.unit) + ' (الدفتري ' + num(it.book_qty) + ')' + (q === Number(it.book_qty) ? ' — مطابق للدفتري والعجز صفر ✅' : '') + '.'
+    : asForce
+      ? 'وضع «تعديل الإجمالي»: الإجمالي الرسمي هيبقى ' + num(q) + ' ' + esc(it.unit) + ' بدل ' + num(it.counted_qty) + ' (الدفتري ' + num(it.book_qty) + ').'
+      : 'عدّك هيتسجل كعدّ مستقل باسمك وبيتقارن بالعدّة الحالية (' + num(it.counted_qty) + ' — عدّها ' + esc(it.counted_by || "—") + '): لو الرقمان اتطابقوا هيتوحّدوا باسمكما، ولو اختلفوا الصنف هيدخل تعارض لحد اعتماد المشرف أو المحاسب.';
+  openModal('<h3 style="margin-top:0">⚠️ تأكيد التسجيل</h3><p style="font-size:16px"><b>الصنف ده اتعدّ قبل كده ' + num(it.counted_qty) + ' — متأكد إنك عايز تسجّل ' + num(q) + '؟</b></p><p class="mut">' + expl + '</p>' + (half ? '<p class="err">🛑 الرقم الجديد (' + num(q) + ') أقل من نصف العدّة الحالية (' + num(it.counted_qty) + ') — لو قصدك تضيف كمية صغيرة لقيتها، ارجع واختر «إضافة للعدّة الحالية» بدل «تعديل الإجمالي».</p>' : '') + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="recountOk=true;pendingForceFlag=' + (asForce ? "true" : "false") + ';closeModal();saveCount(false)">نعم، سجّل ' + num(q) + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء — رجوع للنموذج</button></div>');
+}
 function setMethod(m){
   countMethod = m;
   try { localStorage.setItem("inv-count-method", m); } catch(e){}
@@ -6698,8 +6800,11 @@ function countPending(){
   var live = $("c-live"), varBox = $("c-var");
   if (!live || !varBox) return;
   var remindEl = $("c-photo-remind");
-  if (q == null){ live.textContent = countMethod === "weight" ? "⚖️ اكتب الوزن الكلي القائم (كجم) ووزن الوحدة (كجم) وهيظهر العدد المحسوب والفرق هنا على طول." : ""; varBox.style.display = "none"; if (remindEl) remindEl.style.display = "none"; return; }
-  var d = q - Number(it.book_qty);
+  var prevEl = $("cm-preview");
+  if (q == null){ live.textContent = countMethod === "weight" ? "⚖️ اكتب الوزن الكلي القائم (كجم) ووزن الوحدة (كجم) وهيظهر العدد المحسوب والفرق هنا على طول." : ""; varBox.style.display = "none"; if (remindEl) remindEl.style.display = "none"; if (prevEl) prevEl.textContent = countEntryMode === "add" ? "«إضافة»: الرقم اللي هتكتبه هيتجمع على العدّة الحالية — مثال: عدّة ٩٩٥٠ + إضافة ٥٠ = إجمالي ١٠٠٠٠." : "«تعديل الإجمالي»: الرقم اللي هتكتبه هو الإجمالي النهائي الجديد بدل العدّة الحالية."; return; }
+  var qEff = effectiveCountQty(it, q);
+  if (prevEl) prevEl.innerHTML = countEntryMode === "add" ? "«إضافة»: " + num(it.counted_qty) + " + " + num(q) + " = <b>الإجمالي اللي هيتسجل " + num(qEff) + " " + esc(it.unit) + "</b>" + (qEff === Number(it.book_qty) ? " — مطابق للدفتري، العجز صفر ✅" : "") : "«تعديل الإجمالي»: <b>اللي هيتسجل " + num(qEff) + " " + esc(it.unit) + "</b> بدل العدّة الحالية " + num(it.counted_qty) + " " + esc(it.unit);
+  var d = qEff - Number(it.book_qty);
   var gd = goldPendingDiff(it);
   /* العدد المحسوب من الوزن ظاهر أثناء الكتابة على طول، وجنبه الفرق عن الدفتري لحظيًا في الوضعين */
   var calc = countMethod === "weight" ? "🧮 العدد المحسوب: <b>" + num(q) + " " + esc(it.unit) + "</b> · " : "";
@@ -6750,8 +6855,14 @@ async function syncItemFromRecords(itemId){
 }
 async function saveCount(force){
   var it = selItemId ? itemById(selItemId) : null; if (!it) return;
-  var q = pendingQty();
-  if (q == null || q < 0) { setMsg(errMsg(new Error(countMethod === "weight" ? "كمّل بيانات الوزن (الكلي ووزن الوحدة) عشان يتحسب العدد" : "اكتب الكمية المعدودة الأول"))); return; }
+  var rawQ = pendingQty();
+  if (rawQ == null || rawQ < 0) { setMsg(errMsg(new Error(countMethod === "weight" ? "كمّل بيانات الوزن (الكلي ووزن الوحدة) عشان يتحسب العدد" : "اكتب الكمية المعدودة الأول"))); return; }
+  /* V29: الرقم المكتوب بيتحوّل للإجمالي الفعلي حسب وضع «إضافة/تعديل الإجمالي» — وكل التحققات تحت على الإجمالي ده */
+  var countedBefore = it.counted_qty != null && !itemHasConflict(it);
+  var q = countedBefore ? effectiveCountQty(it, rawQ) : rawQ;
+  var recsB = countedBefore ? itemRecords(it.id) : [];
+  var mineOnlyB = recsB.length ? recsB.every(function(r){ return r.counted_by === (me ? me.name : ""); }) : (countedBefore && it.counted_by === (me ? me.name : ""));
+  var asForce = !!force || pendingForceFlag || (countedBefore && (countEntryMode === "add" || mineOnlyB));
   var recorder = me ? me.name : "";
   var goldDiff = goldPendingDiff(it);
   var hasDiff = q !== Number(it.book_qty) || goldDiff !== 0;
@@ -6787,15 +6898,18 @@ async function saveCount(force){
   var shortageNoPhoto = hasDiff && dirVal2 < 0 && !photoFile && !priorPhoto;
   var surplusNoPhoto = hasDiff && dirVal2 > 0 && !photoFile && !priorPhoto;
   var weightNote = "";
-  if (countMethod === "weight") weightNote = "وزن كلي " + val("c-wtotal") + " كجم − تارة " + (val("c-wtare") || 0) + " ÷ وزن وحدة " + val("c-wunit") + " كجم = " + q + " " + it.unit;
+  if (countMethod === "weight") weightNote = "وزن كلي " + val("c-wtotal") + " كجم − تارة " + (val("c-wtare") || 0) + " ÷ وزن وحدة " + val("c-wunit") + " كجم = " + rawQ + " " + it.unit;
   if (isGoldCompany()){
     var gwv = val("c-gweight"), gcv = val("c-gcarat");
     if (gwv !== "" && gwv != null) weightNote = (weightNote ? weightNote + " · " : "") + "وزن معدود " + gwv + " جم (دفتري " + num(Number(it.weight_book_g || 0)) + " جم)";
     if (gcv !== "" && gcv != null) weightNote = (weightNote ? weightNote + " · " : "") + "قيراط معدود " + gcv + " (دفتري " + num(Number(it.carat_weight || 0)) + " قيراط)";
   }
   /* حمولة العدّ بنفس شكل قائمة المزامنة المحلية — عشان نفس العدّ يقدر يتحفظ على الجهاز لو النت قطع ويتزامن بعدين من غير ما يتغير أي حاجة فيه */
-  var payload = { itemId: it.id, countedQty: q, countedBy: recorder, method: countMethod, weightNote: weightNote, diffReason: storedReason, reasonCode: reasonCode, diffCounterpartId: counterpartId, diffPermitNo: permitNo, diffPending: pending, diffBarcode: diffScannedBarcode || "", force: !!force, photo: null, queuedAt: new Date().toISOString() };
+  var payload = { itemId: it.id, countedQty: q, countedBy: recorder, method: countMethod, weightNote: weightNote, diffReason: storedReason, reasonCode: reasonCode, diffCounterpartId: counterpartId, diffPermitNo: permitNo, diffPending: pending, diffBarcode: diffScannedBarcode || "", force: asForce, photo: null, queuedAt: new Date().toISOString() };
   if (photoFile){ try { payload.photo = await fileToBase64(photoFile); } catch(e){ payload.photo = null; } }
+  /* V29: أي حفظ على صنف متعدود بيقف عند تأكيد صريح الأول — النموذج نفسه سليم تحت النافذة، والتأكيد بيرجع يكمل نفس الحفظ */
+  if (countedBefore && !recountOk) { openRecountConfirm(it, q, rawQ, asForce); return; }
+  recountOk = false; pendingForceFlag = false;
   if (!onlineNow) { enqueueCount(payload); afterQueuedSave(it, payload); return; }
   try {
     var outcome = await submitCountPayload(it, payload);
@@ -7406,6 +7520,8 @@ function reportsHtml(){
   if (bt === "gold") modes.push(["gold", "💍 تقرير الذهب والفضة"]);
   var pend = scopedItems().filter(function(i){ return Number(i.diff_pending) === 1; });
   var h = divisionFilterHtml();
+  var confR = scopedItems().filter(function(i){ return itemHasConflict(i); });
+  if (confR.length) h += conflictsHtml(confR);
   if (pend.length){
     h += '<div class="card" style="border-color:var(--warn)"><h3>⏳ فروقات معلّقة (' + pend.length + ') — مستنية إقفال إذن/حركة</h3>' + pend.map(function(i){
       return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + ' · دفتري ' + num(i.book_qty) + ' / معدود ' + num(i.counted_qty) + ' · ' + esc(i.diff_reason) + ' · إذن: ' + esc(i.diff_permit_no) + ' · عدّه ' + esc(i.counted_by) + '</span></div><button type="button" class="btn" onclick="resolvePending(' + i.id + ')">✅ الإذن اتقفل — إقفال الفرق</button><button type="button" class="ghost" onclick="declinePending(' + i.id + ')">لسه مفتوح</button></div>';
@@ -10841,11 +10957,12 @@ async function boot(){
   if (companyCode){
     /* استرجاع جلسة شركة محفوظة على الجهاز: شاشة التحميل بهوية التطبيق لحد ما بياناتها تجهز */
     showLoader("data");
+    var restoredFromCache = false;
     try {
       var rows = await sbSelect("companies", { select: "*", code: "eq." + companyCode });
       if (rows[0] && Number(rows[0].active) === 1){
         S = { company: rows[0] };
-        /* بقاء الجلسة بعد الريفريش (V25): هوية الجلسة في sessionStorage فقط (تموت بإغلاق التبويب) — إن وُجدت نستعيد myName ونترك loadState يثبّت me فقط إن كان العضو ما زال معتمداً؛ بلا جلسة يبقى سلوك V21: شاشة اختيار + PIN إلزامية */
+        /* بقاء الجلسة (V25 + V29.1): هوية الجلسة محفوظة على الجهاز (sessionStorage + localStorage) فتفضل بعد قفل التبويب أو التطبيق — إن وُجدت نستعيد myName ونترك loadState يثبّت me فقط إن كان العضو ما زال معتمداً، ولو اتوقف أو اتمسح بتتمسح الهوية المحفوظة وبيرجع سلوك V21: شاشة اختيار + PIN إلزامية */
         var sessName = sessionUserLoad();
         if (sessName) {
           myName = sessName;
@@ -10858,8 +10975,23 @@ async function boot(){
         renderPicker();
         return;
       }
-    } catch(e){}
-    companyCode = "";
+    } catch(e){
+      /* مفيش نت أو السيرفر مش بيرد: لو فيه نسخة محلية محفوظة للشركة دي على الجهاز بنفتح منها (V29) —
+         الأصناف تظهر والعدّ يشتغل وبيتحفظ في قائمة المزامنة، ولو فيه جلسة مستخدم محفوظة بندخل بيها على طول */
+      var cacheP = loadStateCacheByCodeS(companyCode);
+      if (cacheP && Number(cacheP.company.active) === 1){
+        restoredFromCache = true;
+        S = { company: cacheP.company };
+        var sessNameC = sessionUserLoad();
+        if (sessNameC) myName = sessNameC;
+        applyStateCacheS(cacheP);
+        if (me) { applyLastTab(); render(); return; }
+        if (sessNameC) { myName = ""; me = null; }
+        renderPicker();
+        return;
+      }
+    }
+    if (!restoredFromCache) companyCode = "";
   }
   renderGate("");
 }
