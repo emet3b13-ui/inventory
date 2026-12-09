@@ -343,6 +343,10 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
 .loader-dots span{animation:loader-dot-blink 1.2s ease-in-out infinite}
 .loader-dots span:nth-child(2){animation-delay:.2s}
 .loader-dots span:nth-child(3){animation-delay:.4s}
+.app-loader{position:relative}
+.loader-mute{position:absolute;top:14px;inset-inline-end:14px;z-index:6;width:44px;height:44px;border-radius:999px;border:1px solid var(--border);background:#fff;font-size:20px;line-height:1;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px rgba(29,39,51,.12)}
+#push-prompt{position:fixed;bottom:7.5rem;inset-inline-end:12px;z-index:76;max-width:min(92vw,380px)}
+#push-prompt:empty{display:none}
 @media (prefers-reduced-motion: reduce){
   .loader-logo,.loader-boxes span,.loader-bar span,.loader-dots span,#boot-splash .boot-logo{animation:none}
   .loader-boxes span{background:var(--accent)}
@@ -351,8 +355,9 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
 </style>
 </head>
 <body>
-<div id="app"><div id="boot-splash" role="status" aria-label="جارٍ تحميل التطبيق…"><div class="boot-box"><svg class="boot-logo" width="104" height="104" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="#c2410c" /><path d="M34 20 h32 v15 l-16 5.5 L34 35 Z" fill="#ffffff" /><path d="M42.5 28.5 l5.5 5.5 L58 24" fill="none" stroke="#c2410c" stroke-width="4" stroke-linecap="square" /><path d="M27 46 l23 6 23-6 v15 l-23 6 -23-6 Z" fill="#ffffff" /><path d="M21 69 l29 7.5 L79 69 v13.5 L50 90 21 82.5 Z" fill="#ffffff" /></svg><div class="boot-name" dir="ltr">Inventory</div><div class="boot-sub">جارٍ تحميل التطبيق…</div><div class="loader-bar" dir="ltr" aria-hidden="true"><span></span></div></div></div></div>
+<div id="app"><div id="boot-splash" role="status" aria-label="جارٍ تحميل التطبيق…"><div class="boot-box"><svg class="boot-logo" width="104" height="104" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="#c2410c" /><path d="M34 20 h32 v15 l-16 5.5 L34 35 Z" fill="#ffffff" /><path d="M42.5 28.5 l5.5 5.5 L58 24" fill="none" stroke="#c2410c" stroke-width="4" stroke-linecap="square" /><path d="M27 46 l23 6 23-6 v15 l-23 6 -23-6 Z" fill="#ffffff" /><path d="M21 69 l29 7.5 L79 69 v13.5 L50 90 21 82.5 Z" fill="#ffffff" /></svg><div class="boot-name" dir="ltr">Inventory</div><div class="boot-sub">جارٍ تحميل التطبيق…</div><div class="loader-bar" dir="ltr" aria-hidden="true"><span></span></div></div><button type="button" class="loader-mute" onclick="toggleSoundMuteS()" aria-label="كتم الصوت" aria-pressed="false" title="كتم الصوت">🔊</button></div></div>
 <div id="modal-root"></div>
+<div id="push-prompt"></div>
 <div id="support-root"></div>
 <div id="popups" class="popups"></div>
 <div class="wm">تطوير: <b>Mahmoud Elalfy</b> · التواصل من شات الدعم الفني 💬</div>
@@ -1296,6 +1301,27 @@ var EN = {
   "مفيش إعلانات لسه — دوس «المزيد» تضيف أول إعلان": "No ads yet — tap “More” to add the first ad",
   "مفيش محادثات محوّلة لسه": "No escalated conversations yet",
   "حزمة النشر الكاملة وخطوات النشر وروابط المشروع والريبو — دوس «المزيد» لعرض ملفات التنزيل والخطوات.": "The full deploy package, deploy steps and the project/repo links — tap “More” to view the downloads and steps.",
+  "كتم الصوت": "Mute sound",
+  "تشغيل الصوت": "Unmute sound",
+  "🔊 الأصوات": "🔊 Sounds",
+  "الصوت (المفتاح الرئيسي)": "Sound (master switch)",
+  "نغمة الدخول — نغمة هادية قصيرة بعد نجاح الدخول بالرقم السري (PIN)": "Login chime — a short calm tone after a successful PIN sign-in",
+  "صوت الإشعارات — نمط مميز مختلف عن نغمة الدخول لما يوصل إشعار جديد": "Notification sound — a distinctive pattern, different from the login chime, when a new notification arrives",
+  "🔊 تجربة نغمة الدخول": "🔊 Try the login chime",
+  "🔔 تجربة صوت الإشعارات": "🔔 Try the notification sound",
+  "الأصوات بتتولد بالكود (Web Audio) من غير ملفات، ومبتطلعش غير بعد تفاعل منك — ومفيش أي صوت على شاشة التحميل في أول فتحة. التفضيلات دي على الجهاز ده بس.": "Sounds are generated in code (Web Audio) with no files, and only play after you interact — nothing plays on the loading screen at first open. These preferences live on this device only.",
+  "🔔 إشعارات الدفع (والتطبيق مقفول)": "🔔 Push notifications (app closed)",
+  "🔕 الدفع غير مفعّل — ضيف مفاتيح OneSignal": "🔕 Push is off — add your OneSignal keys",
+  "الإشعارات العادية جوه التطبيق شغالة زي ما هي — الدفع (وصول الإشعار والتطبيق مقفول) بيحتاج ضبط OneSignal من صاحب التطبيق الأول.": "In-app notifications work as usual — push (alerts while the app is closed) needs the app owner to set up OneSignal first.",
+  "✅ إشعارات الدفع مفعّلة على الجهاز ده — التنبيهات المهمة هتوصلك حتى والتطبيق مقفول.": "✅ Push notifications are on for this device — important alerts will reach you even with the app closed.",
+  "الدفع مهيأ من صاحب التطبيق ولسه متفعلش على الجهاز ده — فعّله عشان توصلك التنبيهات المهمة (تذكير العدّ، طلبات الاعتماد، رسائل المشرف) حتى والتطبيق مقفول.": "Push is set up by the app owner but not enabled on this device yet — enable it so important alerts (count reminders, approval requests, supervisor messages) reach you even with the app closed.",
+  "🔔 تفعيل إشعارات الدفع": "🔔 Enable push notifications",
+  "🔔 فعّل إشعارات الدفع": "🔔 Turn on push notifications",
+  "عشان توصلك التنبيهات المهمة حتى والتطبيق مقفول: تذكير قبل العدّ، طلبات اعتماد التقارير، ورسائل المشرف.": "So important alerts reach you even with the app closed: count reminders, report approval requests, and supervisor messages.",
+  "مش دلوقتي": "Not now",
+  "🔔 إشعارات الدفع (OneSignal)": "🔔 Push notifications (OneSignal)",
+  "حفظ الـ App ID": "Save the App ID",
+  "إيقاف الدفع": "Turn push off",
 };
 function translateDom(){
   if (!langIsEn()) return;
@@ -2253,6 +2279,8 @@ async function notifyMember(targetName, icon, text, tone){
   var name = String(targetName || "").trim();
   if (!name || !S) return;
   try { await sbInsert("notices", [{ company_id: S.company.id, target_name: name, icon: icon || "🔔", text: text, tone: tone || "info", created_at: Date.now() }]); } catch(e){}
+  /* نفس الإشعار كدفع (OneSignal) لو العضو مشترك والدفع مهيأ — رسائل المشرف وقرارات الاعتماد توصله حتى والتطبيق مقفول */
+  pushSendS({ memberNames: [name], title: (icon || "🔔") + " " + S.company.name, body: text, url: "./?push=home" });
 }
 
 /* ---------- تحميل حالة الشركة من Supabase ---------- */
@@ -3231,6 +3259,7 @@ async function enterDemo(btype){
     myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){}
     await seedDemo();
     await loadState();
+    playLoginChimeS();
     render();
     setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
   } catch(e){ LOCAL_DEMO = false; companyCode = ""; S = null; renderGate(errMsg(e)); }
@@ -3712,7 +3741,7 @@ function showLoader(kind){
     '<p class="loader-sub">' + esc(base) + '<span class="loader-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></p>' +
     '<div class="loader-boxes" aria-hidden="true"><span></span><span></span><span></span></div>' +
     '<div class="loader-bar" dir="ltr" aria-hidden="true"><span></span></div>' +
-    '</div></div>';
+    '</div>' + soundMuteBtnHtmlS() + '</div>';
 }
 
 /* ---------- سجل التنقّل الداخلي (زر الرجوع): كل شاشة/تبويب/أوفرلاي خطوة في سجل المتصفح (pushState)، والضغط على رجوع (متصفح أو زر أندرويد)
@@ -3983,6 +4012,7 @@ async function submitPinReset(token){
     closeModal();
     myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
     sessionUserSave(m.name);
+    playLoginChimeS();
     setMsg(okMsg("✅ اتعيّن رقمك السري الجديد — أهلًا بيك يا " + m.name));
     render();
   } catch(e){ fail("تعذّرت إعادة التعيين — جرّب تاني."); }
@@ -4064,6 +4094,7 @@ async function submitPinGate(id, setup){
   myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
   sessionUserSave(m.name);
   rememberSavePinIfChecked(m, v);
+  playLoginChimeS();
   applyLastTab();
   render();
 }
@@ -4203,7 +4234,176 @@ function notifClick(id, act){ markRead(id); bellOpen = false; runNotifAct(act); 
 function popAct(act){ runNotifAct(act); showPopups(); }
 
 /* ---------- بوب أب الإشعارات: الجديد بيطلع فورًا بصوت تنبيه، واللي محتاج قرار (موافقة عضو/إقفال فرق/اعتماد تعارض/رد تعريف) بيفضل ظاهر لحد القرار من البوب أب نفسه ---------- */
-function beep(){ try { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; var ctx = window._ac; if (!ctx) ctx = window._ac = new AC(); var o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.type = "sine"; o.frequency.value = 880; g.gain.value = 0.07; o.start(); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35); o.stop(ctx.currentTime + 0.4); } catch(e){} }
+/* ---------- الأصوات: نغمة دخول هادية + صوت إشعارات مميز — WebAudio مولّد بالكود من غير أي ملف صوت.
+   التفضيلات على الجهاز بس (localStorage «inv-sound-prefs»): مفتاح رئيسي + مفتاح مستقل لكل صوت، والافتراضي الكل شغال.
+   مفيش صوت بيطلع قبل تفاعل المستخدم (قاعدة التشغيل التلقائي) ولا والمفتاح الرئيسي مقفول ---------- */
+function soundPrefsS(){
+  try { var raw = localStorage.getItem("inv-sound-prefs"); if (raw) { var p = JSON.parse(raw); return { master: p.master !== false, login: p.login !== false, notify: p.notify !== false }; } } catch(e){}
+  return { master: true, login: true, notify: true };
+}
+function saveSoundPrefsS(p){ try { localStorage.setItem("inv-sound-prefs", JSON.stringify(p)); } catch(e){} }
+var lastGestureAtS = 0;
+window.addEventListener("pointerdown", function(){ lastGestureAtS = Date.now(); }, true);
+window.addEventListener("keydown", function(){ lastGestureAtS = Date.now(); }, true);
+function soundCtxS(){
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    var ctx = window._ac; if (!ctx) ctx = window._ac = new AC();
+    if (ctx.state === "suspended") ctx.resume();
+    /* من غير تفاعل قريب والسياق لسه موقوف: منجدولش أي صوت (استعادة جلسة تلقائية مثلًا) فميطلعش صوت متأخر مع أول لمسة بعدها */
+    if (ctx.state !== "running" && Date.now() - lastGestureAtS > 5000) return null;
+    return ctx;
+  } catch(e){ return null; }
+}
+function toneAtS(ctx, freq, at, dur, peak, type){
+  var o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g); g.connect(ctx.destination);
+  o.start(at); o.stop(at + dur + 0.05);
+}
+/* نغمة الدخول: ثلاث نغمات هادية طالعة (دو–مي–صول) بموجة دافئة — حوالي ثانية واحدة، وبتتسمّع بعد نجاح الدخول/الـ PIN بس */
+function playLoginChimeS(){
+  var p = soundPrefsS(); if (!p.master || !p.login) return;
+  var ctx = soundCtxS(); if (!ctx) return;
+  try { var t0 = ctx.currentTime; [523.25, 659.25, 783.99].forEach(function(f, i){ toneAtS(ctx, f, t0 + i * 0.17, 0.55, 0.09, "triangle"); }); } catch(e){}
+}
+/* صوت الإشعارات: نمط نغمتين واضحتين نازلتين (مي–دو) بيتكرر مرتين — حاد ومميز ويتفرّق عن نغمة الدخول الهادية من أول مرة */
+function beep(){
+  var p = soundPrefsS(); if (!p.master || !p.notify) return;
+  var ctx = soundCtxS(); if (!ctx) return;
+  try { var t0 = ctx.currentTime; [0, 0.4].forEach(function(off){ toneAtS(ctx, 1318.51, t0 + off, 0.13, 0.15, "sine"); toneAtS(ctx, 1046.5, t0 + off + 0.16, 0.26, 0.15, "sine"); }); } catch(e){}
+}
+/* زرار الكتم على شاشات التحميل: بيقلب المفتاح الرئيسي للصوت بس، وحالته بتتحدث في كل الأزرار الظاهرة */
+function soundMuteBtnHtmlS(){
+  var p = soundPrefsS();
+  return '<button type="button" class="loader-mute" onclick="toggleSoundMuteS()" aria-label="' + (p.master ? "كتم الصوت" : "تشغيل الصوت") + '" aria-pressed="' + (p.master ? "false" : "true") + '" title="' + (p.master ? "كتم الصوت" : "تشغيل الصوت") + '">' + (p.master ? "🔊" : "🔇") + '</button>';
+}
+function toggleSoundMuteS(){
+  var p = soundPrefsS(); p.master = !p.master; saveSoundPrefsS(p);
+  var btns = document.querySelectorAll(".loader-mute");
+  for (var i = 0; i < btns.length; i++){ btns[i].textContent = p.master ? "🔊" : "🔇"; btns[i].setAttribute("aria-label", p.master ? "كتم الصوت" : "تشغيل الصوت"); btns[i].setAttribute("aria-pressed", p.master ? "false" : "true"); btns[i].setAttribute("title", p.master ? "كتم الصوت" : "تشغيل الصوت"); }
+}
+/* مزامنة أيقونة زرار كتم شاشة الإقلاع مع التفضيلة المحفوظة على الجهاز */
+(function(){ var bm = document.querySelector("#boot-splash .loader-mute"); if (bm && !soundPrefsS().master){ bm.textContent = "🔇"; bm.setAttribute("aria-label", "تشغيل الصوت"); bm.setAttribute("aria-pressed", "true"); bm.setAttribute("title", "تشغيل الصوت"); } })();
+
+/* ---------- إشعارات الدفع (OneSignal Web Push v16): بتتهيأ بس لما صاحب التطبيق يضبط الـ App ID من لوحته —
+   الـ App ID معرّف علني (بيتقرا بدالة get_push_app_id)، ومفتاح REST API سرّي على دالة push-send بس وممنوع يتحط في الملف ده.
+   من غير App ID مفيش SDK بيتحمّل ولا إذن بيُطلب والتطبيق بيشتغل عادي زي ما هو ---------- */
+var pushAppIdS = "";
+var pushInitDoneS = false;
+var oneSignalS = null;
+var pushTargetAppliedS = false;
+var pushRemindersDoneS = false;
+async function fetchPushConfigS(){
+  try { var cached = localStorage.getItem("inv-push-appid"); if (cached) pushAppIdS = cached; } catch(e){}
+  if (!SB_URL || configMissing()) return;
+  try {
+    var res = await fetch(SB_URL + "/rest/v1/rpc/get_push_app_id", { method: "POST", headers: baseHeaders({ "Content-Type": "application/json" }), body: "{}" });
+    if (res.ok) { var data = await res.json(); if (typeof data === "string") { pushAppIdS = data; try { localStorage.setItem("inv-push-appid", data); } catch(e){} } }
+  } catch(e){ /* الدفع اختياري — أي فشل بيعدي بهدوء والتطبيق بيكمل */ }
+}
+function loadOneSignalS(){
+  return new Promise(function(resolve){
+    if (!pushAppIdS) { resolve(null); return; }
+    if (oneSignalS) { resolve(oneSignalS); return; }
+    var settled = false;
+    function done(v){ if (!settled) { settled = true; resolve(v); } }
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async function(OneSignal){
+      try { await OneSignal.init({ appId: pushAppIdS, serviceWorkerPath: "sw.js", notifyButton: { enable: false } }); oneSignalS = OneSignal; done(OneSignal); }
+      catch(e){ done(null); }
+    });
+    if (!document.querySelector('script[src*="OneSignalSDK.page.js"]')) {
+      var sc = document.createElement("script");
+      sc.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
+      sc.defer = true;
+      sc.onerror = function(){ done(null); };
+      document.head.appendChild(sc);
+    }
+    setTimeout(function(){ done(oneSignalS); }, 8000);
+  });
+}
+/* تسجيل اشتراك الجهاز الحالي في push_subscriptions مرتبطًا بالعضو وشركته (upsert على الشركة+الاشتراك) */
+async function registerPushS(){
+  if (!oneSignalS || !me || !S) return false;
+  var pid = oneSignalS.User.PushSubscription.id;
+  if (!pid) return false;
+  var ua = navigator.userAgent || "";
+  var platform = /Android/i.test(ua) ? "android" : (/iPhone|iPad|iPod/i.test(ua) ? "ios" : "desktop");
+  try {
+    await sbInsert("push_subscriptions", [{ company_id: S.company.id, member_id: me.id, member_name: me.name, player_id: pid, platform: platform, created_at: Date.now(), updated_at: Date.now() }], { upsert: true, onConflict: "company_id,player_id" });
+    return true;
+  } catch(e){ return false; }
+}
+function pushPromptHtmlS(){
+  return '<div class="pop" role="alertdialog" aria-label="تفعيل إشعارات الدفع" style="box-shadow:0 10px 30px rgba(29,39,51,.25)"><button type="button" class="x" aria-label="إخفاء" onclick="dismissPushPromptS()">✖</button>' +
+    '<b>🔔 فعّل إشعارات الدفع</b><div>عشان توصلك التنبيهات المهمة حتى والتطبيق مقفول: تذكير قبل العدّ، طلبات اعتماد التقارير، ورسائل المشرف.</div>' +
+    '<div class="acts"><button type="button" class="btn" onclick="enablePushS()">🔔 تفعيل الإشعارات</button><button type="button" class="ghost" onclick="dismissPushPromptS()">مش دلوقتي</button></div></div>';
+}
+function pushAskedKeyS(){ return me && S ? "inv-push-asked-" + S.company.id + "-" + me.id : ""; }
+function showPushPromptS(){
+  var box = $("push-prompt"); if (!box) return;
+  box.innerHTML = pushPromptHtmlS();
+}
+function dismissPushPromptS(){
+  var box = $("push-prompt"); if (box) box.innerHTML = "";
+  var k = pushAskedKeyS(); if (k) { try { localStorage.setItem(k, "1"); } catch(e){} }
+}
+async function enablePushS(){
+  var k = pushAskedKeyS(); if (k) { try { localStorage.setItem(k, "1"); } catch(e){} }
+  var box = $("push-prompt"); if (box) box.innerHTML = "";
+  var os = await loadOneSignalS(); if (!os) return;
+  try { await os.Notifications.requestPermission(); } catch(e){}
+  try { if (!os.User.PushSubscription.optedIn) await os.User.PushSubscription.optIn(); } catch(e){}
+  if (os.Notifications.permission) await registerPushS();
+}
+/* تهيئة الدفع بعد دخول عضو حقيقي: إذن ممنوح → تحديث التسجيل بهدوء؛ لسه متطلبش → كارت شرح مرة واحدة لكل (شركة × عضو) */
+async function maybeInitPushS(){
+  if (pushInitDoneS || !pushAppIdS || !me || !S || adminMode || bootstrapMode || LOCAL_DEMO) return;
+  pushInitDoneS = true;
+  var os = await loadOneSignalS(); if (!os) return;
+  try {
+    os.User.PushSubscription.addEventListener("change", function(){ if (os.User.PushSubscription.id && os.Notifications.permission) registerPushS(); });
+  } catch(e){}
+  if (os.Notifications.permission && os.User.PushSubscription.id) { registerPushS(); return; }
+  var k = pushAskedKeyS();
+  var asked = false; try { asked = !!localStorage.getItem(k); } catch(e){}
+  if (!asked && !os.Notifications.permission) showPushPromptS();
+}
+/* إرسال دفع عبر دالة push-send على السيرفر (المفتاح السرّي هناك بس) — إطلاق ونسيان، وأي فشل بيعدي بهدوء */
+function pushSendS(payload){
+  if (!pushAppIdS || !S || LOCAL_DEMO) return;
+  try {
+    var body = { companyId: S.company.id };
+    for (var key in payload) body[key] = payload[key];
+    fetch(SB_URL + "/functions/v1/push-send", { method: "POST", headers: baseHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body) }).catch(function(){});
+  } catch(e){}
+}
+/* تذكيرات الجرد بالدفع: مخزن مخطط النهاردة أو بكرة — بتتبعت مرة واحدة لكل مخزن/تاريخ/مرحلة (الدالة بتمنع التكرار على السيرفر ٢٠ ساعة) */
+function maybeSendCountRemindersS(){
+  if (pushRemindersDoneS || !pushAppIdS || !me || !S || LOCAL_DEMO) return;
+  pushRemindersDoneS = true;
+  var today = todayCairo();
+  var tom = new Date(); tom.setDate(tom.getDate() + 1);
+  var tomS = tom.getFullYear() + "-" + String(tom.getMonth() + 1).padStart(2, "0") + "-" + String(tom.getDate()).padStart(2, "0");
+  S.warehouses.forEach(function(w){
+    if (w.planned_date !== today && w.planned_date !== tomS) return;
+    var targets = [];
+    S.items.forEach(function(i){ if (i.warehouse_id === w.id && i.assigned_to && targets.indexOf(i.assigned_to) < 0) targets.push(i.assigned_to); });
+    if (!targets.length) return;
+    var isToday = w.planned_date === today;
+    pushSendS({
+      memberNames: targets,
+      title: "⏰ تذكير جرد: " + (isToday ? "النهاردة يوم الجرد" : "بكرة يوم الجرد"),
+      body: "مخزن «" + w.name + "» — الجرد " + (isToday ? "النهاردة" : "بكرة") + " " + w.planned_date + " الساعة " + (w.planned_time || "09:00") + ". جهّز نفسك وراجع أصنافك من تبويب العدّ.",
+      url: "./?push=count",
+      dedupeKey: "count-reminder-" + w.id + "-" + w.planned_date + "-" + (isToday ? "morning" : "daybefore")
+    });
+  });
+}
 function decisionPops(){
   var out = [];
   if (!S) return out;
@@ -4373,6 +4573,16 @@ function render(){
   if (!S) { renderGate(""); return; }
   /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
   if (!me && !bootstrapMode && !adminMode) { renderPicker(); return; }
+  /* إشعارات الدفع (OneSignal): تهيئة الاشتراك بعد الدخول + تطبيق هدف التنقل من الإشعار المضغوط + تذكيرات الجرد — كلها مرة واحدة لكل جلسة وبهدوء */
+  if (me && !pushTargetAppliedS) {
+    pushTargetAppliedS = true;
+    try {
+      var pt = sessionStorage.getItem("inv-push-target");
+      if (pt) { sessionStorage.removeItem("inv-push-target"); if (TABS.some(function(t){ return t[0] === pt; })) tab = pt; }
+    } catch(e){}
+  }
+  maybeInitPushS();
+  maybeSendCountRemindersS();
   /* أسعار الذهب (V21): جلب جديد عند فتح التبويب/الرئيسية إن مرّ 15 دقيقة، ومؤقت تلقائي كل 15 دقيقة */
   if (isGoldCompany()) { goldMarketEnsureTimer(); if (tab === "market" || tab === "home" || tab === "zakat") goldMarketMaybeFetch(); if (tab === "market") localGoldMaybeFetch(); }
   screenName = "app";
@@ -4533,7 +4743,8 @@ async function remindUncountedS(name){
   var mine = S.items.filter(function(i){ return i.counted_qty == null && itemRecords(i.id).length === 0 && i.assigned_to === name; });
   if (!mine.length){ setMsg(okMsg("مفيش أصناف لسه متعدّتش على «" + name + "»")); return; }
   var text = "⏰ تذكير جرد: لسه عليك " + mine.length + " صنف متعدّش: " + mine.slice(0, 12).map(function(i){ return i.name; }).join("، ") + (mine.length > 12 ? "… وكمان " + (mine.length - 12) : "") + " — كمّل عدّهم من تبويب «العدّ».";
-  try { await sbInsert("notices", [{ company_id: S.company.id, target_name: name, icon: "⏰", text: text, tone: "warn" }]); setMsg(okMsg("اتنبّه «" + esc(name) + "» جوه التطبيق ✓")); }
+  try { await sbInsert("notices", [{ company_id: S.company.id, target_name: name, icon: "⏰", text: text, tone: "warn" }]); setMsg(okMsg("اتنبّه «" + esc(name) + "» جوه التطبيق ✓"));
+    pushSendS({ memberNames: [name], title: "⏰ تذكير جرد", body: text, url: "./?push=count", dedupeKey: "remind-" + S.company.id + "-" + name + "-" + todayCairo() }); }
   catch(e){ setMsg(errMsg(new Error("التذكير موصلش — جرّب تاني"))); }
   render();
 }
@@ -7532,6 +7743,7 @@ async function saveCount(force){
     lastSavedCount = { itemId: it.id, qty: q, at: Date.now(), offline: false };
     await refresh(true);
     tab = "count"; render();
+    if (outcome === "conflict") pushSendS({ roles: ["manager", "accountant"], title: "⚖️ تعارض عدّ محتاج حسم", body: "صنف «" + it.name + "» اتسجلت عليه كميات مختلفة من أكتر من عدّاد — العدّ الرسمي واقف لحد اعتماد التسجيل الصح من شاشة يوم الجرد.", url: "./?push=countday", dedupeKey: "conflict-" + S.company.id + "-" + it.id });
     if (outcome === "conflict") setMsg(errMsg(new Error("⚖️ اتسجل عدّك بس فيه تعارض مع تسجيل تاني لنفس الصنف بكميات مختلفة — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب")));
     else if (outcome === "pending") setMsg(okMsg("🔂 اتسجلت عدّتك — بس الصنف ده عدّ مزدوج إجباري: لسه محتاج عدّاد تاني مختلف يسجّل نفس الرقم عشان العدّ يتقفل، ولو سجّل رقم مختلف هيبقى تعارض يستنى حسم المشرف أو المحاسب"));
     else if (outcome === "unified") setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + " (اتوحّد مع تسجيلات متفقة)"));
@@ -8658,6 +8870,11 @@ async function saveSignature(role){
     await sbInsert("signatures", [{ company_id: S.company.id, role: role, signer_name: me.name, blob_key: key, created_at: Date.now() }]);
     for (var i = 0; i < oldSigs.length; i++) { try { await sbDelete("signatures", { id: "eq." + oldSigs[i].id, company_id: "eq." + S.company.id }); } catch(e2){} }
     await refresh(true); setMsg(okMsg("✍️ اتحفظ توقيعك على التقرير"));
+    /* طلب اعتماد التقرير: دفع لصاحب الدور الجاي في سلسلة الاعتماد (من غير شركات الدهب — سلسلتها مختلفة) */
+    if (!isGoldCompany()){
+      var nextRole = APPROVAL_CHAIN_S.find(function(r){ return !S.signatures.some(function(s){ return s.role === r; }); });
+      if (nextRole) pushSendS({ roles: [nextRole], title: "✍️ طلب اعتماد تقرير", body: "«" + me.name + "» وقّع على محضر الجرد — جه دور «" + (CHAIN_LABEL_S[nextRole] || nextRole) + "» في سلسلة الاعتماد: وقّع من تبويب التقارير عشان المحضر يكتمل.", url: "./?push=reports" });
+    }
   } catch(e){ setMsg(errMsg(new Error("التوقيع مش اتحفظ — جرّب تاني، ولو المشكلة كملت كلّم صاحب التطبيق"))); }
 }
 async function removeSignature(role){
@@ -8844,6 +9061,28 @@ async function toggleDoubleEnabledS(){
     setMsg(okMsg(next ? "🔂 اتفعّل العدّ المزدوج — بيتنفذ على العدّات الجديدة من دلوقتي" : "اتقفل العدّ المزدوج — العدّات الجديدة مش هتتطلب عدّادين عشان القيمة"));
   } catch(e){ setMsg(errMsg(new Error("متحفظش — غالبًا ترحيل V36 لسه متشغّلش: شغّل ملف supabase-migration-v36.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
+/* إعدادات الأصوات: تبديل أي مفتاح بيحفظ على الجهاز على طول وبيرجع يرسم عشان حالة المفاتيح التابعة تتحدث */
+function setSoundPrefS(key, checked){
+  var p = soundPrefsS(); p[key] = !!checked; saveSoundPrefsS(p); render();
+}
+/* إعدادات الدفع في تبويب الشركة: الحالة الحالية + زرار تفعيل بيطلب الإذن ويسجل الاشتراك */
+function pushSettingsHtmlS(){
+  var status;
+  if (!pushAppIdS) status = '<p class="small" style="color:var(--warn);font-weight:700">🔕 الدفع غير مفعّل — ضيف مفاتيح OneSignal</p><p class="small mut">الإشعارات العادية جوه التطبيق شغالة زي ما هي — الدفع (وصول الإشعار والتطبيق مقفول) بيحتاج ضبط OneSignal من صاحب التطبيق الأول.</p>';
+  else if (typeof Notification !== "undefined" && Notification.permission === "granted") status = '<p class="small" style="color:var(--ok,#15803d);font-weight:700">✅ إشعارات الدفع مفعّلة على الجهاز ده — التنبيهات المهمة هتوصلك حتى والتطبيق مقفول.</p>';
+  else status = '<p class="small mut">الدفع مهيأ من صاحب التطبيق ولسه متفعلش على الجهاز ده — فعّله عشان توصلك التنبيهات المهمة (تذكير العدّ، طلبات الاعتماد، رسائل المشرف) حتى والتطبيق مقفول.</p>';
+  return '<div class="card"><h3>🔔 إشعارات الدفع (والتطبيق مقفول)</h3>' + status +
+    (pushAppIdS && !(typeof Notification !== "undefined" && Notification.permission === "granted") ? '<button type="button" class="btn" onclick="enablePushS()">🔔 تفعيل إشعارات الدفع</button>' : "") + '</div>';
+}
+function soundSettingsHtmlS(){
+  var p = soundPrefsS();
+  return '<div class="card"><h3>🔊 الأصوات</h3>' +
+    '<label class="switchrow"><input type="checkbox" class="big"' + (p.master ? " checked" : "") + ' onchange="setSoundPrefS(\'master\', this.checked)" /> الصوت (المفتاح الرئيسي)</label>' +
+    '<label class="switchrow"><input type="checkbox" class="big"' + (p.login ? " checked" : "") + (p.master ? "" : " disabled") + ' onchange="setSoundPrefS(\'login\', this.checked)" /> نغمة الدخول — نغمة هادية قصيرة بعد نجاح الدخول بالرقم السري (PIN)</label>' +
+    '<label class="switchrow"><input type="checkbox" class="big"' + (p.notify ? " checked" : "") + (p.master ? "" : " disabled") + ' onchange="setSoundPrefS(\'notify\', this.checked)" /> صوت الإشعارات — نمط مميز مختلف عن نغمة الدخول لما يوصل إشعار جديد</label>' +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="playLoginChimeS()"' + (p.master && p.login ? "" : " disabled") + '>🔊 تجربة نغمة الدخول</button><button type="button" class="ghost" onclick="beep()"' + (p.master && p.notify ? "" : " disabled") + '>🔔 تجربة صوت الإشعارات</button></div>' +
+    '<p class="small mut">الأصوات بتتولد بالكود (Web Audio) من غير ملفات، ومبتطلعش غير بعد تفاعل منك — ومفيش أي صوت على شاشة التحميل في أول فتحة. التفضيلات دي على الجهاز ده بس.</p></div>';
+}
 function companyHtml(){
   var c = S.company;
   var info = planInfo(c);
@@ -8869,6 +9108,9 @@ function companyHtml(){
     h += '<div class="card"><h3>🔂 العدّ المزدوج الإجباري للأصناف الغالية</h3><p class="small mut">خاصية اختيارية: لما تكون مفعّلة، الصنف الغالي مبيتقفلش بعدّة واحدة — لازم عدّادين مختلفين يسجّلوا نفس الرقم (اتفاق = عدّة مؤكدة، اختلاف = تعارض يستنى حسم المشرف). ولما تقفلها، مفيش صنف هيتطلب عدّادين عشان قيمته خالص. أصناف الدهب والفضة عدّ مزدوج دايمًا في الحالتين. وحدّ السعر مش هنا: كل مخزن ليه حدّه لوحده — بيتحدد من نموذج المخزن وقت إضافته أو من بطاقة المخزن في تبويب «المخازن والأصناف» (الافتراضي ١٠٬٠٠٠ جنيه لو متكتبش).</p>' +
       '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="toggleDoubleEnabledS()">' + (dblOn ? "🔂 العدّ المزدوج مفعّل — دوس للإيقاف" : "العدّ المزدوج مقفول — دوس للتفعيل") + '</button><span class="small mut">الحالة: ' + (dblOn ? "مفعّل" : "مقفول") + '</span></div></div>';
   }
+  /* الأصوات + إشعارات الدفع: إعدادات على مستوى الجهاز/العضو — ظاهرة لكل أعضاء الشركة في تبويب الشركة */
+  h += soundSettingsHtmlS();
+  h += pushSettingsHtmlS();
   /* الباقة */
   h += '<div class="card"><h3>💳 الباقة والحدود</h3><p>الباقة الحالية: <b>' + info.def.label + '</b>' + (info.trialEndsAt ? ' — باقي ' + info.trialDaysLeft + ' يوم' : ' — باقة مدفوعة — للأسعار تواصل مع صاحب التطبيق') + '</p>' +
     '<div class="grid g3"><div class="kpi"><b>' + S.warehouses.length + ' / ' + (info.def.warehouses >= 9999 ? "∞" : info.def.warehouses) + '</b><span>مخازن</span></div><div class="kpi"><b>' + S.members.filter(function(m){ return Number(m.temporary) !== 1; }).length + ' / ' + (info.def.members >= 9999 ? "∞" : info.def.members) + '</b><span>أعضاء (المساعدون المؤقتون بره الحد)</span></div><div class="kpi"><b>' + num(S.items.length) + ' / ' + (c.id === 1 ? "∞" : num(info.def.items)) + '</b><span>أصناف' + (c.id === 1 ? " — SIGMA أصنافها بلا حدود" : "") + '</span></div></div>' +
@@ -10912,6 +11154,41 @@ async function ownerFetchAll(){
 function ownerShellHtml(){
   return '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق <span id="owner-notif-badge"></span></h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
 }
+/* إشعارات الدفع في لوحة صاحب التطبيق: ضبط الـ App ID (معرّف علني) بدالة owner_set_push_app_id المحروسة بـ is_owner،
+   وعدد الأجهزة المشتركة من جدول push_subscriptions بسياسة قراءة صاحب التطبيق. مفتاح REST API مش هنا إطلاقًا — سرّ على دالة push-send بس */
+async function ownerSavePushAppIdS(){
+  var inp = $("ow-push-appid"); if (!inp) return;
+  var v = inp.value.trim();
+  if (v && !/^[0-9a-fA-F-]{36}$/.test(v)) { setMsg(errMsg(new Error("الـ App ID شكله مش UUID — انسخه زي ما هو من لوحة OneSignal (Settings ← Keys & IDs)"))); return; }
+  try {
+    await obFetch("/rpc/owner_set_push_app_id", { method: "POST", body: { p_app_id: v } });
+    pushAppIdS = v;
+    try { if (v) localStorage.setItem("inv-push-appid", v); else localStorage.removeItem("inv-push-appid"); } catch(e){}
+    setMsg(okMsg(v ? "✅ اتحفظ الـ App ID — الدفع بقى مفعّل والأعضاء هيتطلب منهم الإذن عند دخولهم الجاي" : "✅ الدفع اتقفل — الـ App ID اتمسح"));
+    ownerPaintPanel();
+  } catch(e){ setMsg(errMsg(new Error("الحفظ فشل — اتأكد إن ترحيل الدفع (supabase-migration-push.sql) اتنفذ في Supabase الأول، وبعدين جرّب تاني"))); }
+}
+function ownerDisablePushS(){ var inp = $("ow-push-appid"); if (inp) inp.value = ""; ownerSavePushAppIdS(); }
+async function ownerPushCountS(){
+  var el = $("ow-push-count"); if (!el) return;
+  el.textContent = "جارٍ العدّ…";
+  try { var rows = await obSelect("push_subscriptions", { select: "id" }); el.textContent = num(rows.length) + " جهاز مشترك في الدفع"; }
+  catch(e){ el.textContent = "تعذّر العدّ — نفّذ ترحيل الدفع (supabase-migration-push.sql) الأول"; }
+}
+function ownerPushHtmlS(){
+  var on = !!pushAppIdS;
+  return '<div class="card" id="owner-push-card">' + ownerSecHead("🔔 إشعارات الدفع (OneSignal)", "push") + (ownerSecOpen("push") ?
+    (on ? '<p class="small" style="color:var(--ok,#15803d);font-weight:700">🔔 الـ App ID مضبوط — الاشتراكات شغالة والأعضاء بيقدروا يفعّلوا الإشعارات من تبويب «الشركة» أو من كارت الإذن اللي بيظهر لهم بعد الدخول، والإرسال من السيرفر بيبدأ أول ما سرّ REST API Key يتحط على دالة push-send (خطوة ٣ تحت).</p>' : '<div class="warnmsg" style="margin-bottom:10px">🔕 الدفع غير مفعّل — ضيف مفاتيح OneSignal</div>') +
+    '<label class="lbl" for="ow-push-appid">OneSignal App ID (معرّف علني — مش سر)</label>' +
+    '<input id="ow-push-appid" class="inp" dir="ltr" maxlength="64" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="' + esc(pushAppIdS || "39889522-e5aa-447d-ad80-3934513e5d74") + '" />' +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="ownerSavePushAppIdS()">حفظ الـ App ID</button>' +
+    (on ? '<button type="button" class="danger-btn" onclick="ownerDisablePushS()">إيقاف الدفع</button>' : "") +
+    '<button type="button" class="ghost" onclick="ownerPushCountS()">عدد الأجهزة المشتركة</button><span id="ow-push-count" class="small mut"></span></div>' +
+    '<p class="small mut" style="margin-top:8px">خطوات التفعيل: (١) نفّذ ترحيل الدفع في SQL Editor (زرار التنزيل تحت)، (٢) انشر دالة <b dir="ltr">push-send</b> من حزمة النشر، (٣) حط مفتاح REST API سرًا عليها (<span dir="ltr">supabase secrets set ONESIGNAL_REST_API_KEY</span>) — المفتاح ممنوع يتحط في الملف ده أو أي ملف تطبيق، (٤) اكتب الـ App ID هنا واحفظ. من غير الخطوات دي التطبيق بيشتغل عادي والإشعارات جوه التطبيق شغالة زي ما هي.</p>' +
+    '<div class="rowflex"><button type="button" class="ghost" onclick="download(\'supabase-migration-push.sql\', PUSH_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔔 ترحيل إشعارات الدفع (جدول الاشتراكات + دالتا الـ App ID) — ⚠️ يتنفذ قبل تفعيل الدفع</button>' +
+    '<button type="button" class="ghost" onclick="download(\'OneSignalSDKWorker.js\', ONESIGNAL_WORKER_JS, \'text/javascript;charset=utf-8\')">⬇️ OneSignalSDKWorker.js (بيتحط في جذر الموقع)</button></div>'
+    : '<p class="mut small"><span>' + (on ? 'الدفع مفعّل — دوس «المزيد» لإدارة الـ App ID وعدد الأجهزة المشتركة' : 'الدفع غير مفعّل — ضيف مفاتيح OneSignal من «المزيد»') + '</span></p>') + '</div>';
+}
 async function renderOwnerPanel(force){
   screenName = "ownerpanel";
   var app = $("app");
@@ -10997,6 +11274,8 @@ function ownerPaintPanel(){
       h += '<p class="mut">' + (ownerConvs.length === 0 ? '<span>مفيش محادثات محوّلة لموظف دلوقتي — لما مستخدم يطلب موظف دعم من شات الدعم هتظهر هنا.</span>' : num(ownerConvs.length) + ' محادثة — ' + num(owWaiting2) + ' بانتظار ردك — الرد والحذف من صندوق منبثق.') + '</p><div class="rowflex"><button type="button" class="btn" onclick="ownerSupportModal()">💬 فتح صندوق رسائل الدعم</button></div>';
     }
     h += '</div>';
+    /* إشعارات الدفع (OneSignal) */
+    h += ownerPushHtmlS();
     /* نسخة النشر */
     h += '<div class="card" id="owner-deploy-card">' + ownerSecHead("🚀 نسخة النشر", "deploy") + (ownerSecOpen("deploy") ? '<p class="mut small">الحزمة الكاملة بتتجمع من ملفات الموقع الحالي نفسه (نفس النسخة اللي شغالة دلوقتي) + ملفات الترحيل. ملف SQL الكامل وباقي الملفات الأصلية موجودة كمان في لوحة صاحب التطبيق في نسخة Hatch.</p>' +
       '<div class="rowflex"><button type="button" class="btn" onclick="ownerDownloadZip()">⬇️ inventory-deploy.zip — الحزمة الكاملة</button>' +
@@ -11025,6 +11304,8 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-reset-requests.sql\', RESET_REQUESTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ↩️ ترحيل طلبات إعادة تعيين أرصدة المخازن (طلب وموافقة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-item-edit-requests.sql\', ITEM_EDIT_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ✏️ ترحيل طلبات تعديل الأصناف (موافقة مزدوجة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-finance-sector-manager.sql\', FINANCE_ROLE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل دور «مدير القطاع المالي» الجديد (توسيع قيد الأدوار) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-push.sql\', PUSH_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔔 ترحيل إشعارات الدفع (OneSignal) — ⚠️ يتنفذ قبل تفعيل الدفع</button>' +
+      '<button type="button" class="ghost" onclick="download(\'OneSignalSDKWorker.js\', ONESIGNAL_WORKER_JS, \'text/javascript;charset=utf-8\')">⬇️ OneSignalSDKWorker.js</button>' +
       '<button type="button" class="ghost" onclick="ownerDownloadConfig()">⬇️ supabase-config.js الحالي</button></div>' +
       '<p id="ow-zip-msg" class="small mut"></p>' : '<p class="mut small"><span>حزمة النشر الكاملة وخطوات النشر وروابط المشروع والريبو — دوس «المزيد» لعرض ملفات التنزيل والخطوات.</span></p>') + '</div>';
     h += '<div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ شاشة الدخول</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
@@ -11402,6 +11683,77 @@ create policy "company scoped" on public.item_edit_requests for all to anon, aut
 grant select, insert, update, delete on public.item_edit_requests to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 `;
+
+var PUSH_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل إشعارات الدفع (OneSignal) — Inventory — شغّله مرة واحدة في SQL Editor
+-- ----------------------------------------------------------------------------
+-- بينشئ جدول public.push_subscriptions (اشتراك دفع لكل جهاز عضو: معرّف
+-- الاشتراك مرتبط بالعضو وشركته) + سياساته (مقصورة على شركة كود الدخول +
+-- قراءة لصاحب التطبيق) + دالتين: get_push_app_id (قراءة الـ App ID العلني
+-- للعملاء) و owner_set_push_app_id (ضبطه من لوحة صاحب التطبيق بس).
+-- آمن للتشغيل المتكرر. التطبيق بيشتغل عادي من غير الترحيل ده — تسجيل
+-- الاشتراكات بس هو اللي مش هيتم لحد ما يتنفذ.
+-- ⚠️ مفتاح OneSignal REST API Key مش هنا وممنوع يتحط في أي ملف تطبيق —
+--    هو سرّ على دالة push-send بس (supabase secrets set ONESIGNAL_REST_API_KEY).
+-- ============================================================================
+
+create table if not exists public.push_subscriptions (
+  id bigint generated always as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  member_id bigint,
+  member_name text not null default '',
+  player_id text not null,
+  platform text not null default '',
+  created_at bigint not null default 0,
+  updated_at bigint not null default 0
+);
+create index if not exists push_subscriptions_company_idx on public.push_subscriptions(company_id);
+create unique index if not exists push_subscriptions_company_player_uidx on public.push_subscriptions(company_id, player_id);
+
+alter table public.push_subscriptions enable row level security;
+drop policy if exists "company scoped" on public.push_subscriptions;
+create policy "company scoped" on public.push_subscriptions for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.push_subscriptions;
+create policy "owner read" on public.push_subscriptions for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner delete" on public.push_subscriptions;
+create policy "owner delete" on public.push_subscriptions for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.push_subscriptions to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- قراءة الـ App ID للعملاء: الـ App ID معرّف علني ومش سر، لكنه محفوظ في
+-- app_meta المقفول — الدالة بترجّع قيمته بس
+create or replace function public.get_push_app_id()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce((select value from public.app_meta where key = 'onesignal_app_id'), '')
+$$;
+grant execute on function public.get_push_app_id() to anon, authenticated;
+
+-- ضبط الـ App ID من لوحة صاحب التطبيق بس (is_owner) — قيمة فاضية = الدفع مقفول
+create or replace function public.owner_set_push_app_id(p_app_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_owner() then return false; end if;
+  insert into public.app_meta (key, value) values ('onesignal_app_id', coalesce(p_app_id, ''))
+  on conflict (key) do update set value = excluded.value;
+  return true;
+end;
+$$;
+grant execute on function public.owner_set_push_app_id(text) to anon, authenticated;
+`;
+
+var ONESIGNAL_WORKER_JS = 'importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");\n';
 
 var FINANCE_ROLE_MIGRATION_SQL = `-- ============================================================================
 -- Inventory — دور «مدير القطاع المالي» الجديد — شغّل الملف ده مرة واحدة في
@@ -12625,7 +12977,7 @@ async function ownerDownloadZip(){
   var msg = $("ow-zip-msg");
   function note(t){ if (msg) msg.textContent = t; }
   note("جارٍ تجميع الحزمة من ملفات الموقع الحالي…");
-  var names = ["index.html", "supabase-config.js", "manifest.json", "sw.js", "supabase-schema.sql", "README.md", "user-guide.pdf", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
+  var names = ["index.html", "supabase-config.js", "manifest.json", "sw.js", "OneSignalSDKWorker.js", "supabase-schema.sql", "README.md", "user-guide.pdf", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
     "images/gate-company.jpg", "images/gate-supermarket.jpg", "images/gate-clothing.jpg", "images/gate-parts.jpg", "images/gate-warehouse.jpg", "images/gate-pharmacy.jpg", "images/gate-electronics.jpg", "images/gate-home.jpg", "images/gate-food.jpg", "images/gate-workshop.jpg", "images/gate-gold.jpg", "images/app-qr.png"];
   var files = [];
   var enc = new TextEncoder();
@@ -12651,6 +13003,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-owner-member-delete.sql", data: enc.encode(OWNER_MEMBER_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-company-delete.sql", data: enc.encode(OWNER_COMPANY_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-custom-roles.sql", data: enc.encode(CUSTOM_ROLES_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-push.sql", data: enc.encode(PUSH_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-reset-requests.sql", data: enc.encode(RESET_REQUESTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-item-edit-requests.sql", data: enc.encode(ITEM_EDIT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-finance-sector-manager.sql", data: enc.encode(FINANCE_ROLE_MIGRATION_SQL) });
@@ -12669,6 +13022,12 @@ async function ownerDownloadZip(){
 /* ---------- الإقلاع ---------- */
 async function boot(){
   if (configMissing()){ renderGate(""); return; }
+  /* إشعارات الدفع: هدف التنقل من إشعار مضغوط (?push=<tab>) بيتحفظ لحد ما الدخول يخلص وبعدين يتطبق، وإعداد الـ App ID بيتجلب في الخلفية */
+  try {
+    var pushParam = new URLSearchParams(location.search).get("push");
+    if (pushParam) { sessionStorage.setItem("inv-push-target", pushParam); var cleanP = new URL(location.href); cleanP.searchParams.delete("push"); history.replaceState(null, "", cleanP.toString()); }
+  } catch(e){}
+  fetchPushConfigS();
   /* فتح التطبيق من باركود الدخول (الرابط فيه الكود متعبّي ?code=): ندخل بالكود على طول مرة واحدة وننضّف الرابط */
   var urlCode = codeFromUrl();
   if (urlCode === "DEMO"){
