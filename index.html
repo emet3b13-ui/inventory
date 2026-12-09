@@ -4294,6 +4294,7 @@ function toggleSoundMuteS(){
    من غير App ID مفيش SDK بيتحمّل ولا إذن بيُطلب والتطبيق بيشتغل عادي زي ما هو ---------- */
 var pushAppIdS = "";
 var pushSyncedForS = "";   /* «شركة-عضو» اللي التسجيل الهادي نجح له — الفشل مبيتعلّمش فالمحاولة بتتكرر مع أي رسم */
+var pushSubscribingS = false; /* محاولة اشتراك/تسجيل من مسار الخلفية شغالة دلوقتي — بتمنع تكرار optIn بالتوازي مع كل رسم */
 var pushListenerS = false;  /* مستمع تغيّر الاشتراك اتسجل على الـ SDK مرة واحدة */
 var oneSignalLoadingS = null; /* وعد تحميل الـ SDK الجاري — بيتصفّر بعد أي فشل عشان المحاولة الجاية تبدأ من جديد */
 var oneSignalS = null;
@@ -4301,7 +4302,7 @@ var pushTargetAppliedS = false;
 var pushRemindersDoneS = false;
 /* تشخيص الدفع الحي — بيتملى من المحمّل والتسجيل وبيتعرض في قسم «إشعارات الدفع» في تبويب الشركة
    بنص الخطأ الحقيقي بدل الرسائل العامة، وحالة «مفعّلة» بتتقرر من وجود معرّف اشتراك فعلي فيه */
-var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", sw: "", base: "" };
+var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "" };
 var pushDiagBusyS = false;  /* فحص تشخيصي شغال دلوقتي */
 var pushDiagForS = "";      /* «شركة-عضو» اللي الفحص التلقائي اتعمل له — الفحص التلقائي مرة واحدة بس */
 /* مسار قاعدة التطبيق على أصله: مجلد الصفحة الحالية (/inventory/ على GitHub Pages) — لازم يتوصل
@@ -4321,24 +4322,18 @@ async function fetchPushConfigS(){
      الكارت فورًا — مش بنستنى تفاعل من المستخدم يسبب رسمًا جديدًا */
   maybeInitPushS();
 }
-function loadOneSignalS(){
-  if (!pushAppIdS) return Promise.resolve(null);
-  if (oneSignalS) return Promise.resolve(oneSignalS);
-  if (oneSignalLoadingS) return oneSignalLoadingS;
-  pushDiagS.sdk = "loading";
-  oneSignalLoadingS = new Promise(function(resolve){
-    var settled = false;
-    function done(v){
-      if (settled) return; settled = true;
-      pushDiagS.sdk = v ? "ready" : "failed";
-      if (v) { pushDiagS.playerId = v.User.PushSubscription.id || ""; pushDiagS.optedIn = !!v.User.PushSubscription.optedIn; }
-      oneSignalLoadingS = null; /* أي نتيجة بتفك الوعد المحفوظ — والفشل بيشيل وسم السكربت الميت فالمحاولة الجاية تحمّل من جديد بدل انتظار رد لن يأتي */
-      if (!v) { var old = document.querySelector('script[src*="OneSignalSDK.page.js"]'); if (old && old.parentNode) old.parentNode.removeChild(old); }
-      resolve(v);
-    }
-    window.OneSignalDeferred = window.OneSignalDeferred || [];
-    window.OneSignalDeferred.push(async function(OneSignal){
-      if (oneSignalS) { done(oneSignalS); return; }
+var pushSdkObjectS = null;  /* نسخة الـ SDK نفسها أول ما تتحمّل في الصفحة — بتفضل محفوظة حتى لو محاولة التهيئة اتعلّمت فشلًا عندنا، فالمحاولة الجاية بتكمل عليها مباشرة */
+var pushInitPromiseS = null; /* وعد التهيئة الجاري على النسخة المتحمّلة — بيمنع init مكررة ومتوازية على نفس النسخة */
+/* تهيئة الـ SDK على نسخة متحمّلة بالفعل — و«SDK already initialized» هنا حالة نجاح مش خطأ:
+   معناها إن محاولة سابقة كمّلت التهيئة جوه الـ SDK نفسه وبعدين محاولتنا اتعلّمت فشلًا عندنا
+   (مهلة التحميل فكّت الوعد والوسم اتشال مثلًا)، فإعادة init بتترفض بالرسالة دي. المسار القديم كان
+   بيعاملها كفشل نهائي فبيقف قبل optIn للأبد — رغم إن الـ SDK مهيأ وجاهز — ومفيش اشتراك بيتم أبدًا.
+   دلوقتي بنكمل على النسخة المهيأة لحد optIn بدل إعادة التهيئة أو التوقف */
+async function initSdkS(OneSignal){
+  if (oneSignalS) return oneSignalS;
+  if (pushInitPromiseS) return pushInitPromiseS;
+  pushInitPromiseS = (async function(){
+    try {
       /* المسار الفرعي لازم يتوصل صراحة (path + serviceWorkerParam.scope): الـ SDK بيحلّ عامل الخدمة
          ونطاقه على أصل الموقع بس افتراضيًا (worker «OneSignalSDKWorker.js» ونطاق «/»)، فعلى الموقع
          الحي الشغال من /inventory/ كان بيحاول يسجّل عاملًا من جذر الدومين — ملف مش موجود هناك
@@ -4347,8 +4342,51 @@ function loadOneSignalS(){
          بالمسار الصح الـ SDK بيلاقي عامل التطبيق نفسه (sw.js اللي بيستورد عامل OneSignal) مسجّلًا
          على نطاق التطبيق وبيشترك من خلاله — وده سبب إن الفحص بالمحاكاة (أصل من الجذر + SDK وهمي)
          كان بينجح والجهاز الحقيقي لأ */
-      try { var base = pushBasePathS(); await OneSignal.init({ appId: pushAppIdS, path: base, serviceWorkerPath: "sw.js", serviceWorkerParam: { scope: base }, notifyButton: { enable: false } }); oneSignalS = OneSignal; done(OneSignal); }
-      catch(e){ pushDiagS.sdkError = (e && e.message) || String(e); done(null); }
+      var base = pushBasePathS();
+      await OneSignal.init({ appId: pushAppIdS, path: base, serviceWorkerPath: "sw.js", serviceWorkerParam: { scope: base }, notifyButton: { enable: false } });
+    } catch(e) {
+      var msg = (e && e.message) || String(e);
+      if (!/already initialized/i.test(msg)) { pushDiagS.sdkError = msg; pushInitPromiseS = null; return null; }
+      /* already initialized: الـ SDK مهيأ بالفعل — بنكمل على النسخة المهيأة زي ما هي */
+    }
+    oneSignalS = OneSignal;
+    pushInitPromiseS = null;
+    return OneSignal;
+  })();
+  return pushInitPromiseS;
+}
+function loadOneSignalS(){
+  if (!pushAppIdS) return Promise.resolve(null);
+  if (oneSignalS) return Promise.resolve(oneSignalS);
+  if (pushSdkObjectS) { /* الـ SDK اتحمّل قبل كده في الصفحة دي — بنهيأ/نكمل على نسخته مباشرة من غير طابور مؤجل ولا إعادة تحميل سكربت (إعادة التحميل كانت بتعلّق المحاولة في «بتتحمّل…» للأبد) */
+    pushDiagS.sdk = "loading"; pushDiagS.sdkError = "";
+    return initSdkS(pushSdkObjectS).then(function(v){
+      pushDiagS.sdk = v ? "ready" : "failed";
+      if (v) { pushDiagS.playerId = v.User.PushSubscription.id || ""; pushDiagS.optedIn = !!v.User.PushSubscription.optedIn; }
+      return v;
+    });
+  }
+  if (oneSignalLoadingS) return oneSignalLoadingS;
+  pushDiagS.sdk = "loading";
+  pushDiagS.sdkError = ""; /* محاولة جديدة: بنمسح خطأ المحاولة اللي فاتت عشان التشخيص ميعرضش خطأ قديم (زي «already initialized») جنب «بتتحمّل…» كأنه لسه بيحصل */
+  oneSignalLoadingS = new Promise(function(resolve){
+    var settled = false;
+    function done(v){
+      if (settled) return; settled = true;
+      pushDiagS.sdk = v ? "ready" : "failed";
+      if (v) { pushDiagS.playerId = v.User.PushSubscription.id || ""; pushDiagS.optedIn = !!v.User.PushSubscription.optedIn; }
+      oneSignalLoadingS = null; /* أي نتيجة بتفك الوعد المحفوظ عشان المحاولة الجاية تقدر تبدأ */
+      /* بنشيل وسم السكربت بس لو الـ SDK متحملش أصلًا (فشل شبكة/CDN) فإعادة إضافته مفيدة — أما لو
+         اتحمّل فنسخته محفوظة في pushSdkObjectS والمحاولة الجاية بتكمل عليها مباشرة، وإزالة الوسم
+         وإعادته كانت بتكسر مسار إعادة المحاولة وبتعلّقه في «بتتحمّل…» */
+      if (!v && !pushSdkObjectS) { var old = document.querySelector('script[src*="OneSignalSDK.page.js"]'); if (old && old.parentNode) old.parentNode.removeChild(old); }
+      resolve(v);
+    }
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async function(OneSignal){
+      pushSdkObjectS = OneSignal;
+      var v = await initSdkS(OneSignal);
+      done(v);
     });
     if (!document.querySelector('script[src*="OneSignalSDK.page.js"]')) {
       var sc = document.createElement("script");
@@ -4375,6 +4413,20 @@ async function registerPushS(){
     pushDiagS.regError = "";
     return true;
   } catch(e){ pushDiagS.regError = (e && e.message) || String(e); return false; }
+}
+/* الاشتراك الفعلي بعد التهيئة — بيتنادى من كل المسارات (كارت التفعيل، خلفية الدخول الجديد أو
+   الجلسة المسترجعة، وفحص/إعادة محاولة الإعدادات): optIn على النسخة المهيأة، وبعده تسجيل الجهاز.
+   نتيجة optIn بتتسجل دايمًا: معرّف الاشتراك بيروح push_subscriptions عبر registerPushS وبيظهر في
+   التشخيص، وخطأ optIn نفسه بيتحفظ بنصه في pushDiagS.optInError وبيظهر في التشخيص بدل ما يضيع
+   أو يتلخبط مع خطأ تهيئة الـ SDK */
+async function subscribeAndRegisterS(os){
+  try { if (!os.User.PushSubscription.optedIn) await os.User.PushSubscription.optIn(); pushDiagS.optInError = ""; }
+  catch(e){ pushDiagS.optInError = (e && e.message) || String(e); }
+  pushDiagS.playerId = os.User.PushSubscription.id || "";
+  pushDiagS.optedIn = !!os.User.PushSubscription.optedIn;
+  var ok = await registerPushS();
+  for (var i = 0; i < 6 && !ok; i++) { await new Promise(function(r){ setTimeout(r, 700); }); ok = await registerPushS(); }
+  return ok;
 }
 function pushPromptHtmlS(msg){
   return '<div class="pop" role="alertdialog" aria-label="تفعيل إشعارات الدفع" style="box-shadow:0 10px 30px rgba(29,39,51,.25)"><button type="button" class="x" aria-label="إخفاء" onclick="dismissPushPromptS()">✖</button>' +
@@ -4422,11 +4474,9 @@ async function enablePushS(){
      (مع إعادة محاولة قصيرة لأن معرّف الاشتراك ممكن يجهز بعد لحظات من الاشتراك) */
   var os = await loadOneSignalS();
   if (!os) { if (box) box.innerHTML = pushPromptHtmlS("تعذّر الاتصال بخدمة الإشعارات — تأكد من الإنترنت ودوس «تفعيل الإشعارات» للمحاولة تاني." + (pushDiagS.sdkError ? " التفاصيل: " + esc(pushDiagS.sdkError) : "")); return; }
-  try { if (!os.User.PushSubscription.optedIn) await os.User.PushSubscription.optIn(); } catch(e){ if (!pushDiagS.sdkError) pushDiagS.sdkError = "optIn: " + ((e && e.message) || String(e)); }
-  var ok = await registerPushS();
-  for (var i = 0; i < 6 && !ok; i++) { await new Promise(function(r){ setTimeout(r, 700); }); ok = await registerPushS(); }
-  if (!ok) { /* السبب الحقيقي بيظهر بنصه بدل رسالة عامة: خطأ تهيئة الـ SDK أو خطأ التسجيل أو إن معرّف الاشتراك نفسه لسه فاضي عند OneSignal (الاشتراك متمش) */
-    var det = pushDiagS.sdkError || pushDiagS.regError || (!os.User.PushSubscription.id ? "معرّف الاشتراك (Subscription ID) لسه فاضي عند OneSignal — الاشتراك نفسه متمش على الجهاز ده" : "");
+  var ok = await subscribeAndRegisterS(os);
+  if (!ok) { /* السبب الحقيقي بيظهر بنصه بدل رسالة عامة: خطأ optIn نفسه أو خطأ تهيئة الـ SDK أو خطأ التسجيل أو إن معرّف الاشتراك نفسه لسه فاضي عند OneSignal (الاشتراك متمش) */
+    var det = pushDiagS.optInError || pushDiagS.sdkError || pushDiagS.regError || (!os.User.PushSubscription.id ? "معرّف الاشتراك (Subscription ID) لسه فاضي عند OneSignal — الاشتراك نفسه متمش على الجهاز ده" : "");
     if (box) box.innerHTML = pushPromptHtmlS("الإذن اتمنح بس تسجيل الجهاز مكملش — دوس «تفعيل الإشعارات» للمحاولة تاني." + (det ? " التفاصيل: " + esc(det) : ""));
     return; }
   var k = pushAskedKeyS(); if (k) { try { localStorage.setItem(k, "1"); } catch(e){} }
@@ -4444,12 +4494,19 @@ async function maybeInitPushS(){
     if (LOCAL_DEMO) return; /* الديمو: مفيش تسجيل — الإذن الأصلي هو المطلوب بس */
     var syncKey = S.company.id + "-" + me.id;
     if (pushSyncedForS === syncKey) return;
-    var os = await loadOneSignalS(); if (!os) return; /* فشل مؤقت — المحاولة الجاية مع أي رسم جديد */
-    if (!pushListenerS) {
-      pushListenerS = true;
-      try { os.User.PushSubscription.addEventListener("change", function(){ if (os.User.PushSubscription.id && os.Notifications.permission) registerPushS(); }); } catch(e){}
-    }
-    if (os.User.PushSubscription.id) { if (await registerPushS()) pushSyncedForS = syncKey; }
+    if (pushSubscribingS) return; /* محاولة اشتراك شغالة من رسم سابق — منكررش optIn بالتوازي */
+    pushSubscribingS = true;
+    try {
+      var os = await loadOneSignalS(); if (!os) return; /* فشل مؤقت — المحاولة الجاية مع أي رسم جديد */
+      if (!pushListenerS) {
+        pushListenerS = true;
+        try { os.User.PushSubscription.addEventListener("change", function(){ if (os.User.PushSubscription.id && os.Notifications.permission) registerPushS(); }); } catch(e){}
+      }
+      /* الإذن ممنوح فالاشتراك نفسه (optIn) بيتنادى هنا كمان: المسار ده كان بيكتفي بالتسجيل لو
+         المعرّف موجود أصلًا، فلو الاشتراك ناقص (وهو حال الجهاز الحقيقي) مفيش أي حاجة كانت
+         بتكمله بعد الدخول أو استرجاع الجلسة — الاشتراك بيتم دلوقتي من الخلفية بهدوء */
+      if (await subscribeAndRegisterS(os)) pushSyncedForS = syncKey;
+    } finally { pushSubscribingS = false; }
     return;
   }
   if (Notification.permission !== "default") return; /* denied: المتصفح مش هيسأل تاني من هنا — قسم «إشعارات الدفع» في الشركة بيشرح تفعيلها من إعدادات الموقع */
@@ -4478,11 +4535,10 @@ async function runPushDiagS(){
       var os = await loadOneSignalS();
       if (os) {
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          try { if (!os.User.PushSubscription.optedIn) await os.User.PushSubscription.optIn(); } catch(e){ if (!pushDiagS.sdkError) pushDiagS.sdkError = "optIn: " + ((e && e.message) || String(e)); }
+          if (await subscribeAndRegisterS(os)) pushSyncedForS = S.company.id + "-" + me.id;
         }
         pushDiagS.playerId = os.User.PushSubscription.id || "";
         pushDiagS.optedIn = !!os.User.PushSubscription.optedIn;
-        if (pushDiagS.playerId) { if (await registerPushS()) pushSyncedForS = S.company.id + "-" + me.id; }
       }
     }
   } catch(e){ /* التشخيص نفسه مبيكسرش حاجة — اللي اتجمع بيظهر زي ما هو */ }
@@ -9205,6 +9261,7 @@ function pushSettingsHtmlS(){
     else if (perm === "default") reason = "لسه ماوافقتش على إذن الإشعارات على الجهاز ده.";
     else if (perm === "unsupported") reason = "المتصفح الحالي لا يدعم إشعارات الدفع — افتح التطبيق من Chrome أو من أيقونة الشاشة الرئيسية.";
     else if (pushDiagS.sdk === "failed") reason = "مكتبة OneSignal فشلت في التهيئة على الجهاز ده" + (pushDiagS.sdkError ? ": " + pushDiagS.sdkError : ".");
+    else if (pushDiagS.optInError) reason = "الاشتراك (optIn) فشل على الجهاز ده: " + pushDiagS.optInError;
     else reason = "الإذن ممنوح بس لسه مفيش اشتراك مسجّل عند OneSignal على الجهاز ده — دوس «إعادة محاولة الاشتراك».";
     status = '<p class="small" style="color:var(--danger);font-weight:700">❌ إشعارات الدفع غير مفعّلة على الجهاز ده.</p><p class="small mut">' + esc(reason) + '</p>';
   }
@@ -9215,6 +9272,7 @@ function pushSettingsHtmlS(){
     '<div>عامل الخدمة: <b dir="ltr">' + esc(pushDiagS.sw || "—") + '</b></div>' +
     '<div>مسار تشغيل التطبيق: <b dir="ltr">' + esc(pushDiagS.base || pushBasePathS()) + '</b></div>' +
     '<div>معرّف الاشتراك: <b dir="ltr">' + esc(pid || "— لسه مفيش اشتراك") + '</b></div>' +
+    (pushDiagS.optInError ? '<div>آخر خطأ في الاشتراك (optIn): <span dir="ltr">' + esc(pushDiagS.optInError) + '</span></div>' : '') +
     (pushDiagS.regError ? '<div>آخر خطأ في التسجيل: <span dir="ltr">' + esc(pushDiagS.regError) + '</span></div>' : '') +
     '</div>';
   var btns = "";
