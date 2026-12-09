@@ -1555,7 +1555,7 @@ function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1 };
+var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1 };
 var LDB = null;
 function ldbDefaults(table){
   switch (table) {
@@ -1572,6 +1572,7 @@ function ldbDefaults(table){
     case "notices": return { icon: "🔔", tone: "info" };
     case "help_requests": return { warehouse_id: null, item_id: null, item_name: "", note: "", status: "open", responder_name: "", response_text: "", responded_at: null };
     case "role_permissions": return { perms: "{}", updated_at: 0 };
+    case "custom_roles": return { key: "", name: "", description: "", perms: "{}", created_at: 0 };
     case "campaign_state": return { paused: 0, pause_reason: "", paused_at: null };
     case "audit_log": return { detail: "" };
     case "companies": return { business_type: "company", logo_blob_key: null, show_public: 0, help_recipients: "[]", accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: null };
@@ -1805,7 +1806,16 @@ var GOLD_ROLE_AR = { manager: "صاحب المحل", supervisor: "مشرف ال�
 var GOLD_SIGN_ROLES = [["manager", "صاحب المحل"], ["supervisor", "مشرف البرنامج"], ["accountant", "محاسب"], ["counter", "العادّ"]];
 function isGoldCompany(){ return !!(S && S.company && S.company.business_type === "gold"); }
 function goldRoleList(){ return isGoldCompany() ? GOLD_ROLE_LIST : ROLE_LIST.filter(function(r){ return r !== "supervisor"; }); }
-function goldRoleLabel(r){ if (isGoldCompany() && GOLD_ROLE_AR[r]) return GOLD_ROLE_AR[r]; return ROLE_AR[r] || r; }
+/* الأدوار المخصصة (V39): كل شركة تقدر تعمل أدوارها الخاصة من صفحة الصلاحيات بقوالب جاهزة — مفتاحها «custom_<id>» وصلاحياتها في جدول custom_roles، وبتتطبق على الواجهة والسيرفر زي الأدوار الثابتة */
+function customRoleByKey(r){ var list = (S && S.customRoles) || []; for (var i = 0; i < list.length; i++) if (list[i].key === r) return list[i]; return null; }
+/* مربعات اختيار الأدوار المخصصة في نماذج الأعضاء (انضمام/موافقة/إضافة/تعديل أدوار) — بنفس كلاس النموذج فالحفظ بيقراها لوحده */
+function customRoleChecksHtml(cls, selected, inline){
+  if (isGoldCompany() || !S) return "";
+  return (S.customRoles || []).map(function(cr){
+    return '<label class="switchrow"' + (inline ? ' style="display:inline-flex;border:0;margin-inline-end:14px"' : '') + ' title="' + esc(cr.description || "") + '"><input type="checkbox" class="big ' + cls + '" value="' + cr.key + '"' + (selected && selected.indexOf(cr.key) >= 0 ? " checked" : "") + ' /> ' + esc(cr.name) + ' (دور مخصص)</label>';
+  }).join("");
+}
+function goldRoleLabel(r){ if (isGoldCompany() && GOLD_ROLE_AR[r]) return GOLD_ROLE_AR[r]; if (ROLE_AR[r]) return ROLE_AR[r]; var cr = customRoleByKey(r); return cr ? cr.name : r; }
 function goldRoleListFor(bt){ return bt === "gold" ? GOLD_ROLE_LIST.slice() : ROLE_LIST.filter(function(r){ return r !== "supervisor"; }); }
 function goldRoleLabelFor(r, bt){ if (bt === "gold" && GOLD_ROLE_AR[r]) return GOLD_ROLE_AR[r]; return ROLE_AR[r] || r; }
 function hasOnlyRole(r){ var rs = myRoles(); return rs.length > 0 && rs.every(function(x){ return x === r; }); }
@@ -1987,7 +1997,7 @@ try { readNotifs = JSON.parse(localStorage.getItem("inv-read-notifs") || "{}"); 
 function memberRoles(m){
   if (!m) return ["counter"];
   var out = [];
-  function push(r){ if (ROLE_LIST.indexOf(r) >= 0 && out.indexOf(r) < 0) out.push(r); }
+  function push(r){ if ((ROLE_LIST.indexOf(r) >= 0 || /^custom_\d+$/.test(String(r))) && out.indexOf(r) < 0) out.push(r); }
   push(m.role);
   var arr = []; try { arr = JSON.parse(m.roles || "[]"); } catch(e){}
   if (Array.isArray(arr)) for (var i = 0; i < arr.length; i++) push(arr[i]);
@@ -2260,6 +2270,17 @@ function effectivePerms(rpRows){
   for (var vk in out) out[vk].viewAudit = false;
   return out;
 }
+/* صلاحيات دور مخصص من JSON مخزّن: الـ 19 صلاحية كاملة، و«عرض سجل التدقيق» مقفولة دايمًا زي الأدوار الثابتة */
+function parsePermSetS(v){
+  var p = {}; try { p = JSON.parse(v || "{}"); } catch(e){}
+  var out = {}; for (var i = 0; i < PERM_KEYS.length; i++){ var k = PERM_KEYS[i]; out[k] = p[k] === true; }
+  out.viewAudit = false;
+  return out;
+}
+function mergeCustomPerms(perms, rows){
+  (rows || []).forEach(function(cr){ if (cr && /^custom_\d+$/.test(String(cr.key))) perms[cr.key] = parsePermSetS(cr.perms); });
+  return perms;
+}
 /* نسخة محلية من حالة الشركة (V29 — شغل الأوفلاين): كل تحميل ناجح من السيرفر بيحفظ نسخة كاملة على
    الجهاز لكل شركة، فلو النت قطع أو التطبيق اتقفل واتفتح من غير نت بيفتح من النسخة دي — الأصناف تظهر
    والعدّ يشتغل وبيتحفظ في قائمة انتظار المزامنة. أول دخول خالص للشركة لسه محتاج نت (تحقق الـ PIN
@@ -2269,7 +2290,7 @@ var stateCacheSavedAt = 0;
 function saveStateCacheS(){
   try {
     if (!S || !S.company || LOCAL_DEMO || adminMode) return;
-    var snap = { savedAt: Date.now(), company: S.company, warehouses: S.warehouses, members: S.members, items: S.items, assets: S.assets, issues: S.issues, baselines: S.baselines, attendance: S.attendance, signatures: S.signatures, identifyRequests: S.identifyRequests, countRecords: S.countRecords, notices: S.notices, helpRequests: S.helpRequests, permissions: S.permissions, paused: S.paused, pauseReason: S.pauseReason, pausedAt: S.pausedAt, helpRecipients: S.helpRecipients, divisions: S.divisions, invoices: S.invoices, auditLog: S.auditLog };
+    var snap = { savedAt: Date.now(), company: S.company, warehouses: S.warehouses, members: S.members, items: S.items, assets: S.assets, issues: S.issues, baselines: S.baselines, attendance: S.attendance, signatures: S.signatures, identifyRequests: S.identifyRequests, countRecords: S.countRecords, notices: S.notices, helpRequests: S.helpRequests, permissions: S.permissions, customRoles: S.customRoles, paused: S.paused, pauseReason: S.pauseReason, pausedAt: S.pausedAt, helpRecipients: S.helpRecipients, divisions: S.divisions, invoices: S.invoices, auditLog: S.auditLog };
     localStorage.setItem("inv-state-cache-" + S.company.id, JSON.stringify(snap));
     localStorage.setItem("inv-state-cache-code-" + String(S.company.code || "").toUpperCase(), String(S.company.id));
   } catch(e){}
@@ -2290,7 +2311,7 @@ function applyStateCacheS(p){
   S.warehouses = p.warehouses || []; S.members = p.members || []; S.items = p.items || []; S.assets = p.assets || [];
   S.issues = p.issues || []; S.baselines = p.baselines || []; S.attendance = p.attendance || []; S.signatures = p.signatures || [];
   S.identifyRequests = p.identifyRequests || []; S.countRecords = p.countRecords || []; S.notices = p.notices || [];
-  S.helpRequests = p.helpRequests || []; S.permissions = p.permissions || {}; S.paused = !!p.paused;
+  S.helpRequests = p.helpRequests || []; S.permissions = p.permissions || {}; S.customRoles = p.customRoles || []; S.paused = !!p.paused;
   S.pauseReason = p.pauseReason || ""; S.pausedAt = p.pausedAt || null; S.helpRecipients = p.helpRecipients || [];
   S.divisions = p.divisions || []; S.invoices = p.invoices || []; S.auditLog = p.auditLog || [];
   S.members.forEach(function(m){ if (m.photoUrl == null) m.photoUrl = ""; });
@@ -2323,6 +2344,13 @@ async function loadState(){
   S.baselines = rs[5]; S.attendance = rs[6]; S.signatures = rs[7]; S.identifyRequests = rs[8];
   S.countRecords = rs[9]; S.notices = rs[10]; S.helpRequests = rs[11];
   S.permissions = effectivePerms(rs[12]);
+  /* الأدوار المخصصة للشركة (V39): طلب متسامح بنفس نمط اللي تحت — قبل ما ترحيل الأدوار المخصصة يتشغّل في قاعدة البيانات القائمة فاضية والتطبيق شغال عادي من غيرها */
+  S.customRoles = [];
+  try {
+    var crRows = await sbSelect("custom_roles", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    S.customRoles = crRows || [];
+    mergeCustomPerms(S.permissions, S.customRoles);
+  } catch(e){ S.customRoles = []; }
   var st = rs[13][0];
   S.paused = st ? Number(st.paused) === 1 : false;
   S.pauseReason = st ? (st.pause_reason || "") : "";
@@ -3557,7 +3585,9 @@ function adminEnterPrompt(cid){
   var roles = goldRoleListFor(comp ? comp.business_type : "company");
   var radios = roles.map(function(r, ix){
     return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="radio" name="admin-role" class="big" value="' + r + '"' + (ix === 0 ? " checked" : "") + ' onchange="adminRolePick(' + cid + ')" /> ' + esc(goldRoleLabelFor(r, comp ? comp.business_type : "company")) + '</label>';
-  }).join("");
+  }).join("") + ((ownerCache.customRoles || []).filter(function(x){ return Number(x.company_id) === Number(cid); }).map(function(cr){
+    return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px" title="' + esc(cr.description || "") + '"><input type="radio" name="admin-role" class="big" value="' + cr.key + '" onchange="adminRolePick(' + cid + ')" /> ' + esc(cr.name) + ' (دور مخصص)</label>';
+  }).join(""));
   openModal('<h3 style="margin-top:0">🚪 دخول مباشر بأي دور</h3><p class="small mut">اختار الشركة والدور اللي هتدخل بيه — هتشوف شاشة الدور وصلاحياته زي ما العضو بيه بيشوفها بالظبط. لازم باسورد الأدمن من جديد في كل دخول، والدخول بيتسجل في سجل تدقيق الشركة (الشركة + الدور + الوقت).</p><label class="lbl" for="admin-pw">باسورد الأدمن</label><input id="admin-pw" type="password" class="inp" autocomplete="current-password" placeholder="اكتب باسورد الأدمن" onkeydown="enterKeySubmit(event,function(){adminEnterCompany(' + cid + ')})" /><p id="admin-pw-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
     '<p class="lbl" style="margin-top:10px">الدور اللي هتدخل بيه</p><div>' + radios + '</div>' +
     '<div id="admin-member-wrap" style="margin-top:8px"></div>' +
@@ -3573,7 +3603,7 @@ function adminBuildMe(){
     var src = (S && S.members ? S.members : []).find(function(m){ return Number(m.id) === Number(adminMemberId); }) || adminCompanyMembers(adminCompanyId).find(function(m){ return Number(m.id) === Number(adminMemberId); });
     if (src) return src;
   }
-  if (adminRole) return { id: 0, name: "دخول مباشر من صاحب التطبيق — " + (ROLE_AR[adminRole] || adminRole), role: adminRole, roles: JSON.stringify([adminRole]), status: "approved" };
+  if (adminRole) return { id: 0, name: "دخول مباشر من صاحب التطبيق — " + goldRoleLabel(adminRole), role: adminRole, roles: JSON.stringify([adminRole]), status: "approved" };
   return adminFakeMe();
 }
 /* علامة دخول الأدمن في sessionStorage (V24): معرّف الشركة + الدور والعضو المختارين، لا كلمة سر — تموت مع إغلاق التبويب */
@@ -3883,7 +3913,7 @@ function renderPicker(msg){
   /* كارت الانضمام بارز (V19): إطار برتقالي وعنوان موضح — وأول حاجة في الشاشة لما مفيش أعضاء معتمدين لسه (الانضمام هو الخطوة الأساسية)، وبعد قائمة الأسماء لما فيه معتمدين */
   var joinCardHtml = '<div class="card" id="join-card" style="border:2px solid var(--accent)"><div style="background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:-4px -4px 10px"><b style="font-size:17px">🙋 انضم لفريق الشركة</b><div class="small mut">أول مرة تدخل بالكود ده؟ املأ بياناتك واطلب الانضمام — مشرف الجرد يوافق عليك، وبعدها تدخل باسمك ورقمك السري.</div></div>' +
     '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
-    '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '</div>' +
+    '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("join-role", null, true) + '</div>' +
     '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
     '<label class="lbl" for="join-photo">صورتك الشخصية (اختيارية — بتظهر جنب اسمك في «أنت مين؟» والفريق وسجل العدّ والحضور، وبتتضغط تلقائيًا قبل الرفع)</label><input id="join-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" />' +
     '<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لمشرف الجرد للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
@@ -7788,14 +7818,14 @@ function teamHtml(){
     h += '<div class="card" style="border-color:var(--warn)"><h3>🙋 طلبات انضمام مستنية الموافقة (' + pending.length + ')</h3><p class="small mut" style="margin-top:0">الدور اللي العضو اختاره وقت التسجيل طلب بس — الدور النهائي هو اللي تحدده هنا عند الموافقة (عدّل الاختيارات قبل ما تدوس موافقة).</p>' + pending.map(function(m){
       var mroles = memberRoles(m);
       return '<div data-member-id="' + m.id + '" style="border-bottom:1px solid var(--border);padding:8px 0"><div class="rowflex">' + avatarHtml(m, 32) + '<b>' + esc(m.name) + '</b><span class="chip">طلب: ' + esc(rolesLabel(m)) + '</span><span class="small mut">' + esc(m.whatsapp) + ' · طلب في ' + fmtDT(m.created_at) + '</span><span class="spacer"></span>' + (hasPerm("approveMembers") ? '<button type="button" class="btn" onclick="approveMember(' + m.id + ')">✅ موافقة</button><button type="button" class="danger-btn" onclick="removeMember(' + m.id + ')">رفض</button>' : '<span class="small mut">الموافقة من مشرف الجرد</span>') + '</div>' +
-      (hasPerm("approveMembers") ? '<div style="margin-top:6px"><span class="small mut">الدور النهائي: </span>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:12px"><input type="checkbox" class="big ap-role-' + m.id + '" value="' + r + '"' + (mroles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '</div>' : "") + '</div>';
+      (hasPerm("approveMembers") ? '<div style="margin-top:6px"><span class="small mut">الدور النهائي: </span>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:12px"><input type="checkbox" class="big ap-role-' + m.id + '" value="' + r + '"' + (mroles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("ap-role-" + m.id, mroles, true) + '</div>' : "") + '</div>';
     }).join("") + '</div>';
   }
   if (hasPerm("manageMembers")){
     h += '<div class="card"><h3>➕ إضافة عضو للفريق</h3><div class="grid g3"><div><label class="lbl" for="tm-name">الاسم</label><input id="tm-name" class="inp" maxlength="60" /></div><div><label class="lbl" for="tm-wa">رقم واتساب</label><input id="tm-wa" class="inp" dir="ltr" maxlength="25" /></div><div><label class="lbl" for="tm-wh">مخزن أمين المخزن</label><select id="tm-wh" class="inp"><option value="">— بدون —</option>' + S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select></div></div>' +
       '<div style="max-width:280px"><label class="lbl" for="tm-pin">الرقم السري (PIN) للعضو — ٤ أرقام (اختياري: لو سبته فاضي العضو هيعيّنه بنفسه عند أول دخول)</label>' + pinFieldHtml("tm-pin", "letter-spacing:6px") + '</div>' +
       '<div style="max-width:320px"><label class="lbl" for="tm-photo">الصورة الشخصية (اختيارية — بتتضغط تلقائيًا قبل الرفع)</label><input id="tm-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" /></div>' +
-      '<label class="lbl">الأدوار (العضو الواحد يقدر يجمع أكتر من دور — صلاحياته اتحاد أدواره)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big tm-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '</div>' +
+      '<label class="lbl">الأدوار (العضو الواحد يقدر يجمع أكتر من دور — صلاحياته اتحاد أدواره)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big tm-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("tm-role", null, true) + '</div>' +
       '<div style="margin-top:10px"><button type="button" class="btn" onclick="addMember()">إضافة ومعتمد فورًا</button></div></div>';
   }
   if (!hideMembersGold) h += '<div class="card"><h3>👥 أعضاء الفريق المعتمدون (' + approved.length + ')</h3>';
@@ -7907,7 +7937,7 @@ async function doResetPin(id, clear){
 function editRoles(id){
   var m = S.members.find(function(x){ return x.id === id; }); if (!m) return;
   var roles = memberRoles(m);
-  openModal('<h3 style="margin-top:0">🎭 أدوار «' + esc(m.name) + '»</h3><p class="mut small">العضو الواحد يقدر يجمع أكتر من دور وصلاحياته بتبقى اتحاد أدواره (زي مشرف + محاسب).</p>' + goldRoleList().map(function(r){ return '<label class="switchrow"><input type="checkbox" class="big er-role" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="saveRoles(' + id + ')">حفظ الأدوار</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  openModal('<h3 style="margin-top:0">🎭 أدوار «' + esc(m.name) + '»</h3><p class="mut small">العضو الواحد يقدر يجمع أكتر من دور وصلاحياته بتبقى اتحاد أدواره (زي مشرف + محاسب).</p>' + goldRoleList().map(function(r){ return '<label class="switchrow"><input type="checkbox" class="big er-role" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("er-role", roles, false) + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="saveRoles(' + id + ')">حفظ الأدوار</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 async function saveRoles(id){
   var roles = []; var boxes = document.querySelectorAll(".er-role");
@@ -9198,18 +9228,29 @@ async function doClearAll(){
 /* ---------- الصلاحيات ---------- */
 function permsHtml(){
   var canEdit = hasPerm("managePermissions");
-  var h = '<div class="card"><h3>🔐 صلاحيات الأدوار' + (canEdit ? "" : " (عرض فقط — التعديل للمدير المالي أو مدير القطاع المالي)") + '</h3><p class="small mut">كل دور وصلاحياته في شركتك. العضو اللي له أكتر من دور صلاحياته اتحاد أدواره. صلاحية «إدارة الصلاحيات» عند المدير المالي ومدير القطاع المالي مقفولة دائمًا عشان محدش يقفل على نفسه، وسجل التدقيق لا يظهر إلا لصاحب التطبيق فهو مقفول عن كل الأدوار.' + (isGoldCompany() ? ' <b>لشركات الذهب الصلاحيات ثابتة حسب الدور (صاحب المحل / مشرف البرنامج / محاسب / عادّ) — التعديل من هنا لا يغيّرها.</b>' : "") + '</p><div class="tblwrap"><table><thead><tr><th>الصلاحية</th>' + goldRoleList().map(function(r){ return '<th>' + goldRoleLabel(r) + '</th>'; }).join("") + '</tr></thead><tbody>';
+  var gold = isGoldCompany();
+  var customs = gold ? [] : (S.customRoles || []);
+  var h = '<div class="card"><h3>🔐 صلاحيات الأدوار' + (canEdit ? "" : " (عرض فقط — التعديل للمدير المالي أو مدير القطاع المالي)") + '</h3><p class="small mut">كل دور وصلاحياته في شركتك. العضو اللي له أكتر من دور صلاحياته اتحاد أدواره. صلاحية «إدارة الصلاحيات» عند المدير المالي ومدير القطاع المالي مقفولة دائمًا عشان محدش يقفل على نفسه، وسجل التدقيق لا يظهر إلا لصاحب التطبيق فهو مقفول عن كل الأدوار.' + (gold ? ' <b>لشركات الذهب الصلاحيات ثابتة حسب الدور (صاحب المحل / مشرف البرنامج / محاسب / عادّ) — التعديل من هنا لا يغيّرها.</b>' : ' تقدر كمان تعمل <b>دور مخصص</b> جديد من زرار «إضافة دور جديد»: بتكتب اسم الدور ووصفه الأول، وبعدها تختار نوع الوظيفة من قوالب جاهزة فتتعبّى الصلاحيات المناسبة لوحدها، وتقدر تقلّب أي صلاحية قبل الحفظ — والدور الجديد بيظهر هنا وبيتعيّن لأي عضو وصلاحياته بتتطبق فورًا زي الأدوار الثابتة، وبيتعدل أو يتحذف من هنا في أي وقت (الأدوار الثابتة الأصلية مبتتمسحش).') + '</p>';
+  if (canEdit && !gold) h += '<div class="rowflex" style="margin-bottom:10px"><button type="button" class="btn" onclick="openRoleWizard()">➕ إضافة دور جديد</button></div>';
+  h += '<div class="tblwrap"><table><thead><tr><th>الصلاحية</th>' + goldRoleList().map(function(r){ return '<th>' + goldRoleLabel(r) + '</th>'; }).join("") + customs.map(function(cr){
+    return '<th>' + esc(cr.name) + '<br /><span class="small" style="font-weight:600;color:var(--accent)">دور مخصص</span>' + (cr.description ? '<br /><span class="small mut" style="font-weight:400">' + esc(cr.description) + '</span>' : '') + (canEdit ? '<br /><button type="button" class="ghost" style="padding:2px 8px" onclick="openRoleWizard(\'' + cr.key + '\')">✏️ تعديل</button> <button type="button" class="ghost" style="padding:2px 8px;color:var(--danger)" onclick="askDeleteCustomRole(\'' + cr.key + '\')">🗑️ حذف</button>' : '') + '</th>';
+  }).join("") + '</tr></thead><tbody>';
   PERM_KEYS.forEach(function(k){
     h += '<tr><td><b>' + PERM_LABEL_AR[k] + '</b></td>' + goldRoleList().map(function(r){
-      var on = isGoldCompany() ? !!GOLD_PERMS[r][k] : (S.permissions[r] && S.permissions[r][k]);
-      var locked = ((r === "cfo" || r === "finance_sector_manager") && k === "managePermissions") || k === "viewAudit" || isGoldCompany();
+      var on = gold ? !!GOLD_PERMS[r][k] : (S.permissions[r] && S.permissions[r][k]);
+      var locked = ((r === "cfo" || r === "finance_sector_manager") && k === "managePermissions") || k === "viewAudit" || gold;
       return '<td><input type="checkbox" class="big" ' + (on ? "checked" : "") + ((canEdit && !locked) ? ' onchange="setPerm(\'' + r + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + goldRoleLabel(r) + '" /></td>';
+    }).join("") + customs.map(function(cr){
+      var on2 = S.permissions[cr.key] && S.permissions[cr.key][k];
+      var locked2 = k === "viewAudit";
+      return '<td><input type="checkbox" class="big" ' + (on2 ? "checked" : "") + ((canEdit && !locked2) ? ' onchange="setPerm(\'' + cr.key + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + esc(cr.name) + '" /></td>';
     }).join("") + '</tr>';
   });
   h += '</tbody></table></div></div>';
   return h;
 }
 async function setPerm(role, key, value){
+  if (/^custom_\d+$/.test(String(role))) return setCustomRolePerm(role, key, value);
   if (isGoldCompany()){ setMsg(errMsg(new Error("صلاحيات شركات الذهب ثابتة حسب الدور ولا تتغير من هنا"))); return; }
   if (key === "managePermissions" && (role === "cfo" || role === "finance_sector_manager") && !value){ setMsg(errMsg(new Error("لا يمكن إيقاف صلاحية «إدارة الصلاحيات» عن المدير المالي أو مدير القطاع المالي — حتى لا يُقفل باب تعديل الصلاحيات عن الجميع"))); return; }
   if (key === "viewAudit"){ setMsg(errMsg(new Error("سجل التدقيق لا يظهر إلا لصاحب التطبيق — لا تُفعَّل صلاحية «عرض سجل التدقيق» لأي دور داخل الشركة"))); return; }
@@ -9221,6 +9262,147 @@ async function setPerm(role, key, value){
     logAudit("تعديل صلاحية", "صلاحية «" + (PERM_LABEL_AR[key] || key) + "» لدور " + ROLE_AR[role] + " بقت " + (value ? "مفعّلة" : "مقفولة"));
     render(); setMsg(okMsg("🔐 اتحدثت صلاحية «" + PERM_LABEL_AR[key] + "» لدور " + ROLE_AR[role]));
   } catch(e){ setMsg(errMsg(e)); }
+}
+/* قلب صلاحية واحدة لدور مخصص: بيحدّث صف الدور في جدول custom_roles وبيتطبق فورًا زي الأدوار الثابتة */
+async function setCustomRolePerm(roleKey, key, value){
+  if (key === "viewAudit"){ setMsg(errMsg(new Error("سجل التدقيق لا يظهر إلا لصاحب التطبيق — لا تُفعَّل صلاحية «عرض سجل التدقيق» لأي دور داخل الشركة"))); return; }
+  var cr = customRoleByKey(roleKey);
+  if (!cr){ setMsg(errMsg(new Error("الدور المخصص ده مش موجود — حدّث الصفحة وحاول تاني"))); return; }
+  var full = parsePermSetS(cr.perms); full[key] = value;
+  try {
+    await sbUpdate("custom_roles", { id: "eq." + cr.id, company_id: "eq." + S.company.id }, { perms: JSON.stringify(full) });
+    cr.perms = JSON.stringify(full);
+    if (!S.permissions[roleKey]) S.permissions[roleKey] = {};
+    S.permissions[roleKey][key] = value;
+    logAudit("تعديل صلاحية دور مخصص", "صلاحية «" + (PERM_LABEL_AR[key] || key) + "» لدور «" + cr.name + "» بقت " + (value ? "مفعّلة" : "مقفولة"));
+    render(); setMsg(okMsg("🔐 اتحدثت صلاحية «" + PERM_LABEL_AR[key] + "» لدور «" + cr.name + "» واتطبقت فورًا"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+/* ---------- إضافة دور مخصص جديد (V39): تفاصيل الدور أولًا، ثم قالب نوع الوظيفة، ثم الصلاحيات تتعبّى تلقائيًا ---------- */
+var ROLE_TEMPLATES_S = [
+  { id: "admin", name: "وظيفة إدارية", desc: "إدارة الأعضاء والمخازن والتقارير — من غير ما يشوف القيم المالية", perms: { viewDashboard: 1, viewReports: 1, export: 1, print: 1, manageWarehouses: 1, manageMembers: 1, approveMembers: 1, pause: 1, backup: 1 } },
+  { id: "finance", name: "وظيفة مالية", desc: "اللوحات والتقارير والقيم المالية والتصدير — من غير تعديل أصناف أو مخازن", perms: { viewDashboard: 1, viewReports: 1, viewMoney: 1, export: 1, print: 1, import: 1 } },
+  { id: "warehouse", name: "مخازن", desc: "إدارة الأصناف والمخازن والاستلام والصرف والأصول — من غير قيم مالية", perms: { count: 1, viewDashboard: 1, print: 1, manageWarehouses: 1, manageItems: 1, import: 1, manageAssets: 1, verifyAssets: 1, issues: 1, attendance: 1, pause: 1 } },
+  { id: "counter", name: "عدّاد", desc: "العدّ بس وتسجيل الحضور والمشاكل والتحقق من الأصول", perms: { count: 1, verifyAssets: 1, issues: 1, attendance: 1, pause: 1 } },
+  { id: "supervision", name: "إشراف", desc: "إشراف على العدّ والتقارير والاعتماد وإدارة الفريق والمخازن — من غير قيم مالية", perms: { viewDashboard: 1, viewReports: 1, export: 1, print: 1, manageWarehouses: 1, manageItems: 1, manageMembers: 1, approveMembers: 1, import: 1, manageAssets: 1, verifyAssets: 1, issues: 1, pause: 1, backup: 1 } },
+  { id: "viewer", name: "مشاهدة فقط", desc: "عرض اللوحات والتقارير بس — من غير أي تعديل", perms: { viewDashboard: 1, viewReports: 1 } }
+];
+var wizS = null;
+function emptyPermsS(){ var o = {}; PERM_KEYS.forEach(function(k){ o[k] = false; }); return o; }
+function templatePermsS(t){ var o = emptyPermsS(); for (var k in t.perms) o[k] = true; o.viewAudit = false; return o; }
+function openRoleWizard(editKey){
+  var cr = editKey ? customRoleByKey(editKey) : null;
+  if (editKey && !cr){ setMsg(errMsg(new Error("الدور المخصص ده مش موجود — حدّث الصفحة وحاول تاني"))); return; }
+  wizS = { editingKey: editKey || "", name: cr ? cr.name : "", desc: cr ? (cr.description || "") : "", template: "", perms: cr ? parsePermSetS(cr.perms) : emptyPermsS() };
+  openModal('<h3 style="margin-top:0">' + (cr ? "✏️ تعديل دور «" + esc(cr.name) + "»" : "➕ إضافة دور جديد") + '</h3>' +
+    '<p class="small mut">الخطوة ١ من ٣ — تفاصيل الدور: اكتب اسم الدور ووصفًا قصيرًا اختياريًا يشرح شغلانته، وبعدها هتختار نوع الوظيفة من قوالب جاهزة.</p>' +
+    '<label class="lbl" for="wiz-name">اسم الدور الجديد</label><input id="wiz-name" class="inp" maxlength="60" value="' + esc(wizS.name) + '" placeholder="مثال: مسؤول مشتريات" />' +
+    '<label class="lbl" for="wiz-desc" style="margin-top:10px">وصف قصير (اختياري)</label><input id="wiz-desc" class="inp" maxlength="200" value="' + esc(wizS.desc) + '" placeholder="مثال: بيتابع المشتريات والموردين" />' +
+    '<p id="wiz-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="wizToTemplates()">التالي: اختيار نوع الوظيفة ←</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  setTimeout(function(){ var el = $("wiz-name"); if (el) el.focus(); }, 50);
+}
+function wizToTemplates(){
+  var name = ($("wiz-name") ? $("wiz-name").value : "").trim();
+  var desc = ($("wiz-desc") ? $("wiz-desc").value : "").trim();
+  var err = $("wiz-err");
+  if (!name){ if (err) err.textContent = "اكتب اسم الدور الأول"; return; }
+  var fixedNames = goldRoleList().map(function(r){ return goldRoleLabel(r); });
+  if (fixedNames.indexOf(name) >= 0){ if (err) err.textContent = "الاسم ده هو اسم دور ثابت موجود أصلًا — اختار اسم تاني"; return; }
+  var dup = (S.customRoles || []).some(function(x){ return x.name === name && x.key !== wizS.editingKey; });
+  if (dup){ if (err) err.textContent = "فيه دور مخصص بنفس الاسم ده في شركتك — اختار اسم تاني"; return; }
+  wizS.name = name; wizS.desc = desc;
+  var cards = ROLE_TEMPLATES_S.map(function(t){
+    var cnt = PERM_KEYS.filter(function(k){ return templatePermsS(t)[k]; }).length;
+    return '<button type="button" class="card" style="text-align:start;width:100%;margin-bottom:8px;cursor:pointer" onclick="wizPickTemplate(\'' + t.id + '\')"><b style="font-size:16px">' + t.name + '</b><span class="small mut" style="display:block;margin-top:2px">' + t.desc + '</span><span class="small" style="color:var(--accent);font-weight:700">' + num(cnt) + ' صلاحية مقترحة</span></button>';
+  }).join("");
+  var keep = wizS.editingKey ? '<button type="button" class="card" style="text-align:start;width:100%;margin-bottom:8px;cursor:pointer" onclick="wizPickTemplate(\'\')"><b style="font-size:16px">🔧 من غير قالب — صلاحيات الدور الحالية</b><span class="small mut" style="display:block;margin-top:2px">كمّل بصلاحيات الدور زي ما هي دلوقتي وعدّل اللي يعجبك في الخطوة الجاية</span></button>' : "";
+  openModal('<h3 style="margin-top:0">🎭 اختيار نوع الوظيفة</h3><p class="small mut">الخطوة ٢ من ٣ — اختار أقرب نوع وظيفة لدور «' + esc(wizS.name) + '»، والصلاحيات المناسبة له هتتعبّى لوحدها في الخطوة الجاية وتقدر تقلّب أي واحدة قبل الحفظ.</p>' + keep + cards +
+    '<div class="rowflex" style="margin-top:6px"><button type="button" class="ghost" onclick="openRoleWizardBack()">→ رجوع لتفاصيل الدور</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+function openRoleWizardBack(){
+  var keepName = wizS.name, keepDesc = wizS.desc, keepKey = wizS.editingKey;
+  openRoleWizard(keepKey || undefined);
+  wizS.name = keepName; wizS.desc = keepDesc;
+  if ($("wiz-name")) $("wiz-name").value = keepName;
+  if ($("wiz-desc")) $("wiz-desc").value = keepDesc;
+}
+function wizPickTemplate(tid){
+  if (tid){
+    var t = null; ROLE_TEMPLATES_S.forEach(function(x){ if (x.id === tid) t = x; });
+    if (t){ wizS.template = tid; wizS.perms = templatePermsS(t); }
+  }
+  var rows = PERM_KEYS.map(function(k){
+    var locked = k === "viewAudit";
+    return '<label class="switchrow"><input type="checkbox" class="big wiz-perm" value="' + k + '"' + (wizS.perms[k] ? " checked" : "") + (locked ? " disabled" : "") + ' /> ' + PERM_LABEL_AR[k] + (locked ? ' <span class="small mut">(مقفولة دايمًا — سجل التدقيق لصاحب التطبيق فقط)</span>' : "") + '</label>';
+  }).join("");
+  openModal('<h3 style="margin-top:0">🔐 صلاحيات دور «' + esc(wizS.name) + '»</h3><p class="small mut">الخطوة ٣ من ٣ — الصلاحيات اتعبّت من القالب المختار. قلّب أي مفتاح يعجبك قبل الحفظ، والحفظ بيطبّق الصلاحيات دي فورًا على الواجهة والسيرفر.</p>' + rows +
+    '<p id="wiz-err3" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" id="wiz-save" onclick="wizSaveRole()">' + (wizS.editingKey ? "💾 حفظ تعديلات الدور" : "💾 حفظ الدور الجديد") + '</button><button type="button" class="ghost" onclick="wizToTemplatesFromPerms()">→ رجوع لاختيار النوع</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+function wizToTemplatesFromPerms(){
+  var boxes = document.querySelectorAll(".wiz-perm");
+  for (var i = 0; i < boxes.length; i++) wizS.perms[boxes[i].value] = boxes[i].checked;
+  wizToTemplatesRenderOnly();
+}
+function wizToTemplatesRenderOnly(){
+  var name = wizS.name, desc = wizS.desc;
+  wizS.name = name; wizS.desc = desc;
+  var cards = ROLE_TEMPLATES_S.map(function(t){
+    var cnt = PERM_KEYS.filter(function(k){ return templatePermsS(t)[k]; }).length;
+    return '<button type="button" class="card" style="text-align:start;width:100%;margin-bottom:8px;cursor:pointer" onclick="wizPickTemplate(\'' + t.id + '\')"><b style="font-size:16px">' + t.name + '</b><span class="small mut" style="display:block;margin-top:2px">' + t.desc + '</span><span class="small" style="color:var(--accent);font-weight:700">' + num(cnt) + ' صلاحية مقترحة</span></button>';
+  }).join("");
+  openModal('<h3 style="margin-top:0">🎭 اختيار نوع الوظيفة</h3><p class="small mut">اختار نوع الوظيفة — اختيار قالب جديد بيبدّل الصلاحيات بصلاحيات القالب.</p>' + cards +
+    '<div class="rowflex" style="margin-top:6px"><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function wizSaveRole(){
+  var boxes = document.querySelectorAll(".wiz-perm");
+  var perms = emptyPermsS();
+  for (var i = 0; i < boxes.length; i++) perms[boxes[i].value] = boxes[i].checked;
+  perms.viewAudit = false;
+  var btn = $("wiz-save"); if (btn) btn.disabled = true;
+  try {
+    if (wizS.editingKey){
+      var cr = customRoleByKey(wizS.editingKey);
+      if (!cr) throw new Error("الدور المخصص ده مش موجود — حدّث الصفحة وحاول تاني");
+      await sbUpdate("custom_roles", { id: "eq." + cr.id, company_id: "eq." + S.company.id }, { name: wizS.name, description: wizS.desc, perms: JSON.stringify(perms) });
+      logAudit("تعديل دور مخصص", "اتعدل دور «" + wizS.name + "» وصلاحياته من صفحة الصلاحيات");
+      closeModal(); await refresh(true);
+      setMsg(okMsg("🎭 اتحفظت تعديلات دور «" + wizS.name + "» واتطبقت فورًا على الواجهة والسيرفر"));
+    } else {
+      if ((S.customRoles || []).length >= 20) throw new Error("وصلت لحد الأدوار المخصصة (٢٠ دور) في شركتك");
+      var ins = await sbInsert("custom_roles", [{ company_id: S.company.id, key: "new_" + Date.now() + "_" + Math.floor(Math.random() * 1e9), name: wizS.name, description: wizS.desc, perms: JSON.stringify(perms), created_at: Date.now() }]);
+      var row = ins && ins[0];
+      if (!row || !row.id) throw new Error("تعذّر إنشاء الدور — حاول تاني");
+      await sbUpdate("custom_roles", { id: "eq." + row.id, company_id: "eq." + S.company.id }, { key: "custom_" + row.id });
+      logAudit("إضافة دور مخصص", "اتعمل دور «" + wizS.name + "» جديد من صفحة الصلاحيات");
+      closeModal(); await refresh(true);
+      setMsg(okMsg("🎭 اتعمل دور «" + wizS.name + "» وبقى يظهر في جدول الأدوار وتقدر تعيّنه لأي عضو من إدارة الأعضاء — وصلاحياته شغالة فورًا على الواجهة والسيرفر"));
+    }
+  } catch(e){ if (btn) btn.disabled = false; var er = $("wiz-err3"); if (er) er.textContent = errMsg(e); else setMsg(errMsg(e)); }
+}
+function askDeleteCustomRole(key){
+  var cr = customRoleByKey(key);
+  if (!cr) return;
+  var holders = (S.members || []).filter(function(m){ return memberRoles(m).indexOf(key) >= 0; }).length;
+  openModal('<h3 style="margin-top:0">🗑️ حذف دور «' + esc(cr.name) + '»</h3><p class="small">الحذف نهائي: الدور هيتشال من جدول الأدوار' + (holders ? ' ومن ' + num(holders) + ' عضو حاملينه دلوقتي (هيكملوا بباقي أدوارهم، واللي ملوش دور تاني هيرجع عدّاد)' : '') + '، ومش هيتأثر أي سجل عدّ أو تقرير قديم. الأدوار الثابتة الأصلية مبتتمسحش — ده للأدوار المخصصة بس.</p><div class="rowflex" style="margin-top:12px"><button type="button" class="btn" style="background:var(--danger)" onclick="doDeleteCustomRole(\'' + key + '\')">أكيد — احذف الدور</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function doDeleteCustomRole(key){
+  var cr = customRoleByKey(key);
+  if (!cr){ closeModal(); return; }
+  try {
+    var affected = (S.members || []).filter(function(m){ return memberRoles(m).indexOf(key) >= 0; });
+    for (var i = 0; i < affected.length; i++){
+      var m = affected[i];
+      var rest = memberRoles(m).filter(function(r){ return r !== key; });
+      if (!rest.length) rest = ["counter"];
+      await sbUpdate("members", { id: "eq." + m.id, company_id: "eq." + S.company.id }, { role: rest[0], roles: JSON.stringify(rest) });
+    }
+    await sbDelete("custom_roles", { id: "eq." + cr.id, company_id: "eq." + S.company.id });
+    logAudit("حذف دور مخصص", "اتحذف دور «" + cr.name + "» نهائيًا واتشال من أدواره");
+    closeModal(); await refresh(true);
+    setMsg(okMsg("🗑️ اتحذف دور «" + cr.name + "» نهائيًا واتشال من أي عضو كان حامله"));
+  } catch(e){ closeModal(); setMsg(errMsg(e)); }
 }
 /* ---------- التعليمات ---------- */
 function helpHtml(){
@@ -10718,13 +10900,14 @@ async function ownerFetchAll(){
     obSelectSafe("plans", { select: "*", order: "id.asc" }),
     obSelectSafe("discounts", { select: "*", order: "id.desc" }),
     obSelectSafe("invoices", { select: "*", order: "id.desc", limit: "500" }),
-    obSelectSafe("divisions", { select: "*", order: "id.asc" })
+    obSelectSafe("divisions", { select: "*", order: "id.asc" }),
+    obSelectSafe("custom_roles", { select: "*", order: "id.asc" })
   ]);
   CUSTOM_PLANS = t[7] || [];
   /* تثبيتات التطبيق (V32): قراءة مقصورة على صاحب التطبيق — أي فشل (جدول app_installs لسه مش موجود لأن ترحيل V32 متشغّلش) بيرجع null والقسم بيعرض ملحوظة الترحيل بدل ما اللوحة تقع */
   var installs = null;
   try { installs = await obSelect("app_installs", { select: "*", order: "installed_at.desc", limit: "5000" }); } catch(e){ installs = null; }
-  return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6], plans: t[7] || [], discounts: t[8] || [], invoices: t[9] || [], divisions: t[10] || [], installs: installs };
+  return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6], plans: t[7] || [], discounts: t[8] || [], invoices: t[9] || [], divisions: t[10] || [], customRoles: t[11] || [], installs: installs };
 }
 function ownerShellHtml(){
   return '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق <span id="owner-notif-badge"></span></h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
@@ -10759,7 +10942,7 @@ function ownerPaintPanel(){
   var companies = d.companies, counts = d.counts, ads = d.ads;
   ownerConvs = d.convs || [];
   /* بيانات قسمي صلاحيات الأعضاء والداشبورد التحليلية: بتتقرأ بسياسات صاحب التطبيق (ترحيل member-perms) — أي قراءة بتترفض (الترحيل لسه متشغّلش) بتتسيب فاضية والقسمين بيعرضوا ملحوظة الترحيل بدل ما اللوحة كلها تقع */
-  ownerMembersData = d.members.length || d.warehouses.length ? { companies: companies, members: d.members, warehouses: d.warehouses, rolePerms: d.rolePerms, divisions: d.divisions || [] } : null;
+  ownerMembersData = d.members.length || d.warehouses.length ? { companies: companies, members: d.members, warehouses: d.warehouses, rolePerms: d.rolePerms, divisions: d.divisions || [], customRoles: d.customRoles || [] } : null;
   ownerAnalyticsData = computeOwnerAnalytics(companies, d.members, d.warehouses, d.items, d.issues, d.help, d.assets, ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length, d.installs, ownerConvs.filter(function(cv){ return cv.status === "escalated"; }));
   var notifs = ownerBuildNotifs();
   /* مسح إشعارات الأدمن (V21): الممسوح يُحفظ في localStorage فلا يعود — زرار ✕ لكل إشعار و«مسح الكل» */
@@ -10789,7 +10972,7 @@ function ownerPaintPanel(){
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span>' + (function(){ var ds = applicableDiscountsS(c.id, inf.plan); return ds.length ? '<div style="margin-top:4px">' + ds.map(function(d){ return '<span class="chip ok">🏷️ خصم سارٍ: ' + (d.kind === "percent" ? num(d.value) + "٪" : num(d.value) + " ج ثابت") + (d.scope === "plan" ? " (على الباقة)" : " (خاص بالشركة)") + '</span>'; }).join(" ") + '</div>' : ""; })() + '</td>' +
         '<td class="small">' + (inf.trialEndsAt ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
-        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button></td></tr>';
+        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button> ' + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) لا يمكن حذفها — هي مساحة التجربة المشتركة لكل الزوار">🗑️ حذف الشركة</button>' : '<button type="button" class="danger-btn" style="margin-top:4px" onclick="ownerDeleteCompanyPrompt(' + c.id + ')">🗑️ حذف الشركة</button>') + '</td></tr>';
     }).join("") + '</tbody></table></div><p class="coqr-msg small" role="status" style="font-weight:700;margin:8px 0 0;min-height:16px"></p>' : '<p class="mut">مفيش شركات مسجلة لسه.</p>') : '<p class="mut">' + num(companies.length) + ' شركة مسجلة — ' + num(companies.filter(function(c){ return Number(c.active) === 1; }).length) + ' مفعّلة' + (companies.some(function(c){ return Number(c.active) !== 1; }) ? ' · ' + num(companies.filter(function(c){ return Number(c.active) !== 1; }).length) + ' موقوفة' : '') + ' — <span>دوس «المزيد» فوق لعرض القائمة وتعديل الباقات والإيقاف.</span></p>') + '</div>';
     /* الباقات المخصصة والخصومات */
     h += ownerBillingHtml();
@@ -10837,6 +11020,8 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-v32.sql\', V32_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 📲 ترحيل تتبّع التثبيتات V32 (جدول app_installs) — ⚠️ يتنفذ قبل رفع index.html الجديد عشان التتبع يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-v36.sql\', V36_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔂 ترحيل V36 (عدّ مزدوج اختياري + حدّ لكل مخزن) — ⚠️ يتنفذ قبل رفع index.html الجديد عشان زرار الإيقاف وحفظ حدود المخازن يشتغلوا</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-member-delete.sql\', OWNER_MEMBER_DELETE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🗑️ ترحيل V37 (حذف عضو من لوحة صاحب التطبيق) — يتنفذ مرة واحدة لو عايز زرار «حذف العضو» في قسم صلاحيات الأعضاء يشتغل</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-company-delete.sql\', OWNER_COMPANY_DELETE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🗑️ ترحيل V38 (حذف شركة نهائيًا من لوحة صاحب التطبيق) — يتنفذ مرة واحدة لو عايز زرار «حذف الشركة» في قسم الشركات يشتغل</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-custom-roles.sql\', CUSTOM_ROLES_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🎭 ترحيل V39 (الأدوار المخصصة: جدول custom_roles + توسيع قيد دور العضو + سياسات الشركة وصاحب التطبيق) — ⚠️ يتنفذ قبل رفع index.html الجديد لو عايز «إضافة دور جديد» في صفحة الصلاحيات يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-reset-requests.sql\', RESET_REQUESTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ↩️ ترحيل طلبات إعادة تعيين أرصدة المخازن (طلب وموافقة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-item-edit-requests.sql\', ITEM_EDIT_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ✏️ ترحيل طلبات تعديل الأصناف (موافقة مزدوجة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-finance-sector-manager.sql\', FINANCE_ROLE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل دور «مدير القطاع المالي» الجديد (توسيع قيد الأدوار) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
@@ -10958,6 +11143,144 @@ grant delete on public.members to anon, authenticated;
 drop policy if exists "owner members delete" on public.members;
 create policy "owner members delete" on public.members for delete to anon, authenticated
   using (public.is_owner());
+`;
+var OWNER_COMPANY_DELETE_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل V38: حذف شركة نهائيًا من لوحة صاحب التطبيق (النسخة الثابتة)
+-- ----------------------------------------------------------------------------
+-- زرار «حذف الشركة» في قسم الشركات بلوحة صاحب التطبيق بيمسح الشركة وكل
+-- بياناتها. حذف صف الشركة نفسه مسموح لصاحب التطبيق من قبل (سياسة
+-- «owner companies» من ترحيل لوحة صاحب التطبيق)، لكن حذف صفوف الشركة
+-- من باقي الجداول كان مقصورًا على جلسة الشركة نفسها (بكودها) — الترحيل
+-- ده بيضيف سياسات حذف مقصورة على صاحب التطبيق (is_owner) على كل جداول
+-- الشركة، + قراءة صاحب التطبيق لسجلات العدّ والتوقيعات عشان نافذة تأكيد
+-- الحذف تعرض أعدادها الحقيقية.
+-- وبيشيل قيد الربط (FK) بين سجل التدقيق والشركات: سطر «حذف الشركة»
+-- نفسه لازم يفضل في سجل التدقيق (باسم الشركة وكودها ووقت الحذف) حتى
+-- بعد ما صف الشركة يتمسح — زي مخطط نسخة التطبيق الأصلية اللي سجل
+-- تدقيقها من غير قيد ربط أصلًا. الحذف المتسلسل (cascade) لباقي
+-- الجداول زي ما هو، وكود الحذف بيمسح صفوف الشركة صراحة قبل صفها.
+-- من غير الترحيل ده زرار «حذف الشركة» هيرفض من قاعدة البيانات، وباقي
+-- اللوحة والتطبيق شغالين عادي. آمن للتشغيل المتكرر.
+-- ============================================================================
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'warehouses','members','items','assets','identify_requests',
+    'count_records','issues','baselines','attendance','role_permissions',
+    'signatures','notices','help_requests','campaign_state',
+    'reset_requests','item_edit_requests','divisions','audit_log',
+    'backups','invoices','discounts'
+  ]
+  loop
+    if to_regclass('public.' || t) is not null then
+      execute format('grant delete on public.%I to anon, authenticated', t);
+      execute format('drop policy if exists "owner delete" on public.%I', t);
+      execute format(
+        'create policy "owner delete" on public.%I for delete to anon, authenticated using (public.is_owner())', t);
+    end if;
+  end loop;
+end $$;
+
+-- عدّادات نافذة تأكيد الحذف: قراءة سجلات العدّ والتوقيعات لصاحب التطبيق
+drop policy if exists "owner read" on public.count_records;
+create policy "owner read" on public.count_records for select to anon, authenticated
+  using (public.is_owner());
+grant select on public.count_records to anon, authenticated;
+drop policy if exists "owner read" on public.signatures;
+create policy "owner read" on public.signatures for select to anon, authenticated
+  using (public.is_owner());
+grant select on public.signatures to anon, authenticated;
+
+-- سطر حذف الشركة يفضل في سجل التدقيق بعد مسح الشركة نفسها
+do $$
+declare fk text;
+begin
+  select conname into fk
+  from pg_constraint
+  where conrelid = 'public.audit_log'::regclass
+    and contype = 'f'
+    and confrelid = 'public.companies'::regclass
+  limit 1;
+  if fk is not null then
+    execute format('alter table public.audit_log drop constraint %I', fk);
+  end if;
+end $$;
+`;
+var CUSTOM_ROLES_MIGRATION_SQL = `-- ============================================================================
+-- Inventory V39 — الأدوار المخصصة — شغّل الملف ده مرة واحدة في SQL Editor
+-- قبل رفع index.html الجديد.
+-- ----------------------------------------------------------------------------
+-- كل شركة تقدر تعمل أدوارها الخاصة من صفحة الصلاحيات: بتكتب اسم الدور
+-- ووصفه الأول، وبعدها تختار نوع الوظيفة من قوالب جاهزة (وظيفة إدارية /
+-- وظيفة مالية / مخازن / عدّاد / إشراف / مشاهدة فقط) فتتعبّى الصلاحيات
+-- المناسبة لوحدها، وتقدر تقلّب أي صلاحية قبل الحفظ — والدور الجديد بيظهر
+-- في جدول الأدوار ويتعيّن لأي عضو وصلاحياته بتتطبق فورًا على الواجهة
+-- وقاعدة البيانات زي الأدوار الثابتة بالظبط، وبيتعدل أو يتحذف من صفحة
+-- الصلاحيات ومن لوحة صاحب التطبيق (الأدوار الثابتة الأصلية مبتتمسحش).
+-- الترحيل ده:
+--   1) بينشئ جدول public.custom_roles (صف لكل دور مخصص: الشركة + المفتاح
+--      «custom_<رقم الصف>» + الاسم + الوصف + الصلاحيات الـ 19 كاملة JSON).
+--   2) بيوسّع قيد CHECK على عمود role في جدول members عشان القاعدة تقبل
+--      مفاتيح الأدوار المخصصة جنب الأدوار الثابتة (قيد role_permissions
+--      بيفضل للأدوار الثابتة بس زي ما هو — الأدوار المخصصة مش بتتكتب فيه).
+--   3) سياسات RLS: جلسة الشركة بكودها تدير أدوارها (company scoped)،
+--      وصاحب التطبيق يقرأ أدوار كل الشركات ويعدّل صلاحياتها ويحذفها من
+--      لوحته (is_owner — من ترحيل لوحة صاحب التطبيق).
+-- من غير الترحيل ده إضافة دور مخصص هتترفض من قاعدة البيانات، وباقي
+-- التطبيق واللوحة شغالين عادي. آمن للتشغيل المتكرر.
+-- ============================================================================
+
+create table if not exists public.custom_roles (
+  id bigint generated always as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  key text not null default '',
+  name text not null,
+  description text not null default '',
+  perms text not null default '{}',
+  created_at bigint not null default 0
+);
+create index if not exists custom_roles_company_idx on public.custom_roles(company_id);
+create unique index if not exists custom_roles_company_key_uidx on public.custom_roles(company_id, key) where key <> '';
+
+alter table public.custom_roles enable row level security;
+drop policy if exists "company scoped" on public.custom_roles;
+create policy "company scoped" on public.custom_roles for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.custom_roles;
+create policy "owner read" on public.custom_roles for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner update" on public.custom_roles;
+create policy "owner update" on public.custom_roles for update to anon, authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner delete" on public.custom_roles;
+create policy "owner delete" on public.custom_roles for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.custom_roles to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- توسيع قيد دور العضو: الأدوار الثابتة + مفاتيح الأدوار المخصصة
+do $$
+declare c record;
+begin
+  for c in
+    select con.conname as conname
+    from pg_constraint con
+    join pg_class rel on rel.oid = con.conrelid
+    join pg_namespace nsp on nsp.oid = rel.relnamespace
+    where nsp.nspname = 'public'
+      and rel.relname = 'members'
+      and con.contype = 'c'
+      and pg_get_constraintdef(con.oid) like '%role in%'
+  loop
+    execute format('alter table public.members drop constraint %I', c.conname);
+  end loop;
+end $$;
+
+alter table public.members
+  add constraint members_role_check
+  check (role in ('chairman','cfo','finance_sector_manager','accountant','manager','division_manager','storekeeper','counter')
+         or role ~ '^custom_[0-9]+$');
 `;
 var V32_MIGRATION_SQL = `-- ============================================================================
 -- Inventory V32 — تتبّع تثبيتات التطبيق (PWA) — شغّل الملف ده مرة واحدة في SQL Editor
@@ -11531,6 +11854,47 @@ async function ownerToggleActive(id, active){
     await renderOwnerPanel(true); setMsg(okMsg(active ? "✅ اتفعّلت الشركة" : "⏸️ اتوقفت الشركة — فريقها مش هيقدر يدخل لحد إعادة التفعيل"));
   } catch(e){ setMsg(errMsg(e)); }
 }
+/* حذف شركة نهائيًا من لوحة صاحب التطبيق (V38): نافذة تأكيد قوية (الاسم والكود وعدّادات كل اللي هيتمسح + تحذير إن الحذف نهائي + اقتراح النسخة الاحتياطية) وبعدها مسح كل جداول الشركة وصفها — محتاج ترحيل supabase-migration-owner-company-delete.sql */
+var ownerDelCompanyCounts = null;
+async function ownerDeleteCompanyPrompt(cid){
+  var d = ownerCache; if (!d) return;
+  var c = d.companies.find(function(x){ return Number(x.id) === Number(cid); }); if (!c) return;
+  if (c.code === "DEMO") { setMsg(errMsg(new Error("مينفعش تحذف الشركة التجريبية (DEMO) — دي مساحة التجربة المشتركة لكل الزوار ولازم تفضل موجودة. لو عايز تصفّي اللي اتعمل فيها ادخلها واستخدم «إعادة ضبط الوضع التجريبي» بدل الحذف."))); return; }
+  var cc = d.counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
+  var cr = await obCount("count_records", cid);
+  var sg = await obCount("signatures", cid);
+  ownerDelCompanyCounts = { w: cc.w, m: cc.m, i: cc.i, a: cc.a, cr: cr, sg: sg };
+  openModal('<h3 style="margin-top:0;color:var(--danger)">🗑️ حذف شركة «' + esc(c.name) + '» نهائيًا؟</h3>' +
+    '<p class="mut">كود الدخول: <b dir="ltr">' + esc(c.code) + '</b> — الحذف هيشيل الشركة دي وكل بياناتها من قاعدة البيانات:</p>' +
+    '<p style="line-height:2">🗄️ <b>' + num(cc.w) + '</b> مخزن · 📦 <b>' + num(cc.i) + '</b> صنف · 👥 <b>' + num(cc.m) + '</b> عضو · 🧮 <b>' + num(cr) + '</b> سجل عدّ · ✍️ <b>' + num(sg) + '</b> تقرير موقّع · 🏢 <b>' + num(cc.a) + '</b> أصل</p>' +
+    '<p style="background:var(--danger);color:#fff;border-radius:12px;padding:10px 12px;font-weight:700;line-height:1.9">⚠️ تحذير: الحذف نهائي ومفيش أي تراجع — الشركة وكودها وكل مخازنها وأصنافها وأعضائها وسجلات عدّها وتقاريرها وأصولها هتتمسح للأبد، وكود الدخول هيبطل يشتغل فورًا.</p>' +
+    '<p class="mut">💾 قبل الحذف: نزّل نسخة احتياطية كاملة للشركة واحتفظ بيها — دي الطريقة الوحيدة اللي تقدر ترجع بيها البيانات لو احتجتها بعد كده. <button type="button" class="ghost" onclick="ownerCompanyBackup(' + cid + ')">📥 تنزيل نسخة احتياطية كاملة للشركة الأول</button></p>' +
+    '<label class="switchrow" style="border:0;padding:6px 0"><input type="checkbox" class="big" id="ow-delco-ack" onchange="document.getElementById(\'ow-delco-btn\').disabled = !this.checked" /> أنا فاهم إن الحذف نهائي ولا يمكن التراجع عنه، وإن كود الشركة هيبطل يصلح للدخول فورًا.</label>' +
+    '<div class="rowflex"><button type="button" class="danger-btn" id="ow-delco-btn" disabled onclick="closeModal();ownerDoDeleteCompany(' + cid + ')">🗑️ حذف الشركة نهائيًا</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function ownerDoDeleteCompany(cid){
+  var d = ownerCache; if (!d) return;
+  var c = d.companies.find(function(x){ return Number(x.id) === Number(cid); }); if (!c) return;
+  if (c.code === "DEMO") { setMsg(errMsg(new Error("مينفعش تحذف الشركة التجريبية (DEMO) — دي مساحة التجربة المشتركة لكل الزوار ولازم تفضل موجودة."))); return; }
+  var n = ownerDelCompanyCounts || { w: 0, m: 0, i: 0, a: 0, cr: 0, sg: 0 };
+  var q = { company_id: "eq." + cid };
+  try {
+    /* محادثات دعم الشركة ورسائلها الأول، بعدين كل جداول الشركة، وفي الآخر صف الشركة نفسه */
+    var convs = await obSelect("support_conversations", { select: "id", company_id: "eq." + cid }).catch(function(){ return []; });
+    for (var i = 0; i < convs.length; i++) { try { await obDelete("support_messages", { conversation_id: "eq." + convs[i].id }); } catch(e){} }
+    try { await obDelete("support_conversations", q); } catch(e){}
+    var tables = ["count_records", "items", "assets", "issues", "baselines", "attendance", "help_requests", "identify_requests", "signatures", "notices", "role_permissions", "custom_roles", "campaign_state", "divisions", "members", "warehouses", "audit_log", "invoices", "discounts"];
+    for (var j = 0; j < tables.length; j++) await obDelete(tables[j], q);
+    /* جداول اختيارية (ممكن متكونش موجودة في قواعد أقدم): فشلها مش بيوقف الحذف */
+    var optTables = ["reset_requests", "item_edit_requests", "backups"];
+    for (var k = 0; k < optTables.length; k++) { try { await obDelete(optTables[k], q); } catch(e){} }
+    await obDelete("companies", { id: "eq." + cid });
+    /* سجل التدقيق: سطر الحذف نفسه بيفضل في جدول سجل التدقيق برقم الشركة المحذوفة (اسمها وكودها والعدّادات ووقت الحذف) — بيتكتب بـ return=minimal عشان قراءة الصف راجع مش مطلوبة */
+    try { await obFetch("/audit_log", { method: "POST", prefer: "return=minimal", body: [{ company_id: cid, action: "حذف شركة نهائيًا (صاحب التطبيق) 🗑️", detail: c.name + " — كود الدخول: " + c.code + " — اتحذفت نهائيًا بواسطة صاحب التطبيق مع كل بياناتها (" + n.w + " مخزن، " + n.i + " صنف، " + n.m + " عضو، " + n.cr + " سجل عدّ، " + n.sg + " تقرير موقّع، " + n.a + " أصل) وكودها بطل يصلح للدخول", created_at: Date.now() }] }); } catch(e){}
+    ownerDelCompanyCounts = null;
+    await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذفت شركة «" + esc(c.name) + "» (كود " + esc(c.code) + ") نهائيًا مع كل بياناتها: " + num(n.w) + " مخزن، " + num(n.i) + " صنف، " + num(n.m) + " عضو، " + num(n.cr) + " سجل عدّ، " + num(n.sg) + " تقرير موقّع، " + num(n.a) + " أصل — وكودها بطل يصلح للدخول، واتسجل الحذف في سجل التدقيق"));
+  } catch(e){ setMsg(errMsg(new Error("متحذفتش الشركة — غالبًا ترحيل حذف الشركة لسه متشغّلش: شغّل ملف supabase-migration-owner-company-delete.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+}
 async function ownerSaveAd(id){
   var link = val("ow-ad-l-" + id).trim();
   if (link && !/^https?:\/\//i.test(link)) { setMsg(errMsg(new Error("رابط الإعلان لازم يبدأ بـ http:// أو https://"))); return; }
@@ -11717,8 +12081,18 @@ async function obAudit(cid, action, detail){
 }
 function ownerCompanyPerms(cid){
   var rows = (ownerMembersData ? ownerMembersData.rolePerms : []).filter(function(r){ return Number(r.company_id) === Number(cid); });
-  return effectivePerms(rows);
+  var perms = effectivePerms(rows);
+  mergeCustomPerms(perms, ownerCompanyCustomRoles(cid));
+  return perms;
 }
+/* الأدوار المخصصة لشركة من كاش لوحة المالك + اسم دور (ثابت أو مخصص) في سياق شركة */
+function ownerCompanyCustomRoles(cid){ return ((ownerMembersData && ownerMembersData.customRoles) || []).filter(function(r){ return Number(r.company_id) === Number(cid); }); }
+function ownerRoleLabel(cid, r){
+  if (ROLE_AR[r]) return ROLE_AR[r];
+  var cr = ownerCompanyCustomRoles(cid).find(function(x){ return x.key === r; });
+  return cr ? cr.name : r;
+}
+function ownerRolesLabel(cid, m){ var ls = memberRoles(m).map(function(r){ return ownerRoleLabel(cid, r); }); return ls.length > 1 ? ls[0] + " (" + ls.slice(1).join("، ") + ")" : (ls[0] || ""); }
 function ownerMemberEffPerms(cid, m){
   var perms = ownerCompanyPerms(cid);
   var roles = memberRoles(m);
@@ -11744,6 +12118,7 @@ function ownerMembersHtml(){
   d.companies.forEach(function(c){
     var ms = d.members.filter(function(m){ return Number(m.company_id) === Number(c.id); });
     h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:12px"><div class="rowflex"><b>' + esc(c.name) + '</b><span class="chip">كود: <b dir="ltr">' + esc(c.code) + '</b></span>' + (Number(c.active) !== 1 ? '<span class="chip danger">موقوفة</span>' : '') + '<span class="small mut">' + num(ms.length) + ' عضو</span></div>';
+    h += ownerCustomRolesHtml(c);
     if (!ms.length) { h += '<p class="mut small" style="margin:8px 0 0">لسه مفيش أعضاء مسجلين في الشركة دي</p></div>'; return; }
     ms.forEach(function(m){
       var key = c.id + ":" + m.id;
@@ -11756,7 +12131,7 @@ function ownerMembersHtml(){
       h += '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div class="rowflex">' +
         '<span style="display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;flex-shrink:0">' + esc(String(m.name || "?").slice(0, 1)) + '</span>' +
         '<span style="flex:1;min-width:180px"><b>' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? ' <span class="chip warn">مساعد مؤقت</span>' : '') + (m.title ? ' <span class="small mut">· ' + esc(m.title) + '</span>' : '') +
-        '<br /><span class="small mut">' + esc(rolesLabel(m)) + ' · ' + (m.status === "approved" ? "معتمد" : "بانتظار الموافقة") + ' · انضم في ' + fmtD(m.created_at) + (wh ? ' · مخزنه: ' + esc(wh.name) : '') + (dvAll.length ? ' · قطاعاته: <b>' + (mDvNames.length ? esc(mDvNames.join("، ")) : "كل الشركة") + '</b>' : '') + (ovCount ? ' · <b style="color:var(--accent)">' + num(ovCount) + ' صلاحية فردية معدّلة</b>' : '') + '</span></span>' +
+        '<br /><span class="small mut">' + esc(ownerRolesLabel(c.id, m)) + ' · ' + (m.status === "approved" ? "معتمد" : "بانتظار الموافقة") + ' · انضم في ' + fmtD(m.created_at) + (wh ? ' · مخزنه: ' + esc(wh.name) : '') + (dvAll.length ? ' · قطاعاته: <b>' + (mDvNames.length ? esc(mDvNames.join("، ")) : "كل الشركة") + '</b>' : '') + (ovCount ? ' · <b style="color:var(--accent)">' + num(ovCount) + ' صلاحية فردية معدّلة</b>' : '') + '</span></span>' +
         (m.status !== "approved" ? '<button type="button" class="btn" onclick="ownerSendQrToMember(' + c.id + ',' + m.id + ')">📤 ابعته باركود الشركة</button>' : '') +
         (m.status === "approved" && Number(c.active) === 1 ? '<button type="button" class="btn" title="دخول مباشر بحساب العضو ده على طول — من غير اختيار دور ولا PIN، بنفس شاشاته وصلاحياته، وبيتسجل في سجل تدقيق الشركة" onclick="ownerEnterAsMember(' + c.id + ',' + m.id + ')">🚪 ادخل بحسابه</button>' : '') +
         '<button type="button" class="ghost" aria-expanded="' + (open ? "true" : "false") + '" onclick="ownerToggleMember(\'' + key + '\')">' + (open ? "طيّ التعديل" : "🔐 تعديل الأدوار والصلاحيات") + '</button>' +
@@ -11766,6 +12141,7 @@ function ownerMembersHtml(){
         var eff = ownerMemberEffPerms(c.id, m);
         h += '<div style="border-top:1px dashed var(--border);margin-top:10px;padding-top:10px"><p class="small" style="font-weight:700;margin:0 0 6px">🔑 أدوار العضو (واحد أو أكثر — صلاحياته مجموعها):</p><div class="rowflex">' +
           goldRoleListFor(c.business_type).map(function(r){ return '<label class="switchrow" style="border:0;padding:4px 8px"><input type="checkbox" class="big" data-omrole="' + c.id + '-' + m.id + '" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + esc(goldRoleLabelFor(r, c.business_type)) + '</label>'; }).join("") +
+          ownerCompanyCustomRoles(c.id).map(function(cr){ return '<label class="switchrow" style="border:0;padding:4px 8px" title="' + esc(cr.description || "") + '"><input type="checkbox" class="big" data-omrole="' + c.id + '-' + m.id + '" value="' + cr.key + '"' + (roles.indexOf(cr.key) >= 0 ? " checked" : "") + ' /> ' + esc(cr.name) + ' (دور مخصص)</label>'; }).join("") +
           '</div><div style="margin-top:6px"><button type="button" class="btn" onclick="ownerSaveMemberRoles(' + c.id + ',' + m.id + ')">حفظ الأدوار</button></div>' +
           (dvAll.length ? '<p class="small" style="font-weight:700;margin:14px 0 2px">🏢 قطاعات/فروع العضو (اختار واحد أو أكثر):</p>' +
           '<p class="small mut" style="margin:0">العضو بيشوف مخازن قطاعاته بس + المخازن غير المربوطة بأي قطاع. من غير تحديد أي قطاع بيشوف الشركة كلها، ورئيس مجلس الإدارة والمدير المالي ومدير القطاع المالي بيشوفوا الكل دايمًا مهما اتحدد لهم.</p><div class="rowflex" style="margin-top:6px">' +
@@ -11790,6 +12166,65 @@ function ownerMembersHtml(){
   return h + '</div>';
 }
 function ownerToggleMember(key){ ownerOpenMemberKey = ownerOpenMemberKey === key ? "" : key; renderOwnerPanel(); }
+/* الأدوار المخصصة في لوحة المالك (V39): صاحب التطبيق يفتح أي دور مخصص لأي شركة ويقلّب صلاحياته أو يحذفه — نفس تعديل صفحة الصلاحيات جوه الشركة وبيتطبق فورًا */
+var ownerOpenRoleKey = "";
+function ownerCustomRolesHtml(c){
+  var crs = ownerCompanyCustomRoles(c.id);
+  if (!crs.length) return "";
+  var h = '<div style="border:1px dashed var(--border);border-radius:12px;padding:10px;margin-top:10px;background:var(--accent-soft)"><p class="small" style="font-weight:700;margin:0">🎭 الأدوار المخصصة في الشركة دي (' + num(crs.length) + ')</p><p class="small mut" style="margin:2px 0 0">أدوار عملتها الشركة من صفحة الصلاحيات عندها — افتح أي دور وقلّب صلاحياته من هنا وبيتطبق فورًا على الواجهة وقاعدة البيانات زي الأدوار الثابتة، أو احذفه فيتشال من أي عضو حامله. الأدوار الثابتة الأصلية صلاحياتها بتتعدل من صفحة الصلاحيات جوه الشركة بس ومبتتمسحش.</p>';
+  crs.forEach(function(cr){
+    var perms = parsePermSetS(cr.perms);
+    var onCount = PERM_KEYS.filter(function(k){ return perms[k]; }).length;
+    var rkey = c.id + ":" + cr.key;
+    var open = ownerOpenRoleKey === rkey;
+    h += '<div style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-top:8px;background:var(--surface)"><div class="rowflex"><span style="flex:1;min-width:160px"><b>' + esc(cr.name) + '</b>' + (cr.description ? '<br /><span class="small mut">' + esc(cr.description) + '</span>' : '') + '</span><span class="chip">' + num(onCount) + ' صلاحية مفعّلة</span><button type="button" class="ghost" aria-expanded="' + (open ? "true" : "false") + '" onclick="ownerToggleRole(\'' + rkey + '\')">' + (open ? "طيّ الصلاحيات" : "🔐 تعديل الصلاحيات") + '</button><button type="button" class="danger-btn" onclick="ownerDeleteCustomRolePrompt(' + c.id + ',\'' + cr.key + '\')">🗑️ حذف الدور</button></div>';
+    if (open){
+      h += PERM_KEYS.map(function(k){
+        var locked = k === "viewAudit";
+        return '<label class="switchrow"><input type="checkbox" class="big"' + (perms[k] ? " checked" : "") + (locked ? " disabled" : ' onchange="ownerSetCustomRolePerm(' + c.id + ',\'' + cr.key + '\',\'' + k + '\',this.checked)"') + ' /> ' + esc(PERM_LABEL_AR[k]) + (locked ? ' <span class="small mut">(مقفولة دايمًا — سجل التدقيق لصاحب التطبيق فقط)</span>' : "") + '</label>';
+      }).join("");
+    }
+    h += '</div>';
+  });
+  return h + '</div>';
+}
+function ownerToggleRole(k){ ownerOpenRoleKey = ownerOpenRoleKey === k ? "" : k; renderOwnerPanel(); }
+async function ownerSetCustomRolePerm(cid, roleKey, perm, value){
+  var cr = ownerCompanyCustomRoles(cid).find(function(x){ return x.key === roleKey; });
+  if (!cr) return;
+  var full = parsePermSetS(cr.perms); full[perm] = value; full.viewAudit = false;
+  try {
+    await obFetch("/custom_roles" + qs({ id: "eq." + cr.id }), { method: "PATCH", prefer: "return=minimal", body: { perms: JSON.stringify(full) } });
+    await obAudit(cid, "تعديل صلاحية دور مخصص (صاحب التطبيق) 🔐", "دور «" + cr.name + "» — صلاحية «" + PERM_LABEL_AR[perm] + "» بقت " + (value ? "مفعّلة ✓" : "مقفولة ✕"));
+    ownerOpenRoleKey = cid + ":" + roleKey;
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت صلاحية الدور المخصص واتطبقت فورًا واتسجلت في سجل تدقيق الشركة"));
+  } catch(e){ setMsg(errMsg(new Error("متحفظتش — غالبًا ترحيل الأدوار المخصصة لسه متشغّلش: شغّل ملف supabase-migration-custom-roles.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+}
+function ownerDeleteCustomRolePrompt(cid, roleKey){
+  var cr = ownerCompanyCustomRoles(cid).find(function(x){ return x.key === roleKey; }); if (!cr) return;
+  var d = ownerMembersData; var holders = d ? d.members.filter(function(m){ return Number(m.company_id) === Number(cid) && memberRoles(m).indexOf(roleKey) >= 0; }).length : 0;
+  openModal('<h3 style="margin-top:0">🗑️ حذف دور «' + esc(cr.name) + '» من الشركة نهائيًا؟</h3><p class="mut">الدور هيتشال من جدول أدوار الشركة' + (holders ? ' ومن ' + num(holders) + ' عضو حاملينه (هيكملوا بباقي أدوارهم، واللي ملوش دور تاني هيرجع عدّاد)' : '') + '، والحذف هيتسجل في سجل تدقيق الشركة. الأدوار الثابتة الأصلية مبتتمسحش — ده للأدوار المخصصة بس.</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();ownerDoDeleteCustomRole(' + cid + ',\'' + roleKey + '\')">أيوه، احذف نهائيًا</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function ownerDoDeleteCustomRole(cid, roleKey){
+  var cr = ownerCompanyCustomRoles(cid).find(function(x){ return x.key === roleKey; }); if (!cr) return;
+  var d = ownerMembersData;
+  try {
+    if (d){
+      var affected = d.members.filter(function(m){ return Number(m.company_id) === Number(cid) && memberRoles(m).indexOf(roleKey) >= 0; });
+      for (var i = 0; i < affected.length; i++){
+        var rest = memberRoles(affected[i]).filter(function(r){ return r !== roleKey; });
+        if (!rest.length) rest = ["counter"];
+        var patch = { role: rest[0], roles: JSON.stringify(rest) };
+        if (rest.indexOf("storekeeper") < 0) patch.warehouse_id = null;
+        await obUpdateMember(affected[i].id, patch);
+      }
+    }
+    await obDelete("custom_roles", { id: "eq." + cr.id });
+    await obAudit(cid, "حذف دور مخصص (صاحب التطبيق) 🗑️", "اتحذف دور «" + cr.name + "» نهائيًا واتشال من أي عضو كان حامله");
+    if (ownerOpenRoleKey === cid + ":" + roleKey) ownerOpenRoleKey = "";
+    await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذف الدور المخصص «" + esc(cr.name) + "» نهائيًا واتشال من أي عضو كان حامله — واتسجل الحذف في سجل تدقيق الشركة"));
+  } catch(e){ setMsg(errMsg(new Error("متحذفش — غالبًا ترحيل الأدوار المخصصة لسه متشغّلش: شغّل ملف supabase-migration-custom-roles.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+}
 async function ownerSaveMemberRoles(cid, mid){
   var boxes = document.querySelectorAll('input[data-omrole="' + cid + '-' + mid + '"]:checked');
   var roles = []; boxes.forEach(function(b){ roles.push(b.value); });
@@ -11799,7 +12234,7 @@ async function ownerSaveMemberRoles(cid, mid){
   if (roles.indexOf("storekeeper") < 0) patch.warehouse_id = null;
   try {
     await obUpdateMember(mid, patch);
-    if (m) await obAudit(cid, "تعديل أدوار عضو (صاحب التطبيق) 🔑", m.name + ": " + rolesLabel(m) + " ← " + roles.map(function(r){ return ROLE_AR[r]; }).join("، "));
+    if (m) await obAudit(cid, "تعديل أدوار عضو (صاحب التطبيق) 🔑", m.name + ": " + ownerRolesLabel(cid, m) + " ← " + roles.map(function(r){ return ownerRoleLabel(cid, r); }).join("، "));
     ownerOpenMemberKey = cid + ":" + mid;
     await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت الأدوار الجديدة واتطبقت فورًا — العضو هيشوف صلاحياته الجديدة من أول تحديث عنده"));
   } catch(e){ setMsg(errMsg(e)); }
@@ -12214,6 +12649,8 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-v32.sql", data: enc.encode(V32_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-v36.sql", data: enc.encode(V36_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-member-delete.sql", data: enc.encode(OWNER_MEMBER_DELETE_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-owner-company-delete.sql", data: enc.encode(OWNER_COMPANY_DELETE_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-custom-roles.sql", data: enc.encode(CUSTOM_ROLES_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-reset-requests.sql", data: enc.encode(RESET_REQUESTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-item-edit-requests.sql", data: enc.encode(ITEM_EDIT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-finance-sector-manager.sql", data: enc.encode(FINANCE_ROLE_MIGRATION_SQL) });
