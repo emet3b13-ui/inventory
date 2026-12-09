@@ -4293,7 +4293,9 @@ function toggleSoundMuteS(){
    الـ App ID معرّف علني (بيتقرا بدالة get_push_app_id)، ومفتاح REST API سرّي على دالة push-send بس وممنوع يتحط في الملف ده.
    من غير App ID مفيش SDK بيتحمّل ولا إذن بيُطلب والتطبيق بيشتغل عادي زي ما هو ---------- */
 var pushAppIdS = "";
-var pushInitDoneS = false;
+var pushSyncedForS = "";   /* «شركة-عضو» اللي التسجيل الهادي نجح له — الفشل مبيتعلّمش فالمحاولة بتتكرر مع أي رسم */
+var pushListenerS = false;  /* مستمع تغيّر الاشتراك اتسجل على الـ SDK مرة واحدة */
+var oneSignalLoadingS = null; /* وعد تحميل الـ SDK الجاري — بيتصفّر بعد أي فشل عشان المحاولة الجاية تبدأ من جديد */
 var oneSignalS = null;
 var pushTargetAppliedS = false;
 var pushRemindersDoneS = false;
@@ -4304,15 +4306,25 @@ async function fetchPushConfigS(){
     var res = await fetch(SB_URL + "/rest/v1/rpc/get_push_app_id", { method: "POST", headers: baseHeaders({ "Content-Type": "application/json" }), body: "{}" });
     if (res.ok) { var data = await res.json(); if (typeof data === "string") { pushAppIdS = data; try { localStorage.setItem("inv-push-appid", data); } catch(e){} } }
   } catch(e){ /* الدفع اختياري — أي فشل بيعدي بهدوء والتطبيق بيكمل */ }
+  /* لو الـ App ID وصل بعد ما آخر رسم عدّى (استعادة جلسة من نسخة محفوظة على الجهاز مثلًا) بنعيد فحص
+     الكارت فورًا — مش بنستنى تفاعل من المستخدم يسبب رسمًا جديدًا */
+  maybeInitPushS();
 }
 function loadOneSignalS(){
-  return new Promise(function(resolve){
-    if (!pushAppIdS) { resolve(null); return; }
-    if (oneSignalS) { resolve(oneSignalS); return; }
+  if (!pushAppIdS) return Promise.resolve(null);
+  if (oneSignalS) return Promise.resolve(oneSignalS);
+  if (oneSignalLoadingS) return oneSignalLoadingS;
+  oneSignalLoadingS = new Promise(function(resolve){
     var settled = false;
-    function done(v){ if (!settled) { settled = true; resolve(v); } }
+    function done(v){
+      if (settled) return; settled = true;
+      oneSignalLoadingS = null; /* أي نتيجة بتفك الوعد المحفوظ — والفشل بيشيل وسم السكربت الميت فالمحاولة الجاية تحمّل من جديد بدل انتظار رد لن يأتي */
+      if (!v) { var old = document.querySelector('script[src*="OneSignalSDK.page.js"]'); if (old && old.parentNode) old.parentNode.removeChild(old); }
+      resolve(v);
+    }
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     window.OneSignalDeferred.push(async function(OneSignal){
+      if (oneSignalS) { done(oneSignalS); return; }
       try { await OneSignal.init({ appId: pushAppIdS, serviceWorkerPath: "sw.js", notifyButton: { enable: false } }); oneSignalS = OneSignal; done(OneSignal); }
       catch(e){ done(null); }
     });
@@ -4325,10 +4337,11 @@ function loadOneSignalS(){
     }
     setTimeout(function(){ done(oneSignalS); }, 8000);
   });
+  return oneSignalLoadingS;
 }
 /* تسجيل اشتراك الجهاز الحالي في push_subscriptions مرتبطًا بالعضو وشركته (upsert على الشركة+الاشتراك) */
 async function registerPushS(){
-  if (!oneSignalS || !me || !S) return false;
+  if (!oneSignalS || !me || !S || LOCAL_DEMO) return false; /* الديمو محلي على الجهاز — مفيش شركة على السيرفر تتسجل لها */
   var pid = oneSignalS.User.PushSubscription.id;
   if (!pid) return false;
   var ua = navigator.userAgent || "";
@@ -4344,9 +4357,9 @@ function pushPromptHtmlS(msg){
     (msg ? '<div role="status" style="margin-top:8px;font-weight:700;color:var(--warn)">' + msg + '</div>' : '') +
     '<div class="acts"><button type="button" class="btn" onclick="enablePushS()">🔔 تفعيل الإشعارات</button><button type="button" class="ghost" onclick="dismissPushPromptS()">مش دلوقتي</button></div></div>';
 }
-function pushAskedKeyS(){ return me && S ? "inv-push-asked2-" + S.company.id + "-" + me.id : ""; }
+function pushAskedKeyS(){ return me && S ? "inv-push-asked3-" + S.company.id + "-" + me.id : ""; }
 function showPushPromptS(){
-  var box = $("push-prompt"); if (!box) return;
+  var box = $("push-prompt"); if (!box || box.innerHTML) return; /* كارت ظاهر بالفعل (فيه رسالة حالة أو شغال) — منكتبش فوقه */
   box.innerHTML = pushPromptHtmlS();
 }
 function dismissPushPromptS(){
@@ -4373,6 +4386,13 @@ async function enablePushS(){
       : "لازم توافق على سؤال الإشعارات اللي بيظهره المتصفح عشان التفعيل يكمل — دوس «تفعيل الإشعارات» ووافق على السؤال اللي هيظهر.");
     return;
   }
+  /* الوضع التجريبي: بياناته محلية على الجهاز بس ومفيش شركة على السيرفر تتسجل لها — الإذن الأصلي
+     اتمنح فبنعلّم «اتسأل» ونقفل الكارت، واشتراك OneSignal والتسجيل بيكملوا في الشركات الحقيقية بس */
+  if (LOCAL_DEMO) {
+    var kDemo = pushAskedKeyS(); if (kDemo) { try { localStorage.setItem(kDemo, "1"); } catch(e){} }
+    if (box) box.innerHTML = "";
+    return;
+  }
   /* الخطوة ٢: الإذن بقى ممنوح — تهيئة OneSignal والاشتراك وتسجيل الجهاز في push_subscriptions
      (مع إعادة محاولة قصيرة لأن معرّف الاشتراك ممكن يجهز بعد لحظات من الاشتراك) */
   var os = await loadOneSignalS();
@@ -4384,18 +4404,30 @@ async function enablePushS(){
   var k = pushAskedKeyS(); if (k) { try { localStorage.setItem(k, "1"); } catch(e){} }
   if (box) box.innerHTML = "";
 }
-/* تهيئة الدفع بعد دخول عضو حقيقي: إذن ممنوح → تحديث التسجيل بهدوء؛ لسه متطلبش → كارت شرح مرة واحدة لكل (شركة × عضو) */
+/* تهيئة الدفع بعد دخول أي عضو — دخول جديد أو جلسة مسترجعة (بتتنادى من render ومن نهاية جلب إعداد الدفع):
+   قرار ظهور الكارت من إذن المتصفح الأصلي نفسه وعلامة «اتسأل» — من غير انتظار تحميل/تهيئة OneSignal
+   خالص، فبطء الـ SDK أو فشل تهيئته ميمنعش الكارت أبدًا (الكارت كان مربوطًا بنجاح التهيئة فاختفى بصمت).
+   إذن ممنوح وشركة حقيقية → تحميل الـ SDK في الخلفية وتسجيل هادي، والفشل مبيتعلّمش فبيتعاد مع أي رسم.
+   الوضع التجريبي مش مستثنى من الكارت: بيظهر وبيطلب الإذن الأصلي، والتسجيل على السيرفر بيتخطى بس. */
 async function maybeInitPushS(){
-  if (pushInitDoneS || !pushAppIdS || !me || !S || adminMode || bootstrapMode || LOCAL_DEMO) return;
-  pushInitDoneS = true;
-  var os = await loadOneSignalS(); if (!os) return;
-  try {
-    os.User.PushSubscription.addEventListener("change", function(){ if (os.User.PushSubscription.id && os.Notifications.permission) registerPushS(); });
-  } catch(e){}
-  if (os.Notifications.permission && os.User.PushSubscription.id) { registerPushS(); return; }
+  if (!pushAppIdS || !me || !S || adminMode || bootstrapMode) return;
+  if (typeof Notification === "undefined") return;
+  if (Notification.permission === "granted") {
+    if (LOCAL_DEMO) return; /* الديمو: مفيش تسجيل — الإذن الأصلي هو المطلوب بس */
+    var syncKey = S.company.id + "-" + me.id;
+    if (pushSyncedForS === syncKey) return;
+    var os = await loadOneSignalS(); if (!os) return; /* فشل مؤقت — المحاولة الجاية مع أي رسم جديد */
+    if (!pushListenerS) {
+      pushListenerS = true;
+      try { os.User.PushSubscription.addEventListener("change", function(){ if (os.User.PushSubscription.id && os.Notifications.permission) registerPushS(); }); } catch(e){}
+    }
+    if (os.User.PushSubscription.id) { if (await registerPushS()) pushSyncedForS = syncKey; }
+    return;
+  }
+  if (Notification.permission !== "default") return; /* denied: المتصفح مش هيسأل تاني من هنا — قسم «إشعارات الدفع» في الشركة بيشرح تفعيلها من إعدادات الموقع */
   var k = pushAskedKeyS();
   var asked = false; try { asked = !!localStorage.getItem(k); } catch(e){}
-  if (!asked && !os.Notifications.permission) showPushPromptS();
+  if (!asked) showPushPromptS();
 }
 /* إرسال دفع عبر دالة push-send على السيرفر (المفتاح السرّي هناك بس) — إطلاق ونسيان، وأي فشل بيعدي بهدوء */
 function pushSendS(payload){
