@@ -1085,7 +1085,7 @@ var EN = {
   "الدعم الفني — مساعد ذكي": "Support — AI assistant",
   "الدعم الفني": "Support",
   "محادثة الدعم الفني": "Support chat",
-  "المحادثة مع موظف دعم فني — بيرد عليك هنا": "Chat handed to a human agent — they'll reply here",
+  "المحادثة مع موظف دعم فني — بيرد عليك هنا": "Chat handed to a support agent — they'll reply here",
   "مساعد ذكي بيجاوبك على استخدام التطبيق": "An AI assistant that answers your app how-to questions",
   "محادثة جديدة": "New chat",
   "إغلاق الدعم الفني": "Close support",
@@ -1112,17 +1112,17 @@ var EN = {
   "اكتب سؤالك هنا…": "Type your question here…",
   "إرسال": "Send",
   "جارٍ التحويل…": "Handing over…",
-  "تحويل المحادثة لموظف دعم فني": "Hand this chat to a human support agent",
+  "تحويل المحادثة لموظف دعم فني": "Hand this chat to a support agent",
   "موظف الدعم ردّ عليك فوق ✅ — تقدر تكمل المحادثة هنا": "The support agent replied above ✅ — you can keep chatting here",
-  "المحادثة اتحولت لموظف دعم فني ✅ — هيرد عليك هنا في نفس الشات": "This chat was handed to a human support agent ✅ — they'll reply right here",
+  "المحادثة اتحولت لموظف دعم فني ✅ — هيرد عليك هنا في نفس الشات": "This chat was handed to a support agent ✅ — they'll reply right here",
   "وصلك رد من موظف الدعم": "You got a reply from the support agent",
   "محادثات الدعم الفني المحوّلة": "Escalated support conversations",
-  "محادثات الدعم الفني المحوّلة لموظف": "Support chats handed to a human agent",
+  "محادثات الدعم الفني المحوّلة لموظف": "Support chats handed to a support agent",
   "بانتظار الرد": "waiting for a reply",
   "دي المحادثات اللي المستخدمون حوّلوها من المساعد الذكي ليك كموظف دعم فني — افتح أي محادثة شوف كلامهم مع المساعد ورد عليهم، وردك هيوصلهم في نفس شات الدعم عندهم.": "These are the chats users handed over from the AI assistant to you as the support agent — open any conversation to see their chat with the assistant and reply; your reply reaches them in the same support chat.",
   "جارٍ تحميل محادثات الدعم…": "Loading support conversations…",
   "تعذر تحميل محادثات الدعم": "Couldn't load support conversations",
-  "مفيش محادثات محوّلة لسه — لما مستخدم يدوس «تحويل المحادثة لموظف دعم فني» في شات الدعم، محادثته هتظهر هنا على طول.": "No handed-over conversations yet — when a user taps “Hand this chat to a human support agent” in the support chat, their conversation appears here right away.",
+  "مفيش محادثات محوّلة لسه — لما مستخدم يدوس «تحويل المحادثة لموظف دعم فني» في شات الدعم، محادثته هتظهر هنا على طول.": "No handed-over conversations yet — when a user taps “Hand this chat to a support agent” in the support chat, their conversation appears here right away.",
   "زائر من غلاف الدخول": "A visitor from the sign-in cover",
   "رسالة": "messages",
   "⏳ بانتظار ردك": "⏳ Waiting for your reply",
@@ -2497,6 +2497,80 @@ function extractGateCode(text){
   if (i >= 0) return normalizeGateCode(s.slice(i + marker.length).split(/[\s/?#]/)[0] || "");
   return normalizeGateCode(s);
 }
+/* ---------- مقترحات أكواد الشركات على غلاف الدخول (V34): أكواد الشركات اللي اتدخلت بنجاح على الجهاز ده
+   قبل كده بتتحفظ محليًا بس (localStorage — مبتتبعتش للسيرفر أبدًا ولا بتظهر على جهاز تاني ولا لحد تاني)،
+   وبتظهر كمقترحات تحت خانة الكود أول ما المستخدم يدوس عليها، الأحدث أولًا وبحد أقصى ٨ أكواد. الدوسة على
+   أي مقترح بتعبّي الخانة بالكود بس — الدخول نفسه لسه بزرار الدخول وبعده اختيار العضو والـ PIN زي ما هو
+   بالظبط. الكود الغلط أو الشركة غير الموجودة مش بيتحفظوا (الحفظ بيحصل بس بعد دخول ناجح)، وكل مقترح ليه
+   × لحذفه لوحده وفيه «مسح كل المقترحات». المقترحات دي على غلاف الدخول بس ومش بتظهر في أي شاشة تانية. ---------- */
+var RECENT_CODES_KEY = "inv-recent-company-codes";
+function recentCodesLoad(){
+  try {
+    var arr = JSON.parse(localStorage.getItem(RECENT_CODES_KEY) || "[]");
+    if (!Array.isArray(arr)) return [];
+    var out = [];
+    for (var i = 0; i < arr.length; i++){
+      var it = arr[i] || {};
+      var code = String(it.code || "").trim().toUpperCase();
+      if (!code || out.some(function(o){ return o.code === code; })) continue;
+      out.push({ code: code, name: String(it.name || "").slice(0, 80) });
+      if (out.length >= 8) break;
+    }
+    return out;
+  } catch(e){ return []; }
+}
+function recentCodesSave(list){
+  try { localStorage.setItem(RECENT_CODES_KEY, JSON.stringify(list.slice(0, 8))); } catch(e){ /* التخزين مش متاح — المقترحات مش هتتحفظ */ }
+}
+function rememberCompanyCodeS(code, name){
+  var c = String(code || "").trim().toUpperCase();
+  if (!c) return;
+  var list = recentCodesLoad().filter(function(o){ return o.code !== c; });
+  list.unshift({ code: c, name: String(name || "").slice(0, 80) });
+  recentCodesSave(list);
+}
+function renderGateCodeSugg(){
+  var box = $("gate-sugg"); if (!box) return;
+  var inp = $("gate-code");
+  var typed = inp ? String(inp.value || "").trim().toUpperCase() : "";
+  var list = recentCodesLoad().filter(function(o){ return !typed || o.code.indexOf(typed) >= 0; });
+  if (!list.length) { box.innerHTML = ""; box.style.display = "none"; return; }
+  var h = '<div style="position:absolute;inset-inline:0;top:calc(100% + 4px);z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 28px rgba(29,39,51,.18);overflow:hidden">';
+  h += '<p class="small mut" style="margin:0;padding:8px 12px;border-bottom:1px solid var(--border);font-weight:700">🕘 أكواد شركات استخدمتها على الجهاز ده</p>';
+  h += list.map(function(o){
+    return '<div style="display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--border)">' +
+      '<button type="button" style="flex:1;min-width:0;background:none;border:0;text-align:right;padding:10px 12px;cursor:pointer;font-family:inherit" onmousedown="pickGateCodeSugg(event,\'' + esc(o.code) + '\')">' +
+      '<b dir="ltr" style="letter-spacing:1px">' + esc(o.code) + '</b>' +
+      (o.name ? '<span class="small mut" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(o.name) + '</span>' : "") +
+      '</button>' +
+      '<button type="button" aria-label="حذف الكود من مقترحات الجهاز: ' + esc(o.code) + '" style="flex:none;width:36px;height:36px;margin-inline-end:6px;border:0;border-radius:99px;background:none;color:var(--dim);font-size:18px;font-weight:700;cursor:pointer" onmousedown="forgetCompanyCodeS(event,\'' + esc(o.code) + '\')">×</button>' +
+      '</div>';
+  }).join("");
+  h += '<button type="button" style="width:100%;background:none;border:0;padding:9px;color:var(--danger);font-weight:700;font-size:13px;cursor:pointer;font-family:inherit" onmousedown="clearRecentCodesS(event)">🗑 مسح كل المقترحات</button>';
+  h += '</div>';
+  box.innerHTML = h;
+  box.style.display = "block";
+}
+function showGateCodeSugg(){ renderGateCodeSugg(); }
+function hideGateCodeSugg(){ var box = $("gate-sugg"); if (box) { box.style.display = "none"; box.innerHTML = ""; } }
+function pickGateCodeSugg(ev, code){
+  if (ev) ev.preventDefault();
+  var inp = $("gate-code"); if (!inp) return;
+  inp.value = code;
+  hideGateCodeSugg();
+  drawGateQr();
+  try { inp.focus(); } catch(e){}
+}
+function forgetCompanyCodeS(ev, code){
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  recentCodesSave(recentCodesLoad().filter(function(o){ return o.code !== code; }));
+  renderGateCodeSugg();
+}
+function clearRecentCodesS(ev){
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  try { localStorage.removeItem(RECENT_CODES_KEY); } catch(e){}
+  hideGateCodeSugg();
+}
 /* كود الشركة الجاي في رابط فتح التطبيق (?code=) — بيعبّي خانة الكود وبيدخّل الشركة على طول */
 function codeFromUrl(){
   try { return extractGateCode(new URLSearchParams(location.search).get("code") || ""); } catch(e){ return ""; }
@@ -2921,7 +2995,7 @@ function renderGate(msg){
   /* زرار الوضع التجريبي الكبير: فوق كارت الدخول مباشرة — أول زرار في الصفحة بعد العنوان، ظاهر من غير سكرول، ودوسة واحدة بتفتح التجربة بحساب «منى خالد» من غير تسجيل ولا PIN */
   h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%;background:#ea580c;font-size:17px;padding:14px 12px" onclick="renderDemoPicker()">🧪 جرّب الوضع التجريبي — من غير تسجيل</button><p class="small mut" style="margin:6px 0 0">بيفتح شركة تجريبية جاهزة ويدخلك بحساب «منى خالد» على طول — جرّب كل حاجة براحتك وبيانات شركتك الحقيقية مش هتتأثر.</p></div>';
   h += '<div class="card"><h2>🔑 الدخول بكود الشركة</h2><p class="mut small">اكتب كود شركتك (زي <b dir="ltr">DEMO-2026</b>) وهتدخل مساحة عمل شركتك على طول — بيانات كل شركة معزولة تمامًا عن غيرها.</p>' +
-    '<label class="lbl" for="gate-code">كود الشركة</label><input id="gate-code" class="inp" dir="ltr" style="text-align:center;font-weight:700;letter-spacing:1px" placeholder="DEMO-2026" autocomplete="off" oninput="drawGateQr()" onpaste="gateCodePaste(event)" onkeydown="enterKeySubmit(event,function(){enterWithCode()})" />' +
+    '<label class="lbl" for="gate-code">كود الشركة</label><div style="position:relative"><input id="gate-code" class="inp" dir="ltr" style="text-align:center;font-weight:700;letter-spacing:1px" placeholder="DEMO-2026" autocomplete="off" oninput="drawGateQr();renderGateCodeSugg()" onfocus="showGateCodeSugg()" onblur="setTimeout(hideGateCodeSugg,150)" onpaste="gateCodePaste(event)" onkeydown="enterKeySubmit(event,function(){enterWithCode()})" /><div id="gate-sugg" style="display:none"></div></div>' +
     '<p id="gate-paste-hint" style="margin:8px 0 0"></p>' +
     '<div style="margin-top:12px"><button type="button" class="btn" style="width:100%" onclick="enterWithCode()">دخول ←</button></div>' +
     '<div style="display:flex;gap:12px;align-items:flex-start;margin-top:14px">' +
@@ -3061,6 +3135,7 @@ async function enterWithCode(){
     }
     if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error("شركة «" + c.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
     localStorage.setItem("inv-code", code);
+    rememberCompanyCodeS(code, c.name);
     S = { company: c };
     clearEntryIdentity();
     showLoader("data");
@@ -4291,7 +4366,7 @@ function render(){
   h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + TABS.filter(function(t){ return t[2](); }).map(function(t){ var tr = TAB_TR[t[0]]; return '<button type="button" class="' + (tab === t[0] ? "on" : "") + '" onclick="goTab(\'' + t[0] + '\')"' + (tr ? ' data-tr="' + esc(tr[1]) + '" data-emoji="' + tr[0] + '"' : "") + '>' + t[1] + '</button>'; }).join("") + '</nav>';
   var goldClassicCls = (isGoldCompany() && (tab === "home" || tab === "market")) ? ' class="gold-classic"' : "";
   h += '<main id="view"' + goldClassicCls + '>' + panelHtml() + '</main>';
-  h += '</div>' + exitFabHtml() + '<div id="printarea" class="printonly"></div>';
+  h += '</div>' + exitFabHtml() + tourCardHtml() + '<div id="printarea" class="printonly"></div>';
   $("app").innerHTML = h;
   renderSupport("app");
   loadLiveChips();
@@ -4301,6 +4376,7 @@ function render(){
   applyLangChrome();
   showPopups();
   maybeShowGuide();
+  maybeStartTour();
   navSync();
   applyPendingWh();
   syncTopPad();
@@ -4507,7 +4583,7 @@ function pausePrompt(){
   openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="closeModal();setPaused(true,val(\'pause-reason\'))">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 function openModal(html){ closeSupport(); var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = "hidden"; $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); arabizeFileInputs(); }
-function closeModal(){ $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); }
+function closeModal(){ $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); try { maybeStartTour(); } catch(e){} }
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
 function whStats(whId){
@@ -9045,39 +9121,137 @@ function helpHtml(){
     ["🧮 العدّ اليدوي وبالوزن", "١) من تبويب «العدّ» اختر الصنف (بحث بالاسم أو الكود أو الاسم الشائع). ٢) يدوي: اكتب الكمية المعدودة. بالوزن: اكتب الوزن الكلي والتارة ووزن الوحدة وهيتحسب العدد. ٣) لو فيه فرق عن الدفتري: اختر سبب الفرق من القائمة المناسبة للاتجاه، واكتب رقم الإذن لو السبب إذن/حركة، واختر الصنف المقابل لو «صرف من صنف خطأ»، وصوّر صورة الإثبات لو تقدر — الصورة اختيارية للعجز والزيادة (ومن غيرها الفرق بيتوسم «بدون صورة» في محضر الجرد)، وإلزامية عند التلف بس. 💡 مثال: صنف دفتريه ١٠٠ واتعد ٩٦ — عجز ٤ بسبب «صرف من صنف خطأ» مع اختيار الصنف المقابل فبان إن الفرقين بيصفّوا بعض."],
     ["⏸️ إيقاف الجرد للصلاة", "١) من الشريط العلوي دوس «إيقاف الجرد (صلاة)» واكتب السبب. ٢) التسجيل بيقف على الكل لحد ما حد له صلاحية الإيقاف يدوس «استئناف». 💡 الشريط العلوي بيوريك الصلاة الجاية وموعدها طول الوقت."],
     ["📋 التقارير ومحضر الجرد", "١) من تبويب «التقارير» راجع التقرير النهائي وتقرير المراجع الخارجي والراكدة والتالفة وقيود التسوية. ٢) الفروقات المعلّقة (أذون لسه مفتوحة) بتتقفل من نفس التبويب بعد مراجعتها. ٣) «تصدير محضر الجرد Excel» بيطلع ملف بنفس أعمدة ملفك المرجعي بالظبط مع أقسام «اضافة جديدة» و«لم يتم الإضافة». ٤) وقّع إلكترونيًا من أسفل التقرير النهائي بدورك. 💡 مثال: بعد اعتماد آخر مخزن، المحاسب صدّر المحضر ووقّع المدير المالي ورئيس مجلس الإدارة عليه."],
-    ["🆘 الدعم الفني", "١) زر «الدعم الفني» موجود في كل الشاشات تحت. ٢) المساعد بيجاوب على أسئلة الاستخدام على طول. ٣) لو محتاج بشر: دوس «تحويل لموظف دعم فني» وسيب رسالتك — الرد هيوصلك في نفس المحادثة."],
+    ["🆘 الدعم الفني", "١) زر «الدعم الفني» موجود في كل الشاشات تحت. ٢) المساعد بيجاوب على أسئلة الاستخدام على طول. ٣) لو محتاج موظف دعم فني: دوس «تحويل لموظف دعم فني» وسيب رسالتك — الرد هيوصلك في نفس المحادثة."],
     ["📱 تثبيت التطبيق على الموبايل", "١) افتح رابط الموقع على الموبايل. ٢) من متصفح كروم: القائمة ← «تثبيت التطبيق / Add to Home Screen». ٣) هيظهر بأيقونة Inventory على الشاشة الرئيسية ويشتغل بملء الشاشة."],
     ["📴 العدّ من غير نت", "لو النت قطع وانت بتعدّ، كمّل عادي: كل عدّ بيتحفظ على جهازك وبيبان بشارة «محفوظ على الجهاز»، وأول ما النت يرجع العدّات بتتزامن لوحدها (وفيه زر «مزامنة الآن» فوق). متعملش تحديث للصفحة وانت أوفلاين قبل ما تتأكد إن مفيش عدّات بانتظار المزامنة."],
     ["📸 طلبات التعريف والملصقات والمسح الاختياري", "١) صنف مش عارف اسمه على السيستم؟ من تبويب «طلبات التعريف» صوّره وابعت الطلب والمشرف يرد بالاسم والكود والمكان. ٢) ملصقات الرفوف وكشوف العدّ الورقية بتتطبع من تبويب المخازن أو العدّ (زر الطباعة عند كل مخزن). ٣) المسح بالكاميرا اختياري تمامًا: باركود الشركة بيدخّلك من الغلاف، وكود الصنف أو بطاقة المكان بيفتحوه في العدّ — والعدّ الأساسي بالبحث بالاسم/الكود."],
     ["📜 السجل والنسخ الاحتياطية واللغة", "١) تبويب «السجل» بيوري صاحب صلاحية السجل كل أحداث الشركة (عدّ، موافقات، إسناد، تعديلات صلاحيات…) بوقتها. ٢) نسخة احتياطية تلقائية بتتاخد على جهازك عند أول فتح كل يوم وبتظهر في تبويب الشركة للتنزيل أو الاستعادة — واعمل نسخة يدوية قبل أي عملية كبيرة. ٣) زر «English / عربي» فوق بيبدّل لغة الواجهة واتجاهها بالكامل."]
   ];
-  return guideSec + sections.map(function(s){ return '<div style="border-bottom:1px solid var(--border);padding:10px 0"><b>' + s[0] + '</b><p class="small" style="margin:4px 0;line-height:1.9">' + s[1] + '</p></div>'; }).join("");
+  /* الجولة الاسترشادية + دليل الاستخدام PDF: متاحين دايمًا من التعليمات — الجولة بتتعاد يدويًا لأي عضو عايز يراجع الخطوات (زرارها بيظهر جوه التطبيق بس لما يكون فيه عضو داخل)، والدليل ملف PDF ثابت باسم user-guide.pdf بيترفع مع index.html */
+  var tourHead = '<div style="border:2px solid var(--accent);border-radius:16px;padding:12px;margin-bottom:14px"><b style="font-size:17px">🎓 الجولة الاسترشادية ودليل الاستخدام</b><p class="small mut" style="margin:4px 0 10px">الجولة بتمشيك على شاشات التطبيق خطوة خطوة حسب دورك، وكل خطوة بتفتح شاشتها بجد قدامك. والدليل PDF شرح كامل للتطبيق تقدر تنزّله وترجعله أي وقت.</p><div class="rowflex">' +
+    ((S && me && !adminMode && !bootstrapMode) ? '<button type="button" class="btn" onclick="startTour()">🎓 ابدأ الجولة الاسترشادية</button>' : '') +
+    '<a class="btn" href="user-guide.pdf" download style="text-decoration:none">📥 تحميل دليل الاستخدام PDF</a></div></div>';
+  return tourHead + guideSec + sections.map(function(s){ return '<div style="border-bottom:1px solid var(--border);padding:10px 0"><b>' + s[0] + '</b><p class="small" style="margin:4px 0;line-height:1.9">' + s[1] + '</p></div>'; }).join("");
+}
+
+/* ---------- الجولة الاسترشادية (V33) ----------
+   جولة موجَّهة بتتفتح تلقائيًا أول مرة بس لما عضو يدخل شركته (بعد اختيار الاسم والـ PIN) على الجهاز ده:
+   كل خطوة بتفتح تبويبها الفعلي وبطاقة شرح تحت، و«فهمت» بينقّل للخطوة اللي بعدها، و«تخطي الجولة» بينهيها.
+   علامة الإتمام محفوظة محليًا لكل (شركة × عضو) فمش بتتكرر، وبتتعاد يدويًا من تبويب التعليمات.
+   دخول الأدمن المباشر ووضع الإعداد الأولي مستثنيان من الفتح التلقائي، والوضع التجريبي بيتبع نفس القاعدة. */
+var tourState = null;
+var tourAutoFor = "";
+function tourDoneKey(){ return "inv-tour-done-" + (S ? S.company.id : 0) + "-" + (me ? me.id : 0); }
+function tourSeen(){ try { return localStorage.getItem(tourDoneKey()) === "1"; } catch(e){ return false; } }
+function tourMarkDone(){ try { localStorage.setItem(tourDoneKey(), "1"); } catch(e){} }
+function tourCan(k){ for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === k) return !!TABS[i][2](); return false; }
+function buildTourSteps(){
+  var roles = myRoles();
+  function has(r){ return roles.indexOf(r) >= 0; }
+  var steps = [];
+  var added = {};
+  function push(tab, icon, title, body, multi){
+    if (!tourCan(tab)) return;
+    if (!multi && added[tab]) return;
+    added[tab] = true;
+    steps.push({ tab: tab, icon: icon, title: title, body: body });
+  }
+  if (has("manager") || has("division_manager") || has("storekeeper"))
+    push("warehouses", "🏭", "المخازن والأصناف", "من هنا بتضيف المخازن وتجدول مواعيد جردها، وترفع شيت الأصناف (ميزان المراجعة) أو تضيف صنف يدويًا، وتطبع ملصقات الرفوف وكشوف العدّ الورقية.");
+  if (has("manager") || has("division_manager")){
+    push("distribute", "🧩", "التوزيع — كل صنف له صاحبه", "وزّع الأصناف على العدّادين: اسحب الصنف على بطاقة صاحبه، أو حدّد مجموعة واسندها مرة واحدة، أو استخدم التوزيع التلقائي. كده كل عدّاد بيشوف أصنافه بس يوم الجرد.");
+    push("countday", "🗓️", "يوم الجرد — متابعة حية", "يوم الجرد الشاشة دي بتوريك مين بيعدّ دلوقتي ومين واقف، وتقدم كل مخزن لحظة بلحظة، والعدّات المتعارضة اللي محتاجة اعتماد — عشان اليوم يخلص من غير ما حد يتعطّل.");
+  }
+  if (tourCan("count")){
+    push("count", "🔢", "شاشة العدّ — شغلك الأساسي", "هنا العدّ نفسه: اختر المخزن والصنف (بحث بالاسم أو الكود أو الاسم الشائع، أو مسح باركود اختياري)، واكتب الكمية اللي عدّيتها بجد — يدوي أو بالوزن — ودوس حفظ.", true);
+    push("count", "➕", "«إضافة» ولا «تعديل الإجمالي»؟", "لو عدّيت نفس الصنف على مرتين: «إضافة للعدّة الحالية» بيزوّد اللي كتبته على اللي اتسجل قبل كده، و«تعديل الإجمالي» بيستبدل الإجمالي كله بالرقم الجديد. اختر الصح عشان الرقم النهائي يطلع مظبوط.", true);
+    push("count", "📸", "الفرق محتاج سبب وصورة", "لو الكمية المعدودة مختلفة عن الدفتري، التطبيق هيطلب سبب الفرق (عجز/زيادة/تلف…) وصورة إثبات: الصورة اختيارية في العجز والزيادة، وإلزامية عند التلف بس. كده المحاسب يقدر يراجع ويعتمد بثقة.", true);
+    push("count", "🕘", "عدّاتي الأخيرة", "غلطت في رقم؟ من قسم «عدّاتي الأخيرة» تحت في نفس شاشة العدّ تقدر تعدّل كمية أي عدّ انت سجلته أو تحذفه — لعدّاتك انت بس — والإجماليات بتتحدث فورًا.", true);
+  }
+  if (has("storekeeper") || has("manager") || has("division_manager"))
+    push("assets", "🧰", "الأصول الثابتة", "الأصول (أجهزة ومعدات الشركة) بتتجرد بالتحقق الفردي مش بالكمية: لكل أصل سيريال وحالة ومكان، وبتعلّم عليه موجود أو مفقود وتصوّره لو تقدر.");
+  if (has("accountant") || has("cfo") || has("finance_sector_manager") || has("chairman"))
+    push("reports", "📋", "التقارير والمحضر والقيم", "من هنا التقرير النهائي ومحضر الجرد الرسمي للطباعة والتوقيع، وتقارير المراجع الخارجي والراكدة والصلاحية وقيود التسوية — والقيم المالية بتظهر هنا للأدوار المالية بس ومش باينة للعدّادين.");
+  var welcomeTab = tourCan("home") ? "home" : (steps.length ? steps[0].tab : "help");
+  steps.unshift(tourCan("home")
+    ? { tab: "home", icon: "🏠", title: "أهلًا بيك في Inventory 👋", body: "دي لوحة المتابعة: تقدم الجرد في كل مخزن لحظة بلحظة، والتنبيهات والمشاكل اللي محتاجة تدخّل — والدوس على أي تنبيه بيوديك لمكانه. ودي أول خطوة في جولة سريعة هتعرّفك على شاشات شغلك حسب دورك — دوس «فهمت» وكمّل." }
+    : { tab: welcomeTab, icon: "👋", title: "أهلًا بيك في Inventory 👋", body: "هنعمل جولة سريعة على شاشات شغلك حسب دورك، خطوة خطوة — وكل خطوة هتفتح لك شاشتها بجد قدامك. دوس «فهمت» عشان تروح للخطوة اللي بعدها، ويلا بينا!" });
+  steps.push({ tab: tourCan("company") ? "company" : "help", icon: "💾", title: "النسخ الاحتياطي والدعم الفني", body: "آخر حاجة: النسخ الاحتياطي بيتم من تبويب «الشركة» (لو متاح لدورك) — اعمل نسخة قبل أي عملية كبيرة، وفيه نسخة تلقائية بتتحفظ على جهازك كل يوم. ولو وقفت في أي حاجة، زر الدعم الفني موجود تحت في كل الشاشات — اسأل وهنجاوبك. بالتوفيق في الجرد! 🎉" });
+  return steps;
+}
+function startTour(){
+  if (!S || !me) return;
+  var steps = buildTourSteps();
+  if (!steps.length) return;
+  tourState = { steps: steps, idx: 0 };
+  goTab(steps[0].tab);
+}
+function tourNext(){
+  if (!tourState) return;
+  var n = tourState.idx + 1;
+  if (n >= tourState.steps.length){ tourMarkDone(); tourState = null; render(); return; }
+  tourState.idx = n;
+  goTab(tourState.steps[n].tab);
+}
+function tourSkip(){ tourMarkDone(); tourState = null; render(); }
+function tourCardHtml(){
+  if (!tourState) return "";
+  var s = tourState.steps[tourState.idx];
+  if (!s) return "";
+  var last = tourState.idx + 1 >= tourState.steps.length;
+  return '<div style="position:fixed;inset-inline:0;bottom:calc(12px + env(safe-area-inset-bottom));z-index:75;padding:0 12px" role="dialog" aria-label="الجولة الاسترشادية">' +
+    '<div style="max-width:560px;margin:0 auto;background:var(--surface);border:2px solid var(--accent);border-radius:18px;box-shadow:0 12px 32px rgba(29,39,51,.25);padding:14px">' +
+    '<div style="display:flex;align-items:center;gap:8px"><b style="color:var(--accent)">🎓 الجولة الاسترشادية</b>' +
+    '<span class="chip">' + (tourState.idx + 1) + ' / ' + tourState.steps.length + '</span>' +
+    '<span class="spacer"></span>' +
+    '<button type="button" class="ghost" style="padding:4px 10px" onclick="tourSkip()">تخطي الجولة</button></div>' +
+    '<div style="height:6px;border-radius:99px;background:var(--accent-soft);margin-top:8px;overflow:hidden"><div style="height:100%;background:var(--accent);border-radius:99px;width:' + Math.round((tourState.idx + 1) / tourState.steps.length * 100) + '%"></div></div>' +
+    '<b style="display:block;font-size:17px;margin-top:10px">' + s.icon + ' ' + esc(s.title) + '</b>' +
+    '<p class="small mut" style="margin:4px 0;line-height:1.9">' + esc(s.body) + '</p>' +
+    '<button type="button" class="btn" style="width:100%;justify-content:center;margin-top:8px" onclick="tourNext()">' + (last ? "تمام، ابدأ الشغل 🎉" : "فهمت ✓") + '</button>' +
+    '</div></div>';
+}
+function maybeStartTour(){
+  if (tourState) return;
+  if (!S || !me || adminMode || bootstrapMode) return;
+  var forKey = S.company.id + ":" + me.id;
+  if (tourAutoFor === forKey) return; /* اتفحصت للعضو ده في الجلسة دي — وتبديل المستخدم بيفحص الجديد من أول وجديد */
+  var mr = $("modal-root");
+  if (mr && mr.innerHTML) return; /* دليل النشاط أو أي نافذة مفتوحة — الجولة تستنى لحد ما تتقفل */
+  tourAutoFor = forKey;
+  if (tourSeen()) return;
+  startTour();
 }
 
 /* ---------- الدعم الفني (مساعد مدمج + تحويل لموظف) ---------- */
 var SUPPORT_FAQ = [
   [["كود", "دخول", "ادخل", "تسجيل شركه", "شركه جديده"], "الدخول بيتم بكود الشركة من شاشة الدخول (زي DEMO-2026). الشركة الجديدة بتتسجل من نفس الشاشة وبيتولد لها كود خاص. بعد الدخول اختر اسمك من أعضاء الفريق المعتمدين، أو اطلب الانضمام واستنى موافقة المشرف."],
-  [["مخزن", "جدول", "موعد"], "إضافة مخزن: من تبويب «المخازن والأصناف» — إضافة مخزن جديد اختصاص مدير مخازن القطاع (في قطاعه)، والمشرف يدير المخازن الموجودة ومواعيدها — اسم ومكان وتاريخ ووقت مخطط، ويوم الجرد دوس «بدء الجرد». ترتيب المخازن هو ترتيب إضافتها، والمخزن الحالي بيظهر في الرئيسية والشريط المتحرك."],
-  [["استيراد", "شيت", "ميزان", "اكسيل", "excel"], "الاستيراد: من تبويب «المخازن والأصناف» ارفع شيت ميزان مراجعة المخزون زي ما هو — التطبيق بيتعرف على أعمدته (كود، الاسم، وحدة القياس، رصيد ختامى كمية/قيمة) وبيعرض معاينة قبل التأكيد. الكود بيتحفظ كنص بأصفاره وحروفه."],
-  [["توزيع", "اسناد", "مساعد", "فريق"], "التوزيع: من تبويب «التوزيع» اسحب الصنف على بطاقة صاحبه أو حدّد مجموعة واسندها، أو التوزيع التلقائي (متساوٍ أو بالمناطق). المساعد المؤقت بيضاف بالاسم والموبايل والمسمى وبيبقى معتمد فورًا كعدّاد على أصنافه."],
-  [["عد", "وزن", "يدوي"], "العدّ: من تبويب «العدّ» اختر الصنف — يدوي بكتابة الكمية، أو بالوزن (وزن كلي − تارة ÷ وزن الوحدة). أكتر من واحد يقدر يعدّ نفس الصنف: التسجيلات المتفقة بتتوحد، والمختلفة بتقف كتعارض لحد اعتماد المشرف/المحاسب."],
-  [["فرق", "عجز", "زياده", "سبب", "صوره", "اثبات"], "عند أي فرق عن الدفتري لازم: سبب من قائمة اتجاه الفرق (عجز/زيادة). صورة الإثبات اختيارية للعجز والزيادة (الفرق من غير صورة بيتوسم «بدون صورة» في محضر الجرد) وإلزامية عند التلف بس. «صرف من صنف خطأ» لازم معاه الصنف المقابل، وأسباب الأذون/الحركات لازم رقم إذن وبتفضل «معلّقة» لحد ما المراجع يقفلها من التقارير، و«أخرى» لازم ملاحظة."],
+  [["مخزن", "مخازن", "مخزن جديد", "جدول", "موعد"], "إضافة مخزن: من تبويب «المخازن والأصناف» — إضافة مخزن جديد اختصاص مدير مخازن القطاع (في قطاعه)، والمشرف يدير المخازن الموجودة ومواعيدها — اسم ومكان وتاريخ ووقت مخطط، ويوم الجرد دوس «بدء الجرد». ترتيب المخازن هو ترتيب إضافتها، والمخزن الحالي بيظهر في الرئيسية والشريط المتحرك."],
+  [["استيراد", "استورد", "شيت", "ميزان", "اكسيل", "اكسل", "excel", "ارفع شيت"], "الاستيراد: من تبويب «المخازن والأصناف» ارفع شيت ميزان مراجعة المخزون زي ما هو — التطبيق بيتعرف على أعمدته (كود، الاسم، وحدة القياس، رصيد ختامى كمية/قيمة) وبيعرض معاينة قبل التأكيد. الكود بيتحفظ كنص بأصفاره وحروفه."],
+  [["توزيع", "اوزع", "وزع", "اسناد", "اسند", "مساعد", "فريق"], "التوزيع: من تبويب «التوزيع» اسحب الصنف على بطاقة صاحبه أو حدّد مجموعة واسندها، أو التوزيع التلقائي (متساوٍ أو بالمناطق). المساعد المؤقت بيضاف بالاسم والموبايل والمسمى وبيبقى معتمد فورًا كعدّاد على أصنافه."],
+  [["عد", "اعد", "وزن", "بالوزن", "يدوي", "تاره"], "العدّ: من تبويب «العدّ» اختر الصنف — يدوي بكتابة الكمية، أو بالوزن (وزن كلي − تارة ÷ وزن الوحدة). أكتر من واحد يقدر يعدّ نفس الصنف: التسجيلات المتفقة بتتوحد، والمختلفة بتقف كتعارض لحد اعتماد المشرف/المحاسب."],
+  [["فرق", "فروقات", "عجز", "زياده", "سبب", "صوره", "اثبات", "اختلاف", "ناقص", "زايد"], "عند أي فرق عن الدفتري لازم: سبب من قائمة اتجاه الفرق (عجز/زيادة). صورة الإثبات اختيارية للعجز والزيادة (الفرق من غير صورة بيتوسم «بدون صورة» في محضر الجرد) وإلزامية عند التلف بس. «صرف من صنف خطأ» لازم معاه الصنف المقابل، وأسباب الأذون/الحركات لازم رقم إذن وبتفضل «معلّقة» لحد ما المراجع يقفلها من التقارير، و«أخرى» لازم ملاحظة."],
   [["مش لاقي", "تعريف", "صوره صنف", "مش عارف"], "لو شايف صنف ومش عارف اسمه على السيستم: من تبويب «العدّ» في قسم «تعريف صنف بالصورة» صوّره وابعت الطلب — الرد بيجيلك بالاسم والكود والمكان وبيتربط بالصنف وصورته بتبقى صورة الصنف."],
-  [["محضر", "تقرير", "تصدير", "طباعه"], "من تبويب «التقارير»: التقرير النهائي، تقرير المراجع الخارجي، الراكدة والتالفة، قيود التسوية المحاسبية، وزر «تصدير محضر الجرد Excel» بيطلع الملف بنفس أعمدة ملفك المرجعي (٢١ عمود) مع أقسام «اضافة جديدة» و«لم يتم الإضافة» وشيت ملخص. التوقيعات الإلكترونية من أسفل التقرير النهائي."],
-  [["صلاحي", "دور", "مشرف", "محاسب", "امين", "عداد", "رئيس"], "الأدوار: رئيس مجلس الإدارة والمدير المالي ومدير القطاع المالي (متابعة وتقارير واعتماد، من غير عدّ ولا تعديل — والمدير المالي ومدير القطاع المالي بس هما اللي يقدروا يعدّلوا الصلاحيات، وسجل التدقيق لصاحب التطبيق بس)، المحاسب (بيعدّ + تقارير)، مشرف الجرد (كل الإدارة)، أمين المخزن (مخزنه بس)، العدّاد (أصنافه المُسندة بس). العضو يقدر يجمع أكتر من دور، والصلاحيات التفصيلية بتتعدل من تبويب «الصلاحيات»."],
-  [["باقه", "سعر", "اشتراك", "تجربه"], "التجربة المجانية ٣٠ يوم، وأول ١٠ شركات مسجلة (العرض التأسيسي) مجانًا ١٨٠ يوم. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع والباقي قائمة انتظار. أسعار الباقات لم تُحدد بعد — تفعيل الباقات المدفوعة بيتم من صاحب التطبيق."],
+  [["محضر", "تقرير", "تصدير", "طباعه", "اطبع"], "من تبويب «التقارير»: التقرير النهائي، تقرير المراجع الخارجي، الراكدة والتالفة، قيود التسوية المحاسبية، وزر «تصدير محضر الجرد Excel» بيطلع الملف بنفس أعمدة ملفك المرجعي (٢١ عمود) مع أقسام «اضافة جديدة» و«لم يتم الإضافة» وشيت ملخص. التوقيعات الإلكترونية من أسفل التقرير النهائي."],
+  [["صلاحي", "دور", "ادوار", "مشرف", "محاسب", "امين", "عداد", "رئيس"], "الأدوار: رئيس مجلس الإدارة والمدير المالي ومدير القطاع المالي (متابعة وتقارير واعتماد، من غير عدّ ولا تعديل — والمدير المالي ومدير القطاع المالي بس هما اللي يقدروا يعدّلوا الصلاحيات، وسجل التدقيق لصاحب التطبيق بس)، المحاسب (بيعدّ + تقارير)، مشرف الجرد (كل الإدارة)، أمين المخزن (مخزنه بس)، العدّاد (أصنافه المُسندة بس). العضو يقدر يجمع أكتر من دور، والصلاحيات التفصيلية بتتعدل من تبويب «الصلاحيات»."],
+  [["باقه", "باقات", "سعر", "اسعار", "اشتراك", "تجربه", "خطط"], "التجربة المجانية ٣٠ يوم، وأول ١٠ شركات مسجلة (العرض التأسيسي) مجانًا ١٨٠ يوم. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع والباقي قائمة انتظار. أسعار الباقات لم تُحدد بعد — تفعيل الباقات المدفوعة بيتم من صاحب التطبيق."],
   [["وصل", "اذن اضافه", "اثناء الجرد"], "بضاعة وصلت أثناء الجرد: من تبويب «المخازن والأصناف» ارفع شيت إذن الإضافة — صنف جديد بيبقى «اضافة جديدة»، وكود موجود لنفس الصنف بيزوّد دفتريه، وكود صنف تاني بيترفض."],
   [["تثبيت", "موبايل", "ابلكيشن", "تطبيق"], "تثبيت التطبيق: افتح الرابط على الموبايل ومن متصفح كروم اختر «تثبيت التطبيق / Add to Home Screen» — هيظهر بأيقونة Inventory ويشتغل بملء الشاشة."],
   [["حضور", "انصراف"], "الحضور: من تبويب «الفريق» سجّل حضورك بالموقع عند وصول المخزن وانصرافك عند المغادرة — السجل بيظهر للمشرف بالوقت والموقع."],
   [["اصل", "اصول", "سيريال"], "الأصول الثابتة من تبويب «الأصول»: بتتجرد بالتحقق الفردي (رقم تسلسلي وحالة ومكان وصورة) مش بالكمية — علّم كل أصل «موجود» أو «مفقود»."]
 ];
+/* تطبيع خاص بمطابقة أسئلة الدعم: نفس normAr + إزالة التشكيل والتطويل وعلامات الترقيم — عشان الصيغ الطبيعية
+   (الباقات، الفروقات، العدّ بالوزن…) تتطابق مع مفاتيح المواضيع من غير ما المستخدم يكتب الكلمة بصيغتها المفردة */
+function normFaqS(s){
+  return normAr(s).replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[؟?!.،,؛:]/g, " ").replace(/\s+/g, " ").trim();
+}
 function faqAnswer(text){
-  var t = normAr(text);
+  var t = normFaqS(text);
   for (var i = 0; i < SUPPORT_FAQ.length; i++){
     var keys = SUPPORT_FAQ[i][0];
-    for (var j = 0; j < keys.length; j++) if (t.indexOf(normAr(keys[j])) >= 0) return SUPPORT_FAQ[i][1];
+    for (var j = 0; j < keys.length; j++) if (t.indexOf(normFaqS(keys[j])) >= 0) return SUPPORT_FAQ[i][1];
   }
-  return "تمام، وصلتني رسالتك 👍 جرب تسألني عن: الدخول بالكود، إضافة مخزن، استيراد شيت ميزان المراجعة، التوزيع، العدّ بالوزن، أسباب الفروقات، محضر الجرد Excel، الصلاحيات، أو الباقات. ولو محتاج بشر دوس «تحويل لموظف دعم فني» تحت.";
+  return "تمام، وصلتني رسالتك 👍 جرب تسألني عن: الدخول بالكود، إضافة مخزن، استيراد شيت ميزان المراجعة، التوزيع، العدّ بالوزن، أسباب الفروقات، محضر الجرد Excel، الصلاحيات، أو الباقات. ولو محتاج موظف دعم فني دوس «تحويل لموظف دعم فني» تحت.";
 }
 var supOpen = false, supConv = null, supMsgs = [], supStatus = "ai", supScope = "";
 /* الدعم الفني جوه الوضع التجريبي محلي بالكامل: الرسايل بتتخزن على جهاز الزائر بس في مفتاح تخزين منفصل، ومفيش أي طلب بيروح لقاعدة البيانات الحقيقية إطلاقًا — فمحادثات زوار الديمو ما تختلطش بمحادثات العملاء الحقيقيين */
@@ -9282,7 +9456,7 @@ async function sendSupport(){
       reply = await supportAiReplyS(text);
       if (reply === null) {
         reply = faqAnswer(text);
-        if (!window.__supAiNoticeShown) { window.__supAiNoticeShown = true; reply += "\n\nℹ️ ملحوظة: وضع الدعم الذكي لسه متظبطش من صاحب التطبيق (مفتاح الذكاء الاصطناعي لسه متحطش على السيرفر)، فدي ردود جاهزة مؤقتًا — ولو محتاج إنسان دوس «تحويل المحادثة لموظف دعم فني»."; }
+        if (!window.__supAiNoticeShown) { window.__supAiNoticeShown = true; reply += "\n\nℹ️ ملحوظة: وضع الدعم الذكي لسه متظبطش من صاحب التطبيق (مفتاح الذكاء الاصطناعي لسه متحطش على السيرفر)، فدي ردود جاهزة مؤقتًا — ولو محتاج موظف دعم فني دوس «تحويل المحادثة لموظف دعم فني»."; }
       }
     } else reply = "وصلت رسالتك لموظف الدعم الفني — هيرد عليك هنا في أقرب وقت.";
     if (supStatus === "ai") await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: reply, created_at: Date.now() }], supHeaders());
@@ -11832,7 +12006,7 @@ async function ownerDownloadZip(){
   var msg = $("ow-zip-msg");
   function note(t){ if (msg) msg.textContent = t; }
   note("جارٍ تجميع الحزمة من ملفات الموقع الحالي…");
-  var names = ["index.html", "supabase-config.js", "manifest.json", "sw.js", "supabase-schema.sql", "README.md", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
+  var names = ["index.html", "supabase-config.js", "manifest.json", "sw.js", "supabase-schema.sql", "README.md", "user-guide.pdf", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
     "images/gate-company.jpg", "images/gate-supermarket.jpg", "images/gate-clothing.jpg", "images/gate-parts.jpg", "images/gate-warehouse.jpg", "images/gate-pharmacy.jpg", "images/gate-electronics.jpg", "images/gate-home.jpg", "images/gate-food.jpg", "images/gate-workshop.jpg", "images/gate-gold.jpg", "images/app-qr.png"];
   var files = [];
   var enc = new TextEncoder();
@@ -11897,6 +12071,7 @@ async function boot(){
       if (uc && Number(uc.active) === 1){
         companyCode = urlCode;
         localStorage.setItem("inv-code", urlCode);
+        rememberCompanyCodeS(urlCode, uc.name);
         S = { company: uc };
         clearEntryIdentity();
         await loadState();
