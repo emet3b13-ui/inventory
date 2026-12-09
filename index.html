@@ -4302,7 +4302,16 @@ var pushTargetAppliedS = false;
 var pushRemindersDoneS = false;
 /* تشخيص الدفع الحي — بيتملى من المحمّل والتسجيل وبيتعرض في قسم «إشعارات الدفع» في تبويب الشركة
    بنص الخطأ الحقيقي بدل الرسائل العامة، وحالة «مفعّلة» بتتقرر من وجود معرّف اشتراك فعلي فيه */
-var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "" };
+var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", browserPush: "" };
+/* آخر محاولة اشتراك (optIn + خطوة إنشاء الاشتراك) متسجلة على الجهاز نفسه — بتفضل بعد قفل التطبيق
+   وفتحه عشان التشخيص يميّز دايمًا بين «optIn لم يُستدعَ أصلًا» و«استُدعي وفشل/اكتمل» */
+var pushOptInLastS = null;
+try { var rawOptInLastS = localStorage.getItem("inv-push-optin-last"); if (rawOptInLastS) { pushOptInLastS = JSON.parse(rawOptInLastS); if (pushOptInLastS) { pushDiagS.optInLastAt = pushOptInLastS.at || ""; pushDiagS.optInLastResult = pushOptInLastS.result || ""; if (pushOptInLastS.error) pushDiagS.optInError = pushOptInLastS.error; } } } catch(e){}
+function recordOptInAttemptS(result, error){
+  pushOptInLastS = { at: new Date().toLocaleString("ar-EG"), result: result, error: error || "" };
+  pushDiagS.optInLastAt = pushOptInLastS.at; pushDiagS.optInLastResult = result; pushDiagS.optInError = error || "";
+  try { localStorage.setItem("inv-push-optin-last", JSON.stringify(pushOptInLastS)); } catch(e){}
+}
 var pushDiagBusyS = false;  /* فحص تشخيصي شغال دلوقتي */
 var pushDiagForS = "";      /* «شركة-عضو» اللي الفحص التلقائي اتعمل له — الفحص التلقائي مرة واحدة بس */
 /* مسار قاعدة التطبيق على أصله: مجلد الصفحة الحالية (/inventory/ على GitHub Pages) — لازم يتوصل
@@ -4343,7 +4352,11 @@ async function initSdkS(OneSignal){
          على نطاق التطبيق وبيشترك من خلاله — وده سبب إن الفحص بالمحاكاة (أصل من الجذر + SDK وهمي)
          كان بينجح والجهاز الحقيقي لأ */
       var base = pushBasePathS();
-      await OneSignal.init({ appId: pushAppIdS, path: base, serviceWorkerPath: "sw.js", serviceWorkerParam: { scope: base }, notifyButton: { enable: false } });
+      /* autoResubscribe: true صراحة: الـ SDK بيبني الإعداد النهائي من إعدادات التطبيق على سيرفر
+         OneSignal لو الخيار ده مش مكتوب هنا — ولو هو مقفول هناك، تهيئة الـ SDK مش بتشغّل خطوة
+         إنشاء الاشتراك أبدًا لجهاز إذنه ممنوح أصلًا. كتابته هنا بتخلي كل تهيئة (إذن ممنوح ومش
+         opted out) تشغّل خطوة الاشتراك الحقيقية جوه الـ SDK نفسه */
+      await OneSignal.init({ appId: pushAppIdS, path: base, serviceWorkerPath: "sw.js", serviceWorkerParam: { scope: base }, notifyButton: { enable: false }, autoResubscribe: true });
     } catch(e) {
       var msg = (e && e.message) || String(e);
       if (!/already initialized/i.test(msg)) { pushDiagS.sdkError = msg; pushInitPromiseS = null; return null; }
@@ -4415,15 +4428,34 @@ async function registerPushS(){
   } catch(e){ pushDiagS.regError = (e && e.message) || String(e); return false; }
 }
 /* الاشتراك الفعلي بعد التهيئة — بيتنادى من كل المسارات (كارت التفعيل، خلفية الدخول الجديد أو
-   الجلسة المسترجعة، وفحص/إعادة محاولة الإعدادات): optIn على النسخة المهيأة، وبعده تسجيل الجهاز.
-   نتيجة optIn بتتسجل دايمًا: معرّف الاشتراك بيروح push_subscriptions عبر registerPushS وبيظهر في
-   التشخيص، وخطأ optIn نفسه بيتحفظ بنصه في pushDiagS.optInError وبيظهر في التشخيص بدل ما يضيع
-   أو يتلخبط مع خطأ تهيئة الـ SDK */
-async function subscribeAndRegisterS(os){
-  try { if (!os.User.PushSubscription.optedIn) await os.User.PushSubscription.optIn(); pushDiagS.optInError = ""; }
-  catch(e){ pushDiagS.optInError = (e && e.message) || String(e); }
+   الجلسة المسترجعة، وفحص/إعادة محاولة الإعدادات). كل محاولة بتتسجل (وقتها ونتيجتها وخطؤها بنصه)
+   في recordOptInAttemptS عشان التشخيص يميّز «لم يُستدعَ» من «استُدعي وفشل» من «اكتمل».
+   خطوتين مش خطوة — وده مثبت من كود الـ SDK نفسه (v160901):
+   (١) optIn() لوحده مبيعملش اشتراك أبدًا لما الإذن ممنوح أصلًا: بيقلب علم optedOut المحفوظ وبيطلق
+   مزامنة حالة بتحدّث نوع الإشعارات على اشتراك موجود بس («No push sub to update
+   notification_types» وأخطاؤها بتتبلع جوه الـ SDK) — فالاعتماد عليه لوحده كان بيعدّي من غير
+   اشتراك ومن غير خطأ. وكمان بوابة «optedIn ظاهر true» (علم محفوظ من محاولات الجولات المعطوبة
+   الأولى) كانت بتخلي optIn نفسه ميتناداش أصلًا على الجهاز الحقيقي.
+   (٢) خطوة إنشاء الاشتراك الحقيقية هي Notifications.requestPermission(): بتشغّل سلسلة الاشتراك
+   الداخلية (pushManager.subscribe على عامل التطبيق + إنشاء الاشتراك على سيرفر OneSignal)،
+   ولما الإذن ممنوح أصلًا بتتخطى سؤال المتصفح وبتشترك على طول من غير أي نافذة.
+   force (زرار «إعادة محاولة الاشتراك») بتتجاوز كل الأعلام: optIn بيتنادى فعليًا مهما كانت حالة
+   optedIn، وخطوة الإنشاء بتتنادى مهما كان فيه معرّف ظاهر */
+async function subscribeAndRegisterS(os, force){
+  var err = "";
+  var called = [];
+  var rpResult = null;
+  try {
+    if (force || !os.User.PushSubscription.optedIn) { await os.User.PushSubscription.optIn(); called.push("optIn"); }
+    if (force || !os.User.PushSubscription.id) { rpResult = await os.Notifications.requestPermission(); called.push("requestPermission"); }
+  } catch(e){ err = (e && e.message) || String(e); }
   pushDiagS.playerId = os.User.PushSubscription.id || "";
   pushDiagS.optedIn = !!os.User.PushSubscription.optedIn;
+  var result = err ? ("فشلت بخطأ: " + err)
+    : pushDiagS.playerId ? "نجحت — فيه معرّف اشتراك عند OneSignal"
+    : (rpResult === false ? "اكتملت من غير ما ترمي خطأ بس خطوة إنشاء الاشتراك جوه الـ SDK رجّعت فشل (false) ولسه مفيش معرّف اشتراك"
+    : "اكتملت من غير ما ترمي خطأ بس معرّف الاشتراك لسه فاضي عند OneSignal");
+  recordOptInAttemptS((called.length ? "اتنفذت (" + called.join(" + ") + ") — " : "اتخطّت optIn لأن optedIn ظاهر true — ") + result, err);
   var ok = await registerPushS();
   for (var i = 0; i < 6 && !ok; i++) { await new Promise(function(r){ setTimeout(r, 700); }); ok = await registerPushS(); }
   return ok;
@@ -4517,7 +4549,7 @@ async function maybeInitPushS(){
 /* فحص تشخيصي حي للدفع: بيجمع حالة عامل الخدمة على نطاق التطبيق + حالة الـ SDK + معرّف الاشتراك،
    ولو الإذن ممنوح والاشتراك ناقص بيحاول يكمله (optIn + تسجيل) — نتيجته بتتعرض في قسم الإعدادات.
    بيشتغل تلقائيًا مرة واحدة لكل (شركة × عضو) لما قسم الإعدادات يترسم، ويدويًا من أزرار القسم */
-async function runPushDiagS(){
+async function runPushDiagS(force){
   if (pushDiagBusyS) return;
   pushDiagBusyS = true;
   try {
@@ -4529,13 +4561,17 @@ async function runPushDiagS(){
         for (var i = 0; i < regs.length; i++) { if (regs[i].scope === window.location.origin + pushDiagS.base) mine = regs[i]; }
         var w = mine && (mine.active || mine.waiting || mine.installing);
         pushDiagS.sw = mine ? ((w ? (String(w.scriptURL).split("/").pop() || "sw.js") + " (" + w.state + ")" : "مسجّل — لسه بيجهز") + " · " + mine.scope) : "مش مسجّل على نطاق التطبيق";
+        /* اشتراك المتصفح نفسه (PushManager) موجود ولا لأ: بيفرّق بين فشل إنشاء اشتراك المتصفح
+           وفشل إنشاء الاشتراك على سيرفر OneSignal لو optIn اكتمل من غير معرّف */
+        pushDiagS.browserPush = "—";
+        if (mine && mine.pushManager) { try { var bsub = await mine.pushManager.getSubscription(); pushDiagS.browserPush = bsub ? "موجود" : "مش موجود"; } catch(e){ pushDiagS.browserPush = "تعذّر الفحص"; } }
       } catch(e){ pushDiagS.sw = "تعذّر الفحص: " + ((e && e.message) || String(e)); }
     } else pushDiagS.sw = "المتصفح لا يدعم عمال الخدمة";
     if (pushAppIdS && !LOCAL_DEMO && me && S) {
       var os = await loadOneSignalS();
       if (os) {
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          if (await subscribeAndRegisterS(os)) pushSyncedForS = S.company.id + "-" + me.id;
+          if (await subscribeAndRegisterS(os, !!force)) pushSyncedForS = S.company.id + "-" + me.id;
         }
         pushDiagS.playerId = os.User.PushSubscription.id || "";
         pushDiagS.optedIn = !!os.User.PushSubscription.optedIn;
@@ -4545,10 +4581,11 @@ async function runPushDiagS(){
   pushDiagBusyS = false;
   if (S && tab === "company") render();
 }
-/* زرار «إعادة المحاولة/تحديث التشخيص» في قسم الإعدادات: بيعيد الفحص فورًا (وبيحاول يكمل الاشتراك) */
+/* زرار «إعادة محاولة الاشتراك» في قسم الإعدادات: force — بيتجاوز كل الأعلام وبيستدعي optIn
+   وخطوة إنشاء الاشتراك فعليًا مهما كانت الحالة المحفوظة، ونتيجة المحاولة بتتسجل في التشخيص */
 function retryPushDiagS(){
   pushDiagForS = pushDiagKeyS();
-  runPushDiagS();
+  runPushDiagS(true);
 }
 /* إرسال دفع عبر دالة push-send على السيرفر (المفتاح السرّي هناك بس) — إطلاق ونسيان، وأي فشل بيعدي بهدوء */
 function pushSendS(payload){
@@ -9262,6 +9299,7 @@ function pushSettingsHtmlS(){
     else if (perm === "unsupported") reason = "المتصفح الحالي لا يدعم إشعارات الدفع — افتح التطبيق من Chrome أو من أيقونة الشاشة الرئيسية.";
     else if (pushDiagS.sdk === "failed") reason = "مكتبة OneSignal فشلت في التهيئة على الجهاز ده" + (pushDiagS.sdkError ? ": " + pushDiagS.sdkError : ".");
     else if (pushDiagS.optInError) reason = "الاشتراك (optIn) فشل على الجهاز ده: " + pushDiagS.optInError;
+    else if (pushDiagS.optInLastResult) reason = "الإذن ممنوح وآخر محاولة اشتراك: " + pushDiagS.optInLastResult + " — دوس «إعادة محاولة الاشتراك».";
     else reason = "الإذن ممنوح بس لسه مفيش اشتراك مسجّل عند OneSignal على الجهاز ده — دوس «إعادة محاولة الاشتراك».";
     status = '<p class="small" style="color:var(--danger);font-weight:700">❌ إشعارات الدفع غير مفعّلة على الجهاز ده.</p><p class="small mut">' + esc(reason) + '</p>';
   }
@@ -9272,7 +9310,11 @@ function pushSettingsHtmlS(){
     '<div>عامل الخدمة: <b dir="ltr">' + esc(pushDiagS.sw || "—") + '</b></div>' +
     '<div>مسار تشغيل التطبيق: <b dir="ltr">' + esc(pushDiagS.base || pushBasePathS()) + '</b></div>' +
     '<div>معرّف الاشتراك: <b dir="ltr">' + esc(pid || "— لسه مفيش اشتراك") + '</b></div>' +
-    (pushDiagS.optInError ? '<div>آخر خطأ في الاشتراك (optIn): <span dir="ltr">' + esc(pushDiagS.optInError) + '</span></div>' : '') +
+    '<div>اشتراك المتصفح (PushManager): <b>' + esc(pushDiagS.browserPush || "—") + '</b></div>' +
+    /* سطر المحاولة وسطر الخطأ بيظهروا دايمًا: التشخيص لازم يميّز «optIn لم يُستدعَ أصلًا» من
+       «استُدعي وفشل» من «استُدعي واكتمل» — غياب السطر نفسه كان بيخفي الحالة الأولى خالص */
+    '<div>آخر محاولة optIn: <b>' + (pushDiagS.optInLastAt ? esc(pushDiagS.optInLastAt) + " — " + esc(pushDiagS.optInLastResult) : "— لم يُستدعَ optIn بعد") + '</b></div>' +
+    '<div>خطأ الاشتراك (optIn): ' + (pushDiagS.optInError ? '<span dir="ltr">' + esc(pushDiagS.optInError) + '</span>' : (pushDiagS.optInLastAt ? "لا يوجد خطأ مسجّل — آخر محاولة اكتملت من غير ما ترمي خطأ" : "لا يوجد خطأ مسجّل — لم يُستدعَ optIn بعد")) + '</div>' +
     (pushDiagS.regError ? '<div>آخر خطأ في التسجيل: <span dir="ltr">' + esc(pushDiagS.regError) + '</span></div>' : '') +
     '</div>';
   var btns = "";
