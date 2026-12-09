@@ -1956,7 +1956,7 @@ var reportMode = "final";
 var selItemId = null;    /* الصنف المفتوح في نموذج العدّ */
 var lastSavedCount = null; /* آخر عدّة اتسجلت في الجلسة دي {itemId, qty, at, offline} — بتظهر في عرض «العدّة اللي اتسجلت» فوق نموذج العدّ ومنها الرجوع للإدخال */
 var distSel = {};        /* تحديد الأصناف في لوحة التوزيع */
-var countFilter = { wh: "", q: "", status: "all", zone: "" };
+var countFilter = { wh: "", q: "", status: "all", zone: "", sort: "default" };
 /* إظهار/إخفاء الأصناف اللي رصيدها الدفتري صفر في قوايم العدّ: اختيار بيتحفظ لكل شركة على الجهاز، وبيتظبط من زرار التبديل في شاشة العدّ أو شاشة رفع الشيت — الإخفاء من القايمة بس: الصنف اللي بصفر بيظهر في البحث وبيتعدّ عادي في كل الأحوال */
 var showZeroItems = true;
 function loadZeroPref(){ try { var v = localStorage.getItem("inv-show-zero-" + (S && S.company ? S.company.id : 0)); showZeroItems = v === null ? true : v === "1"; } catch(e){ showZeroItems = true; } }
@@ -2089,6 +2089,42 @@ function divisionFilterHtml(){
     S.divisions.filter(function(d){ return Number(d.active) === 1; }).map(function(d){ return '<button type="button" class="' + (divisionFilter === d.id ? "btn" : "ghost") + '" onclick="divisionFilter=' + d.id + ';render()">' + esc(d.name) + '</button>'; }).join("") +
     (sc ? '<span class="small mut">أنت شايف ' + divisionWordPl() + 'ك المسندة إليك بس</span>' : "") + '</div></div>';
   return h;
+}
+/* ---------- اختيار القطاع/الفرع عند الدخول (V35): بعد الـ PIN وقبل مساحة العمل — العضو بيختار من القطاعات/الفروع المتاحة له حسب نطاقه،
+   والاختيار بيظبط نفس divisionFilter بتاع مرشّح القطاعات فوق التبويبات. بتظهر مع كل دخول (حالة جلسة بس)، وبتتخطى لو المتاح قطاع/فرع
+   واحد أو مفيش قطاعات أصلًا. اللي له رؤية الشركة كلها (نطاقه null) بيظهر له اختيار «كل القطاعات» فوق القايمة.
+   الدخول المباشر من صاحب التطبيق ووضع الإعداد الأولي مستثنيان (مفيش بوابة PIN في مسارهم) ---------- */
+var sectorPickDoneFor = "";
+function mySectorOptionsS(){
+  if (!S || !me || !S.divisions) return [];
+  var sc = myDivisionScope();
+  return S.divisions.filter(function(d){ return Number(d.active) === 1 && (!sc || sc.indexOf(Number(d.id)) >= 0); });
+}
+function sectorPickPendingS(){
+  if (!S || !me || adminMode || bootstrapMode) return false;
+  if (sectorPickDoneFor === S.company.id + ":" + me.id) return false;
+  return mySectorOptionsS().length > 1;
+}
+function sectorPickHtml(){
+  var sc = myDivisionScope();
+  var opts = mySectorOptionsS();
+  var h = '<div class="card" style="max-width:560px;margin:18px auto;padding:22px">' +
+    '<div style="text-align:center">' + avatarHtml(me, 64) +
+    '<h2 style="margin:8px 0 4px">أهلًا ' + esc(me.name) + ' 👋</h2>' +
+    '<p class="mut" style="margin:0;line-height:1.9">شركتك فيها أكتر من ' + divisionWord() + ' — اختار ' + divisionWord() + 'ك عشان تتفتح مساحة العمل عليه (المخازن والعدّ والتقارير)، وتقدر تغيّره بعد كده من مرشّح ' + divisionWordPl() + ' اللي فوق التبويبات.</p></div>' +
+    '<div style="display:grid;gap:10px;margin-top:16px">';
+  if (!sc) h += '<button type="button" class="btn" style="justify-content:flex-start;padding:14px 16px;font-size:16px" onclick="chooseSectorS(0)">🌐 كل ' + divisionWordPl() + ' — إجمالي الشركة<span class="small" style="display:block;font-weight:600;opacity:.85">تشوف الشركة كلها بكل ' + divisionWordPl() + 'ها ومخازنها</span></button>';
+  h += opts.map(function(d){
+    var n = S.warehouses.filter(function(w){ return Number(w.division_id) === Number(d.id) && whInScope(w); }).length;
+    return '<button type="button" class="ghost" style="justify-content:flex-start;padding:14px 16px;font-size:16px;text-align:start" onclick="chooseSectorS(' + d.id + ')">🏢 ' + divisionWord() + ': ' + esc(d.name) + '<span class="small mut" style="display:block">' + num(n) + ' مخزن في ' + divisionWord() + ' ده</span></button>';
+  }).join("");
+  h += '</div></div>';
+  return h;
+}
+function chooseSectorS(v){
+  divisionFilter = Number(v) || 0;
+  if (S && me) sectorPickDoneFor = S.company.id + ":" + me.id;
+  render();
 }
 function scopedItems(){
   if (!S) return [];
@@ -3490,7 +3526,7 @@ function clearCompanySession(){
   LOCAL_DEMO = false;
   localStorage.removeItem("inv-code"); companyCode = ""; S = null; me = null; myName = ""; justReg = ""; localStorage.removeItem("inv-user"); sessionUserClear();
   /* مسح حالة الجلسة كلها — خصوصًا كروت وبوب أب إشعارات الوضع التجريبي/الشركة اللي خارجين منها، عشان متفضلش عايمة على شاشة الدخول */
-  bellOpen = false; mobileMenuOpen = false; seenPops = null; activeInfoPops = []; snoozedPops = {}; popsExpanded = false;
+  bellOpen = false; mobileMenuOpen = false; seenPops = null; activeInfoPops = []; snoozedPops = {}; popsExpanded = false; sectorPickDoneFor = "";
   var pb = $("popups"); if (pb) pb.innerHTML = "";
   renderGate("");
 }
@@ -4363,6 +4399,16 @@ function render(){
     (hasPerm("pause") && !S.paused ? '<button type="button" class="ghost" onclick="pausePrompt()">⏸️ إيقاف الجرد (صلاة)</button>' : "") +
     '<button type="button" class="ghost" onclick="switchUser()">تبديل المستخدم</button>' +
     '<button type="button" class="danger-btn" onclick="exitCompany()">خروج</button></div></div>';
+  /* شاشة اختيار القطاع/الفرع (V35): بعد الـ PIN وقبل مساحة العمل — بتستبدل التبويبات والمحتوى لحد ما العضو يختار قطاعه */
+  if (sectorPickPendingS()){
+    h += sectorPickHtml() + '</div>' + exitFabHtml();
+    $("app").innerHTML = h;
+    renderSupport("app");
+    applyLangChrome();
+    navSync();
+    syncTopPad();
+    return;
+  }
   h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + TABS.filter(function(t){ return t[2](); }).map(function(t){ var tr = TAB_TR[t[0]]; return '<button type="button" class="' + (tab === t[0] ? "on" : "") + '" onclick="goTab(\'' + t[0] + '\')"' + (tr ? ' data-tr="' + esc(tr[1]) + '" data-emoji="' + tr[0] + '"' : "") + '>' + t[1] + '</button>'; }).join("") + '</nav>';
   var goldClassicCls = (isGoldCompany() && (tab === "home" || tab === "market")) ? ' class="gold-classic"' : "";
   h += '<main id="view"' + goldClassicCls + '>' + panelHtml() + '</main>';
@@ -4392,9 +4438,13 @@ function switchUser(){
 }
 
 /* ================= V30: عدّ مزدوج + يوم الجرد + التذكير + الوضع المبسط + البحث الصوتي ================= */
-function doubleThresholdS(){ var v = S && S.company ? Number(S.company.double_threshold) : NaN; return isFinite(v) && v > 0 ? v : 10000; }
+function doubleThresholdS(it){ var w = it ? whById(it.warehouse_id) : null; var v = w ? Number(w.double_threshold) : NaN; if (isFinite(v) && v > 0) return v; var c = S && S.company ? Number(S.company.double_threshold) : NaN; return isFinite(c) && c > 0 ? c : 10000; }
+/* الافتراضي لحدّ العدّ بعدّادين حسب قطاع المخزن (V37): هندسي ١٬٠٠٠٬٠٠٠ — صناعي ٥٠٬٠٠٠ — أي قطاع تاني أو بلا قطاع ١٠٬٠٠٠ */
+function sectorDoubleDefaultS(name){ var n = String(name || "").toLowerCase(); if (/هندس|engineer/.test(n)) return 1000000; if (/صناع|industrial/.test(n)) return 50000; return 10000; }
+/* خاصية العدّ المزدوج بالسعر مفعّلة؟ (V36) غياب العمود (قبل ترحيل V36) = مفعّلة */
+function doubleEnabledS(){ return !(S && S.company && Number(S.company.double_count_enabled) === 0); }
 function isGoldSilverS(it){ var t = ((it.name || "") + " " + (it.category || "") + " " + (it.common_name || "") + " " + (it.metal_type || "")).toLowerCase(); return /دهب|ذهب|فضة|فضي|gold|silver/.test(t); }
-function itemNeedsDoubleS(it){ if (!it) return false; if (isGoldSilverS(it)) return true; return Number(it.price || 0) * Number(it.book_qty || 0) >= doubleThresholdS(); }
+function itemNeedsDoubleS(it){ if (!it) return false; if (isGoldSilverS(it)) return true; if (!doubleEnabledS()) return false; return Number(it.price || 0) * Number(it.book_qty || 0) >= doubleThresholdS(it); }
 function itemAwaitingSecondS(it){ if (!it || !itemNeedsDoubleS(it) || it.counted_qty != null) return false; var rs = itemRecords(it.id); if (rs.length !== 1) return false; var recs2 = {}; rs.forEach(function(r){ recs2[r.counted_by] = 1; }); return Object.keys(recs2).length === 1; }
 function fmtAgoS(ts){ var ms = Date.now() - Number(ts || 0); if (!isFinite(ms) || ms < 0) return ""; var m = Math.floor(ms / 60000); if (m < 1) return "دلوقتي"; if (m < 60) return "من " + num(m) + " دقيقة"; var h = Math.floor(m / 60); if (h < 24) return "من " + num(h) + " ساعة"; return "من " + num(Math.floor(h / 24)) + " يوم"; }
 function waLinkS(member, text){ var d = String((member && member.whatsapp) || "").replace(/[^0-9]/g, ""); if (!d) return ""; if (d.charAt(0) === "0") d = "2" + d; return "https://wa.me/" + d + "?text=" + encodeURIComponent(text); }
@@ -5617,7 +5667,8 @@ function warehousesHtml(){
       '<div><label class="lbl" for="wh-date">تاريخ الجرد المخطط *</label><input id="wh-date" type="date" class="inp" value="' + todayCairo() + '" required /></div>' +
       '<div><label class="lbl" for="wh-time">وقت البدء</label><input id="wh-time" type="time" class="inp" value="09:00" /></div>' +
       '<div><label class="lbl" for="wh-plan">عدد الأصناف المخطط</label><input id="wh-plan" type="number" class="inp" min="0" value="0" /></div>' +
-      (S.divisions && S.divisions.length ? '<div><label class="lbl" for="wh-div">' + divisionWord() + (iAmDivMgr ? '' : ' (اختياري)') + '</label><select id="wh-div" class="inp">' + (iAmDivMgr ? "" : '<option value="">عام — كل الشركة</option>') + divOpts.map(function(d){ return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join("") + '</select>' + (iAmDivMgr ? '<p class="small mut">بصفتك مدير مخازن القطاع، بتضيف مخازن في قطاعك بس.</p>' : "") + '</div>' : "") +
+      '<div><label class="lbl" for="wh-double">🔂 حد العدّ بعدّادين (جنيه)</label><input id="wh-double" type="number" class="inp" min="0" value="' + sectorDoubleDefaultS(iAmDivMgr && divOpts.length ? divOpts[0].name : "") + '" oninput="whDoubleTouchedS=true" /><p class="small mut">الصنف اللي قيمته (السعر × الدفتري) توصل للحدّ ده أو تعدّيه في المخزن ده بيبقى عدّ مزدوج — الافتراضي حسب القطاع (هندسي ١٬٠٠٠٬٠٠٠ — صناعي ٥٠٬٠٠٠ — غيره ١٠٬٠٠٠) وبيتعبّى تلقائيًا مع اختيار القطاع لو لسه ماعدّلتش الرقم بنفسك.</p></div>' +
+      (S.divisions && S.divisions.length ? '<div><label class="lbl" for="wh-div">' + divisionWord() + (iAmDivMgr ? '' : ' (اختياري)') + '</label><select id="wh-div" class="inp" onchange="whDivChangedS()">' + (iAmDivMgr ? "" : '<option value="">عام — كل الشركة</option>') + divOpts.map(function(d){ return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join("") + '</select>' + (iAmDivMgr ? '<p class="small mut">بصفتك مدير مخازن القطاع، بتضيف مخازن في قطاعك بس.</p>' : "") + '</div>' : "") +
       '<div style="display:flex;align-items:flex-end"><button type="button" class="btn" onclick="addWarehouse()">إضافة المخزن</button></div></div></div>';
   }
   h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
@@ -5647,6 +5698,7 @@ function warehousesHtml(){
       '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"></i></div>' +
       '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(w.planned_date || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
       '<p class="small" style="margin:4px 0;color:var(--accent);font-weight:600">➡️ ' + hint + '</p>' +
+      (hasPerm("manageWarehouses") ? '<div class="rowflex" style="margin-top:6px"><label class="small" for="wh-double-' + w.id + '">🔂 حد العدّ بعدّادين (جنيه)</label><input id="wh-double-' + w.id + '" type="number" class="inp" style="max-width:150px" min="0" value="' + (Number(w.double_threshold) > 0 ? Number(w.double_threshold) : 10000) + '" /><button type="button" class="ghost" onclick="saveWhDouble(' + w.id + ')">حفظ الحدّ</button><span class="small mut">الصنف اللي قيمته (السعر × الدفتري) توصل للحدّ ده في المخزن ده بيبقى عدّ مزدوج — الافتراضي حسب القطاع (هندسي ١٬٠٠٠٬٠٠٠ — صناعي ٥٠٬٠٠٠ — غيره ١٠٬٠٠٠).</span></div>' : "") +
       (ctrls ? '<div class="rowflex">' + ctrls + '</div>' : "") + (prints ? '<div class="rowflex" style="margin-top:6px">' + prints + '</div>' : "") + '</div>';
   }).join("");
   h += '</div>';
@@ -5692,6 +5744,9 @@ function renderItemsOnly(){
     return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td><b>' + esc(i.name) + '</b>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + (Number(i.arrived_qty) > 0 ? ' <span class="chip ok">📥 وصل +' + num(i.arrived_qty) + ' أثناء الجرد</span>' : "") + (i.origin === "found_new" ? ' <span class="chip ok">اضافة جديدة</span>' : i.origin === "found_skip" ? ' <span class="chip grey">لم يتم الإضافة</span>' : i.origin === "arrived" ? ' <span class="chip ok">📥 وصل أثناء الجرد</span>' : "") + (activityLabelS(i) ? '<div class="small mut">' + esc(activityLabelS(i)) + '</div>' : "") + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (i.counted_qty != null ? num(i.counted_qty) : '<span class="mut">—</span>') + '</td><td>' + esc(i.zone) + '</td><td>' + esc(i.assigned_to) + '</td><td>' + (hasPerm("manageItems") ? '<button type="button" class="ghost" onclick="itemEditPrompt(' + i.id + ')">✏️ تعديل</button> <button type="button" class="danger-btn" onclick="deleteItem(' + i.id + ')">حذف</button>' : "") + '</td></tr>';
   }).join("") + '</tbody></table></div>' + (items.length > 200 ? '<p class="small mut">بيتعرض أول ٢٠٠ صنف — ضيّق البحث.</p>' : "") : '<p class="mut">مفيش أصناف في المخزن ده لسه.</p>';
 }
+/* حدّ المخزن الجديد اتعدّل يدويًا؟ (V37) لو لا، اختيار القطاع بيعبّي الحدّ الافتراضي بتاعه تلقائيًا */
+var whDoubleTouchedS = false;
+function whDivChangedS(){ if (whDoubleTouchedS) return; var sel = $("wh-div"); var el = $("wh-double"); if (!el) return; var d = sel ? (S.divisions || []).find(function(x){ return x.id === Number(sel.value); }) : null; el.value = sectorDoubleDefaultS(d ? d.name : ""); }
 async function addWarehouse(){
   if (!canAddWarehouseS()) { setMsg(errMsg(new Error("إضافة مخزن جديد بقت لمدير مخازن القطاع بس — المشرف يدير المخازن الموجودة (التواريخ والمناطق وتعيين العدّادين)، وإضافة مخزن جديد من اختصاص مدير مخازن القطاع"))); return; }
   var name = val("wh-name").trim();
@@ -5701,7 +5756,7 @@ async function addWarehouse(){
   var lim = planInfo(S.company).def.warehouses;
   if (S.warehouses.length >= lim) { setMsg(errMsg(new Error("وصلت لحد باقتك في المخازن (" + lim + ")"))); return; }
   try {
-    var newWh = { company_id: S.company.id, name: name, location: val("wh-loc").trim(), planned_date: wdate, planned_time: val("wh-time") || "09:00", planned_items: Number(val("wh-plan") || 0), sort_order: S.warehouses.length, status: "scheduled", work_mode: "split", started_at: null, created_at: Date.now() };
+    var newWh = { company_id: S.company.id, name: name, location: val("wh-loc").trim(), planned_date: wdate, planned_time: val("wh-time") || "09:00", planned_items: Number(val("wh-plan") || 0), sort_order: S.warehouses.length, status: "scheduled", work_mode: "split", started_at: null, created_at: Date.now(), double_threshold: 0 };
     var whDivEl = $("wh-div"); if (whDivEl && whDivEl.value) newWh.division_id = Number(whDivEl.value);
     /* مدير مخازن القطاع بيضيف في قطاعه بس: لو الشركة فيها قطاعات، القطاع لازم يبقى من قطاعاته */
     var iAmDivMgr2 = me && myRoles().indexOf("division_manager") >= 0 && !(adminMode && !adminRole);
@@ -5712,9 +5767,26 @@ async function addWarehouse(){
       if (!newWh.division_id) { setMsg(errMsg(new Error("تقدر تضيف مخازن في قطاعك بس — وانت مش مربوط بأي قطاع لسه. اطلب من المشرف يربطك بقطاعك من إدارة الأعضاء"))); return; }
     }
     if (newWh.division_id) { var dv = (S.divisions || []).find(function(d){ return d.id === newWh.division_id; }); if (dv) divName = dv.name; }
-    try { await sbInsert("warehouses", [newWh]); } catch(eIns){ if (newWh.division_id) { delete newWh.division_id; await sbInsert("warehouses", [newWh]); } else throw eIns; }
+    /* حدّ العدّ بعدّادين (V37): اللي اتكتب يدويًا يتحفظ زي ما هو، واللي اتساب على الافتراضي ياخد افتراضي القطاع المختار */
+    var typedD = Number(val("wh-double"));
+    newWh.double_threshold = (!whDoubleTouchedS || !(typedD > 0)) ? sectorDoubleDefaultS(divName) : Math.round(typedD);
+    try { await sbInsert("warehouses", [newWh]); } catch(eIns){ var hadOpt = false; if (newWh.division_id) { delete newWh.division_id; hadOpt = true; } if ("double_threshold" in newWh) { delete newWh.double_threshold; hadOpt = true; } if (hadOpt) { await sbInsert("warehouses", [newWh]); } else throw eIns; }
+    whDoubleTouchedS = false;
     logAudit("إضافة مخزن", "«" + name + "»" + (divName ? " — " + divisionWord() + " «" + divName + "»" : "") + " — ضافه «" + (me ? me.name : "وضع الإعداد") + "»" + (iAmDivMgr2 ? " (مدير مخازن القطاع)" : "")); await refresh(true); setMsg(okMsg("🏭 اتضاف مخزن «" + name + "» واتجدول"));
   } catch(e){ setMsg(errMsg(e)); }
+}
+async function saveWhDouble(id){
+  var w = whById(id); if (!w) return;
+  var el = $("wh-double-" + id);
+  var v = el ? Number(el.value) : 0;
+  if (!isFinite(v) || v <= 0) { var dvw = (S.divisions || []).find(function(x){ return x.id === Number(w.division_id); }); v = sectorDoubleDefaultS(dvw ? dvw.name : ""); }
+  try {
+    await sbUpdate("warehouses", { id: "eq." + id, company_id: "eq." + S.company.id }, { double_threshold: v });
+    w.double_threshold = v;
+    logAudit("حدّ العدّ بعدّادين 🔂", "مخزن «" + w.name + "»: الحدّ بقى " + v + " جنيه (سعر الوحدة × الكمية الدفترية)");
+    await refresh(true); render();
+    setMsg(okMsg("🔂 اتحفظ حدّ العدّ بعدّادين لمخزن «" + w.name + "»: " + num(v) + " جنيه"));
+  } catch(e){ setMsg(errMsg(new Error("متحفظش — غالبًا ترحيل V36 لسه متشغّلش: شغّل ملف supabase-migration-v36.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 async function deleteWarehouse(id){
   var w = whById(id);
@@ -7047,7 +7119,6 @@ function countHtml(){
   }
   /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
   h += savedCountHtml();
-  h += myCountsHtml();
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
   h += countSearchHtml();
   if (hasPerm("import")) h += '<div class="card" style="border:2px solid var(--accent)"><h3 style="margin-top:0">📥 استيراد أصناف</h3><p class="small mut">عندك شيت أصناف جاهز؟ ارفعه من تبويب المخازن والأصناف — Excel أو CSV أو Word أو PDF (جداول نصية).</p><button type="button" class="btn" onclick="goImportFromCount()">📥 روح لاستيراد الأصناف</button></div>';
@@ -7088,11 +7159,14 @@ function countHtml(){
   var zonePool = countFilter.wh ? items.filter(function(i){ return String(i.warehouse_id) === String(countFilter.wh); }) : items;
   var zones = []; zonePool.forEach(function(i){ if (i.zone && zones.indexOf(i.zone) < 0) zones.push(i.zone); });
   var printWh = countFilter.wh ? Number(countFilter.wh) : ((S.warehouses.find(function(w){ return w.status === "active"; }) || S.warehouses[0] || {}).id || 0);
+  /* عدّاتي الأخيرة (V36): اتنقلت هنا — تحت في صفحة العدّ فوق قسم «أصناف العدّ» مباشرة */
+  h += myCountsHtml();
   h += '<div class="card"><h3>🧮 أصناف العدّ</h3><div class="rowflex">' +
     '<select id="cf-wh" class="inp" style="max-width:200px" onchange="countFilter.wh=this.value;countFilter.zone=\'\';render()">' + whOpts + '</select>' +
     '<select id="cf-zone" class="inp" style="max-width:170px" onchange="countFilter.zone=this.value;renderCountList()"><option value="">كل المناطق</option>' + zones.map(function(z){ return '<option value="' + esc(z) + '"' + (countFilter.zone === z ? " selected" : "") + '>منطقة ' + esc(z) + '</option>'; }).join("") + '</select>' +
     '<input id="cf-q" class="inp" style="max-width:240px" placeholder="🔍 اسم / كود / OEM / اسم شائع…" value="' + esc(countFilter.q) + '" oninput="countFilter.q=this.value;renderCountList()" />' +
     '<select id="cf-status" class="inp" style="max-width:170px" onchange="countFilter.status=this.value;renderCountList()">' + [["all", "الكل"], ["uncounted", "لسه متعدش"], ["counted", "اتعد"], ["diff", "فيه فرق"], ["conflict", "تعارض عدّات"], ["mine", "المُسندة إليّ"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.status === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
+    '<select id="cf-sort" class="inp" style="max-width:190px" onchange="countFilter.sort=this.value;renderCountList()" aria-label="ترتيب الأصناف">' + [["default", "الأهم أولًا (حسب القيمة)"], ["code", "ترتيب بالكود"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.sort === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
     '<button type="button" class="ghost" onclick="openScanner(\'count\')">📷 مسح كود صنف (اختياري)</button>' +
     (hasPerm("print") && printWh ? '<button type="button" class="ghost" onclick="printLabels(' + printWh + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + printWh + ')">🧾 كشوف العدّ</button>' : "") +
     (me ? '<button type="button" class="ghost" onclick="helpPrompt()">🆘 محتاج مساعدة</button>' : "") +
@@ -7144,16 +7218,21 @@ function renderCountList(){
   /* إخفاء الأصناف اللي بصفر من القايمة (اختيار العدّاد من زرار التبديل): اللي اتعدّ منها بيظهر دايمًا، والبحث بيلاقيها في كل الأحوال */
   var zeroHidden = 0;
   if (!showZeroItems){ var beforeZero = items.length; items = items.filter(function(i){ return Number(i.book_qty) !== 0 || i.counted_qty != null; }); zeroHidden = beforeZero - items.length; }
+  /* ترتيب الأهمية النسبية (V36): الأعلى قيمة (السعر × الكمية الدفترية) أولًا — و«ترتيب بالكود» بيبدّل الترتيب لأبجدي حسب الكود */
+  items = items.slice();
+  if (countFilter.sort === "code") items.sort(function(a, b){ return String(a.sku || "").localeCompare(String(b.sku || ""), "en", { numeric: true }) || String(a.name).localeCompare(String(b.name)); });
+  else items.sort(function(a, b){ return (Number(b.price || 0) * Number(b.book_qty || 0)) - (Number(a.price || 0) * Number(a.book_qty || 0)) || String(a.name).localeCompare(String(b.name)); });
   /* الصنف اللي لسه متسجّل دلوقتي بيتصدّر القايمة (V29) عشان العدّاد يشوف عدّته قدّامه بدل ما ينزل آخر القايمة — وباقي الترتيب زي ما هو */
   if (lastSavedCount && lastSavedCount.itemId){ var liS = -1; for (var lix = 0; lix < items.length; lix++) if (items[lix].id === lastSavedCount.itemId) { liS = lix; break; } if (liS > 0){ var mvS = items.splice(liS, 1)[0]; items.unshift(mvS); } }
   var zeroNote = zeroHidden ? '<p class="small mut" style="margin:0 0 8px">🙈 فيه ' + num(zeroHidden) + ' صنف رصيده الدفتري صفر مخفي من القايمة — فعّل «إظهار الأصناف اللي بصفر» عشان تشوفهم هنا، أو دور عليهم بالبحث فوق وهتلاقيهم وتقدر تعدّهم عادي.</p>' : "";
-  box.innerHTML = zeroNote + (items.length ? items.slice(0, 250).map(function(i){
+  var rowHtmlS = function(i){
     var d = i.counted_qty != null ? Number(i.counted_qty) - Number(i.book_qty) : null;
     var conflict = itemHasConflict(i);
     var chips = "";
     if (abc[i.id]) chips += '<span class="chip grey">' + abc[i.id] + '</span> ';
-    if (conflict) chips += '<span class="chip danger">⚖️ تعارض عدّات</span> ';
-    else if (i.counted_qty != null) chips += d === 0 ? '<span class="chip ok">✅ مطابق</span> ' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span> ' : '<span class="chip danger">عجز ' + num(-d) + '</span> ';
+    if (conflict) chips += '<span class="chip danger">⚖️ تعارض عدّات — لسه متقفلش</span> ';
+    else if (i.counted_qty != null) chips += '<span class="chip ok">✅ اتعدّ</span> ' + (d === 0 ? '<span class="chip ok">مطابق</span> ' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span> ' : '<span class="chip danger">عجز ' + num(-d) + '</span> ');
+    else chips += '<span class="chip warn">⏳ لسه متعدّش</span> ';
     if (Number(i.diff_pending) === 1) chips += '<span class="chip warn">⏳ فرق معلّق</span> ';
     if (itemNeedsDoubleS(i)) chips += '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span> ';
     if (itemAwaitingSecondS(i)) chips += '<span class="chip warn">🔂 عدّة أولى من ' + esc(itemRecords(i.id)[0].counted_by) + ' مستنية تأكيد عدّاد تاني</span> ';
@@ -7169,7 +7248,15 @@ function renderCountList(){
       '<span class="small">دفتري <b>' + num(i.book_qty) + '</b> ' + esc(i.unit) + (i.counted_qty != null ? ' · معدود <b>' + num(i.counted_qty) + '</b>' : "") + '</span>' + chips +
       (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") +
       '</div></div>';
-  }).join("") + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ صنف — ضيّق البحث أو الفلاتر.</p>' : "") : '<p class="mut">مفيش أصناف مطابقة للفلاتر دي.</p>');
+  };
+  /* قسما القائمة (V36): «اللي لسه متعدّش» فوق و«اللي اتعدّ» تحته — الأولوية دايمًا للي لسه */
+  var capped = items.slice(0, 250);
+  var uncList = capped.filter(function(i){ return i.counted_qty == null; });
+  var cntList = capped.filter(function(i){ return i.counted_qty != null; });
+  var sectionsHtml = "";
+  if (uncList.length) sectionsHtml += '<h4 style="margin:8px 0 6px">⏳ اللي لسه متعدّش (' + num(uncList.length) + ')</h4>' + uncList.map(rowHtmlS).join("");
+  if (cntList.length) sectionsHtml += '<h4 style="margin:14px 0 6px">✅ اللي اتعدّ (' + num(cntList.length) + ')</h4>' + cntList.map(rowHtmlS).join("");
+  box.innerHTML = zeroNote + (items.length ? sectionsHtml + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ صنف — ضيّق البحث أو الفلاتر.</p>' : "") : '<p class="mut">مفيش أصناف مطابقة للفلاتر دي.</p>');
 }
 function countFormHtml(abc){
   var it = selItemId ? itemById(selItemId) : null;
@@ -7757,6 +7844,12 @@ async function removeMember(id){
   openModal('<h3 style="margin-top:0">إزالة «' + esc(m ? m.name : "") + '» من الفريق؟</h3><p class="mut">هيتحذف من أعضاء الشركة. الأصناف المُسندة إليه هترجع من غير صاحب (عدّاته المسجلة بتفضل زي ما هي باسمه).</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();doRemoveMember(' + id + ')">إزالة نهائية</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 async function doRemoveMember(id){
+  /* قفلا أمان عند الحذف (V37): مفيش حد يحذف نفسه، وآخر مشرف جرد معتمد في الشركة مينفعش يتحذف */
+  var mDel = S.members.find(function(x){ return x.id === id; });
+  if (mDel && mDel.status === "approved"){
+    if (me && Number(me.id) === Number(id)) { setMsg(errMsg(new Error("مينفعش تحذف نفسك من الشركة — اطلب من مشرف تاني أو من صاحب التطبيق يحذفك لو لازم"))); return; }
+    if (memberRoles(mDel).indexOf("manager") >= 0 && !S.members.some(function(x){ return x.id !== id && x.status === "approved" && memberRoles(x).indexOf("manager") >= 0; })) { setMsg(errMsg(new Error("مينفعش تحذف «" + mDel.name + "» — ده آخر مشرف جرد (مسؤول) في الشركة، وحذفه هيسيب الشركة من غير مسؤول. ادّي دور مشرف الجرد لعضو تاني الأول وبعدين احذفه."))); return; }
+  }
   try {
     await sbUpdate("items", { company_id: "eq." + S.company.id, assigned_to: "eq." + ((S.members.find(function(x){ return x.id === id; }) || {}).name || "___") }, { assigned_to: "" });
     await sbDelete("members", { id: "eq." + id, company_id: "eq." + S.company.id });
@@ -8700,13 +8793,26 @@ async function doDeleteDivisionS(id){
     logAudit("حذف " + divisionWord() + " 🏢", ""); await refresh(true); setMsg(okMsg("اتحذف " + divisionWord() + " ومخازنه بقت عامة"));
   } catch(e){ setMsg(errMsg(divErr(e))); }
 }
-async function assignWarehouseDivisionS(did){ var sel = $("dv-wh-" + did); if (!sel || !sel.value) return; try { await sbUpdate("warehouses", { id: "eq." + sel.value, company_id: "eq." + S.company.id }, { division_id: did }); await refresh(true); } catch(e){ setMsg(errMsg(divErr(e))); } }
+async function assignWarehouseDivisionS(did){ var sel = $("dv-wh-" + did); if (!sel || !sel.value) return; try { await sbUpdate("warehouses", { id: "eq." + sel.value, company_id: "eq." + S.company.id }, { division_id: did });
+    /* افتراضي القطاع (V37): لو حدّ المخزن لسه على الافتراضي العام أو افتراضي قطاعه القديم (متعدّلش يدويًا) ياخد افتراضي القطاع الجديد — في محاولة منفصلة عشان عمود الحدّ لو لسه مش موجود (قبل ترحيل V36) ما يبوّظش الإسناد نفسه */
+    try { var wA = whById(Number(sel.value)); var dvA = (S.divisions || []).find(function(x){ return x.id === did; }); if (wA && dvA) { var curA = Number(wA.double_threshold) > 0 ? Number(wA.double_threshold) : 10000; var oldDvA = (S.divisions || []).find(function(x){ return x.id === Number(wA.division_id); }); var oldDefA = sectorDoubleDefaultS(oldDvA ? oldDvA.name : ""); var newDefA = sectorDoubleDefaultS(dvA.name); if ((curA === 10000 || curA === oldDefA) && newDefA !== curA) await sbUpdate("warehouses", { id: "eq." + wA.id, company_id: "eq." + S.company.id }, { double_threshold: newDefA }); } } catch(e2){}
+    await refresh(true); } catch(e){ setMsg(errMsg(divErr(e))); } }
 async function unassignWarehouseDivisionS(wid){ try { await sbUpdate("warehouses", { id: "eq." + wid, company_id: "eq." + S.company.id }, { division_id: null }); await refresh(true); } catch(e){ setMsg(errMsg(divErr(e))); } }
 async function toggleMemberDivisionS(mid, did){
   var m = S.members.find(function(x){ return x.id === mid; }); if (!m) return;
   var ids = memberDivisionIds(m); var ix = ids.indexOf(did);
   if (ix >= 0) ids.splice(ix, 1); else ids.push(did);
   try { await sbUpdate("members", { id: "eq." + mid, company_id: "eq." + S.company.id }, { division_ids: JSON.stringify(ids) }); m.division_ids = JSON.stringify(ids); await refresh(true); } catch(e){ setMsg(errMsg(divErr(e))); }
+}
+async function toggleDoubleEnabledS(){
+  var next = !doubleEnabledS();
+  try {
+    await sbUpdate("companies", { id: "eq." + S.company.id }, { double_count_enabled: next ? 1 : 0 });
+    S.company.double_count_enabled = next ? 1 : 0;
+    logAudit("إعداد العدّ المزدوج 🔂", next ? "اتفعّل العدّ المزدوج الإجباري للأصناف الغالية (حسب حدّ كل مخزن)" : "اتقفل العدّ المزدوج الإجباري بالسعر — مفيش صنف هيتطلب عدّادين عشان قيمته (الدهب/الفضة يفضلوا بعدّادين دايمًا)");
+    await refresh(true); render();
+    setMsg(okMsg(next ? "🔂 اتفعّل العدّ المزدوج — بيتنفذ على العدّات الجديدة من دلوقتي" : "اتقفل العدّ المزدوج — العدّات الجديدة مش هتتطلب عدّادين عشان القيمة"));
+  } catch(e){ setMsg(errMsg(new Error("متحفظش — غالبًا ترحيل V36 لسه متشغّلش: شغّل ملف supabase-migration-v36.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 function companyHtml(){
   var c = S.company;
@@ -8727,6 +8833,12 @@ function companyHtml(){
   }
   if (S.company.business_type === "gold" && (isGoldManager() || isGoldAccountant())) h += goldPricesHtml();
   h += '</div>';
+  /* إعداد العدّ المزدوج (V36): خاصية اختيارية — زرار تشغيل/إيقاف على مستوى الشركة، وحدّ السعر لكل مخزن لوحده من تبويب المخازن */
+  if (isManager){
+    var dblOn = doubleEnabledS();
+    h += '<div class="card"><h3>🔂 العدّ المزدوج الإجباري للأصناف الغالية</h3><p class="small mut">خاصية اختيارية: لما تكون مفعّلة، الصنف الغالي مبيتقفلش بعدّة واحدة — لازم عدّادين مختلفين يسجّلوا نفس الرقم (اتفاق = عدّة مؤكدة، اختلاف = تعارض يستنى حسم المشرف). ولما تقفلها، مفيش صنف هيتطلب عدّادين عشان قيمته خالص. أصناف الدهب والفضة عدّ مزدوج دايمًا في الحالتين. وحدّ السعر مش هنا: كل مخزن ليه حدّه لوحده — بيتحدد من نموذج المخزن وقت إضافته أو من بطاقة المخزن في تبويب «المخازن والأصناف» (الافتراضي ١٠٬٠٠٠ جنيه لو متكتبش).</p>' +
+      '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="toggleDoubleEnabledS()">' + (dblOn ? "🔂 العدّ المزدوج مفعّل — دوس للإيقاف" : "العدّ المزدوج مقفول — دوس للتفعيل") + '</button><span class="small mut">الحالة: ' + (dblOn ? "مفعّل" : "مقفول") + '</span></div></div>';
+  }
   /* الباقة */
   h += '<div class="card"><h3>💳 الباقة والحدود</h3><p>الباقة الحالية: <b>' + info.def.label + '</b>' + (info.trialEndsAt ? ' — باقي ' + info.trialDaysLeft + ' يوم' : ' — باقة مدفوعة — للأسعار تواصل مع صاحب التطبيق') + '</p>' +
     '<div class="grid g3"><div class="kpi"><b>' + S.warehouses.length + ' / ' + (info.def.warehouses >= 9999 ? "∞" : info.def.warehouses) + '</b><span>مخازن</span></div><div class="kpi"><b>' + S.members.filter(function(m){ return Number(m.temporary) !== 1; }).length + ' / ' + (info.def.members >= 9999 ? "∞" : info.def.members) + '</b><span>أعضاء (المساعدون المؤقتون بره الحد)</span></div><div class="kpi"><b>' + num(S.items.length) + ' / ' + (c.id === 1 ? "∞" : num(info.def.items)) + '</b><span>أصناف' + (c.id === 1 ? " — SIGMA أصنافها بلا حدود" : "") + '</span></div></div>' +
@@ -9214,6 +9326,7 @@ function tourCardHtml(){
 function maybeStartTour(){
   if (tourState) return;
   if (!S || !me || adminMode || bootstrapMode) return;
+  if (sectorPickPendingS()) return; /* الجولة الاسترشادية بتستنى اختيار القطاع (V35) — بتيجي بعده على طول لو دي أول مرة للعضو */
   var forKey = S.company.id + ":" + me.id;
   if (tourAutoFor === forKey) return; /* اتفحصت للعضو ده في الجلسة دي — وتبديل المستخدم بيفحص الجديد من أول وجديد */
   var mr = $("modal-root");
@@ -9766,6 +9879,11 @@ grant update (role, roles, status, warehouse_id, whatsapp, photo, perm_overrides
 drop policy if exists "owner members update" on public.members;
 create policy "owner members update" on public.members for update to anon, authenticated
   using (public.is_owner()) with check (public.is_owner());
+-- حذف عضو من الشركة من لوحة صاحب التطبيق (V37): حذف مقصور على صاحب التطبيق
+grant delete on public.members to anon, authenticated;
+drop policy if exists "owner members delete" on public.members;
+create policy "owner members delete" on public.members for delete to anon, authenticated
+  using (public.is_owner());
 do $$
 declare t text;
 begin
@@ -10590,7 +10708,7 @@ async function ownerFetchAll(){
   var counts = {}; countsArr.forEach(function(r){ counts[r.id] = { w: r.w, m: r.m, i: r.i, a: r.a }; });
   /* الجداول السبعة بالتوازي — أي جدول قراءته مرفوضة بيتسيب فاضي زي قبل كده */
   var t = await Promise.all([
-    obSelectSafe("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,photo,perm_overrides,created_at", order: "id.asc" }),
+    obSelectSafe("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,photo,perm_overrides,division_ids,created_at", order: "id.asc" }),
     obSelectSafe("warehouses", { select: "id,company_id,name,status,planned_date,started_at", order: "id.asc" }),
     obSelectSafe("role_permissions", { select: "company_id,role,perms" }),
     obSelectSafe("items", { select: "id,company_id,warehouse_id,name,sku,book_qty,counted_qty,counted_at,diff_pending,diff_reason,diff_permit_no" }),
@@ -10599,13 +10717,14 @@ async function ownerFetchAll(){
     obSelectSafe("assets", { select: "id,company_id,status" }),
     obSelectSafe("plans", { select: "*", order: "id.asc" }),
     obSelectSafe("discounts", { select: "*", order: "id.desc" }),
-    obSelectSafe("invoices", { select: "*", order: "id.desc", limit: "500" })
+    obSelectSafe("invoices", { select: "*", order: "id.desc", limit: "500" }),
+    obSelectSafe("divisions", { select: "*", order: "id.asc" })
   ]);
   CUSTOM_PLANS = t[7] || [];
   /* تثبيتات التطبيق (V32): قراءة مقصورة على صاحب التطبيق — أي فشل (جدول app_installs لسه مش موجود لأن ترحيل V32 متشغّلش) بيرجع null والقسم بيعرض ملحوظة الترحيل بدل ما اللوحة تقع */
   var installs = null;
   try { installs = await obSelect("app_installs", { select: "*", order: "installed_at.desc", limit: "5000" }); } catch(e){ installs = null; }
-  return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6], plans: t[7] || [], discounts: t[8] || [], invoices: t[9] || [], installs: installs };
+  return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6], plans: t[7] || [], discounts: t[8] || [], invoices: t[9] || [], divisions: t[10] || [], installs: installs };
 }
 function ownerShellHtml(){
   return '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق <span id="owner-notif-badge"></span></h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
@@ -10640,7 +10759,7 @@ function ownerPaintPanel(){
   var companies = d.companies, counts = d.counts, ads = d.ads;
   ownerConvs = d.convs || [];
   /* بيانات قسمي صلاحيات الأعضاء والداشبورد التحليلية: بتتقرأ بسياسات صاحب التطبيق (ترحيل member-perms) — أي قراءة بتترفض (الترحيل لسه متشغّلش) بتتسيب فاضية والقسمين بيعرضوا ملحوظة الترحيل بدل ما اللوحة كلها تقع */
-  ownerMembersData = d.members.length || d.warehouses.length ? { companies: companies, members: d.members, warehouses: d.warehouses, rolePerms: d.rolePerms } : null;
+  ownerMembersData = d.members.length || d.warehouses.length ? { companies: companies, members: d.members, warehouses: d.warehouses, rolePerms: d.rolePerms, divisions: d.divisions || [] } : null;
   ownerAnalyticsData = computeOwnerAnalytics(companies, d.members, d.warehouses, d.items, d.issues, d.help, d.assets, ownerConvs.filter(function(cv){ return cv.status === "escalated"; }).length, d.installs, ownerConvs.filter(function(cv){ return cv.status === "escalated"; }));
   var notifs = ownerBuildNotifs();
   /* مسح إشعارات الأدمن (V21): الممسوح يُحفظ في localStorage فلا يعود — زرار ✕ لكل إشعار و«مسح الكل» */
@@ -10716,6 +10835,8 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-divisions.sql\', DIVISIONS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏢 ترحيل الفروع والقطاعات — ⚠️ يتنفذ لايف قبل رفع index.html</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-billing.sql\', BILLING_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🧾 ترحيل الفوترة (باقات مخصصة وخصومات وفواتير) — ⚠️ يتنفذ لايف قبل رفع index.html</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-v32.sql\', V32_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 📲 ترحيل تتبّع التثبيتات V32 (جدول app_installs) — ⚠️ يتنفذ قبل رفع index.html الجديد عشان التتبع يشتغل</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-v36.sql\', V36_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔂 ترحيل V36 (عدّ مزدوج اختياري + حدّ لكل مخزن) — ⚠️ يتنفذ قبل رفع index.html الجديد عشان زرار الإيقاف وحفظ حدود المخازن يشتغلوا</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-member-delete.sql\', OWNER_MEMBER_DELETE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🗑️ ترحيل V37 (حذف عضو من لوحة صاحب التطبيق) — يتنفذ مرة واحدة لو عايز زرار «حذف العضو» في قسم صلاحيات الأعضاء يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-reset-requests.sql\', RESET_REQUESTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ↩️ ترحيل طلبات إعادة تعيين أرصدة المخازن (طلب وموافقة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-item-edit-requests.sql\', ITEM_EDIT_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ✏️ ترحيل طلبات تعديل الأصناف (موافقة مزدوجة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-finance-sector-manager.sql\', FINANCE_ROLE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل دور «مدير القطاع المالي» الجديد (توسيع قيد الأدوار) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
@@ -10810,6 +10931,34 @@ function planOptionsHtml(currentKey){
   return h;
 }
 /* ---------- الفوترة: باقات مخصصة وخصومات وفواتير (لوحة صاحب التطبيق) ---------- */
+var V36_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل V36: العدّ بعدّادين بقى اختياريًا وحدّ السعر بقى لكل مخزن لوحده
+--   1) warehouses.double_threshold: حدّ العدّ بعدّادين الخاص بكل مخزن (جنيه) —
+--      الصنف اللي قيمته (سعر الوحدة × الكمية الدفترية) توصل للحدّ أو تعدّيه
+--      في مخزنه بيبقى عدّ مزدوج (لما الخاصية مفعّلة). الافتراضي ١٠٬٠٠٠.
+--   2) companies.double_count_enabled: تشغيل/إيقاف خاصية العدّ المزدوج بالسعر
+--      على مستوى الشركة (1 = مفعّلة، 0 = مقفولة). الدهب/الفضة برّه الخاصية
+--      ودايمًا بعدّادين.
+-- شغّل الملف ده مرة واحدة في SQL Editor في Supabase قبل رفع index.html الجديد.
+-- التطبيق شغال من غيره بإعدادات افتراضية (مفعّل + ١٠٬٠٠٠ لكل مخزن)، لكن زرار
+-- التشغيل/الإيقاف وحفظ حدّ كل مخزن مش هيتحفظوا لحد ما الترحيل يتنفذ.
+-- ============================================================================
+alter table public.warehouses add column if not exists double_threshold numeric not null default 10000;
+alter table public.companies add column if not exists double_count_enabled integer not null default 1;
+`;
+var OWNER_MEMBER_DELETE_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل V37: حذف عضو من الشركة من لوحة صاحب التطبيق (النسخة الثابتة)
+-- ----------------------------------------------------------------------------
+-- بيضيف سياسة حذف على جدول members مقصورة على صاحب التطبيق (is_owner) +
+-- صلاحية الحذف نفسها. من غير الترحيل ده زرار «حذف العضو» في قسم
+-- «صلاحيات الأعضاء — كل الشركات» في لوحة صاحب التطبيق هيرفض من قاعدة
+-- البيانات، وباقي اللوحة والتطبيق شغالين عادي. آمن للتشغيل المتكرر.
+-- ============================================================================
+grant delete on public.members to anon, authenticated;
+drop policy if exists "owner members delete" on public.members;
+create policy "owner members delete" on public.members for delete to anon, authenticated
+  using (public.is_owner());
+`;
 var V32_MIGRATION_SQL = `-- ============================================================================
 -- Inventory V32 — تتبّع تثبيتات التطبيق (PWA) — شغّل الملف ده مرة واحدة في SQL Editor
 -- ⚠️ الترحيل ده لازم يتشغّل قبل نشر index.html الجديد عشان التتبع يشتغل —
@@ -11589,7 +11738,7 @@ function ownerMembersHtml(){
     if (!d) return h + '<p class="mut">تعذّر تحميل الأعضاء — اتأكد إن ترحيل صلاحيات الأعضاء اتنفذ في SQL Editor.</p></div>';
     return h + '<p class="mut">' + num(d.members.length) + ' عضو في ' + num(d.companies.length) + ' شركة</p></div>';
   }
-  h += '<p class="mut small">دي قائمة أعضاء كل شركة مسجلة بأدوارهم وصلاحياتهم الحالية. تقدر تعدّل دور أي عضو، أو تفعّل/توقّف صلاحية فردية لعضو بعينه (عدّ، تعديل، تصدير، إدارة، اعتماد...) من غير ما تغيّر أدوار شركته كلها — أي تغيير بيتطبق فورًا على الواجهة وقاعدة البيانات وبيتسجل في سجل تدقيق شركته. القسم ده محتاج ترحيل <b dir="ltr">supabase-migration-member-perms.sql</b> يكون اتشغّل في SQL Editor.</p>';
+  h += '<p class="mut small">دي قائمة أعضاء كل شركة مسجلة بأدوارهم وصلاحياتهم الحالية. تقدر تعدّل دور أي عضو، أو قطاعاته اللي بيشوف مخازنها، أو تفعّل/توقّف صلاحية فردية لعضو بعينه (عدّ، تعديل، تصدير، إدارة، اعتماد...) من غير ما تغيّر أدوار شركته كلها، أو تحذف عضوًا من شركته نهائيًا (الحذف محتاج ترحيل <b dir="ltr">supabase-migration-owner-member-delete.sql</b>) — أي تغيير بيتطبق فورًا على الواجهة وقاعدة البيانات وبيتسجل في سجل تدقيق شركته. القسم ده محتاج ترحيل <b dir="ltr">supabase-migration-member-perms.sql</b> يكون اتشغّل في SQL Editor.</p>';
   if (!d) return h + '<p class="mut">تعذّر تحميل الأعضاء — اتأكد إن ترحيل صلاحيات الأعضاء اتنفذ في SQL Editor.</p></div>';
   if (!d.companies.length) return h + '<p class="mut">لسه مفيش شركات مسجلة.</p></div>';
   d.companies.forEach(function(c){
@@ -11602,19 +11751,26 @@ function ownerMembersHtml(){
       var ov = memberPermOverrides(m);
       var ovCount = Object.keys(ov).length;
       var wh = m.warehouse_id ? d.warehouses.find(function(w){ return Number(w.id) === Number(m.warehouse_id); }) : null;
+      var dvAll = (d.divisions || []).filter(function(x){ return Number(x.company_id) === Number(c.id); });
+      var mDvNames = memberDivisionIds(m).map(function(id2){ var dd = dvAll.find(function(x){ return Number(x.id) === Number(id2); }); return dd ? dd.name : ""; }).filter(Boolean);
       h += '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div class="rowflex">' +
         '<span style="display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;flex-shrink:0">' + esc(String(m.name || "?").slice(0, 1)) + '</span>' +
         '<span style="flex:1;min-width:180px"><b>' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? ' <span class="chip warn">مساعد مؤقت</span>' : '') + (m.title ? ' <span class="small mut">· ' + esc(m.title) + '</span>' : '') +
-        '<br /><span class="small mut">' + esc(rolesLabel(m)) + ' · ' + (m.status === "approved" ? "معتمد" : "بانتظار الموافقة") + ' · انضم في ' + fmtD(m.created_at) + (wh ? ' · مخزنه: ' + esc(wh.name) : '') + (ovCount ? ' · <b style="color:var(--accent)">' + num(ovCount) + ' صلاحية فردية معدّلة</b>' : '') + '</span></span>' +
+        '<br /><span class="small mut">' + esc(rolesLabel(m)) + ' · ' + (m.status === "approved" ? "معتمد" : "بانتظار الموافقة") + ' · انضم في ' + fmtD(m.created_at) + (wh ? ' · مخزنه: ' + esc(wh.name) : '') + (dvAll.length ? ' · قطاعاته: <b>' + (mDvNames.length ? esc(mDvNames.join("، ")) : "كل الشركة") + '</b>' : '') + (ovCount ? ' · <b style="color:var(--accent)">' + num(ovCount) + ' صلاحية فردية معدّلة</b>' : '') + '</span></span>' +
         (m.status !== "approved" ? '<button type="button" class="btn" onclick="ownerSendQrToMember(' + c.id + ',' + m.id + ')">📤 ابعته باركود الشركة</button>' : '') +
         (m.status === "approved" && Number(c.active) === 1 ? '<button type="button" class="btn" title="دخول مباشر بحساب العضو ده على طول — من غير اختيار دور ولا PIN، بنفس شاشاته وصلاحياته، وبيتسجل في سجل تدقيق الشركة" onclick="ownerEnterAsMember(' + c.id + ',' + m.id + ')">🚪 ادخل بحسابه</button>' : '') +
-        '<button type="button" class="ghost" aria-expanded="' + (open ? "true" : "false") + '" onclick="ownerToggleMember(\'' + key + '\')">' + (open ? "طيّ التعديل" : "🔐 تعديل الأدوار والصلاحيات") + '</button></div>';
+        '<button type="button" class="ghost" aria-expanded="' + (open ? "true" : "false") + '" onclick="ownerToggleMember(\'' + key + '\')">' + (open ? "طيّ التعديل" : "🔐 تعديل الأدوار والصلاحيات") + '</button>' +
+        '<button type="button" class="danger-btn" onclick="ownerDeleteMemberPrompt(' + c.id + ',' + m.id + ')">🗑️ حذف العضو</button></div>';
       if (open) {
         var roles = memberRoles(m);
         var eff = ownerMemberEffPerms(c.id, m);
         h += '<div style="border-top:1px dashed var(--border);margin-top:10px;padding-top:10px"><p class="small" style="font-weight:700;margin:0 0 6px">🔑 أدوار العضو (واحد أو أكثر — صلاحياته مجموعها):</p><div class="rowflex">' +
           goldRoleListFor(c.business_type).map(function(r){ return '<label class="switchrow" style="border:0;padding:4px 8px"><input type="checkbox" class="big" data-omrole="' + c.id + '-' + m.id + '" value="' + r + '"' + (roles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + esc(goldRoleLabelFor(r, c.business_type)) + '</label>'; }).join("") +
           '</div><div style="margin-top:6px"><button type="button" class="btn" onclick="ownerSaveMemberRoles(' + c.id + ',' + m.id + ')">حفظ الأدوار</button></div>' +
+          (dvAll.length ? '<p class="small" style="font-weight:700;margin:14px 0 2px">🏢 قطاعات/فروع العضو (اختار واحد أو أكثر):</p>' +
+          '<p class="small mut" style="margin:0">العضو بيشوف مخازن قطاعاته بس + المخازن غير المربوطة بأي قطاع. من غير تحديد أي قطاع بيشوف الشركة كلها، ورئيس مجلس الإدارة والمدير المالي ومدير القطاع المالي بيشوفوا الكل دايمًا مهما اتحدد لهم.</p><div class="rowflex" style="margin-top:6px">' +
+          dvAll.map(function(dv){ return '<label class="switchrow" style="border:0;padding:4px 8px"><input type="checkbox" class="big" data-omdiv="' + c.id + '-' + m.id + '" value="' + dv.id + '"' + (memberDivisionIds(m).indexOf(Number(dv.id)) >= 0 ? " checked" : "") + ' /> ' + esc(dv.name) + (Number(dv.active) !== 1 ? " (موقوف)" : "") + '</label>'; }).join("") +
+          '</div><div style="margin-top:6px"><button type="button" class="btn" onclick="ownerSaveMemberDivisions(' + c.id + ',' + m.id + ')">حفظ القطاعات</button></div>' : '') +
           '<p class="small" style="font-weight:700;margin:14px 0 2px">🎛️ الصلاحيات الفردية — فوق صلاحيات الدور</p>' +
           '<p class="small mut" style="margin:0">«حسب الدور» يعني العضو بياخد الصلاحية من أدواره. «فعّل فرديًا» و«وقّف فرديًا» بيفرضوا الحالة على العضو ده بس مهما كانت أدواره. استثناء أمان واحد: صلاحية «إدارة الصلاحيات» لا تُوقَف أبدًا عن عضو يحمل دور المدير المالي أو مدير القطاع المالي — عشان باب تعديل الصلاحيات ميتقفلش عن الجميع.</p>' +
           PERM_KEYS.map(function(k){
@@ -11647,6 +11803,34 @@ async function ownerSaveMemberRoles(cid, mid){
     ownerOpenMemberKey = cid + ":" + mid;
     await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت الأدوار الجديدة واتطبقت فورًا — العضو هيشوف صلاحياته الجديدة من أول تحديث عنده"));
   } catch(e){ setMsg(errMsg(e)); }
+}
+async function ownerSaveMemberDivisions(cid, mid){
+  var boxes = document.querySelectorAll('input[data-omdiv="' + cid + '-' + mid + '"]:checked');
+  var ids = []; boxes.forEach(function(b){ ids.push(Number(b.value)); });
+  var m = ownerMembersData ? ownerMembersData.members.find(function(x){ return Number(x.id) === Number(mid); }) : null;
+  try {
+    await obUpdateMember(mid, { division_ids: JSON.stringify(ids) });
+    if (m) { var dvAll = (ownerMembersData.divisions || []).filter(function(x){ return Number(x.company_id) === Number(cid); }); var names = ids.map(function(id2){ var dd = dvAll.find(function(x){ return Number(x.id) === Number(id2); }); return dd ? dd.name : ""; }).filter(Boolean); await obAudit(cid, "تعديل قطاعات عضو (صاحب التطبيق) 🏢", m.name + " ← " + (names.length ? names.join("، ") : "الكل (من غير تقييد)")); }
+    ownerOpenMemberKey = cid + ":" + mid;
+    await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت قطاعات العضو واتطبقت فورًا — العضو هيشوف مخازن قطاعاته بس (والمخازن غير المربوطة) من أول تحديث عنده، واتسجل التعديل في سجل تدقيق شركته"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function ownerDeleteMemberPrompt(cid, mid){
+  var d = ownerMembersData; if (!d) return;
+  var m = d.members.find(function(x){ return Number(x.id) === Number(mid); }); if (!m) return;
+  /* قفل أمان: آخر مشرف جرد معتمد في الشركة مينفعش يتحذف */
+  if (m.status === "approved" && memberRoles(m).indexOf("manager") >= 0 && !d.members.some(function(x){ return Number(x.company_id) === Number(cid) && Number(x.id) !== Number(mid) && x.status === "approved" && memberRoles(x).indexOf("manager") >= 0; })) { setMsg(errMsg(new Error("مينفعش تحذف «" + m.name + "» — ده آخر مشرف جرد (مسؤول) في الشركة، وحذفه هيسيب الشركة من غير مسؤول يدير الأعضاء والمخازن. ادّي دور مشرف الجرد لعضو تاني الأول وبعدين احذفه."))); return; }
+  openModal('<h3 style="margin-top:0">🗑️ حذف عضو «' + esc(m.name) + '» من الشركة نهائيًا؟</h3><p class="mut">العضو هيتشال من أعضاء الشركة ومش هيقدر يدخل تاني بعضويته دي. سجلات العدّ والتقارير اللي باسمه هتفضل زي ما هي للأرشيف، والحذف هيتسجل في سجل تدقيق الشركة.</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();ownerDoDeleteMember(' + cid + ',' + mid + ')">أيوه، احذف نهائيًا</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function ownerDoDeleteMember(cid, mid){
+  var d = ownerMembersData; if (!d) return;
+  var m = d.members.find(function(x){ return Number(x.id) === Number(mid); }); if (!m) return;
+  try {
+    await obDelete("members", { id: "eq." + mid });
+    await obAudit(cid, "حذف عضو (صاحب التطبيق) 🗑️", m.name + " (#" + mid + ") — اتحذف من الشركة نهائيًا بواسطة صاحب التطبيق، وسجلات عدّه وتقاريره باسمه فضلت زي ما هي للأرشيف");
+    if (ownerOpenMemberKey === cid + ":" + mid) ownerOpenMemberKey = "";
+    await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذف العضو «" + esc(m.name) + "» من الشركة نهائيًا ومش هيقدر يدخل تاني — واتسجل الحذف في سجل تدقيق الشركة"));
+  } catch(e){ setMsg(errMsg(new Error("متحذفش — غالبًا ترحيل حذف العضو لسه متشغّلش: شغّل ملف supabase-migration-owner-member-delete.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 async function ownerSetMemberPerm(cid, mid, key, mode){
   var m = ownerMembersData ? ownerMembersData.members.find(function(x){ return Number(x.id) === Number(mid); }) : null;
@@ -12028,6 +12212,8 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-divisions.sql", data: enc.encode(DIVISIONS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-billing.sql", data: enc.encode(BILLING_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-v32.sql", data: enc.encode(V32_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-v36.sql", data: enc.encode(V36_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-owner-member-delete.sql", data: enc.encode(OWNER_MEMBER_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-reset-requests.sql", data: enc.encode(RESET_REQUESTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-item-edit-requests.sql", data: enc.encode(ITEM_EDIT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-finance-sector-manager.sql", data: enc.encode(FINANCE_ROLE_MIGRATION_SQL) });
