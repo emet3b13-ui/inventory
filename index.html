@@ -2394,13 +2394,13 @@ function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1 };
+var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1 };
 var LDB = null;
 function ldbDefaults(table){
   switch (table) {
     case "warehouses": return { location: "", planned_date: "", planned_time: "09:00", planned_items: 0, sort_order: 0, status: "scheduled", work_mode: "split", started_at: null };
     case "members": return { role: "counter", roles: "[]", status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: "", photo: "", perm_overrides: "{}" };
-    case "items": return { sku: "", unit: "قطعة", book_qty: 0, zone: "", expiry_date: "", category: "", size: "", color: "", season: "", fast_moving: 0, oem_no: "", alt_no: "", car_brand: "", car_model: "", car_years: "", vin: "", batch_no: "", production_date: "", needs_fridge: 0, controlled_drug: 0, vital_drug: 0, min_qty: 0, compat_alt: "", serial_no: "", warranty_months: 0, barcode: "", origin: "system", common_name: "", photo_blob_key: null, arrived_qty: 0, arrived_date: "", arrival_permit_no: "", open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, close_value: 0, price: 0, assigned_to: "", counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, diff_barcode: "", counted_at: null };
+    case "items": return { sku: "", unit: "قطعة", book_qty: 0, zone: "", expiry_date: "", category: "", size: "", color: "", season: "", fast_moving: 0, oem_no: "", alt_no: "", car_brand: "", car_model: "", car_years: "", vin: "", batch_no: "", production_date: "", needs_fridge: 0, controlled_drug: 0, vital_drug: 0, min_qty: 0, compat_alt: "", serial_no: "", warranty_months: 0, barcode: "", origin: "system", common_name: "", photo_blob_key: null, arrived_qty: 0, arrived_date: "", arrival_permit_no: "", open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, close_value: 0, price: 0, assigned_to: "", counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, diff_barcode: "", counted_at: null, cost_price: 0 };
     case "assets": return { warehouse_id: null, serial: "", category: "", condition: "good", location: "", photo_blob_key: null, status: "pending", verified_by: "", note: "", verified_at: null };
     case "issues": return { item_name: "", qty: 0, reason: "", reported_by: "", resolved: 0 };
     case "baselines": return { sku: "", warehouse_name: "", qty: 0, book_qty: 0, year: 2025 };
@@ -2418,6 +2418,10 @@ function ldbDefaults(table){
     case "divisions": return { name: "", active: 1 };
     case "reset_requests": return { warehouse_name: "", requested_by: "", items_count: 0, total_book_qty: 0, total_book_value: 0, status: "pending", decided_by: "", decision_reason: "", decided_at: null };
     case "item_edit_requests": return { warehouse_id: 0, item_name: "", item_sku: "", changes: "[]", requested_by: "", status: "pending", acct_status: "pending", acct_by: "", acct_reason: "", acct_at: null, mgr_status: "pending", mgr_by: "", mgr_reason: "", mgr_at: null, applied_at: null };
+    case "shop_parties": return { kind: "customer", name: "", phone: "", note: "", created_at: 0 };
+    case "shop_documents": return { kind: "sale", number: 0, party_id: null, warehouse_id: null, payment_type: "cash", total: 0, note: "", created_by: "", created_at: 0 };
+    case "shop_document_lines": return { document_id: 0, item_id: null, item_name: "", sku: "", qty: 0, unit_price: 0, unit_cost: 0, created_at: 0 };
+    case "shop_payments": return { party_id: 0, amount: 0, note: "", created_by: "", created_at: 0 };
     default: return {};
   }
 }
@@ -5995,6 +5999,7 @@ function tickerItems(){
 /* ---------- الهيكل الرئيسي ---------- */
 var TABS = [
   ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || hasPerm("count"); }],
+  ["shop", "🏪 المحل", function(){ return isShopBizS() && (hasPerm("count") || hasPerm("manageItems") || hasPerm("viewReports") || hasPerm("viewMoney")); }],
   ["countday", "🗓️ يوم الجرد", function(){ return hasPerm("viewDashboard") || hasPerm("viewReports"); }],
   ["count", "🧮 العدّ", function(){ return hasPerm("count"); }],
   ["distribute", "🎯 التوزيع", function(){ if (isGoldCompany()) return hasPerm("manageItems"); return hasPerm("manageItems") || hasPerm("viewDashboard"); }],
@@ -6012,7 +6017,7 @@ var TABS = [
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
-var TAB_TR = { home: ["🏠", "لوحة المتابعة"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
+var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "المحل"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"] };
 function goTab(t){ tab = t; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 }); }
 function toggleMobileMenu(){ mobileMenuOpen = !mobileMenuOpen; render(); }
 function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scrollTo({ top: 0 }); }
@@ -6295,6 +6300,7 @@ function countDayHtml(){
 function panelHtml(){
   switch (tab) {
     case "home": return homeHtml();
+    case "shop": return shopHtml();
     case "countday": return countDayHtml();
     case "count": return countHtml();
     case "distribute": return distributeHtml();
@@ -10409,6 +10415,7 @@ function handleScanResult(raw){
     }
     return;
   }
+  if (scanMode === "shop"){ shopScanAddS(code); return; }
   if (scanMode === "gate"){
     var cc = "";
     if (code.indexOf("INVENTORY://company/") === 0) cc = code.slice("INVENTORY://company/".length).trim();
@@ -11804,6 +11811,7 @@ async function closeSupConv(id){
 }
 /* ---------- ما بعد العرض ---------- */
 function afterRender(){
+  if (tab === "shop") shopAfterRenderS();
   if (tab === "count") afterCountRender();
   if (tab === "warehouses"){ renderItemsOnly(); var imp = $("imp-file"); if (imp) imp.addEventListener("change", function(){ if (imp.files[0]) onImportFile(imp.files[0]); }); var arr = $("arr-file"); if (arr) arr.addEventListener("change", function(){ if (arr.files[0]) onArrivalsFile(arr.files[0]); }); }
   if (tab === "distribute") renderDistList();
@@ -11812,6 +11820,387 @@ function afterRender(){
   if (tab === "company"){ loadSupportAdmin(); drawQrInto($("co-qr"), "INVENTORY://company/" + S.company.code); }
   if (tab === "compare"){ var bf = $("bl-file"); if (bf) bf.addEventListener("change", function(){ if (bf.files[0]) onBaselineFile(bf.files[0]); }); }
 }
+
+/* ---------- وضع المحل 🏪: نظام محل كامل للمحلات الصغيرة بس (نقطة بيع + شراء واستلام + عملاء وموردون
+   بأرصدة آجلة + تقفيل يوم بالربح التقريبي) — بيظهر للمحلات بس (سوبر ماركت/صيدلية/ملابس/قطع غيار/
+   إلكترونيات/مواد غذائية/أدوات منزلية/محل عام) ومش بيظهر للشركات والمصانع إطلاقًا، وهي بتكمل بنظام
+   الجرد السنوي زي ما هي. كل بيع بينقّص رصيد الصنف الدفتري فورًا وكل شراء بيزوّده، فالرصيد اللي الجرد
+   بيقارن بيه بيبقى محدّث طول السنة. القيم المالية بتظهر بس للي عنده صلاحية «عرض القيمة المالية».
+   الجداول: shop_parties / shop_documents / shop_document_lines / shop_payments + items.cost_price
+   (ترحيل supabase-migration-shop.sql — لازم يتشغّل مرة واحدة قبل ما التبويب يشتغل). ---------- */
+var SHOP_BIZ_S = ["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"];
+function isShopBizS(){ return !!(S && S.company && SHOP_BIZ_S.indexOf(S.company.business_type) >= 0); }
+function shopCanOperateS(){ return hasPerm("count") || hasPerm("manageItems"); }
+function shopMoneyS(){ return hasPerm("viewMoney"); }
+var shopViewS = "pos";
+var shopLoadedS = false, shopLoadingS = false, shopForCompanyS = 0, shopLoadErrS = "";
+var shopPartiesS = [], shopDocsS = [], shopLinesS = [], shopPaymentsS = [];
+var shopCartS = [], shopWhS = 0, shopPayTypeS = "cash", shopPartySelS = 0, shopQueryS = "", shopNoteS = "";
+var shopDayS = "", shopEditPartyS = 0, shopDelArmS = 0, shopReceiptS = null, shopSavingS = false, shopScanMsgS = "";
+async function loadShopDataS(){
+  if (shopLoadingS || !S) return;
+  shopLoadingS = true;
+  try {
+    var cid = S.company.id;
+    var parties = await sbSelect("shop_parties", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var docs = await sbSelectAll("shop_documents", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var lines = await sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var pays = await sbSelectAll("shop_payments", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    shopPartiesS = parties; shopDocsS = docs; shopLinesS = lines; shopPaymentsS = pays;
+    shopLoadedS = true; shopForCompanyS = cid; shopLoadErrS = "";
+  } catch(e) {
+    shopLoadErrS = "تعذّر تحميل بيانات المحل — غالبًا ترحيل وضع المحل لسه متشغّلش: شغّل ملف supabase-migration-shop.sql مرة واحدة في SQL Editor في Supabase وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
+  }
+  shopLoadingS = false;
+  if (tab === "shop") render();
+}
+function shopPartyByIdS(id){ for (var i = 0; i < shopPartiesS.length; i++) if (shopPartiesS[i].id === id) return shopPartiesS[i]; return null; }
+function shopDocLinesS(docId){ return shopLinesS.filter(function(l){ return l.document_id === docId; }); }
+/* رصيد الطرف الآجل: عميل موجب = عليه لنا، مورد موجب = له علينا — بيتحسب من المستندات الآجلة والدفعات */
+function shopBalanceS(party){
+  /* نفس معادلة الخادم: مجموع المستندات الآجلة − مجموع الدفعات للطرفين — واتجاه المعنى بيختلف: عميل موجب = عليه لنا، مورد موجب = له علينا */
+  var bal = 0;
+  shopDocsS.forEach(function(d){ if (d.party_id === party.id && d.payment_type === "credit") bal += Number(d.total || 0); });
+  shopPaymentsS.forEach(function(p){ if (p.party_id === party.id) bal -= Number(p.amount || 0); });
+  return Math.round(bal * 100) / 100;
+}
+function shopGoS(v){ shopViewS = v; shopReceiptS = null; shopScanMsgS = ""; render(); window.scrollTo({ top: 0 }); }
+function shopHtml(){
+  if (!isShopBizS()) return '<div class="card"><h2 style="margin-top:0">🏪 وضع المحل</h2><p class="mut">وضع المحل متاح للمحلات الصغيرة بس (سوبر ماركت، صيدلية، ملابس، قطع غيار، إلكترونيات، مواد غذائية، أدوات منزلية، محل عام) — الشركات والمصانع بتشتغل بنظام الجرد السنوي بس.</p></div>';
+  if (shopForCompanyS !== S.company.id && shopLoadedS) { shopLoadedS = false; shopCartS = []; shopReceiptS = null; }
+  if (!shopLoadedS && !shopLoadingS) loadShopDataS();
+  var head = '<div class="card"><h2 style="margin-top:0">🏪 المحل — بيع وشراء وحسابات</h2>';
+  if (!shopLoadedS) return head + (shopLoadErrS ? '<p class="err">' + esc(shopLoadErrS) + '</p><div class="rowflex"><button type="button" class="btn" onclick="loadShopDataS()">🔄 إعادة المحاولة</button></div>' : '<p class="mut">⏳ جارٍ تحميل بيانات المحل…</p>') + '</div>';
+  var canOp = shopCanOperateS();
+  var nav = [["pos", "🧾 نقطة البيع"], ["buy", "📥 شراء / استلام بضاعة"], ["parties", "👥 العملاء والموردون"], ["day", "🌙 تقفيل اليوم"]].map(function(v){
+    return '<button type="button" class="' + (shopViewS === v[0] ? "btn" : "ghost") + '" onclick="shopGoS(\'' + v[0] + '\')">' + v[1] + '</button>';
+  }).join("");
+  var h = head + '<div class="rowflex" style="margin-bottom:10px">' + nav + '</div>';
+  if (!canOp) h += '<p class="small mut">👀 دورك بيتابع بس: تقفيل اليوم وأرصدة العملاء والموردين ظاهرة لك، وتشغيل المحل (بيع وشراء ودفعات) لأدوار العدّ أو إدارة الأصناف.</p>';
+  if (!shopMoneyS()) h += '<p class="small mut">💰 القيم المالية مخفية عن دورك — الكميات والفواتير شغالة عادي، والبيع بيتم بسعر الصنف المسجل.</p>';
+  if (shopViewS === "pos") h += shopDocFormHtmlS("sale");
+  else if (shopViewS === "buy") h += shopDocFormHtmlS("purchase");
+  else if (shopViewS === "parties") h += '<div id="shop-parties"></div>';
+  else h += '<div id="shop-day"></div>';
+  return h + '</div>' + (shopReceiptS ? shopReceiptHtmlS(shopReceiptS) : "");
+}
+function shopAfterRenderS(){
+  if (!shopLoadedS) return;
+  if (shopViewS === "pos" || shopViewS === "buy") { shopRenderResultsS(); shopRenderCartS(); }
+  else if (shopViewS === "parties") shopRenderPartiesS();
+  else if (shopViewS === "day") shopRenderDayS();
+}
+/* ----- نموذج مستند (بيع / شراء) ----- */
+function shopDocKindS(){ return shopViewS === "buy" ? "purchase" : "sale"; }
+function shopDocFormHtmlS(kind){
+  if (!shopWhS && S.warehouses.length) shopWhS = S.warehouses[0].id;
+  var isSale = kind === "sale";
+  var h = '<h3 style="margin:6px 0">' + (isSale ? "🧾 نقطة البيع" : "📥 شراء / استلام بضاعة") + '</h3>';
+  h += '<div class="rowflex"><label>المخزن <select id="shop-wh" class="inp" style="max-width:260px" onchange="shopWhS=Number(this.value);shopCartS=[];shopRenderResultsS();shopRenderCartS()">' +
+    S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (shopWhS === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></label>' +
+    '<button type="button" class="ghost" onclick="openScanner(\'shop\')">📷 مسح باركود</button></div>';
+  if (shopScanMsgS) h += '<p class="small" style="color:var(--warn)">' + esc(shopScanMsgS) + '</p>';
+  h += '<input id="shop-q" class="inp" style="width:100%;margin-top:8px" placeholder="🔍 ابحث بالاسم أو الكود أو الباركود وضيف للسلة…" value="' + esc(shopQueryS) + '" oninput="shopQueryS=this.value;shopRenderResultsS()" aria-label="بحث عن صنف" />';
+  h += '<div id="shop-results" style="margin-top:8px"></div><div id="shop-cart" style="margin-top:10px"></div>';
+  return h;
+}
+function shopSearchItemsS(){
+  var q = normSearch(shopQueryS || "");
+  var items = S.items.filter(function(i){ return i.warehouse_id === shopWhS; });
+  if (!q) return [];
+  var toks = q.split(" ").filter(function(x){ return x; });
+  return items.filter(function(i){
+    var hay = [i.name, i.sku, i.common_name, i.barcode, i.oem_no, i.alt_no].map(normSearch).join(" ");
+    return toks.every(function(t){ return hay.indexOf(t) >= 0; });
+  }).slice(0, 30);
+}
+function shopRenderResultsS(){
+  var box = $("shop-results"); if (!box) return;
+  var canOp = shopCanOperateS();
+  if (!shopQueryS.trim()) { box.innerHTML = shopCartS.length ? "" : '<p class="small mut">امسح باركود الصنف أو اكتب اسمه/كوده فوق — هيتضاف للسلة على طول.</p>'; return; }
+  var found = shopSearchItemsS();
+  if (!found.length) { box.innerHTML = '<p class="small mut">مفيش صنف مطابق في المخزن ده.</p>'; return; }
+  var showM = shopMoneyS();
+  box.innerHTML = found.map(function(i){
+    return '<div class="rowflex" style="border:1px solid var(--border);border-radius:12px;padding:8px 10px;margin-bottom:6px"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">الرصيد: ' + num(i.book_qty) + ' ' + esc(i.unit) + (showM ? ' · سعر البيع ' + money(i.price) + (Number(i.cost_price || 0) > 0 ? ' · آخر شراء ' + money(i.cost_price) : "") : "") + '</div></div>' +
+      (canOp ? '<button type="button" class="btn" onclick="shopAddItemS(' + i.id + ')">＋ إضافة</button>' : "") + '</div>';
+  }).join("");
+}
+function shopAddItemS(itemId){
+  var it = itemById(itemId); if (!it) return;
+  for (var i = 0; i < shopCartS.length; i++) if (shopCartS[i].itemId === itemId) { shopCartS[i].qty = String((Number(shopCartS[i].qty) || 0) + 1); shopRenderCartS(); return; }
+  var isSale = shopDocKindS() === "sale";
+  shopCartS.push({ itemId: itemId, qty: "1", price: isSale ? String(it.price || 0) : String(it.cost_price || it.price || 0), sellPrice: String(it.price || 0) });
+  shopRenderCartS();
+}
+function shopScanAddS(code){
+  var c = String(code || "").trim(); if (!c) return;
+  var it = null;
+  for (var i = 0; i < S.items.length; i++) { var x = S.items[i]; if (x.warehouse_id === shopWhS && ((x.barcode || "") === c || (x.sku || "") === c)) { it = x; break; } }
+  if (!it) { shopScanMsgS = "الباركود «" + c + "» مش مسجل لأي صنف في المخزن المختار — سجّله من بطاقة الصنف الأول أو بدّل المخزن."; render(); return; }
+  shopScanMsgS = ""; shopAddItemS(it.id); render();
+  setMsg(okMsg("✅ اتضاف «" + it.name + "» للسلة من المسح"));
+}
+function shopCartTotalS(){
+  var isSale = shopDocKindS() === "sale";
+  return shopCartS.reduce(function(s, l){ return s + (Number(l.qty) || 0) * (Number(l.price) || 0); }, 0);
+}
+function shopRenderCartS(){
+  var box = $("shop-cart"); if (!box) return;
+  var kind = shopDocKindS(); var isSale = kind === "sale";
+  var canOp = shopCanOperateS(); var showM = shopMoneyS();
+  if (!shopCartS.length) { box.innerHTML = '<p class="small mut">السلة فاضية.</p>'; return; }
+  var h = '<h4 style="margin:4px 0">🛒 السلة</h4>';
+  h += shopCartS.map(function(l, idx){
+    var it = itemById(l.itemId); if (!it) return "";
+    var lt = (Number(l.qty) || 0) * (Number(l.price) || 0);
+    var row = '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><div style="flex:1;min-width:130px"><b>' + esc(it.name) + '</b><div class="small mut">الرصيد الحالي: ' + num(it.book_qty) + ' ' + esc(it.unit) + '</div></div>';
+    row += '<label class="small">الكمية <input type="number" min="0" step="any" class="inp" style="width:90px" value="' + esc(l.qty) + '" onchange="shopCartS[' + idx + '].qty=this.value;shopRenderCartS()" aria-label="كمية ' + esc(it.name) + '" /></label>';
+    if (isSale) { if (showM) row += '<label class="small">سعر البيع <input type="number" min="0" step="any" class="inp" style="width:100px" value="' + esc(l.price) + '" onchange="shopCartS[' + idx + '].price=this.value;shopRenderCartS()" aria-label="سعر بيع ' + esc(it.name) + '" /></label>'; }
+    else {
+      row += '<label class="small">سعر الشراء <input type="number" min="0" step="any" class="inp" style="width:100px" value="' + esc(l.price) + '" onchange="shopCartS[' + idx + '].price=this.value;shopRenderCartS()" aria-label="سعر شراء ' + esc(it.name) + '" /></label>';
+      row += '<label class="small">سعر البيع الجديد (اختياري) <input type="number" min="0" step="any" class="inp" style="width:110px" value="' + esc(l.sellPrice) + '" onchange="shopCartS[' + idx + '].sellPrice=this.value;shopRenderCartS()" aria-label="سعر البيع الجديد ' + esc(it.name) + '" /></label>';
+    }
+    if (showM) row += '<span class="small"><b>' + money(lt) + '</b></span>';
+    row += '<button type="button" class="ghost" onclick="shopCartS.splice(' + idx + ',1);shopRenderCartS()" aria-label="حذف ' + esc(it.name) + ' من السلة">✕</button></div>';
+    return row;
+  }).join("");
+  var parties = shopPartiesS.filter(function(p){ return p.kind === (isSale ? "customer" : "supplier"); });
+  h += '<div class="rowflex" style="margin-top:10px"><span>طريقة الدفع:</span>' +
+    '<button type="button" class="' + (shopPayTypeS === "cash" ? "btn" : "ghost") + '" onclick="shopPayTypeS=\'cash\';shopRenderCartS()">💵 نقدي</button>' +
+    '<button type="button" class="' + (shopPayTypeS === "credit" ? "btn" : "ghost") + '" onclick="shopPayTypeS=\'credit\';shopRenderCartS()">📒 آجل (على الحساب)</button>' +
+    '<label class="small">' + (isSale ? "العميل" : "المورد") + ' <select id="shop-party" class="inp" style="max-width:230px" onchange="shopPartySelS=Number(this.value)"><option value="0">' + (isSale ? "— زبون نقدي (من غير اسم) —" : "— من غير مورد —") + '</option>' +
+    parties.map(function(p){ return '<option value="' + p.id + '"' + (shopPartySelS === p.id ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label></div>';
+  if (shopPayTypeS === "credit" && !parties.length) h += '<p class="small" style="color:var(--warn)">مفيش ' + (isSale ? "عملاء" : "موردين") + ' مسجلين لسه — ضيفهم من تبويب «العملاء والموردون» الأول عشان الآجل يتربط بحساب.</p>';
+  h += '<div class="rowflex" style="margin-top:8px"><input id="shop-note" class="inp" style="flex:1;min-width:180px" placeholder="ملحوظة (اختياري)" value="' + esc(shopNoteS) + '" oninput="shopNoteS=this.value" aria-label="ملحوظة المستند" />' +
+    (showM ? '<span>الإجمالي: <b style="font-size:18px">' + money(shopCartTotalS()) + '</b></span>' : "") +
+    (canOp ? '<button type="button" class="btn" ' + (shopSavingS ? "disabled" : "") + ' onclick="shopSaveDocS()">' + (shopSavingS ? "⏳ جارٍ الحفظ…" : (isSale ? "💾 حفظ البيع" : "💾 حفظ الاستلام")) + '</button>' : "") + '</div>';
+  box.innerHTML = h;
+}
+async function shopSaveDocS(){
+  var kind = shopDocKindS(); var isSale = kind === "sale";
+  if (!shopCartS.length) { setMsg(errMsg(new Error("السلة فاضية — ضيف صنف الأول"))); return; }
+  var cid = S.company.id;
+  var lines = [];
+  for (var i = 0; i < shopCartS.length; i++) {
+    var l = shopCartS[i]; var it = itemById(l.itemId); if (!it) continue;
+    var qty = Number(l.qty) || 0; if (qty <= 0) { setMsg(errMsg(new Error("كمية «" + it.name + "» لازم تكون أكبر من صفر"))); return; }
+    var unitPrice = isSale ? (shopMoneyS() ? (Number(l.price) || 0) : Number(it.price || 0)) : (Number(l.price) || 0);
+    lines.push({ item: it, qty: qty, unitPrice: unitPrice, unitCost: isSale ? Number(it.cost_price || 0) : (Number(l.price) || 0), sellPrice: Number(l.sellPrice) || 0 });
+  }
+  if (!lines.length) { setMsg(errMsg(new Error("السلة فاضية — ضيف صنف الأول"))); return; }
+  var partyId = shopPartySelS || 0;
+  if (shopPayTypeS === "credit" && !partyId) { setMsg(errMsg(new Error(isSale ? "البيع الآجل لازم يتربط بعميل — اختر العميل أو ضيفه من تبويب «العملاء والموردون»" : "الشراء الآجل لازم يتربط بمورد — اختر المورد أو ضيفه من تبويب «العملاء والموردون»"))); return; }
+  if (partyId) { var pp = shopPartyByIdS(partyId); if (!pp || pp.kind !== (isSale ? "customer" : "supplier")) { setMsg(errMsg(new Error("الطرف المختار مش من النوع الصح للمستند ده"))); return; } }
+  var total = Math.round(lines.reduce(function(s, x){ return s + x.qty * (isSale ? x.unitPrice : x.unitCost); }, 0) * 100) / 100;
+  shopSavingS = true; shopRenderCartS();
+  try {
+    var topRows = await sbSelect("shop_documents", { select: "number", company_id: "eq." + cid, kind: "eq." + kind, order: "number.desc", limit: "1" });
+    var number = (topRows.length ? Number(topRows[0].number) || 0 : 0) + 1;
+    var now = Date.now();
+    var ins = await sbInsert("shop_documents", [{ company_id: cid, kind: kind, number: number, party_id: partyId || null, warehouse_id: shopWhS, payment_type: shopPayTypeS, total: total, note: shopNoteS.trim(), created_by: me.name, created_at: now }]);
+    var doc = ins[0];
+    await sbInsert("shop_document_lines", lines.map(function(x){ return { company_id: cid, document_id: doc.id, item_id: x.item.id, item_name: x.item.name, sku: x.item.sku, qty: x.qty, unit_price: x.unitPrice, unit_cost: x.unitCost, created_at: now }; }));
+    var warnings = [];
+    for (var j = 0; j < lines.length; j++) {
+      var x2 = lines[j]; var newQty = Math.round((Number(x2.item.book_qty || 0) + (isSale ? -x2.qty : x2.qty)) * 1000) / 1000;
+      var patch = { book_qty: newQty };
+      if (!isSale) { patch.cost_price = x2.unitCost; if (x2.sellPrice > 0) patch.price = x2.sellPrice; }
+      await sbUpdate("items", { id: "eq." + x2.item.id, company_id: "eq." + cid }, patch);
+      x2.item.book_qty = newQty; if (!isSale) { x2.item.cost_price = x2.unitCost; if (x2.sellPrice > 0) x2.item.price = x2.sellPrice; }
+      if (isSale && newQty < 0) warnings.push(x2.item.name);
+    }
+    await logAudit(isSale ? "بيع — وضع المحل" : "شراء/استلام — وضع المحل", (isSale ? "فاتورة بيع رقم " : "استلام شراء رقم ") + number + " — " + lines.length + " صنف — الإجمالي " + total + " ج — " + (shopPayTypeS === "cash" ? "نقدي" : "آجل") + " — بواسطة " + me.name);
+    shopCartS = []; shopNoteS = ""; shopPartySelS = 0; shopPayTypeS = "cash"; shopQueryS = "";
+    shopLoadedS = false;
+    await loadShopDataS();
+    if (isSale) {
+      var saved = null; for (var k = 0; k < shopDocsS.length; k++) if (shopDocsS[k].id === doc.id) saved = shopDocsS[k];
+      shopReceiptS = saved;
+      render();
+      setMsg(okMsg("✅ اتحفظ البيع — فاتورة رقم " + number + (warnings.length ? " · ⚠️ الرصيد بقى سالب لأصناف: " + warnings.join("، ") + " (اتأكد من الرصيد أو عدّها في الجرد)" : "")));
+    } else {
+      render();
+      setMsg(okMsg("✅ اتحفظ الاستلام — مستند شراء رقم " + number + " والمخزون اتحدّث"));
+    }
+  } catch(e) { setMsg(errMsg(e)); }
+  shopSavingS = false;
+  if (tab === "shop") render();
+}
+/* ----- الإيصال والطباعة ----- */
+function shopDocPartyNameS(d){ var p = d.party_id ? shopPartyByIdS(d.party_id) : null; return p ? p.name : ""; }
+function shopReceiptHtmlS(d){
+  var lines = shopDocLinesS(d.id); var showM = shopMoneyS();
+  var rows = lines.map(function(l){
+    return '<tr><td>' + esc(l.item_name) + '</td><td>' + num(l.qty) + '</td>' + (showM ? '<td>' + money(l.unit_price) + '</td><td>' + money(Number(l.qty) * Number(l.unit_price)) + '</td>' : "") + '</tr>';
+  }).join("");
+  return '<div class="card" style="margin-top:12px"><h3 style="margin-top:0">🧾 إيصال بيع رقم ' + num(d.number) + '</h3>' +
+    '<p class="small mut">' + esc(S.company.name) + ' · ' + esc(fmtDT(d.created_at)) + (shopDocPartyNameS(d) ? ' · العميل: ' + esc(shopDocPartyNameS(d)) : "") + ' · ' + (d.payment_type === "cash" ? "نقدي" : "آجل") + '</p>' +
+    '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>الكمية</th>' + (showM ? '<th>السعر</th><th>القيمة</th>' : "") + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    (showM ? '<p><b>الإجمالي: ' + money(d.total) + '</b></p>' : "") +
+    '<div class="rowflex"><button type="button" class="btn" onclick="shopPrintReceiptS(' + d.id + ')">🖨 طباعة الإيصال</button><button type="button" class="ghost" onclick="shopReceiptS=null;render()">إغلاق الإيصال</button></div></div>';
+}
+function shopPrintReceiptS(docId){
+  var d = null; for (var i = 0; i < shopDocsS.length; i++) if (shopDocsS[i].id === docId) d = shopDocsS[i];
+  if (!d) return;
+  var lines = shopDocLinesS(d.id); var showM = shopMoneyS();
+  var pa = $("printarea"); if (!pa) return;
+  pa.innerHTML = '<div style="max-width:420px;margin:0 auto;font-family:inherit"><h2 style="text-align:center;margin:0 0 4px">' + esc(S.company.name) + '</h2>' +
+    '<p style="text-align:center;margin:2px 0">إيصال بيع رقم ' + num(d.number) + ' · ' + esc(fmtDT(d.created_at)) + '</p>' +
+    (shopDocPartyNameS(d) ? '<p style="margin:2px 0">العميل: ' + esc(shopDocPartyNameS(d)) + '</p>' : "") +
+    '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="border-bottom:1px solid #000;text-align:start">الصنف</th><th style="border-bottom:1px solid #000">كمية</th>' + (showM ? '<th style="border-bottom:1px solid #000">سعر</th><th style="border-bottom:1px solid #000">قيمة</th>' : "") + '</tr></thead><tbody>' +
+    lines.map(function(l){ return '<tr><td>' + esc(l.item_name) + '</td><td>' + num(l.qty) + '</td>' + (showM ? '<td>' + money(l.unit_price) + '</td><td>' + money(Number(l.qty) * Number(l.unit_price)) + '</td>' : "") + '</tr>'; }).join("") +
+    '</tbody></table>' + (showM ? '<p><b>الإجمالي: ' + money(d.total) + '</b> · ' + (d.payment_type === "cash" ? "نقدي" : "آجل") + '</p>' : '<p>' + (d.payment_type === "cash" ? "نقدي" : "آجل") + '</p>') +
+    '<p style="text-align:center">شكرًا لتعاملكم معنا 🌹</p></div>';
+  window.print();
+}
+/* ----- العملاء والموردون ----- */
+function shopRenderPartiesS(){
+  var box = $("shop-parties"); if (!box) return;
+  box.innerHTML = shopPartySectionHtmlS("customer") + shopPartySectionHtmlS("supplier");
+}
+function shopPartySectionHtmlS(kind){
+  var isCustomer = kind === "customer";
+  var list = shopPartiesS.filter(function(p){ return p.kind === kind; });
+  var showM = shopMoneyS(); var canOp = shopCanOperateS();
+  var h = '<h3 style="margin:10px 0 6px">' + (isCustomer ? "👥 العملاء وأرصدتهم الآجلة" : "🚚 الموردون وأرصدتهم الآجلة") + '</h3>';
+  if (canOp) h += '<div class="rowflex"><input id="shop-np-name-' + kind + '" class="inp" style="flex:1;min-width:160px" placeholder="' + (isCustomer ? "اسم العميل" : "اسم المورد") + '" aria-label="' + (isCustomer ? "اسم العميل" : "اسم المورد") + '" /><input id="shop-np-phone-' + kind + '" class="inp" style="width:150px" placeholder="الموبايل" aria-label="موبايل الطرف" /><input id="shop-np-note-' + kind + '" class="inp" style="flex:1;min-width:140px" placeholder="ملحوظة (اختياري)" aria-label="ملحوظة الطرف" /><button type="button" class="btn" onclick="shopAddPartyS(\'' + kind + '\')">＋ إضافة</button></div>';
+  if (!list.length) return h + '<p class="small mut">مفيش ' + (isCustomer ? "عملاء" : "موردين") + ' مسجلين لسه.</p>';
+  h += list.map(function(p){
+    var bal = shopBalanceS(p);
+    var chip = !showM ? '<span class="chip grey">الرصيد الآجل مخفي عن دورك</span>'
+      : bal > 0 ? '<span class="chip warn">' + (isCustomer ? "عليه لنا " : "له علينا ") + money(bal) + '</span>'
+      : bal < 0 ? '<span class="chip ok">' + (isCustomer ? "له عندنا " : "لنا عنده ") + money(-bal) + '</span>'
+      : '<span class="chip ok">خالص — مفيش آجل</span>';
+    var row = '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:8px"><div class="rowflex"><b>' + esc(p.name) + '</b>' + (p.phone ? '<span class="small mut" dir="ltr">' + esc(p.phone) + '</span>' : "") + chip + '<span class="spacer"></span>';
+    if (canOp) row += '<button type="button" class="ghost" onclick="shopEditPartyS=' + (shopEditPartyS === p.id ? 0 : p.id) + ';shopRenderPartiesS()">✏️ تعديل</button>' +
+      (shopDelArmS === p.id ? '<button type="button" class="danger-btn" onclick="shopDeletePartyS(' + p.id + ')">أكيد حذف؟</button>' : '<button type="button" class="ghost" onclick="shopDelArmS=' + p.id + ';shopRenderPartiesS()">🗑 حذف</button>');
+    row += '</div>';
+    if (p.note) row += '<div class="small mut">' + esc(p.note) + '</div>';
+    if (shopEditPartyS === p.id && canOp) {
+      row += '<div class="rowflex" style="margin-top:8px"><input id="shop-ep-name" class="inp" style="flex:1;min-width:150px" value="' + esc(p.name) + '" aria-label="اسم الطرف" /><input id="shop-ep-phone" class="inp" style="width:140px" value="' + esc(p.phone) + '" aria-label="موبايل الطرف" /><input id="shop-ep-note" class="inp" style="flex:1;min-width:130px" value="' + esc(p.note) + '" aria-label="ملحوظة الطرف" /><button type="button" class="btn" onclick="shopSavePartyEditS(' + p.id + ')">💾 حفظ</button></div>';
+    }
+    if (canOp && showM) {
+      row += '<div class="rowflex" style="margin-top:8px"><input id="shop-pay-' + p.id + '" type="number" min="0" step="any" class="inp" style="width:130px" placeholder="مبلغ الدفعة" aria-label="مبلغ دفعة ' + esc(p.name) + '" /><input id="shop-paynote-' + p.id + '" class="inp" style="flex:1;min-width:130px" placeholder="ملحوظة الدفعة (اختياري)" aria-label="ملحوظة الدفعة" /><button type="button" class="ghost" onclick="shopPayS(' + p.id + ')">' + (isCustomer ? "💵 تسجيل قبض منه" : "💵 تسجيل دفع له") + '</button></div>';
+    }
+    var pays = shopPaymentsS.filter(function(x){ return x.party_id === p.id; }).slice(0, 3);
+    if (pays.length) row += pays.map(function(x){ return '<div class="small mut" style="margin-top:4px">💵 ' + esc(fmtDT(x.created_at)) + (showM ? ' — ' + money(x.amount) : "") + (x.note ? ' — ' + esc(x.note) : "") + '</div>'; }).join("");
+    return row + '</div>';
+  }).join("");
+  return h;
+}
+async function shopAddPartyS(kind){
+  var name = val("shop-np-name-" + kind).trim();
+  if (!name) { setMsg(errMsg(new Error("اكتب اسم الطرف الأول"))); return; }
+  try {
+    await sbInsert("shop_parties", [{ company_id: S.company.id, kind: kind, name: name, phone: val("shop-np-phone-" + kind).trim(), note: val("shop-np-note-" + kind).trim(), created_at: Date.now() }]);
+    await logAudit(kind === "customer" ? "إضافة عميل — وضع المحل" : "إضافة مورد — وضع المحل", name + " — بواسطة " + me.name);
+    shopLoadedS = false; await loadShopDataS();
+    setMsg(okMsg("✅ اتضاف «" + name + "»"));
+  } catch(e) { setMsg(errMsg(e)); }
+}
+async function shopSavePartyEditS(id){
+  var name = val("shop-ep-name").trim();
+  if (!name) { setMsg(errMsg(new Error("الاسم مطلوب"))); return; }
+  try {
+    await sbUpdate("shop_parties", { id: "eq." + id, company_id: "eq." + S.company.id }, { name: name, phone: val("shop-ep-phone").trim(), note: val("shop-ep-note").trim() });
+    shopEditPartyS = 0; shopLoadedS = false; await loadShopDataS();
+    setMsg(okMsg("✅ اتحفظ التعديل"));
+  } catch(e) { setMsg(errMsg(e)); }
+}
+async function shopDeletePartyS(id){
+  var used = shopDocsS.some(function(d){ return d.party_id === id; }) || shopPaymentsS.some(function(p){ return p.party_id === id; });
+  if (used) { shopDelArmS = 0; shopRenderPartiesS(); setMsg(errMsg(new Error("الطرف ده له فواتير أو دفعات مسجلة — مينفعش يتحذف عشان حساباته متضيعش"))); return; }
+  try {
+    await sbDelete("shop_parties", { id: "eq." + id, company_id: "eq." + S.company.id });
+    shopDelArmS = 0; shopLoadedS = false; await loadShopDataS();
+    setMsg(okMsg("✅ اتحذف الطرف"));
+  } catch(e) { setMsg(errMsg(e)); }
+}
+async function shopPayS(partyId){
+  var amount = Number(val("shop-pay-" + partyId)) || 0;
+  if (amount <= 0) { setMsg(errMsg(new Error("اكتب مبلغ الدفعة الأول"))); return; }
+  var p = shopPartyByIdS(partyId); if (!p) return;
+  try {
+    await sbInsert("shop_payments", [{ company_id: S.company.id, party_id: partyId, amount: amount, note: val("shop-paynote-" + partyId).trim(), created_by: me.name, created_at: Date.now() }]);
+    shopLoadedS = false; await loadShopDataS();
+    var bal = shopBalanceS(p);
+    await logAudit("دفعة — وضع المحل", (p.kind === "customer" ? "مقبوضات من العميل" : "مدفوعات للمورد") + " «" + p.name + "» — " + amount + " ج — الرصيد الآجل بعدها " + bal + " ج — بواسطة " + me.name);
+    setMsg(okMsg("✅ اتسجلت الدفعة — الرصيد الآجل دلوقتي " + money(bal)));
+  } catch(e) { setMsg(errMsg(e)); }
+}
+/* ----- تقفيل اليوم ----- */
+function shopDayBoundsS(){
+  if (!shopDayS) shopDayS = todayCairo();
+  var from = new Date(shopDayS + "T00:00:00").getTime();
+  return { from: from, to: from + 86400000 };
+}
+function shopDaySummaryS(){
+  var b = shopDayBoundsS();
+  var inRange = function(ts){ var t = Number(ts) || 0; return t >= b.from && t < b.to; };
+  var docs = shopDocsS.filter(function(d){ return inRange(d.created_at); });
+  var sales = docs.filter(function(d){ return d.kind === "sale"; });
+  var purchases = docs.filter(function(d){ return d.kind === "purchase"; });
+  var sum = function(arr, f){ return Math.round(arr.reduce(function(s, x){ return s + f(x); }, 0) * 100) / 100; };
+  var pays = shopPaymentsS.filter(function(p){ return inRange(p.created_at); });
+  var paysIn = sum(pays.filter(function(p){ var pt = shopPartyByIdS(p.party_id); return pt && pt.kind === "customer"; }), function(p){ return Number(p.amount || 0); });
+  var paysOut = sum(pays.filter(function(p){ var pt = shopPartyByIdS(p.party_id); return pt && pt.kind === "supplier"; }), function(p){ return Number(p.amount || 0); });
+  var saleIds = {}; sales.forEach(function(d){ saleIds[d.id] = 1; });
+  var profit = sum(shopLinesS.filter(function(l){ return saleIds[l.document_id]; }), function(l){ return (Number(l.unit_price || 0) - Number(l.unit_cost || 0)) * Number(l.qty || 0); });
+  var sCash = sum(sales.filter(function(d){ return d.payment_type === "cash"; }), function(d){ return Number(d.total || 0); });
+  var sCredit = sum(sales.filter(function(d){ return d.payment_type === "credit"; }), function(d){ return Number(d.total || 0); });
+  var pCash = sum(purchases.filter(function(d){ return d.payment_type === "cash"; }), function(d){ return Number(d.total || 0); });
+  var pCredit = sum(purchases.filter(function(d){ return d.payment_type === "credit"; }), function(d){ return Number(d.total || 0); });
+  return { docs: docs, salesCount: sales.length, salesTotal: sum(sales, function(d){ return Number(d.total || 0); }), salesCash: sCash, salesCredit: sCredit,
+    purchasesCount: purchases.length, purchasesTotal: sum(purchases, function(d){ return Number(d.total || 0); }), purchasesCash: pCash, purchasesCredit: pCredit,
+    paymentsIn: paysIn, paymentsOut: paysOut, cashNet: Math.round((sCash + paysIn - pCash - paysOut) * 100) / 100, approxProfit: profit };
+}
+function shopRenderDayS(){
+  var box = $("shop-day"); if (!box) return;
+  if (!shopDayS) shopDayS = todayCairo();
+  var s = shopDaySummaryS(); var showM = shopMoneyS();
+  var card = function(label, value){ return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;min-width:140px;flex:1"><div class="small mut">' + label + '</div><div style="font-size:19px;font-weight:800">' + value + '</div></div>'; };
+  var h = '<div class="rowflex"><h3 style="margin:6px 0">🌙 تقفيل اليوم</h3><label class="small">اليوم <input type="date" lang="en-GB" class="inp" style="max-width:180px" value="' + esc(shopDayS) + '" max="' + esc(todayCairo()) + '" onchange="shopDayS=this.value;shopRenderDayS()" aria-label="يوم التقفيل" /></label>' +
+    '<button type="button" class="ghost" onclick="shopPrintDayS()">🖨 طباعة التقرير اليومي</button></div>';
+  h += '<div class="rowflex" style="align-items:stretch">' +
+    card("🧾 مبيعات اليوم", num(s.salesCount) + " فاتورة" + (showM ? " · " + money(s.salesTotal) : "")) +
+    card("💵 مبيعات نقدية", showM ? money(s.salesCash) : "—") +
+    card("📒 مبيعات آجلة", showM ? money(s.salesCredit) : "—") +
+    card("📥 مشتريات اليوم", num(s.purchasesCount) + " مستند" + (showM ? " · " + money(s.purchasesTotal) : "")) +
+    card("💸 مشتريات نقدية", showM ? money(s.purchasesCash) : "—") +
+    card("📒 مشتريات آجلة", showM ? money(s.purchasesCredit) : "—") +
+    card("⬇️ مقبوضات من عملاء", showM ? money(s.paymentsIn) : "—") +
+    card("⬆️ مدفوعات لموردين", showM ? money(s.paymentsOut) : "—") +
+    card("🧮 صافي الكاش", showM ? money(s.cashNet) : "—") +
+    card("📈 الربح التقريبي", showM ? money(s.approxProfit) : "—") + '</div>';
+  h += '<p class="small mut">صافي الكاش = مبيعات نقدية + مقبوضات عملاء − مشتريات نقدية − مدفوعات موردين. الربح التقريبي = مجموع (سعر البيع − آخر تكلفة شراء) × الكمية لفواتير اليوم — تقريبي لأنه بيتحسب بآخر تكلفة مسجلة لكل صنف.</p>';
+  h += '<h4 style="margin:10px 0 6px">مستندات اليوم (' + num(s.docs.length) + ')</h4>';
+  if (!s.docs.length) h += '<p class="small mut">مفيش مبيعات ولا مشتريات في اليوم ده.</p>';
+  h += s.docs.map(function(d){
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><span>' + (d.kind === "sale" ? "🧾 بيع" : "📥 شراء") + ' رقم ' + num(d.number) + '</span><span class="small mut">' + esc(fmtDT(d.created_at)) + '</span>' +
+      (shopDocPartyNameS(d) ? '<span class="small">' + esc(shopDocPartyNameS(d)) + '</span>' : "") +
+      '<span class="chip ' + (d.payment_type === "cash" ? "ok" : "warn") + '">' + (d.payment_type === "cash" ? "نقدي" : "آجل") + '</span>' +
+      (showM ? '<b>' + money(d.total) + '</b>' : "") +
+      (d.kind === "sale" ? '<button type="button" class="ghost" onclick="shopPrintReceiptS(' + d.id + ')">🧾 الإيصال</button>' : "") + '</div>';
+  }).join("");
+  box.innerHTML = h;
+}
+function shopPrintDayS(){
+  var s = shopDaySummaryS(); var showM = shopMoneyS();
+  var pa = $("printarea"); if (!pa) return;
+  var row = function(k, v){ return '<tr><td style="border-bottom:1px solid #ccc;padding:4px">' + k + '</td><td style="border-bottom:1px solid #ccc;padding:4px">' + v + '</td></tr>'; };
+  pa.innerHTML = '<div style="max-width:560px;margin:0 auto;font-family:inherit"><h2 style="text-align:center;margin:0 0 4px">تقرير تقفيل اليوم — ' + esc(S.company.name) + '</h2>' +
+    '<p style="text-align:center;margin:2px 0">' + esc(shopDayS) + '</p><table style="width:100%;border-collapse:collapse">' +
+    row("مبيعات اليوم", num(s.salesCount) + " فاتورة" + (showM ? " · " + money(s.salesTotal) : "")) +
+    (showM ? row("مبيعات نقدية", money(s.salesCash)) + row("مبيعات آجلة", money(s.salesCredit)) : "") +
+    row("مشتريات اليوم", num(s.purchasesCount) + " مستند" + (showM ? " · " + money(s.purchasesTotal) : "")) +
+    (showM ? row("مشتريات نقدية", money(s.purchasesCash)) + row("مشتريات آجلة", money(s.purchasesCredit)) +
+    row("مقبوضات من عملاء", money(s.paymentsIn)) + row("مدفوعات لموردين", money(s.paymentsOut)) +
+    row("صافي الكاش", money(s.cashNet)) + row("الربح التقريبي (مبيعات − تكلفة)", money(s.approxProfit)) : "") +
+    '</table></div>';
+  window.print();
+}
+
 /* ---------- لوحة صاحب التطبيق: نفس لوحة النسخة الأصلية — دخول ببصمة كلمة السر (هيدر x-owner-pw)،
    كل الشركات وعدّاداتها وباقاتها وتفعيلها، إعلانات الغلاف، صندوق الدعم المحوّل لموظف، وقسم نسخة النشر.
    السياسات اللي بتفتح اللوحة دي بتتزرع من supabase-migration-owner.sql (أو ملف SQL الكامل الحديث). ---------- */
@@ -13165,6 +13554,7 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-member-delete.sql\', OWNER_MEMBER_DELETE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🗑️ ترحيل V37 (حذف عضو من لوحة صاحب التطبيق) — يتنفذ مرة واحدة لو عايز زرار «حذف العضو» في قسم صلاحيات الأعضاء يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-company-delete.sql\', OWNER_COMPANY_DELETE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🗑️ ترحيل V38 (حذف شركة نهائيًا من لوحة صاحب التطبيق) — يتنفذ مرة واحدة لو عايز زرار «حذف الشركة» في قسم الشركات يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-custom-roles.sql\', CUSTOM_ROLES_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🎭 ترحيل V39 (الأدوار المخصصة: جدول custom_roles + توسيع قيد دور العضو + سياسات الشركة وصاحب التطبيق) — ⚠️ يتنفذ قبل رفع index.html الجديد لو عايز «إضافة دور جديد» في صفحة الصلاحيات يشتغل</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-shop.sql\', SHOP_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏪 ترحيل وضع المحل (جداول البيع والشراء والعملاء والموردين + عمود سعر الشراء) — ⚠️ يتنفذ قبل رفع index.html الجديد لو عايز تبويب «المحل» يشتغل للمحلات الصغيرة</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-reset-requests.sql\', RESET_REQUESTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ↩️ ترحيل طلبات إعادة تعيين أرصدة المخازن (طلب وموافقة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-item-edit-requests.sql\', ITEM_EDIT_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ✏️ ترحيل طلبات تعديل الأصناف (موافقة مزدوجة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-finance-sector-manager.sql\', FINANCE_ROLE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل دور «مدير القطاع المالي» الجديد (توسيع قيد الأدوار) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
@@ -13428,6 +13818,147 @@ alter table public.members
   check (role in ('chairman','cfo','finance_sector_manager','accountant','manager','division_manager','storekeeper','counter')
          or role ~ '^custom_[0-9]+$');
 `;
+var SHOP_MIGRATION_SQL = `-- ============================================================================
+-- Inventory — ترحيل وضع المحل (Shop Mode) — شغّل الملف ده مرة واحدة في SQL Editor
+-- ⚠️ الترحيل ده لازم يتشغّل قبل رفع index.html الجديد لو عايز تبويب «المحل» يشتغل —
+--    التطبيق بيكمل شغال عادي من غيره (تبويب المحل بس اللي مش هيحمّل بياناته).
+-- ----------------------------------------------------------------------------
+-- وضع المحل نظام محل كامل للمحلات الصغيرة بس (سوبر ماركت، صيدلية، ملابس، قطع
+-- غيار، إلكترونيات، مواد غذائية، أدوات منزلية، محل عام): نقطة بيع، شراء واستلام
+-- بضاعة، عملاء وموردون بأرصدة آجلة، وتقفيل يوم بالربح التقريبي. الشركات
+-- والمصانع مش بيظهر لها التبويب أصلًا وبتكمل بنظام الجرد السنوي زي ما هي.
+-- بينشئ أربعة جداول وعمود سعر شراء على الأصناف:
+--   • shop_parties: العملاء والموردون (اسم/موبايل/ملحوظة) — الرصيد الآجل
+--     بيتحسب من المستندات والدفعات ومش بيتحفظ في الجدول.
+--   • shop_documents: فواتير البيع ومستندات الشراء/الاستلام (رقم تسلسلي لكل
+--     نوع داخل الشركة، نقدي أو آجل على طرف).
+--   • shop_document_lines: سطور المستندات بلقطة من اسم الصنف وكوده وسعر البيع
+--     والتكلفة وقت العملية — الربح التقريبي في تقفيل اليوم بيتحسب منها.
+--   • shop_payments: دفعات على الحساب الآجل (من عميل أو لمورد).
+--   • items.cost_price: آخر سعر شراء للصنف (سعر البيع يفضل في price زي ما هو).
+-- كل بيع بينقّص items.book_qty فورًا وكل شراء بيزوّده — فالرصيد الدفتري اللي
+-- الجرد السنوي بيقارن بيه بيبقى محدّث طول السنة.
+-- الأمان: سياسة «company scoped» زي باقي جداول الشركة (req_company_id من كود
+-- الدخول) + صلاحيات صاحب التطبيق (قراءة/تعديل/حذف). آمن للتشغيل المتكرر.
+-- ============================================================================
+
+alter table public.items add column if not exists cost_price double precision not null default 0;
+
+create table if not exists public.shop_parties (
+  id bigint generated always as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  kind text not null default 'customer',
+  name text not null,
+  phone text not null default '',
+  note text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists shop_parties_company_idx on public.shop_parties(company_id);
+
+create table if not exists public.shop_documents (
+  id bigint generated always as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  kind text not null default 'sale',
+  number integer not null default 0,
+  party_id bigint,
+  warehouse_id bigint,
+  payment_type text not null default 'cash',
+  total double precision not null default 0,
+  note text not null default '',
+  created_by text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists shop_documents_company_idx on public.shop_documents(company_id);
+
+create table if not exists public.shop_document_lines (
+  id bigint generated always as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  document_id bigint not null references public.shop_documents(id) on delete cascade,
+  item_id bigint,
+  item_name text not null default '',
+  sku text not null default '',
+  qty double precision not null default 0,
+  unit_price double precision not null default 0,
+  unit_cost double precision not null default 0,
+  created_at bigint not null default 0
+);
+create index if not exists shop_document_lines_company_idx on public.shop_document_lines(company_id);
+create index if not exists shop_document_lines_doc_idx on public.shop_document_lines(document_id);
+
+create table if not exists public.shop_payments (
+  id bigint generated always as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  party_id bigint not null,
+  amount double precision not null default 0,
+  note text not null default '',
+  created_by text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists shop_payments_company_idx on public.shop_payments(company_id);
+
+alter table public.shop_parties enable row level security;
+drop policy if exists "company scoped" on public.shop_parties;
+create policy "company scoped" on public.shop_parties for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.shop_parties;
+create policy "owner read" on public.shop_parties for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner update" on public.shop_parties;
+create policy "owner update" on public.shop_parties for update to anon, authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner delete" on public.shop_parties;
+create policy "owner delete" on public.shop_parties for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.shop_parties to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+alter table public.shop_documents enable row level security;
+drop policy if exists "company scoped" on public.shop_documents;
+create policy "company scoped" on public.shop_documents for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.shop_documents;
+create policy "owner read" on public.shop_documents for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner update" on public.shop_documents;
+create policy "owner update" on public.shop_documents for update to anon, authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner delete" on public.shop_documents;
+create policy "owner delete" on public.shop_documents for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.shop_documents to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+alter table public.shop_document_lines enable row level security;
+drop policy if exists "company scoped" on public.shop_document_lines;
+create policy "company scoped" on public.shop_document_lines for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.shop_document_lines;
+create policy "owner read" on public.shop_document_lines for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner update" on public.shop_document_lines;
+create policy "owner update" on public.shop_document_lines for update to anon, authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner delete" on public.shop_document_lines;
+create policy "owner delete" on public.shop_document_lines for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.shop_document_lines to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+alter table public.shop_payments enable row level security;
+drop policy if exists "company scoped" on public.shop_payments;
+create policy "company scoped" on public.shop_payments for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.shop_payments;
+create policy "owner read" on public.shop_payments for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner update" on public.shop_payments;
+create policy "owner update" on public.shop_payments for update to anon, authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner delete" on public.shop_payments;
+create policy "owner delete" on public.shop_payments for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.shop_payments to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;`;
 var V32_MIGRATION_SQL = `-- ============================================================================
 -- Inventory V32 — تتبّع تثبيتات التطبيق (PWA) — شغّل الملف ده مرة واحدة في SQL Editor
 -- ⚠️ الترحيل ده لازم يتشغّل قبل نشر index.html الجديد عشان التتبع يشتغل —
@@ -15284,6 +15815,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-owner-member-delete.sql", data: enc.encode(OWNER_MEMBER_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-company-delete.sql", data: enc.encode(OWNER_COMPANY_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-custom-roles.sql", data: enc.encode(CUSTOM_ROLES_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-shop.sql", data: enc.encode(SHOP_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-push.sql", data: enc.encode(PUSH_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-enforcement.sql", data: enc.encode(ENFORCEMENT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-reset-requests.sql", data: enc.encode(RESET_REQUESTS_MIGRATION_SQL) });
