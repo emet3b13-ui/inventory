@@ -4346,6 +4346,7 @@ try { var rawOptInLastS = localStorage.getItem("inv-push-optin-last"); if (rawOp
   /* محاولة اتسجلت «جارية» في جلسة فاتت والتطبيق اتقفل قبل ما تكمّل: بنقفلها كمحاولة توقّفت
      عشان التشخيص ميفضلش يقول «جارية» للأبد — وسجل الخطوات بيقول إنها بدأت ومكملتش */
   if (pushDiagS.optInLastResult === "جارية") { pushDiagS.optInLastResult = "توقّفت — التطبيق اتقفل أو الصفحة اتحدّثت قبل ما المحاولة تكمّل"; pushDiagS.optInStep = ""; persistOptInRecordS(); } } } } catch(e){}
+var pushTechOpenS = false;  /* التفاصيل الفنية في قسم إشعارات الدفع مطوية افتراضيًا — بتتفتح بضغطة على «التفاصيل الفنية» بس */
 var pushDiagBusyS = 0;  /* رقم الفحص التشخيصي الجاري دلوقتي (0 = مفيش) — بيتقارن برقم آخر فحص بدأ فأي فحص قديم معلّق مبيجمّدش الأزرار */
 var pushDiagForS = "";      /* «شركة-عضو» اللي الفحص التلقائي اتعمل له — الفحص التلقائي مرة واحدة بس */
 /* مسار قاعدة التطبيق على أصله: مجلد الصفحة الحالية (/inventory/ على GitHub Pages) — لازم يتوصل
@@ -4777,6 +4778,7 @@ async function runPushDiagS(force){
 /* زرار «تحديث التشخيص»: قراءة حية جديدة للحالة زي ما هي دلوقتي (عامل الخدمة من
    getRegistration + اشتراك المتصفح + حالة الـ SDK ومعرّف الاشتراك الحاليين) من غير محاولة
    اشتراك جديدة — وبتتجاوز أي فحص قديم لسه شغال بدل ما تستناه أو تعرض لقطته القديمة */
+function togglePushTechS(){ pushTechOpenS = !pushTechOpenS; render(); }
 async function refreshPushDiagS(){
   pushDiagBusyS = 0; /* أي فحص قديم معلّق بيتلغي دوره — الفحص ده هو الأحدث وهو اللي هيرسم */
   var myRun = ++pushDiagRunSeqS;
@@ -9512,7 +9514,7 @@ function pushSettingsHtmlS(){
     status = '<p class="small" style="color:var(--danger);font-weight:700">❌ إشعارات الدفع غير مفعّلة على الجهاز ده.</p><p class="small mut">' + esc(reason) + '</p>';
   }
   var sdkTxt = pushDiagS.sdk === "ready" ? "جاهزة" : pushDiagS.sdk === "loading" ? "بتتحمّل…" : pushDiagS.sdk === "failed" ? "فشلت في التهيئة" : "لسه متحملتش";
-  var diag = '<div class="small" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px;line-height:1.9">' +
+  var diag = '<div style="margin-top:8px"><button type="button" class="ghost" onclick="togglePushTechS()">' + (pushTechOpenS ? '🔧 إخفاء التفاصيل الفنية' : '🔧 التفاصيل الفنية') + '</button></div>' + (pushTechOpenS ? '<div class="small" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px;line-height:1.9">' +
     '<div>حالة إذن المتصفح: <b dir="ltr">' + esc(perm) + '</b></div>' +
     '<div>مكتبة OneSignal: <b>' + sdkTxt + '</b>' + (pushDiagS.sdkError ? ' — <span dir="ltr">' + esc(pushDiagS.sdkError) + '</span>' : '') + '</div>' +
     '<div>عامل الخدمة: <b dir="ltr">' + esc(pushDiagS.sw || "—") + '</b></div>' +
@@ -9529,11 +9531,11 @@ function pushSettingsHtmlS(){
     '<div>خطأ الاشتراك (optIn): ' + (pushDiagS.optInError ? '<span dir="ltr">' + esc(pushDiagS.optInError) + '</span>' : (pushDiagS.optInLastResult === "جارية" ? "لا يوجد خطأ مسجّل — المحاولة لسه شغّالة" : (pushDiagS.optInLastAt ? "لا يوجد خطأ مسجّل — آخر محاولة اكتملت من غير ما ترمي خطأ" : "لا يوجد خطأ مسجّل — لم يُستدعَ optIn بعد"))) + '</div>' +
     (pushDiagS.optInLog.length ? '<div>سجل محاولات الاشتراك (الأحدث آخرًا):<ol style="margin:4px 0;padding-inline-start:18px">' + pushDiagS.optInLog.map(function(line){ return '<li>' + esc(line) + '</li>'; }).join("") + '</ol></div>' : '') +
     (pushDiagS.regError ? '<div>آخر خطأ في التسجيل: <span dir="ltr">' + esc(pushDiagS.regError) + '</span></div>' : '') +
-    '</div>';
+    '</div>' : '');
   var btns = "";
   if (perm !== "granted") btns += '<button type="button" class="btn" onclick="enablePushS()">🔔 تفعيل إشعارات الدفع</button> ';
   else if (!pid && !LOCAL_DEMO) btns += '<button type="button" class="btn" onclick="retryPushDiagS()">🔁 إعادة محاولة الاشتراك</button> ';
-  btns += '<button type="button" class="ghost" onclick="refreshPushDiagS()">🔍 تحديث التشخيص</button>';
+  if (pushTechOpenS) btns += '<button type="button" class="ghost" onclick="refreshPushDiagS()">🔍 تحديث التشخيص</button>';
   return '<div class="card"><h3>🔔 إشعارات الدفع (والتطبيق مقفول)</h3>' + status + diag + '<div style="margin-top:10px">' + btns + '</div></div>';
 }
 function soundSettingsHtmlS(){
