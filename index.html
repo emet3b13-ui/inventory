@@ -4302,7 +4302,7 @@ var pushTargetAppliedS = false;
 var pushRemindersDoneS = false;
 /* تشخيص الدفع الحي — بيتملى من المحمّل والتسجيل وبيتعرض في قسم «إشعارات الدفع» في تبويب الشركة
    بنص الخطأ الحقيقي بدل الرسائل العامة، وحالة «مفعّلة» بتتقرر من وجود معرّف اشتراك فعلي فيه */
-var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", browserPush: "" };
+var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", browserPush: "", swBootError: "" };
 /* آخر محاولة اشتراك (optIn + خطوة إنشاء الاشتراك) متسجلة على الجهاز نفسه — بتفضل بعد قفل التطبيق
    وفتحه عشان التشخيص يميّز دايمًا بين «optIn لم يُستدعَ أصلًا» و«استُدعي وفشل/اكتمل» */
 var pushOptInLastS = null;
@@ -4312,7 +4312,7 @@ function recordOptInAttemptS(result, error){
   pushDiagS.optInLastAt = pushOptInLastS.at; pushDiagS.optInLastResult = result; pushDiagS.optInError = error || "";
   try { localStorage.setItem("inv-push-optin-last", JSON.stringify(pushOptInLastS)); } catch(e){}
 }
-var pushDiagBusyS = false;  /* فحص تشخيصي شغال دلوقتي */
+var pushDiagBusyS = 0;  /* رقم الفحص التشخيصي الجاري دلوقتي (0 = مفيش) — بيتقارن برقم آخر فحص بدأ فأي فحص قديم معلّق مبيجمّدش الأزرار */
 var pushDiagForS = "";      /* «شركة-عضو» اللي الفحص التلقائي اتعمل له — الفحص التلقائي مرة واحدة بس */
 /* مسار قاعدة التطبيق على أصله: مجلد الصفحة الحالية (/inventory/ على GitHub Pages) — لازم يتوصل
    للـ SDK صراحة (path + serviceWorkerParam.scope) لأنه بيحلّ عامل الخدمة ونطاقه على أصل الموقع بس */
@@ -4364,52 +4364,88 @@ async function initSdkS(OneSignal){
     }
     oneSignalS = OneSignal;
     pushInitPromiseS = null;
+    pushDiagS.sdk = "ready"; pushDiagS.sdkError = ""; /* التهيئة كمّلت — بنحدّث حالة التشخيص فورًا حتى لو محاولة عندنا كانت اتعلّمت مهلة قبل كده */
     return OneSignal;
   })();
   return pushInitPromiseS;
 }
-function loadOneSignalS(){
-  if (!pushAppIdS) return Promise.resolve(null);
-  if (oneSignalS) return Promise.resolve(oneSignalS);
-  if (pushSdkObjectS) { /* الـ SDK اتحمّل قبل كده في الصفحة دي — بنهيأ/نكمل على نسخته مباشرة من غير طابور مؤجل ولا إعادة تحميل سكربت (إعادة التحميل كانت بتعلّق المحاولة في «بتتحمّل…» للأبد) */
-    pushDiagS.sdk = "loading"; pushDiagS.sdkError = "";
-    return initSdkS(pushSdkObjectS).then(function(v){
-      pushDiagS.sdk = v ? "ready" : "failed";
-      if (v) { pushDiagS.playerId = v.User.PushSubscription.id || ""; pushDiagS.optedIn = !!v.User.PushSubscription.optedIn; }
-      return v;
-    });
-  }
-  if (oneSignalLoadingS) return oneSignalLoadingS;
-  pushDiagS.sdk = "loading";
-  pushDiagS.sdkError = ""; /* محاولة جديدة: بنمسح خطأ المحاولة اللي فاتت عشان التشخيص ميعرضش خطأ قديم (زي «already initialized») جنب «بتتحمّل…» كأنه لسه بيحصل */
-  oneSignalLoadingS = new Promise(function(resolve){
+function raceTimeoutS(p, ms){
+  return Promise.race([
+    Promise.resolve(p).then(function(v){ return { ok: true, v: v }; }, function(e){ return { ok: false, e: e }; }),
+    new Promise(function(r){ setTimeout(function(){ r({ timeout: true }); }, ms); })
+  ]);
+}
+var pushScriptPromiseS = null; /* وعد تحميل سكربت الـ SDK الجاري — منفصل عن التهيئة وله مهلة لوحده */
+/* تحميل سكربت الـ SDK لوحده (من غير التهيئة) بمهلة صريحة ١٠ ثوانٍ: بيتحلّ بنسخة الـ SDK أول ما
+   طابور OneSignalDeferred يسلّمها، وبيتحلّ بـ null عند انتهاء المهلة أو خطأ التحميل — وساعتها
+   وسم السكربت بيتمسح فالمحاولة الجاية بتعمل وسم جديد فعليًا وبتعيد التحميل من الصفر بدل انتظار
+   وسم معلّق للأبد. العطل اللي بيصلّحه: بعد مسح بيانات الموقع على جهاز حقيقي، طلب السكربت من
+   الـ CDN كان بيعلّق (لا بيكمل ولا بيرمي خطأ) والمحمّل القديم معندوش مهلة تحميل مستقلة، فحالة
+   «بتتحمّل…» كانت بتفضل على الشاشة للأبد من غير أي خطأ ظاهر ولا أي محاولة تانية ممكنة */
+function loadSdkScriptS(){
+  if (pushSdkObjectS) return Promise.resolve(pushSdkObjectS);
+  if (pushScriptPromiseS) return pushScriptPromiseS;
+  pushScriptPromiseS = new Promise(function(resolve){
     var settled = false;
-    function done(v){
+    var timer = null;
+    function settle(v){
       if (settled) return; settled = true;
-      pushDiagS.sdk = v ? "ready" : "failed";
-      if (v) { pushDiagS.playerId = v.User.PushSubscription.id || ""; pushDiagS.optedIn = !!v.User.PushSubscription.optedIn; }
-      oneSignalLoadingS = null; /* أي نتيجة بتفك الوعد المحفوظ عشان المحاولة الجاية تقدر تبدأ */
-      /* بنشيل وسم السكربت بس لو الـ SDK متحملش أصلًا (فشل شبكة/CDN) فإعادة إضافته مفيدة — أما لو
-         اتحمّل فنسخته محفوظة في pushSdkObjectS والمحاولة الجاية بتكمل عليها مباشرة، وإزالة الوسم
-         وإعادته كانت بتكسر مسار إعادة المحاولة وبتعلّقه في «بتتحمّل…» */
-      if (!v && !pushSdkObjectS) { var old = document.querySelector('script[src*="OneSignalSDK.page.js"]'); if (old && old.parentNode) old.parentNode.removeChild(old); }
+      if (timer) clearTimeout(timer);
+      pushScriptPromiseS = null;
       resolve(v);
     }
+    timer = setTimeout(function(){
+      pushDiagS.sdkError = "فشل تحميل مكتبة OneSignal — تحقق من الاتصال";
+      var old = document.querySelector('script[src*="OneSignalSDK.page.js"]');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      settle(null);
+    }, 10000);
     window.OneSignalDeferred = window.OneSignalDeferred || [];
-    window.OneSignalDeferred.push(async function(OneSignal){
-      pushSdkObjectS = OneSignal;
-      var v = await initSdkS(OneSignal);
-      done(v);
-    });
+    window.OneSignalDeferred.push(function(os){ pushSdkObjectS = os; settle(os); });
     if (!document.querySelector('script[src*="OneSignalSDK.page.js"]')) {
       var sc = document.createElement("script");
       sc.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
       sc.defer = true;
-      sc.onerror = function(){ if (!pushDiagS.sdkError) pushDiagS.sdkError = "تعذّر تحميل سكربت OneSignal من cdn.onesignal.com"; done(null); };
+      sc.onerror = function(){
+        if (!pushDiagS.sdkError) pushDiagS.sdkError = "تعذّر تحميل سكربت OneSignal من cdn.onesignal.com";
+        if (sc.parentNode) sc.parentNode.removeChild(sc);
+        settle(null);
+      };
       document.head.appendChild(sc);
     }
-    setTimeout(function(){ if (!oneSignalS && !pushDiagS.sdkError) pushDiagS.sdkError = "انتهت مهلة تهيئة OneSignal (٨ ثوانٍ) من غير ما تكمّل"; done(oneSignalS); }, 8000);
   });
+  return pushScriptPromiseS;
+}
+function loadOneSignalS(){
+  if (!pushAppIdS) return Promise.resolve(null);
+  if (oneSignalS) return Promise.resolve(oneSignalS);
+  if (oneSignalLoadingS) return oneSignalLoadingS;
+  pushDiagS.sdk = "loading";
+  pushDiagS.sdkError = ""; /* محاولة جديدة: بنمسح خطأ المحاولة اللي فاتت عشان التشخيص ميعرضش خطأ قديم جنب «بتتحمّل…» كأنه لسه بيحصل */
+  oneSignalLoadingS = (async function(){
+    try {
+      var os = pushSdkObjectS || await loadSdkScriptS();
+      if (!os) { pushDiagS.sdk = "failed"; return null; }
+      /* التهيئة نفسها بمهلة ١٠ ثوانٍ لوحدها: init معلّقة (الـ SDK بيستنى عامل خدمة مش بيكمّل
+         تفعيله مثلًا) كانت بترجع نفس الوعد المعلّق في كل محاولة تالية من غير أي مهلة، فالتشخيص
+         كله كان بيعلّق معاها و«بتتحمّل…» بتتلبّد على الشاشة. عند انتهاء مهلة التهيئة بنصفّر
+         وعد التهيئة ونسخة الـ SDK وبنشيل الوسم — فالمحاولة الجاية تحميل وتهيئة من الصفر فعلًا */
+      var raced = await raceTimeoutS(initSdkS(os), 10000);
+      if (raced.timeout) {
+        pushInitPromiseS = null; pushSdkObjectS = null;
+        var oldTag = document.querySelector('script[src*="OneSignalSDK.page.js"]');
+        if (oldTag && oldTag.parentNode) oldTag.parentNode.removeChild(oldTag);
+        pushDiagS.sdk = "failed";
+        pushDiagS.sdkError = "انتهت مهلة تهيئة OneSignal (١٠ ثوانٍ) من غير ما تكمّل";
+        return null;
+      }
+      var v = raced.ok ? raced.v : null;
+      pushDiagS.sdk = v ? "ready" : "failed";
+      if (v) { pushDiagS.playerId = v.User.PushSubscription.id || ""; pushDiagS.optedIn = !!v.User.PushSubscription.optedIn; }
+      return v;
+    } catch(e){ pushDiagS.sdk = "failed"; if (!pushDiagS.sdkError) pushDiagS.sdkError = (e && e.message) || String(e); return null; }
+    finally { oneSignalLoadingS = null; }
+  })();
   return oneSignalLoadingS;
 }
 /* تسجيل اشتراك الجهاز الحالي في push_subscriptions مرتبطًا بالعضو وشركته (upsert على الشركة+الاشتراك) */
@@ -4537,7 +4573,8 @@ async function maybeInitPushS(){
       /* الإذن ممنوح فالاشتراك نفسه (optIn) بيتنادى هنا كمان: المسار ده كان بيكتفي بالتسجيل لو
          المعرّف موجود أصلًا، فلو الاشتراك ناقص (وهو حال الجهاز الحقيقي) مفيش أي حاجة كانت
          بتكمله بعد الدخول أو استرجاع الجلسة — الاشتراك بيتم دلوقتي من الخلفية بهدوء */
-      if (await subscribeAndRegisterS(os)) pushSyncedForS = syncKey;
+      var subBg = await raceTimeoutS(subscribeAndRegisterS(os), 15000);
+      if (subBg.ok && subBg.v) pushSyncedForS = syncKey;
     } finally { pushSubscribingS = false; }
     return;
   }
@@ -4546,40 +4583,72 @@ async function maybeInitPushS(){
   var asked = false; try { asked = !!localStorage.getItem(k); } catch(e){}
   if (!asked) showPushPromptS();
 }
-/* فحص تشخيصي حي للدفع: بيجمع حالة عامل الخدمة على نطاق التطبيق + حالة الـ SDK + معرّف الاشتراك،
-   ولو الإذن ممنوح والاشتراك ناقص بيحاول يكمله (optIn + تسجيل) — نتيجته بتتعرض في قسم الإعدادات.
-   بيشتغل تلقائيًا مرة واحدة لكل (شركة × عضو) لما قسم الإعدادات يترسم، ويدويًا من أزرار القسم */
+/* فحص تشخيصي حي للدفع: بيجمع حالة عامل الخدمة على نطاق التطبيق (بـ getRegistration مستقلًا)
+   + حالة الـ SDK + معرّف الاشتراك، ولو الإذن ممنوح والاشتراك ناقص بيحاول يكمله (optIn + تسجيل)
+   — نتيجته بتتعرض في قسم الإعدادات. بيشتغل تلقائيًا مرة واحدة لكل (شركة × عضو) لما قسم
+   الإعدادات يترسم، ويدويًا من أزرار القسم. كل خطوة فيه بمهلة (raceTimeoutS) والفحص بيخلّص
+   دايمًا وبيرسم نتيجته: مفيش await بيعلّق للأبد ولا علم انشغال بيتلبّد ويجمّد الأزرار (وهو
+   اللي كان بيخلي «تحديث التشخيص» يعرض لقطة أول رسم للأبد مهما اتداس) */
+var pushDiagRunSeqS = 0; /* رقم آخر فحص بدأ — الفحص الأحدث بس هو اللي بيفك الانشغال وبيرسم */
+async function collectSwDiagS(){
+  pushDiagS.base = pushBasePathS();
+  if (!("serviceWorker" in navigator)) { pushDiagS.sw = "المتصفح لا يدعم عمال الخدمة"; pushDiagS.browserPush = "—"; return; }
+  var scopeUrl = window.location.origin + pushDiagS.base;
+  var got = await raceTimeoutS(navigator.serviceWorker.getRegistration(scopeUrl), 5000);
+  if (got.timeout) { pushDiagS.sw = "تعذّر الفحص: انتهت مهلة فحص عامل الخدمة (٥ ثوانٍ)"; pushDiagS.browserPush = "—"; return; }
+  if (!got.ok) { pushDiagS.sw = "تعذّر الفحص: " + ((got.e && got.e.message) || String(got.e)); pushDiagS.browserPush = "—"; return; }
+  var reg = got.v;
+  if (!reg) {
+    /* مش مسجّل على نطاق التطبيق: بنسجّله فعليًا دلوقتي (نفس تسجيل كل فتح) وبنعرض نتيجته بنصها */
+    var made = await raceTimeoutS(navigator.serviceWorker.register("sw.js"), 5000);
+    if (made.timeout) { pushDiagS.sw = "فشل تسجيل عامل الخدمة: " + (pushDiagS.swBootError || "انتهت مهلة التسجيل (٥ ثوانٍ)"); pushDiagS.browserPush = "—"; return; }
+    if (!made.ok) { pushDiagS.sw = "فشل تسجيل عامل الخدمة: " + ((made.e && made.e.message) || String(made.e)); pushDiagS.browserPush = "—"; return; }
+    reg = made.v;
+  }
+  var w = reg.active || reg.waiting || reg.installing;
+  pushDiagS.sw = (w ? (String(w.scriptURL).split("/").pop() || "sw.js") + " (" + w.state + ")" : "مسجّل — لسه بيجهز") + " · " + reg.scope;
+  /* اشتراك المتصفح نفسه (PushManager) موجود ولا لأ: بيفرّق بين فشل إنشاء اشتراك المتصفح
+     وفشل إنشاء الاشتراك على سيرفر OneSignal لو optIn اكتمل من غير معرّف */
+  pushDiagS.browserPush = "—";
+  if (reg.pushManager) {
+    var bs = await raceTimeoutS(reg.pushManager.getSubscription(), 3000);
+    pushDiagS.browserPush = (bs.timeout || !bs.ok) ? "تعذّر الفحص" : (bs.v ? "موجود" : "مش موجود");
+  }
+}
 async function runPushDiagS(force){
   if (pushDiagBusyS) return;
-  pushDiagBusyS = true;
+  var myRun = ++pushDiagRunSeqS;
+  pushDiagBusyS = myRun;
   try {
-    pushDiagS.base = pushBasePathS();
-    if ("serviceWorker" in navigator) {
-      try {
-        var regs = await navigator.serviceWorker.getRegistrations();
-        var mine = null;
-        for (var i = 0; i < regs.length; i++) { if (regs[i].scope === window.location.origin + pushDiagS.base) mine = regs[i]; }
-        var w = mine && (mine.active || mine.waiting || mine.installing);
-        pushDiagS.sw = mine ? ((w ? (String(w.scriptURL).split("/").pop() || "sw.js") + " (" + w.state + ")" : "مسجّل — لسه بيجهز") + " · " + mine.scope) : "مش مسجّل على نطاق التطبيق";
-        /* اشتراك المتصفح نفسه (PushManager) موجود ولا لأ: بيفرّق بين فشل إنشاء اشتراك المتصفح
-           وفشل إنشاء الاشتراك على سيرفر OneSignal لو optIn اكتمل من غير معرّف */
-        pushDiagS.browserPush = "—";
-        if (mine && mine.pushManager) { try { var bsub = await mine.pushManager.getSubscription(); pushDiagS.browserPush = bsub ? "موجود" : "مش موجود"; } catch(e){ pushDiagS.browserPush = "تعذّر الفحص"; } }
-      } catch(e){ pushDiagS.sw = "تعذّر الفحص: " + ((e && e.message) || String(e)); }
-    } else pushDiagS.sw = "المتصفح لا يدعم عمال الخدمة";
+    await collectSwDiagS();
     if (pushAppIdS && !LOCAL_DEMO && me && S) {
       var os = await loadOneSignalS();
       if (os) {
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          if (await subscribeAndRegisterS(os, !!force)) pushSyncedForS = S.company.id + "-" + me.id;
+          var sub = await raceTimeoutS(subscribeAndRegisterS(os, !!force), 15000);
+          if (sub.ok && sub.v) pushSyncedForS = S.company.id + "-" + me.id;
         }
         pushDiagS.playerId = os.User.PushSubscription.id || "";
         pushDiagS.optedIn = !!os.User.PushSubscription.optedIn;
       }
     }
   } catch(e){ /* التشخيص نفسه مبيكسرش حاجة — اللي اتجمع بيظهر زي ما هو */ }
-  pushDiagBusyS = false;
-  if (S && tab === "company") render();
+  if (pushDiagBusyS === myRun) pushDiagBusyS = 0;
+  if (S && tab === "company" && myRun === pushDiagRunSeqS) render();
+}
+/* زرار «تحديث التشخيص»: قراءة حية جديدة للحالة زي ما هي دلوقتي (عامل الخدمة من
+   getRegistration + اشتراك المتصفح + حالة الـ SDK ومعرّف الاشتراك الحاليين) من غير محاولة
+   اشتراك جديدة — وبتتجاوز أي فحص قديم لسه شغال بدل ما تستناه أو تعرض لقطته القديمة */
+async function refreshPushDiagS(){
+  pushDiagBusyS = 0; /* أي فحص قديم معلّق بيتلغي دوره — الفحص ده هو الأحدث وهو اللي هيرسم */
+  var myRun = ++pushDiagRunSeqS;
+  pushDiagBusyS = myRun;
+  try {
+    await collectSwDiagS();
+    if (oneSignalS) { pushDiagS.sdk = "ready"; pushDiagS.sdkError = ""; pushDiagS.playerId = oneSignalS.User.PushSubscription.id || ""; pushDiagS.optedIn = !!oneSignalS.User.PushSubscription.optedIn; }
+  } catch(e){ /* اللي اتجمع بيظهر زي ما هو */ }
+  if (pushDiagBusyS === myRun) pushDiagBusyS = 0;
+  if (S && tab === "company" && myRun === pushDiagRunSeqS) render();
 }
 /* زرار «إعادة محاولة الاشتراك» في قسم الإعدادات: force — بيتجاوز كل الأعلام وبيستدعي optIn
    وخطوة إنشاء الاشتراك فعليًا مهما كانت الحالة المحفوظة، ونتيجة المحاولة بتتسجل في التشخيص */
@@ -9320,7 +9389,7 @@ function pushSettingsHtmlS(){
   var btns = "";
   if (perm !== "granted") btns += '<button type="button" class="btn" onclick="enablePushS()">🔔 تفعيل إشعارات الدفع</button> ';
   else if (!pid && !LOCAL_DEMO) btns += '<button type="button" class="btn" onclick="retryPushDiagS()">🔁 إعادة محاولة الاشتراك</button> ';
-  btns += '<button type="button" class="ghost" onclick="retryPushDiagS()">🔍 تحديث التشخيص</button>';
+  btns += '<button type="button" class="ghost" onclick="refreshPushDiagS()">🔍 تحديث التشخيص</button>';
   return '<div class="card"><h3>🔔 إشعارات الدفع (والتطبيق مقفول)</h3>' + status + diag + '<div style="margin-top:10px">' + btns + '</div></div>';
 }
 function soundSettingsHtmlS(){
@@ -13415,7 +13484,7 @@ async function boot(){
   }
   renderGate("");
 }
-if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").catch(function(){}); } catch(e){} }
+if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").then(function(){}, function(e){ pushDiagS.swBootError = (e && e.message) || String(e); }); } catch(e){ pushDiagS.swBootError = (e && e.message) || String(e); } }
 window.addEventListener("online", function(){ onlineNow = true; if (S) { render(); if (queue.length) flushQueue(); } });
 window.addEventListener("offline", function(){ onlineNow = false; if (S) render(); });
 /* تتبّع التثبيت (V32): الفتح من أيقونة الشاشة الرئيسية (وضع standalone) معناه إن التطبيق مثبّت على الجهاز ده — بنسجل التثبيت مرة واحدة (آيفون خصوصًا، لأنه لا يطلق حدث appinstalled) */
