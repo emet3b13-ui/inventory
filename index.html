@@ -4302,7 +4302,7 @@ var pushTargetAppliedS = false;
 var pushRemindersDoneS = false;
 /* تشخيص الدفع الحي — بيتملى من المحمّل والتسجيل وبيتعرض في قسم «إشعارات الدفع» في تبويب الشركة
    بنص الخطأ الحقيقي بدل الرسائل العامة، وحالة «مفعّلة» بتتقرر من وجود معرّف اشتراك فعلي فيه */
-var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", optInStep: "", optInLog: [], browserPush: "", swBootError: "" };
+var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", optInStep: "", optInLog: [], browserPush: "", nativePush: "", swBootError: "" };
 /* سجل محاولات الاشتراك (optIn + خطوة إنشاء الاشتراك) على الجهاز نفسه — بيتحفظ في localStorage
    وبيفضل بعد قفل التطبيق وفتحه. كل محاولة بتتسجل من لحظة بدايتها (وقت البدء + الخطوة الحالية)
    قبل أي خطوة تانية، وخطواتها بتتحدّث وهي شغّالة، فالتشخيص يميّز دايمًا بين «optIn لم يُستدعَ
@@ -4310,7 +4310,7 @@ var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regErr
    في آخر المحاولة بس، فأي تعليقة جوه الـ SDK كانت بتمسح أثر المحاولة كلها */
 var optInAttemptAtS = ""; /* وقت بدء المحاولة الجارية — خطواتها بتتحدّث من غير ما وقت البدء يتغيّر */
 function persistOptInRecordS(){
-  try { localStorage.setItem("inv-push-optin-last", JSON.stringify({ at: pushDiagS.optInLastAt, result: pushDiagS.optInLastResult, error: pushDiagS.optInError, step: pushDiagS.optInStep, log: pushDiagS.optInLog })); } catch(e){}
+  try { localStorage.setItem("inv-push-optin-last", JSON.stringify({ at: pushDiagS.optInLastAt, result: pushDiagS.optInLastResult, error: pushDiagS.optInError, step: pushDiagS.optInStep, log: pushDiagS.optInLog, native: pushDiagS.nativePush })); } catch(e){}
 }
 function pushOptInLogS(line){
   pushDiagS.optInLog = pushDiagS.optInLog.slice(-7).concat([new Date().toLocaleTimeString("ar-EG") + " — " + line]);
@@ -4342,7 +4342,7 @@ function recordOptInAttemptS(result, error){
   pushOptInLogS(error ? ("انتهت بخطأ: " + error) : ("انتهت: " + result));
   persistOptInRecordS();
 }
-try { var rawOptInLastS = localStorage.getItem("inv-push-optin-last"); if (rawOptInLastS) { var pushOptInLastS = JSON.parse(rawOptInLastS); if (pushOptInLastS) { pushDiagS.optInLastAt = pushOptInLastS.at || ""; pushDiagS.optInLastResult = pushOptInLastS.result || ""; if (pushOptInLastS.error) pushDiagS.optInError = pushOptInLastS.error; pushDiagS.optInStep = pushOptInLastS.step || ""; if (Array.isArray(pushOptInLastS.log)) pushDiagS.optInLog = pushOptInLastS.log.filter(function(x){ return typeof x === "string"; }).slice(-8);
+try { var rawOptInLastS = localStorage.getItem("inv-push-optin-last"); if (rawOptInLastS) { var pushOptInLastS = JSON.parse(rawOptInLastS); if (pushOptInLastS) { pushDiagS.optInLastAt = pushOptInLastS.at || ""; pushDiagS.optInLastResult = pushOptInLastS.result || ""; if (pushOptInLastS.error) pushDiagS.optInError = pushOptInLastS.error; pushDiagS.optInStep = pushOptInLastS.step || ""; pushDiagS.nativePush = pushOptInLastS.native || ""; if (Array.isArray(pushOptInLastS.log)) pushDiagS.optInLog = pushOptInLastS.log.filter(function(x){ return typeof x === "string"; }).slice(-8);
   /* محاولة اتسجلت «جارية» في جلسة فاتت والتطبيق اتقفل قبل ما تكمّل: بنقفلها كمحاولة توقّفت
      عشان التشخيص ميفضلش يقول «جارية» للأبد — وسجل الخطوات بيقول إنها بدأت ومكملتش */
   if (pushDiagS.optInLastResult === "جارية") { pushDiagS.optInLastResult = "توقّفت — التطبيق اتقفل أو الصفحة اتحدّثت قبل ما المحاولة تكمّل"; pushDiagS.optInStep = ""; persistOptInRecordS(); } } } } catch(e){}
@@ -4497,6 +4497,53 @@ async function registerPushS(){
     return true;
   } catch(e){ pushDiagS.regError = (e && e.message) || String(e); return false; }
 }
+/* مفاتيح VAPID العامة بتاعة تطبيق OneSignal ده — مفاتيح علنية (زي الـ App ID بالظبط) مش أسرار:
+   اتجابت من إعداد التطبيق العلني اللي الـ SDK نفسه بيجلبه من غير أي مفتاح سرّي
+   (api.onesignal.com/sync/<appId>/web — الحقلين config.vapid_public_key و
+   config.onesignal_vapid_public_key). اختيار المفتاح بيطابق اختيار الـ SDK نفسه في دالة So():
+   فايرفوكس بياخد مفتاح OneSignal المشترك، وأي متصفح تاني (وكروم أندرويد منهم) بياخد مفتاح
+   التطبيق نفسه. الاشتراك الأصلي لازم يتعمل بنفس المفتاح اللي الـ SDK بيستخدمه عشان يقدر
+   يتبنّى الاشتراك ويكمّل تسجيله عنده بدل ما يرفضه لاختلاف المفتاح */
+var PUSH_VAPID_KEY_APP_S = "BH1JSbnngp-ABRXsGJRr3KXBHsyB9S4VD3toqMeOStpdBoVdTcOll-UmW0bFis-8VWJfRMH_ppp2DCnbPwcdNmY";
+var PUSH_VAPID_KEY_ONESIGNAL_S = "BMzCIzYqtgz2Bx7S6aPVK6lDWets7kGm-pgo2H4RixFikUaNIoPqjPBBOEWMAfeFjuT9mAvbe-lckGi6vvNEiW0";
+function vapidKeyBytesS(b64){
+  var pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  var raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  var bytes = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+/* محاولة الاشتراك الأصلي مباشرة من المتصفح (الإصلاح الثامن): navigator.serviceWorker.ready ثم
+   reg.pushManager.subscribe بمفتاح VAPID بتاع التطبيق — متجاوزة غلاف OneSignal كله، وبمهلة
+   خاصة بها (١٥ ثانية) ونتيجتها بتتسجل بنصها في pushDiagS.nativePush وبتتعرض في سطر مستقل في
+   التشخيص. الغرض تشخيصي وعلاجي معًا: لو الأصلي علّق أو فشل برضه فالمشكلة في خدمة دفع
+   المتصفح/الجهاز نفسه مش في الـ SDK، ولو نجح فالتعليقة جوه غلاف OneSignal وساعتها بنكمّل
+   تسجيل OneSignal من الاشتراك الأصلي ده (optIn + انتظار المعرّف) بدل الاعتماد على
+   requestPermission المعلّقة. بترجع { ok, sub } — sub هو اشتراك المتصفح نفسه عند النجاح */
+async function nativeSubscribeS(){
+  var at = new Date().toLocaleTimeString("ar-EG");
+  function done(ok, sub, text){
+    pushDiagS.nativePush = at + " — " + text;
+    pushOptInLogS("الاشتراك الأصلي: " + text);
+    persistOptInRecordS();
+    return { ok: ok, sub: sub || null };
+  }
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return done(false, null, "المتصفح لا يدعم PushManager أصلًا — مفيش محاولة أصلية ممكنة");
+  var readyR = await raceTimeoutS(navigator.serviceWorker.ready, 8000);
+  if (readyR.timeout) return done(false, null, "انتهت مهلة انتظار جاهزية عامل الخدمة (serviceWorker.ready) (٨ ثوانٍ) — العامل مردش");
+  if (!readyR.ok) return done(false, null, "خطأ في serviceWorker.ready: " + ((readyR.e && readyR.e.message) || String(readyR.e)));
+  var reg = readyR.v;
+  if (!reg || !reg.pushManager) return done(false, null, "عامل الخدمة الجاهز معندوش pushManager — مفيش محاولة أصلية ممكنة");
+  var exR = await raceTimeoutS(reg.pushManager.getSubscription(), 5000);
+  if (exR.timeout) return done(false, null, "انتهت مهلة فحص اشتراك المتصفح الموجود (getSubscription) (٥ ثوانٍ)");
+  if (!exR.ok) return done(false, null, "خطأ في فحص اشتراك المتصفح الموجود: " + ((exR.e && exR.e.message) || String(exR.e)));
+  if (exR.v) return done(true, exR.v, "نجحت — كان فيه اشتراك متصفح موجود أصلًا على عامل الخدمة (endpoint: " + exR.v.endpoint + ")");
+  var keyB64 = /firefox/i.test(navigator.userAgent || "") ? PUSH_VAPID_KEY_ONESIGNAL_S : PUSH_VAPID_KEY_APP_S;
+  var subR = await raceTimeoutS(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKeyBytesS(keyB64) }), 15000);
+  if (subR.timeout) return done(false, null, "انتهت مهلة الاشتراك الأصلي (pushManager.subscribe) (١٥ ثانية) — خدمة دفع المتصفح/الجهاز مردتش");
+  if (!subR.ok) return done(false, null, "فشل الاشتراك الأصلي (pushManager.subscribe): " + ((subR.e && subR.e.message) || String(subR.e)));
+  return done(true, subR.v, "نجحت — اتعمل اشتراك متصفح أصلي جديد (endpoint: " + (subR.v && subR.v.endpoint ? subR.v.endpoint : "؟") + ")");
+}
 /* الاشتراك الفعلي بعد التهيئة — بيتنادى من كل المسارات (كارت التفعيل، خلفية الدخول الجديد أو
    الجلسة المسترجعة، وفحص/إعادة محاولة الإعدادات). كل محاولة بتتسجل (وقتها ونتيجتها وخطؤها بنصه)
    في recordOptInAttemptS عشان التشخيص يميّز «لم يُستدعَ» من «استُدعي وفشل» من «اكتمل».
@@ -4515,7 +4562,12 @@ async function registerPushS(){
    بس، فأي تعليقة جوه optIn()/requestPermission() (نداءات للـ SDK ممكن متردش أصلًا) كانت بتخلي
    المحاولة كلها متسيبش أي أثر والتشخيص يفضل يقول «لم يُستدعَ optIn بعد» رغم إن الزرار اتداس
    والمحاولة بدأت فعلًا. وكل خطوة دلوقتي بمهلة ١٢ ثانية لوحدها فالتعليقة بتتحول لخطأ مهلة
-   متسجل بنصه بدل صمت للأبد */
+   متسجل بنصه بدل صمت للأبد.
+   (٣) الإصلاح الثامن: على الجهاز الحقيقي requestPermission() نفسها علّقت للأبد رغم جاهزية
+   كل حاجة، فخطوة الإنشاء بقت تتبدى بمحاولة الاشتراك الأصلي من المتصفح مباشرة
+   (nativeSubscribeS — pushManager.subscribe بمفتاح VAPID بتاع التطبيق، بمهلتها ونتيجتها
+   المستقلة في التشخيص): نجاحها بيكمّل تسجيل OneSignal من الاشتراك الأصلي (optIn تبنّي +
+   انتظار المعرّف)، وفشلها أو تعليقها بيرجّع لخطوة requestPermission الأصلية زي ما هي */
 async function subscribeAndRegisterS(os, force){
   beginOptInAttempt(force ? "زرار «إعادة محاولة الاشتراك» — جارٍ تنفيذ المحاولة" : "محاولة اشتراك — جارٍ التنفيذ");
   var err = "";
@@ -4530,11 +4582,34 @@ async function subscribeAndRegisterS(os, force){
       else called.push("optIn");
     }
     if (!err && (force || !os.User.PushSubscription.id)) {
-      noteOptInStepS("جارٍ استدعاء Notifications.requestPermission() لإنشاء الاشتراك…");
-      var rPerm = await raceTimeoutS(os.Notifications.requestPermission(), 12000);
-      if (rPerm.timeout) err = "انتهت مهلة requestPermission() (١٢ ثانية) — الـ SDK مردش";
-      else if (!rPerm.ok) throw rPerm.e;
-      else { rpResult = rPerm.v; called.push("requestPermission"); }
+      /* الإصلاح الثامن: خطوة الإنشاء بتتبدى بالاشتراك الأصلي من المتصفح مباشرة قبل غلاف
+         OneSignal — requestPermission() نفسها علّقت للأبد على الجهاز الحقيقي رغم جاهزية
+         المكتبة والعامل والإذن (محاولتان انتهتا بمهلة ١٢ ثانية وثالثة عالقة في نفس الخطوة)،
+         فالأصلي بيفرّق بين تعليقة خدمة دفع المتصفح وتعليقة الـ SDK، ولو نجح بنكمّل تسجيل
+         OneSignal منه هو بدل المعلّقة. ولو الأصلي فشل أو علّق برضه بنرجع لخطوة الـ SDK
+         الأصلية زي ما هي — مفيش مسار قديم اتشال */
+      noteOptInStepS("جارٍ محاولة الاشتراك الأصلي من المتصفح مباشرة (pushManager.subscribe)…");
+      var nat = await nativeSubscribeS();
+      var osCompleted = false;
+      if (nat.ok) {
+        called.push("nativeSubscribe");
+        noteOptInStepS("الاشتراك الأصلي نجح — جارٍ إكمال تسجيل OneSignal من الاشتراك الأصلي…");
+        /* إكمال تسجيل OneSignal من الاشتراك الأصلي: optIn بيخلي الـ SDK يتبنّى اشتراك
+           المتصفح الموجود بنفس مفتاح VAPID ويسجّله عنده (ينشئ المعرّف)، وبعده انتظار قصير
+           للمعرّف لأنه ممكن يجهز بعد لحظات من التبنّي — من غير أي اعتماد على
+           requestPermission المعلّقة */
+        var rAdopt = await raceTimeoutS(os.User.PushSubscription.optIn(), 12000);
+        if (rAdopt.ok) called.push("optIn(تبنّي الأصلي)");
+        for (var p = 0; p < 8 && !os.User.PushSubscription.id; p++) { await new Promise(function(r){ setTimeout(r, 700); }); }
+        osCompleted = !!os.User.PushSubscription.id;
+      }
+      if (!osCompleted) {
+        noteOptInStepS("جارٍ استدعاء Notifications.requestPermission() لإنشاء الاشتراك…");
+        var rPerm = await raceTimeoutS(os.Notifications.requestPermission(), 12000);
+        if (rPerm.timeout) err = "انتهت مهلة requestPermission() (١٢ ثانية) — الـ SDK مردش";
+        else if (!rPerm.ok) throw rPerm.e;
+        else { rpResult = rPerm.v; called.push("requestPermission"); }
+      }
     }
   } catch(e){ err = (e && e.message) || String(e); }
   pushDiagS.playerId = os.User.PushSubscription.id || "";
@@ -9444,6 +9519,9 @@ function pushSettingsHtmlS(){
     '<div>مسار تشغيل التطبيق: <b dir="ltr">' + esc(pushDiagS.base || pushBasePathS()) + '</b></div>' +
     '<div>معرّف الاشتراك: <b dir="ltr">' + esc(pid || "— لسه مفيش اشتراك") + '</b></div>' +
     '<div>اشتراك المتصفح (PushManager): <b>' + esc(pushDiagS.browserPush || "—") + '</b></div>' +
+    /* سطر المحاولة الأصلية مستقل دايمًا (الإصلاح الثامن): نتيجتها بنصها (نجاح/مهلة/خطأ) منفصلة
+       عن نتيجة غلاف OneSignal — هي اللي بتفرّق بين تعليقة خدمة دفع المتصفح وتعليقة الـ SDK */
+    '<div>محاولة الاشتراك الأصلي (pushManager.subscribe مباشرة): <b>' + esc(pushDiagS.nativePush || "— لسه مفيش محاولة أصلية") + '</b></div>' +
     /* سطر المحاولة وسطر الخطأ بيظهروا دايمًا: التشخيص لازم يميّز «optIn لم يُستدعَ أصلًا» من
        «استُدعي وفشل» من «استُدعي واكتمل» — غياب السطر نفسه كان بيخفي الحالة الأولى خالص */
     '<div>آخر محاولة optIn: <b>' + (pushDiagS.optInLastAt ? esc(pushDiagS.optInLastAt) + " — " + (pushDiagS.optInLastResult === "جارية" ? "جارية دلوقتي" : esc(pushDiagS.optInLastResult)) : "— لم يُستدعَ optIn بعد") + '</b></div>' +
