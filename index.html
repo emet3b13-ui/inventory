@@ -4302,7 +4302,7 @@ var pushTargetAppliedS = false;
 var pushRemindersDoneS = false;
 /* تشخيص الدفع الحي — بيتملى من المحمّل والتسجيل وبيتعرض في قسم «إشعارات الدفع» في تبويب الشركة
    بنص الخطأ الحقيقي بدل الرسائل العامة، وحالة «مفعّلة» بتتقرر من وجود معرّف اشتراك فعلي فيه */
-var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", optInStep: "", optInLog: [], browserPush: "", nativePush: "", swBootError: "" };
+var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", swAll: "", base: "", optInLastAt: "", optInLastResult: "", optInStep: "", optInLog: [], browserPush: "", nativePush: "", swBootError: "" };
 /* سجل محاولات الاشتراك (optIn + خطوة إنشاء الاشتراك) على الجهاز نفسه — بيتحفظ في localStorage
    وبيفضل بعد قفل التطبيق وفتحه. كل محاولة بتتسجل من لحظة بدايتها (وقت البدء + الخطوة الحالية)
    قبل أي خطوة تانية، وخطواتها بتتحدّث وهي شغّالة، فالتشخيص يميّز دايمًا بين «optIn لم يُستدعَ
@@ -4349,8 +4349,8 @@ try { var rawOptInLastS = localStorage.getItem("inv-push-optin-last"); if (rawOp
 var pushTechOpenS = false;  /* التفاصيل الفنية في قسم إشعارات الدفع مطوية افتراضيًا — بتتفتح بضغطة على «التفاصيل الفنية» بس */
 var pushDiagBusyS = 0;  /* رقم الفحص التشخيصي الجاري دلوقتي (0 = مفيش) — بيتقارن برقم آخر فحص بدأ فأي فحص قديم معلّق مبيجمّدش الأزرار */
 var pushDiagForS = "";      /* «شركة-عضو» اللي الفحص التلقائي اتعمل له — الفحص التلقائي مرة واحدة بس */
-/* مسار قاعدة التطبيق على أصله: مجلد الصفحة الحالية (/inventory/ على GitHub Pages) — لازم يتوصل
-   للـ SDK صراحة (path + serviceWorkerParam.scope) لأنه بيحلّ عامل الخدمة ونطاقه على أصل الموقع بس */
+/* مسار قاعدة التطبيق على أصله: مجلد الصفحة الحالية (/inventory/ على GitHub Pages) — بيُستخدم في
+   فحص عامل الخدمة والتشخيص بس؛ مش بيتبعت للـ SDK في init (Typical Site بياخد إعداد العامل من اللوحة) */
 function pushBasePathS(){
   try { var p = window.location.pathname || "/"; return p.slice(0, p.lastIndexOf("/") + 1) || "/"; } catch(e){ return "/"; }
 }
@@ -4368,38 +4368,34 @@ async function fetchPushConfigS(){
 }
 var pushSdkObjectS = null;  /* نسخة الـ SDK نفسها أول ما تتحمّل في الصفحة — بتفضل محفوظة حتى لو محاولة التهيئة اتعلّمت فشلًا عندنا، فالمحاولة الجاية بتكمل عليها مباشرة */
 var pushInitPromiseS = null; /* وعد التهيئة الجاري على النسخة المتحمّلة — بيمنع init مكررة ومتوازية على نفس النسخة */
-/* تهيئة الـ SDK على نسخة متحمّلة بالفعل — و«SDK already initialized» هنا حالة نجاح مش خطأ:
-   معناها إن محاولة سابقة كمّلت التهيئة جوه الـ SDK نفسه وبعدين محاولتنا اتعلّمت فشلًا عندنا
-   (مهلة التحميل فكّت الوعد والوسم اتشال مثلًا)، فإعادة init بتترفض بالرسالة دي. المسار القديم كان
-   بيعاملها كفشل نهائي فبيقف قبل optIn للأبد — رغم إن الـ SDK مهيأ وجاهز — ومفيش اشتراك بيتم أبدًا.
-   دلوقتي بنكمل على النسخة المهيأة لحد optIn بدل إعادة التهيئة أو التوقف */
+var pushInitDoneS = false; /* اكتمال التهيئة فعليًا: بيبقى true بس لما وعد init نفسه يتحلّ من غير خطأ — التشخيص بيحط «جاهزة» على الأساس ده بس، مش لمجرد إن نسخة الـ SDK اتحمّلت أو اتخزّنت */
+/* تهيئة الـ SDK على نسخة متحمّلة بالفعل. قاعدتين ثابتتين هنا:
+   (١) مفيش path ولا serviceWorkerPath ولا serviceWorkerParam في استدعاء init خالص: التطبيق
+   مسجّل Typical Site عند OneSignal، وفي النوع ده المكتبة بتتجاهل القيم دي وبتاخد إعداد عامل
+   الخدمة من لوحة OneSignal نفسها (المسار والاسم والنطاق المضبوطين هناك) — تمريرها هنا كان
+   بيدّي انطباعًا كاذبًا إن الكود هو اللي بيتحكم في المسار وهو مش بيتحكم في حاجة.
+   (٢) خطأ «SDK already initialized» مش نجاح أبدًا: معناه إن تهيئة بدأت جوه الـ SDK ومكمّلتش،
+   فأي خطأ من init (هو أو غيره) بيتسجّل بنصه وبيفشل المحاولة — مفيش oneSignalS ومفيش
+   sdk = ready. «جاهزة» بتتحط بس لما وعد init يتحلّ فعلًا (pushInitDoneS) */
 async function initSdkS(OneSignal){
   if (oneSignalS) return oneSignalS;
   if (pushInitPromiseS) return pushInitPromiseS;
   pushInitPromiseS = (async function(){
     try {
-      /* المسار الفرعي لازم يتوصل صراحة (path + serviceWorkerParam.scope): الـ SDK بيحلّ عامل الخدمة
-         ونطاقه على أصل الموقع بس افتراضيًا (worker «OneSignalSDKWorker.js» ونطاق «/»)، فعلى الموقع
-         الحي الشغال من /inventory/ كان بيحاول يسجّل عاملًا من جذر الدومين — ملف مش موجود هناك
-         (الملف تحت /inventory/) ونطاق أوسع من مسار التطبيق — فتسجيل العامل بيرفض والاشتراك بيتلغي
-         بصمت جوه الـ SDK (optIn بيعدّي من غير اشتراك) ومفيش أي player بيتسجل رغم إن الإذن ممنوح.
-         بالمسار الصح الـ SDK بيلاقي عامل التطبيق نفسه (sw.js اللي بيستورد عامل OneSignal) مسجّلًا
-         على نطاق التطبيق وبيشترك من خلاله — وده سبب إن الفحص بالمحاكاة (أصل من الجذر + SDK وهمي)
-         كان بينجح والجهاز الحقيقي لأ */
-      var base = pushBasePathS();
       /* autoResubscribe: true صراحة: الـ SDK بيبني الإعداد النهائي من إعدادات التطبيق على سيرفر
          OneSignal لو الخيار ده مش مكتوب هنا — ولو هو مقفول هناك، تهيئة الـ SDK مش بتشغّل خطوة
          إنشاء الاشتراك أبدًا لجهاز إذنه ممنوح أصلًا. كتابته هنا بتخلي كل تهيئة (إذن ممنوح ومش
          opted out) تشغّل خطوة الاشتراك الحقيقية جوه الـ SDK نفسه */
-      await OneSignal.init({ appId: pushAppIdS, path: base, serviceWorkerPath: "sw.js", serviceWorkerParam: { scope: base }, notifyButton: { enable: false }, autoResubscribe: true });
+      await OneSignal.init({ appId: pushAppIdS, notifyButton: { enable: false }, autoResubscribe: true });
     } catch(e) {
-      var msg = (e && e.message) || String(e);
-      if (!/already initialized/i.test(msg)) { pushDiagS.sdkError = msg; pushInitPromiseS = null; return null; }
-      /* already initialized: الـ SDK مهيأ بالفعل — بنكمل على النسخة المهيأة زي ما هي */
+      /* أي خطأ من init — بما فيه «already initialized» — فشل تهيئة مش نجاح: بيتسجّل بنصه
+         وبنصفّر وعد التهيئة، ومفيش نسخة بتتخزّن ولا حالة «جاهزة» بتتحط */
+      pushDiagS.sdkError = (e && e.message) || String(e); pushInitPromiseS = null; return null;
     }
     oneSignalS = OneSignal;
+    pushInitDoneS = true;
     pushInitPromiseS = null;
-    pushDiagS.sdk = "ready"; pushDiagS.sdkError = ""; /* التهيئة كمّلت — بنحدّث حالة التشخيص فورًا حتى لو محاولة عندنا كانت اتعلّمت مهلة قبل كده */
+    pushDiagS.sdk = "ready"; pushDiagS.sdkError = ""; /* وعد التهيئة اتحلّ فعلًا — بنحدّث حالة التشخيص فورًا حتى لو محاولة عندنا كانت اتعلّمت مهلة قبل كده */
     return OneSignal;
   })();
   return pushInitPromiseS;
@@ -4720,7 +4716,22 @@ async function maybeInitPushS(){
 var pushDiagRunSeqS = 0; /* رقم آخر فحص بدأ — الفحص الأحدث بس هو اللي بيفك الانشغال وبيرسم */
 async function collectSwDiagS(){
   pushDiagS.base = pushBasePathS();
-  if (!("serviceWorker" in navigator)) { pushDiagS.sw = "المتصفح لا يدعم عمال الخدمة"; pushDiagS.browserPush = "—"; return; }
+  if (!("serviceWorker" in navigator)) { pushDiagS.sw = "المتصفح لا يدعم عمال الخدمة"; pushDiagS.swAll = "—"; pushDiagS.browserPush = "—"; return; }
+  /* كل عمال الخدمة المسجّلين على الأصل كله (getRegistrations) مش نطاق التطبيق بس: فحص
+     getRegistration اللي تحت بيبص على نطاق التطبيق لوحده، فتسجيل تاني على نطاق مختلف (على جذر
+     الدومين مثلًا) كان بيبقى مش باين خالص رغم إنه هو اللي الـ SDK بيحاول يشتغل عليه. هنا كل
+     تسجيل بيظهر بنطاقه واسم عامل كل حالة فيه وحالتها (active/waiting/installing) */
+  var allR = await raceTimeoutS(navigator.serviceWorker.getRegistrations(), 5000);
+  if (allR.timeout) pushDiagS.swAll = "تعذّر الفحص: انتهت مهلة فحص كل عمال الخدمة (٥ ثوانٍ)";
+  else if (!allR.ok) pushDiagS.swAll = "تعذّر الفحص: " + ((allR.e && allR.e.message) || String(allR.e));
+  else if (!allR.v || !allR.v.length) pushDiagS.swAll = "مفيش أي عامل خدمة مسجّل على الأصل ده";
+  else pushDiagS.swAll = allR.v.map(function(r){
+    var parts = [];
+    if (r.active) parts.push("active: " + (String(r.active.scriptURL).split("/").pop() || "؟") + " (" + r.active.state + ")");
+    if (r.waiting) parts.push("waiting: " + (String(r.waiting.scriptURL).split("/").pop() || "؟") + " (" + r.waiting.state + ")");
+    if (r.installing) parts.push("installing: " + (String(r.installing.scriptURL).split("/").pop() || "؟") + " (" + r.installing.state + ")");
+    return r.scope + " — " + (parts.length ? parts.join(" · ") : "مسجّل — لسه بيجهز");
+  }).join("\n");
   var scopeUrl = window.location.origin + pushDiagS.base;
   var got = await raceTimeoutS(navigator.serviceWorker.getRegistration(scopeUrl), 5000);
   if (got.timeout) { pushDiagS.sw = "تعذّر الفحص: انتهت مهلة فحص عامل الخدمة (٥ ثوانٍ)"; pushDiagS.browserPush = "—"; return; }
@@ -4785,7 +4796,9 @@ async function refreshPushDiagS(){
   pushDiagBusyS = myRun;
   try {
     await collectSwDiagS();
-    if (oneSignalS) { pushDiagS.sdk = "ready"; pushDiagS.sdkError = ""; pushDiagS.playerId = oneSignalS.User.PushSubscription.id || ""; pushDiagS.optedIn = !!oneSignalS.User.PushSubscription.optedIn; }
+    if (oneSignalS) { pushDiagS.playerId = oneSignalS.User.PushSubscription.id || ""; pushDiagS.optedIn = !!oneSignalS.User.PushSubscription.optedIn; }
+    /* «جاهزة» بتتحط بس لو التهيئة اكتملت فعليًا (وعد init اتحلّ — pushInitDoneS)، مش لمجرد إن نسخة الـ SDK موجودة */
+    if (pushInitDoneS) { pushDiagS.sdk = "ready"; pushDiagS.sdkError = ""; }
   } catch(e){ /* اللي اتجمع بيظهر زي ما هو */ }
   if (pushDiagBusyS === myRun) pushDiagBusyS = 0;
   if (S && tab === "company" && myRun === pushDiagRunSeqS) render();
@@ -9526,6 +9539,7 @@ function pushSettingsHtmlS(){
     '<div>حالة إذن المتصفح: <b dir="ltr">' + esc(perm) + '</b></div>' +
     '<div>مكتبة OneSignal: <b>' + sdkTxt + '</b>' + (pushDiagS.sdkError ? ' — <span dir="ltr">' + esc(pushDiagS.sdkError) + '</span>' : '') + '</div>' +
     '<div>عامل الخدمة: <b dir="ltr">' + esc(pushDiagS.sw || "—") + '</b></div>' +
+    '<div>كل عمال الخدمة المسجّلين: <b dir="ltr" style="white-space:pre-line">' + esc(pushDiagS.swAll || "—") + '</b></div>' +
     '<div>مسار تشغيل التطبيق: <b dir="ltr">' + esc(pushDiagS.base || pushBasePathS()) + '</b></div>' +
     '<div>معرّف الاشتراك: <b dir="ltr">' + esc(pid || "— لسه مفيش اشتراك") + '</b></div>' +
     '<div>اشتراك المتصفح (PushManager): <b>' + esc(pushDiagS.browserPush || "—") + '</b></div>' +
