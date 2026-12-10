@@ -244,6 +244,9 @@ input[type="checkbox"].big{width:20px;height:20px;accent-color:var(--accent)}
 .gate-hero-m .gate-hero{min-height:210px;margin-bottom:0}
 /* باركود الدخول على غلاف الدخول: صورة QR حقيقية (SVG بتتولد محليًا بالمكتبة المدمجة) أو صورة images/app-qr.png الجاهزة */
 .gate-qrbox{display:block;background:#fff;border:1px solid var(--border);border-radius:12px;padding:6px;line-height:0}
+/* عمود نص باركود فتح التطبيق: على الموبايل بعرض الباركود (124px)، وعلى الديسكتوب بيوسع عشان الكلام يتلفّ طبيعي بدل ما يتكسر كلمة كلمة */
+.gate-qrcol p{text-wrap:balance}
+@media(min-width:600px){.gate-qrcol{width:230px!important}.gate-qrcol p{line-height:1.65}}
 .gate-qrbox svg{width:100%;height:auto;display:block}
 .gate-qrbox img{display:block;width:100%;height:auto}
 /* الدوس على باركود الدخول بيكبّره: الزر حوالين الصورة الصغيرة، والعرض المكبّر جوه نافذة التطبيق العادية */
@@ -3867,7 +3870,7 @@ function renderGate(msg){
     '<div style="display:flex;gap:12px;align-items:flex-start;margin-top:14px">' +
     '<div style="flex:1;min-width:0"><button type="button" class="ghost" style="width:100%;justify-content:center;border:2px dashed var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700;padding:11px 10px" onclick="openScanner(\'gate\')">📷 مسح باركود الشركة — دخول فوري</button>' +
     '<p class="small mut" style="text-align:center;margin:5px 0 0">الزرار ده لمسح باركود شركتك بكاميرا التطبيق: وجّه الكاميرا للباركود اللي المشرف وريهولك (مطبوع في المخزن أو من تبويب الشركة) — الكود هيتعبى لوحده وتدخلوا على شركتكم</p></div>' +
-    '<div style="width:124px;flex:none;text-align:center"><button type="button" class="gate-qrbtn" onclick="openGateQrBig()" aria-label="تكبير باركود الدخول للتطبيق" title="تكبير باركود الدخول للتطبيق"><span id="gate-qr" class="gate-qrbox" role="img" aria-label="باركود الدخول للتطبيق"><img src="images/app-qr.png" alt="باركود الدخول للتطبيق" /></span></button>' +
+    '<div class="gate-qrcol" style="width:124px;flex:none;text-align:center"><button type="button" class="gate-qrbtn" onclick="openGateQrBig()" aria-label="تكبير باركود الدخول للتطبيق" title="تكبير باركود الدخول للتطبيق"><span id="gate-qr" class="gate-qrbox" role="img" aria-label="باركود الدخول للتطبيق"><img src="images/app-qr.png" alt="باركود الدخول للتطبيق" /></span></button>' +
     '<p class="small" style="color:var(--accent);font-weight:700;margin:5px 0 0;line-height:1.55">باركود فتح التطبيق — ولو كتبت كود شركتك فوق بيبقى باركود شركتك</p>' +
     '<p class="small mut" style="margin:2px 0 0;line-height:1.5">امسحه بكاميرا الموبايل من برّه التطبيق بيفتح التطبيق — ولو فيه كود شركة مكتوب فوق بيدخّلك شركتك على طول من غير ما تكتبه. 👆 دوس عليه عشان يكبر</p></div></div>' +
     '<p id="gate-qr-note" class="small" role="status" style="display:none;background:var(--accent-soft);color:var(--accent);font-weight:600;border-radius:10px;padding:7px 10px;text-align:center;margin:10px 0 0"></p>' +
@@ -3939,6 +3942,18 @@ function gateAdRestart(){
     renderGateAd();
   }, 6000);
 }
+/* لوجو شركة في شريط/قسم «الشركات المسجلة معانا»: بيظهر بنسب أبعاده الطبيعية (ارتفاع ثابت وعرض تلقائي بسقف) — مش مربع ثابت يضغط اللوجوهات الطويلة (زي لوجو سيجما 130×226) لشريحة رفيعة ما تبانش. ولو الصورة فشلت في التحميل لأي سبب، gateLogoFallback بيبدّلها ببلاطة الحرف الأول — فالشركة عمرها ما تظهر كنص عاري */
+function gateLogoFallback(img){
+  var s = document.createElement("span");
+  s.className = "chip";
+  s.style.cssText = "font-size:" + (img.getAttribute("data-fs") || "16px") + ";padding:" + (img.getAttribute("data-pad") || "6px 11px");
+  s.textContent = img.getAttribute("data-letter") || "🏢";
+  img.replaceWith(s);
+}
+function gateLogoHtml(c, h, maxw, fs, pad){
+  if (!c.logo_blob_key) return '<span class="chip" style="font-size:' + fs + ";padding:" + pad + '">' + esc(c.name.slice(0, 1)) + "</span>";
+  return '<img src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="" data-letter="' + esc(c.name.slice(0, 1)) + '" data-fs="' + fs + '" data-pad="' + pad + '" onerror="gateLogoFallback(this)" style="height:' + h + ";width:auto;max-width:" + maxw + ';border-radius:9px;object-fit:contain;background:#fff;padding:2px;box-sizing:border-box" />';
+}
 /* شريط لوجوهات الشركات المسجلة معانا: لوجو صغير واسم الشركة وبيتقلّب تلقائيًا كل ٣٫٥ ثانية — نفس مصدر قسم «شركات مسجلة معانا» (show_public + active)، ومن غير شركات ظاهرة مش بيظهر خالص */
 var gateLogoPubs = [];
 var gateLogoIdx = 0;
@@ -3947,7 +3962,7 @@ function renderGateLogoStrip(){
   var el = $("gate-logostrip"); if (!el) return;
   if (!gateLogoPubs.length) { el.innerHTML = ""; return; }
   var c = gateLogoPubs[Math.min(gateLogoIdx, gateLogoPubs.length - 1)];
-  var logo = c.logo_blob_key ? '<img src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="" style="width:36px;height:36px;border-radius:9px;object-fit:contain;background:#fff;padding:2px;box-sizing:border-box" />' : '<span class="chip" style="font-size:16px;padding:6px 11px">' + esc(c.name.slice(0, 1)) + "</span>";
+  var logo = gateLogoHtml(c, "40px", "104px", "16px", "6px 11px");
   var dots = "";
   if (gateLogoPubs.length > 1) dots = '<span style="display:flex;gap:4px" aria-hidden="true">' + gateLogoPubs.map(function(x, i){ return '<span style="width:6px;height:6px;border-radius:50%;background:' + (i === gateLogoIdx ? "var(--accent)" : "var(--border)") + '"></span>'; }).join("") + "</span>";
   el.innerHTML = '<section aria-label="شركات مسجلة معانا" style="display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--border);border-radius:16px;padding:8px 14px;background:#fff;margin-bottom:12px">' + logo + '<b style="font-size:14px">' + esc(c.name) + "</b>" + dots + "</section>";
@@ -3971,7 +3986,7 @@ async function loadGateExtras(){
     var w = $("gate-wall");
     if (w && pubs.length){
       w.innerHTML = '<h3 class="secttl">🤝 شركات مسجلة معانا</h3><div class="grid g3">' + pubs.map(function(c){
-        var logo = c.logo_blob_key ? '<img src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:contain;background:#fff;padding:3px;box-sizing:border-box" />' : '<span class="chip" style="font-size:18px;padding:8px 13px">' + esc(c.name.slice(0, 1)) + '</span>';
+        var logo = gateLogoHtml(c, "48px", "120px", "18px", "8px 13px");
         return '<div class="rowflex" style="border:1px solid var(--border);border-radius:14px;padding:10px">' + logo + '<div><b>' + esc(c.name) + '</b><div class="small mut">' + esc(bizLabel(c.business_type)) + '</div></div></div>';
       }).join("") + '</div>';
     }
