@@ -170,6 +170,9 @@ header.top img.logo{height:44px;width:44px;border-radius:12px;object-fit:contain
 select.inp{appearance:auto}
 canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;touch-action:none;width:100%;height:150px}
 .bclabel{border:2px solid #000;background:#fff;color:#000;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4px;overflow:hidden;border-radius:6px}
+/* طباعة الباركود المجمّعة: كل مجموعة (bcsheet) شبكة ملصقات على ورقة A4 لوحدها */
+.bcsheet{background:#fff;padding:5mm;display:grid;gap:2mm;width:fit-content;max-width:100%;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+@media print{ .bcsheet{break-after:page;page-break-after:always;box-shadow:none;margin:0 auto} .bcsheet:last-child{break-after:auto;page-break-after:auto} }
 .printonly{display:none}
 .simple-count{font-size:1.125rem}
 .simple-count input,.simple-count select,.simple-count textarea{font-size:1.25rem!important;min-height:3.5rem}
@@ -3084,6 +3087,7 @@ function afterQueuedSave(it, p){
   render();
   setMsg(okMsg("📴 مفيش اتصال — اتحفظ عدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") على الجهاز، وهيتزامن تلقائيًا أول ما النت يرجع (" + num(queue.length) + " في الانتظار)"));
   setTimeout(function(){ var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
+  if (contScanS) contScanResume(it.name);
 }
 async function notifyMember(targetName, icon, text, tone){
   var name = String(targetName || "").trim();
@@ -8432,40 +8436,82 @@ function itemEditRequestsHtml(){
 }
 /* ---------- ملصقات باركود الأصناف: اختيار أصناف ومقاس (صغير/وسط قد الإيد/كبير) ومعاينة وطباعة — الباركود CODE128 بيتقري بمسح شاشة العدّ ---------- */
 var bcSel = {}, bcSize = "m", bcWhId = 0;
-var BC_SIZES = { s: { label: "صغير", dims: "٤٠ × ٢٥ مم", w: "40mm", h: "25mm", barH: 30, barW: 1.4, nameFs: 10, codeFs: 9 }, m: { label: "وسط — قد الإيد", dims: "٧٠ × ٤٥ مم", w: "70mm", h: "45mm", barH: 52, barW: 2, nameFs: 14, codeFs: 12 }, l: { label: "كبير", dims: "١٠٠ × ٦٢ مم", w: "100mm", h: "62mm", barH: 76, barW: 2.6, nameFs: 18, codeFs: 14 } };
+/* شبكة ورقة A4: أعمدة وملصقات الورقة الواحدة حسب المقاس — الكبير ٤ في الورقة، الوسط ١٠، الصغير ٣٦ */
+var BC_SIZES = { s: { label: "صغير", dims: "٤٠ × ٢٥ مم", w: "40mm", h: "25mm", barH: 24, barW: 1.4, nameFs: 10, codeFs: 9, logoH: 9, cols: 4, perPage: 36 }, m: { label: "وسط — قد الإيد", dims: "٧٠ × ٤٥ مم", w: "70mm", h: "45mm", barH: 44, barW: 2, nameFs: 14, codeFs: 12, logoH: 12, cols: 2, perPage: 10 }, l: { label: "كبير", dims: "١٠٠ × ٦٢ مم", w: "100mm", h: "62mm", barH: 66, barW: 2.6, nameFs: 18, codeFs: 14, logoH: 16, cols: 1, perPage: 4 } };
+function bcCodeOf(i){ return String(i.barcode || i.sku || "").trim(); }
 function bcItems(){ return scopedItems().filter(function(i){ return i.warehouse_id === bcWhId; }); }
+function bcCodedItems(){ return bcItems().filter(function(i){ return bcCodeOf(i); }); }
+function bcChosen(){ return bcCodedItems().filter(function(i){ return bcSel[i.id]; }); }
 function openBarcodePrint(whId){
   var w = whById(whId); if (!w) return;
   var items = scopedItems().filter(function(i){ return i.warehouse_id === whId; });
   if (!items.length){ setMsg(errMsg(new Error("المخزن ده لسه مفيهوش أصناف — استوردوا الأصناف الأول"))); return; }
   bcWhId = whId; bcSel = {};
-  items.forEach(function(i){ bcSel[i.id] = true; });
+  items.forEach(function(i){ if (bcCodeOf(i)) bcSel[i.id] = true; });
+  var noCode = items.filter(function(i){ return !bcCodeOf(i); });
+  var zones = []; items.forEach(function(i){ if (zones.indexOf(i.zone || "") < 0) zones.push(i.zone || ""); });
   openModal('<h3 style="margin-top:0">🏷️ باركود الأصناف — ' + esc(w.name) + '</h3>' +
-    '<p class="small mut">اختاروا الأصناف اللي عايزين تكوّدوها والمقاس المناسب، راجعوا المعاينة، واطبعوا على ورق عادي وقصّوا والزقوا — مسح أي باركود مطبوع في شاشة العدّ بيفتح صنفه على طول.</p>' +
+    '<p class="small mut">اختاروا الأصناف واحد واحد، أو حدّدوا الكل، أو حدّدوا منطقة كاملة مرة واحدة — وبعدين اختاروا المقاس وراجعوا المعاينة: الملصقات بتترتب على ورق A4 في شبكة تشيل أكبر عدد ممكن في الورقة (الكبير ٤ في الورقة، والوسط ١٠، والصغير ٣٦). اطبعوا على ورق عادي وقصّوا والزقوا — مسح أي باركود مطبوع في شاشة العدّ بيفتح صنفه على طول.</p>' +
+    (noCode.length ? '<p class="warnmsg">⚠️ فيه ' + num(noCode.length) + ' صنف من غير كود خالص (لا باركود ولا كود صنف SKU) — دول مش هيتطبعوا. كوّدوهم الأول من بطاقة الصنف وبعدين ارجعوا اطبعوا.</p>' : "") +
     '<div class="rowflex" id="bc-sizes">' + bcSizesHtml() + '</div>' +
+    (zones.length > 1 ? '<div class="rowflex" style="margin-top:8px"><span class="small" style="font-weight:700">اختيار حسب المنطقة:</span><span id="bc-zones">' + bcZonesHtml() + '</span></div>' : "") +
     '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="bcSelectAll(true)">تحديد الكل</button><button type="button" class="ghost" onclick="bcSelectAll(false)">إلغاء التحديد</button>' +
-    '<button type="button" class="btn" onclick="printBarcodes()">🖨 طباعة الباركود</button></div>' +
+    '<button type="button" class="btn" onclick="printBarcodes()">🖨 اطبع المحدد</button><button type="button" class="ghost" onclick="bcSelectAll(true);printBarcodes()">🖨 اطبع كل الباركودات</button></div>' +
     '<div id="bc-list" style="max-height:180px;overflow:auto;margin-top:8px">' + bcListHtml() + '</div>' +
-    '<h4 style="margin:12px 0 6px">المعاينة</h4><div id="bc-labels" style="display:flex;flex-wrap:wrap;gap:8px">' + bcLabelsHtml() + '</div>' +
+    '<h4 style="margin:12px 0 6px">المعاينة</h4><p id="bc-info" class="small" style="font-weight:700;margin:0 0 8px">' + bcInfoText() + '</p><div id="bc-labels">' + bcLabelsHtml() + '</div>' +
     '<div style="margin-top:12px"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
   bcDraw(document);
 }
-function bcSizesHtml(){ return Object.keys(BC_SIZES).map(function(k){ var s = BC_SIZES[k]; return '<button type="button" class="chip' + (bcSize === k ? "" : " grey") + '" onclick="setBcSize(\'' + k + '\')">' + s.label + ' (' + s.dims + ')</button>'; }).join(" "); }
-function setBcSize(k){ bcSize = k; var sz = $("bc-sizes"); if (sz) sz.innerHTML = bcSizesHtml(); var lb = $("bc-labels"); if (lb) lb.innerHTML = bcLabelsHtml(); bcDraw(document); }
-function bcListHtml(){ return bcItems().map(function(i){ return '<label style="display:flex;gap:8px;align-items:center;padding:3px 0;cursor:pointer"><input type="checkbox" class="big" ' + (bcSel[i.id] ? "checked" : "") + ' onchange="toggleBcItem(' + i.id + ')"> <span style="flex:1">' + esc(i.name) + '</span> <span dir="ltr" class="small mut">' + esc(i.barcode || i.sku) + '</span></label>'; }).join(""); }
-function toggleBcItem(id){ bcSel[id] = !bcSel[id]; var lb = $("bc-labels"); if (lb) lb.innerHTML = bcLabelsHtml(); bcDraw(document); }
-function bcSelectAll(on){ bcItems().forEach(function(i){ bcSel[i.id] = on; }); var l = $("bc-list"); if (l) l.innerHTML = bcListHtml(); var lb = $("bc-labels"); if (lb) lb.innerHTML = bcLabelsHtml(); bcDraw(document); }
+function bcSizesHtml(){ return Object.keys(BC_SIZES).map(function(k){ var s = BC_SIZES[k]; return '<button type="button" class="chip' + (bcSize === k ? "" : " grey") + '" onclick="setBcSize(\'' + k + '\')">' + s.label + ' (' + s.dims + ') · ' + num(s.perPage) + '/ورقة</button>'; }).join(" "); }
+function bcZonesHtml(){
+  var zones = []; bcItems().forEach(function(i){ if (zones.indexOf(i.zone || "") < 0) zones.push(i.zone || ""); });
+  return zones.map(function(z){
+    var ids = bcCodedItems().filter(function(i){ return (i.zone || "") === z; });
+    var allIn = ids.length > 0 && ids.every(function(i){ return bcSel[i.id]; });
+    return '<button type="button" class="chip' + (allIn ? "" : " grey") + '" onclick="bcToggleZone(\'' + esc(z) + '\')">📍 ' + (z ? "منطقة " + esc(z) : "بدون منطقة") + ' (' + num(ids.length) + ')</button>';
+  }).join(" ");
+}
+function bcToggleZone(z){
+  var ids = bcCodedItems().filter(function(i){ return (i.zone || "") === z; });
+  var allIn = ids.length > 0 && ids.every(function(i){ return bcSel[i.id]; });
+  ids.forEach(function(i){ bcSel[i.id] = !allIn; });
+  bcRefresh();
+}
+function bcInfoText(){
+  var s = BC_SIZES[bcSize]; var n = bcChosen().length;
+  if (!n) return "اختاروا صنف واحد على الأقل من القايمة عشان يظهر ملصقه هنا.";
+  var pages = Math.max(1, Math.ceil(n / s.perPage));
+  return "المعاينة: " + num(n) + " ملصق على " + num(pages) + (pages === 1 ? " ورقة" : " ورق") + " A4 — الورقة الواحدة بتشيل " + num(s.perPage) + " ملصق بالمقاس ده.";
+}
+function bcRefresh(){
+  var l = $("bc-list"); if (l) l.innerHTML = bcListHtml();
+  var zn = $("bc-zones"); if (zn) zn.innerHTML = bcZonesHtml();
+  var inf = $("bc-info"); if (inf) inf.textContent = bcInfoText();
+  var lb = $("bc-labels"); if (lb) lb.innerHTML = bcLabelsHtml();
+  bcDraw(document);
+}
+function setBcSize(k){ bcSize = k; var sz = $("bc-sizes"); if (sz) sz.innerHTML = bcSizesHtml(); bcRefresh(); }
+function bcListHtml(){ return bcItems().map(function(i){ var nc = !bcCodeOf(i); return '<label style="display:flex;gap:8px;align-items:center;padding:3px 0;' + (nc ? "opacity:.75" : "cursor:pointer") + '"><input type="checkbox" class="big" ' + (!nc && bcSel[i.id] ? "checked" : "") + (nc ? " disabled" : "") + ' onchange="toggleBcItem(' + i.id + ')"> <span style="flex:1">' + esc(i.name) + '</span> ' + (nc ? '<span class="chip warn">⚠️ بدون كود — كوّده الأول</span>' : '<span dir="ltr" class="small mut">' + esc(i.barcode || i.sku) + '</span>') + '</label>'; }).join(""); }
+function toggleBcItem(id){ bcSel[id] = !bcSel[id]; bcRefresh(); }
+function bcSelectAll(on){ bcCodedItems().forEach(function(i){ bcSel[i.id] = on; }); bcRefresh(); }
+function bcLabelHtml(i, s){
+  var v = bcCodeOf(i);
+  var enc = /^[\x20-\x7E]+$/.test(v);
+  return '<div class="bclabel" style="width:' + s.w + ';height:' + s.h + '"><b style="font-size:' + s.nameFs + 'px;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.name) + '</b>' +
+    (enc ? '<svg data-bc="' + esc(v) + '" style="width:100%"></svg>' : '<span data-qr="' + esc(v) + '" style="display:block;width:45%"></span>') +
+    '<span dir="ltr" style="font-family:monospace;font-weight:700;font-size:' + s.codeFs + 'px;letter-spacing:1px">' + esc(v) + '</span>' +
+    '<img src="icon-192.png" alt="" style="height:' + s.logoH + 'px;border-radius:2px" /></div>';
+}
 function bcLabelsHtml(){
   var s = BC_SIZES[bcSize];
-  var chosen = bcItems().filter(function(i){ return bcSel[i.id]; });
+  var chosen = bcChosen();
   if (!chosen.length) return '<p class="small mut">اختاروا صنف واحد على الأقل من القايمة عشان يظهر ملصقه هنا.</p>';
-  return chosen.map(function(i){
-    var v = i.barcode || i.sku;
-    var enc = /^[\x20-\x7E]+$/.test(v);
-    return '<div class="bclabel" style="width:' + s.w + ';height:' + s.h + '"><b style="font-size:' + s.nameFs + 'px;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.name) + '</b>' +
-      (enc ? '<svg data-bc="' + esc(v) + '" style="width:100%"></svg>' : '<span data-qr="' + esc(v) + '" style="display:block;width:45%"></span>') +
-      '<span dir="ltr" style="font-family:monospace;font-weight:700;font-size:' + s.codeFs + 'px;letter-spacing:1px">' + esc(v) + '</span></div>';
-  }).join("");
+  var sheets = "";
+  for (var p = 0; p < chosen.length; p += s.perPage){
+    var pageItems = chosen.slice(p, p + s.perPage);
+    sheets += '<div class="bcsheet" style="grid-template-columns:repeat(' + s.cols + ',' + s.w + ')">' + pageItems.map(function(i){ return bcLabelHtml(i, s); }).join("") + '</div>';
+  }
+  return sheets;
 }
 function bcDraw(root){
   var s = BC_SIZES[bcSize];
@@ -8483,8 +8529,9 @@ function bcDraw(root){
   }
 }
 function printBarcodes(){
+  if (!bcChosen().length){ setMsg(errMsg(new Error("مفيش ملصقات للطباعة — حدّدوا صنف واحد على الأقل ليه كود الأول"))); return; }
   var pa = $("printarea"); if (!pa) return;
-  pa.innerHTML = '<h2 style="color:#000">🏷️ باركود الأصناف — ' + esc((whById(bcWhId) || {}).name || "") + ' · ' + esc(S.company.name) + '</h2><div style="display:flex;flex-wrap:wrap;gap:8px">' + bcLabelsHtml() + '</div>';
+  pa.innerHTML = '<h2 style="color:#000">🏷️ باركود الأصناف — ' + esc((whById(bcWhId) || {}).name || "") + ' · ' + esc(S.company.name) + '</h2>' + bcLabelsHtml();
   bcDraw(pa);
   var hasQr = pa.querySelectorAll("[data-qr]").length > 0;
   setTimeout(function(){ window.print(); }, hasQr ? 400 : 60);
@@ -9018,6 +9065,7 @@ function countHtml(){
     '<select id="cf-status" class="inp" style="max-width:170px" onchange="countFilter.status=this.value;renderCountList()">' + [["all", "الكل"], ["uncounted", "لسه متعدش"], ["counted", "اتعد"], ["diff", "فيه فرق"], ["conflict", "تعارض عدّات"], ["mine", "المُسندة إليّ"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.status === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
     '<select id="cf-sort" class="inp" style="max-width:190px" onchange="countFilter.sort=this.value;renderCountList()" aria-label="ترتيب الأصناف">' + [["default", "الأهم أولًا (حسب القيمة)"], ["code", "ترتيب بالكود"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.sort === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
     '<button type="button" class="ghost" onclick="openScanner(\'count\')">📷 مسح كود صنف (اختياري)</button>' +
+    (hasPerm("count") ? (contScanS ? '<button type="button" class="danger-btn" onclick="toggleContScan()">⏹ إيقاف الوضع المتتابع</button>' : '<button type="button" class="ghost" onclick="toggleContScan()">🔁 عدّ متتابع بالمسح</button>') : "") +
     (hasPerm("print") && printWh ? '<button type="button" class="ghost" onclick="printLabels(' + printWh + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + printWh + ')">🧾 كشوف العدّ</button>' : "") +
     (me ? '<button type="button" class="ghost" onclick="helpPrompt()">🆘 محتاج مساعدة</button>' : "") +
     zeroToggleHtml("renderCountList()") +
@@ -9114,6 +9162,15 @@ function countFormHtml(abc){
   if (!it){ h += '<p class="mut">اختار صنف من القائمة اللي تحت (زر «عدّ») أو من لوحة التوزيع — النموذج هيتفتح عليه على طول.</p></div>'; return h; }
   var recs = itemRecords(it.id);
   var conflict = itemHasConflict(it);
+  if (contScanS){
+    /* تأكيد الصنف الممسوح في الوضع المتتابع: صورة كبيرة (أو بديل واضح لو مفيش صورة) والاسم والكود بخط كبير قبل العدّ */
+    h += '<div style="border:2px solid var(--accent);background:var(--accent-soft);border-radius:14px;padding:10px;margin-bottom:10px"><div class="rowflex"><b style="color:var(--accent)">🔁 الوضع المتتابع — اتأكد إن ده الصنف اللي في إيدك قبل ما تعدّ:</b><span class="spacer"></span><button type="button" class="danger-btn" onclick="toggleContScan()">⏹ إيقاف الوضع المتتابع</button></div>' +
+      (it.photo_blob_key
+        ? '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="width:100%;max-height:230px;object-fit:cover;border-radius:12px;margin:8px 0" />'
+        : '<div style="border:1.5px dashed var(--border);background:#fff;border-radius:12px;padding:22px 12px;text-align:center;margin:8px 0" role="img" aria-label="لا توجد صورة مسجلة للصنف">📷 <b>الصنف ده ملوش صورة مسجلة</b> — اتأكد من الاسم والكود اللي تحت إنه نفس الصنف اللي في إيدك</div>') +
+      '<div style="font-size:22px;font-weight:900;line-height:1.3">' + esc(it.name) + '</div>' +
+      '<div class="small" style="font-weight:700">الكود: <span dir="ltr">' + esc(it.sku || "—") + '</span>' + (it.barcode ? ' · الباركود: <span dir="ltr">🏷 ' + esc(it.barcode) + '</span>' : "") + ' · 📍 ' + esc((whById(it.warehouse_id) || {}).name || "") + (it.zone ? ' — منطقة ' + esc(it.zone) : "") + '</div></div>';
+  }
   h += '<div class="rowflex"><b style="font-size:18px">' + esc(it.name) + '</b> <span class="small mut" dir="ltr">' + esc(it.sku) + '</span>' + (abc[it.id] ? ' <span class="chip grey">فئة ' + abc[it.id] + '</span>' : "") + '<span class="spacer"></span><button type="button" class="ghost" onclick="selItemId=null;render()">✖ إغلاق</button></div>';
   if (it.photo_blob_key) h += '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="max-height:130px;border-radius:12px;margin:8px 0" />';
   h += '<div class="grid g2" style="margin:10px 0"><div class="kpi"><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b><span>الكمية الدفترية</span></div><div class="kpi"><b>' + (it.counted_qty != null ? num(it.counted_qty) + ' ' + esc(it.unit) : "—") + '</b><span>المعدود حتى الآن' + (it.counted_by ? ' — ' + esc(it.counted_by) : "") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : "") + '</span></div></div>';
@@ -9361,6 +9418,7 @@ async function saveCount(force){
     diffScannedBarcode = "";
     logAudit("تسجيل عدّ", "«" + it.name + "»: " + q + " " + it.unit + " بواسطة " + (recorder || "وضع الإعداد"));
     setTimeout(function(){ var card = $("saved-count-view"); if (card) { if (card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" }); return; } var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
+    if (contScanS) contScanResume(it.name);
   } catch(e){
     if (isNetErr(e)) { enqueueCount(payload); afterQueuedSave(it, payload); }
     else setMsg(errMsg(e));
@@ -10286,6 +10344,20 @@ function printSheets(whId){
 
 /* ---------- المسح الاختياري بالكاميرا (QR/باركود): على الغلاف لكود الشركة، وفي العدّ لكود الصنف أو بطاقة المكان SHELF — العدّ لا يعتمد عليه أبدًا ---------- */
 var scanStream = null, scanTimer = null, scanMode = "count";
+/* وضع العدّ المتتابع بالمسح: مسح صنف → عدّه وحفظه → الكاميرا ترجع تشتغل لوحدها للصنف اللي بعده، لحد ما العدّاد يوقّفه بنفسه */
+var contScanS = false;
+function toggleContScan(){
+  if (contScanS){ contScanS = false; stopScanner(); closeModal(); render(); setMsg(okMsg("⏹ اتوقف الوضع المتتابع — المسح العادي والبحث بالاسم والكود شغالين زي ما هما")); return; }
+  contScanS = true; tab = "count"; render();
+  setMsg(okMsg("🔁 الوضع المتتابع شغال — وجّه الكاميرا لباركود الصنف الأول، وبعد حفظ كل عدّ الكاميرا هترجع تشتغل لوحدها للصنف اللي بعده"));
+  openScanner("count");
+}
+function contScanResume(savedName){
+  if (!contScanS) return;
+  selItemId = null; lastSavedCount = null; render();
+  setMsg(okMsg("✅ اتحفظ عدّ «" + savedName + "» — 🔁 الكاميرا هتفتح لوحدها: وجّهها لباركود الصنف اللي بعده"));
+  setTimeout(function(){ if (contScanS) openScanner("count"); }, 650);
+}
 /* باركود التوثيق: آخر باركود اتمسح واتأكد إنه بتاع الصنف اللي بيتم توثيقه حاليًا — بيتحفظ مع سجل العدّ ومحضر الجرد */
 var diffScannedBarcode = "";
 function scanDiffBarcode(){
