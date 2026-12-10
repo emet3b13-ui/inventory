@@ -4302,16 +4302,50 @@ var pushTargetAppliedS = false;
 var pushRemindersDoneS = false;
 /* تشخيص الدفع الحي — بيتملى من المحمّل والتسجيل وبيتعرض في قسم «إشعارات الدفع» في تبويب الشركة
    بنص الخطأ الحقيقي بدل الرسائل العامة، وحالة «مفعّلة» بتتقرر من وجود معرّف اشتراك فعلي فيه */
-var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", browserPush: "", swBootError: "" };
-/* آخر محاولة اشتراك (optIn + خطوة إنشاء الاشتراك) متسجلة على الجهاز نفسه — بتفضل بعد قفل التطبيق
-   وفتحه عشان التشخيص يميّز دايمًا بين «optIn لم يُستدعَ أصلًا» و«استُدعي وفشل/اكتمل» */
-var pushOptInLastS = null;
-try { var rawOptInLastS = localStorage.getItem("inv-push-optin-last"); if (rawOptInLastS) { pushOptInLastS = JSON.parse(rawOptInLastS); if (pushOptInLastS) { pushDiagS.optInLastAt = pushOptInLastS.at || ""; pushDiagS.optInLastResult = pushOptInLastS.result || ""; if (pushOptInLastS.error) pushDiagS.optInError = pushOptInLastS.error; } } } catch(e){}
-function recordOptInAttemptS(result, error){
-  pushOptInLastS = { at: new Date().toLocaleString("ar-EG"), result: result, error: error || "" };
-  pushDiagS.optInLastAt = pushOptInLastS.at; pushDiagS.optInLastResult = result; pushDiagS.optInError = error || "";
-  try { localStorage.setItem("inv-push-optin-last", JSON.stringify(pushOptInLastS)); } catch(e){}
+var pushDiagS = { sdk: "idle", sdkError: "", playerId: "", optedIn: null, regError: "", optInError: "", sw: "", base: "", optInLastAt: "", optInLastResult: "", optInStep: "", optInLog: [], browserPush: "", swBootError: "" };
+/* سجل محاولات الاشتراك (optIn + خطوة إنشاء الاشتراك) على الجهاز نفسه — بيتحفظ في localStorage
+   وبيفضل بعد قفل التطبيق وفتحه. كل محاولة بتتسجل من لحظة بدايتها (وقت البدء + الخطوة الحالية)
+   قبل أي خطوة تانية، وخطواتها بتتحدّث وهي شغّالة، فالتشخيص يميّز دايمًا بين «optIn لم يُستدعَ
+   أصلًا» و«استُدعي ولسه واقف عند خطوة كذا» و«استُدعي وفشل/اكتمل» — التسجيل القديم كان بيحصل
+   في آخر المحاولة بس، فأي تعليقة جوه الـ SDK كانت بتمسح أثر المحاولة كلها */
+var optInAttemptAtS = ""; /* وقت بدء المحاولة الجارية — خطواتها بتتحدّث من غير ما وقت البدء يتغيّر */
+function persistOptInRecordS(){
+  try { localStorage.setItem("inv-push-optin-last", JSON.stringify({ at: pushDiagS.optInLastAt, result: pushDiagS.optInLastResult, error: pushDiagS.optInError, step: pushDiagS.optInStep, log: pushDiagS.optInLog })); } catch(e){}
 }
+function pushOptInLogS(line){
+  pushDiagS.optInLog = pushDiagS.optInLog.slice(-7).concat([new Date().toLocaleTimeString("ar-EG") + " — " + line]);
+}
+/* بداية أي محاولة: بتتكتب فورًا — قبل أي await وأي خطوة تانية — فأي ضغطة على زرار إعادة
+   المحاولة بتسيب أثرًا ظاهرًا في التشخيص حتى لو الخطوة اللي بعدها علّقت أو رمت خطأ */
+function beginOptInAttempt(step){
+  optInAttemptAtS = new Date().toLocaleString("ar-EG");
+  pushDiagS.optInLastAt = optInAttemptAtS;
+  pushDiagS.optInLastResult = "جارية";
+  pushDiagS.optInStep = step;
+  pushDiagS.optInError = "";
+  pushOptInLogS("بدأت محاولة — " + step);
+  persistOptInRecordS();
+}
+/* تحديث الخطوة الحالية أثناء المحاولة — من غير ما وقت البدء ولا حالة «جارية» تتغيّر */
+function noteOptInStepS(step){
+  if (!optInAttemptAtS) { beginOptInAttempt(step); return; }
+  pushDiagS.optInStep = step;
+  pushOptInLogS(step);
+  persistOptInRecordS();
+}
+function recordOptInAttemptS(result, error){
+  pushDiagS.optInLastAt = optInAttemptAtS || new Date().toLocaleString("ar-EG");
+  pushDiagS.optInLastResult = result;
+  pushDiagS.optInError = error || "";
+  pushDiagS.optInStep = "";
+  optInAttemptAtS = "";
+  pushOptInLogS(error ? ("انتهت بخطأ: " + error) : ("انتهت: " + result));
+  persistOptInRecordS();
+}
+try { var rawOptInLastS = localStorage.getItem("inv-push-optin-last"); if (rawOptInLastS) { var pushOptInLastS = JSON.parse(rawOptInLastS); if (pushOptInLastS) { pushDiagS.optInLastAt = pushOptInLastS.at || ""; pushDiagS.optInLastResult = pushOptInLastS.result || ""; if (pushOptInLastS.error) pushDiagS.optInError = pushOptInLastS.error; pushDiagS.optInStep = pushOptInLastS.step || ""; if (Array.isArray(pushOptInLastS.log)) pushDiagS.optInLog = pushOptInLastS.log.filter(function(x){ return typeof x === "string"; }).slice(-8);
+  /* محاولة اتسجلت «جارية» في جلسة فاتت والتطبيق اتقفل قبل ما تكمّل: بنقفلها كمحاولة توقّفت
+     عشان التشخيص ميفضلش يقول «جارية» للأبد — وسجل الخطوات بيقول إنها بدأت ومكملتش */
+  if (pushDiagS.optInLastResult === "جارية") { pushDiagS.optInLastResult = "توقّفت — التطبيق اتقفل أو الصفحة اتحدّثت قبل ما المحاولة تكمّل"; pushDiagS.optInStep = ""; persistOptInRecordS(); } } } } catch(e){}
 var pushDiagBusyS = 0;  /* رقم الفحص التشخيصي الجاري دلوقتي (0 = مفيش) — بيتقارن برقم آخر فحص بدأ فأي فحص قديم معلّق مبيجمّدش الأزرار */
 var pushDiagForS = "";      /* «شركة-عضو» اللي الفحص التلقائي اتعمل له — الفحص التلقائي مرة واحدة بس */
 /* مسار قاعدة التطبيق على أصله: مجلد الصفحة الحالية (/inventory/ على GitHub Pages) — لازم يتوصل
@@ -4476,14 +4510,32 @@ async function registerPushS(){
    الداخلية (pushManager.subscribe على عامل التطبيق + إنشاء الاشتراك على سيرفر OneSignal)،
    ولما الإذن ممنوح أصلًا بتتخطى سؤال المتصفح وبتشترك على طول من غير أي نافذة.
    force (زرار «إعادة محاولة الاشتراك») بتتجاوز كل الأعلام: optIn بيتنادى فعليًا مهما كانت حالة
-   optedIn، وخطوة الإنشاء بتتنادى مهما كان فيه معرّف ظاهر */
+   optedIn، وخطوة الإنشاء بتتنادى مهما كان فيه معرّف ظاهر.
+   والتسجيل بيبدأ من أول سطر في الدالة — قبل أي await: التسجيل القديم كان بيحصل في آخر الدالة
+   بس، فأي تعليقة جوه optIn()/requestPermission() (نداءات للـ SDK ممكن متردش أصلًا) كانت بتخلي
+   المحاولة كلها متسيبش أي أثر والتشخيص يفضل يقول «لم يُستدعَ optIn بعد» رغم إن الزرار اتداس
+   والمحاولة بدأت فعلًا. وكل خطوة دلوقتي بمهلة ١٢ ثانية لوحدها فالتعليقة بتتحول لخطأ مهلة
+   متسجل بنصه بدل صمت للأبد */
 async function subscribeAndRegisterS(os, force){
+  beginOptInAttempt(force ? "زرار «إعادة محاولة الاشتراك» — جارٍ تنفيذ المحاولة" : "محاولة اشتراك — جارٍ التنفيذ");
   var err = "";
   var called = [];
   var rpResult = null;
   try {
-    if (force || !os.User.PushSubscription.optedIn) { await os.User.PushSubscription.optIn(); called.push("optIn"); }
-    if (force || !os.User.PushSubscription.id) { rpResult = await os.Notifications.requestPermission(); called.push("requestPermission"); }
+    if (force || !os.User.PushSubscription.optedIn) {
+      noteOptInStepS("جارٍ استدعاء optIn()…");
+      var rOptIn = await raceTimeoutS(os.User.PushSubscription.optIn(), 12000);
+      if (rOptIn.timeout) err = "انتهت مهلة optIn() (١٢ ثانية) — الـ SDK مردش";
+      else if (!rOptIn.ok) throw rOptIn.e;
+      else called.push("optIn");
+    }
+    if (!err && (force || !os.User.PushSubscription.id)) {
+      noteOptInStepS("جارٍ استدعاء Notifications.requestPermission() لإنشاء الاشتراك…");
+      var rPerm = await raceTimeoutS(os.Notifications.requestPermission(), 12000);
+      if (rPerm.timeout) err = "انتهت مهلة requestPermission() (١٢ ثانية) — الـ SDK مردش";
+      else if (!rPerm.ok) throw rPerm.e;
+      else { rpResult = rPerm.v; called.push("requestPermission"); }
+    }
   } catch(e){ err = (e && e.message) || String(e); }
   pushDiagS.playerId = os.User.PushSubscription.id || "";
   pushDiagS.optedIn = !!os.User.PushSubscription.optedIn;
@@ -4616,6 +4668,10 @@ async function collectSwDiagS(){
   }
 }
 async function runPushDiagS(force){
+  /* بداية المحاولة بتتسجل فورًا — قبل فحص الانشغال وقبل فحص عامل الخدمة وتحميل الـ SDK —
+     فالضغطة على «إعادة محاولة الاشتراك» (أو فتح القسم) بتظهر في التشخيص في نفس اللحظة حتى
+     لو فحص تاني شغال أو أي خطوة بعدها علّقت أو فشلت */
+  if (!LOCAL_DEMO) beginOptInAttempt(force ? "زرار «إعادة محاولة الاشتراك» — اتسجّلت الضغطة وبدأت المحاولة" : "فتح القسم — بدأت محاولة تلقائية");
   if (pushDiagBusyS) return;
   var myRun = ++pushDiagRunSeqS;
   pushDiagBusyS = myRun;
@@ -4633,6 +4689,13 @@ async function runPushDiagS(force){
       }
     }
   } catch(e){ /* التشخيص نفسه مبيكسرش حاجة — اللي اتجمع بيظهر زي ما هو */ }
+  /* محاولة اتسجلت بدايتها ومفيش مسار كمّلها (الـ SDK مش جاهز أو الإذن مش ممنوح): بنقفلها
+     بسببها الصريح بدل ما تفضل «جارية» في التشخيص — المحاولات اللي لسه شغّالة فعلًا في
+     الخلفية (مهلة السباق عدّت وهي لسه بتنفذ) مش بتتقفل هنا وبتسجل نهايتها بنفسها */
+  if (!LOCAL_DEMO && optInAttemptAtS) {
+    if (!oneSignalS) recordOptInAttemptS("انتهت من غير استدعاء optIn — مكتبة OneSignal مش جاهزة على الجهاز ده", pushDiagS.sdkError);
+    else if (typeof Notification !== "undefined" && Notification.permission !== "granted") recordOptInAttemptS("انتهت من غير استدعاء optIn — إذن المتصفح مش ممنوح (الحالة: " + Notification.permission + ")", "");
+  }
   if (pushDiagBusyS === myRun) pushDiagBusyS = 0;
   if (S && tab === "company" && myRun === pushDiagRunSeqS) render();
 }
@@ -9368,6 +9431,7 @@ function pushSettingsHtmlS(){
     else if (perm === "unsupported") reason = "المتصفح الحالي لا يدعم إشعارات الدفع — افتح التطبيق من Chrome أو من أيقونة الشاشة الرئيسية.";
     else if (pushDiagS.sdk === "failed") reason = "مكتبة OneSignal فشلت في التهيئة على الجهاز ده" + (pushDiagS.sdkError ? ": " + pushDiagS.sdkError : ".");
     else if (pushDiagS.optInError) reason = "الاشتراك (optIn) فشل على الجهاز ده: " + pushDiagS.optInError;
+    else if (pushDiagS.optInLastResult === "جارية") reason = "محاولة اشتراك شغّالة دلوقتي — آخر خطوة: " + (pushDiagS.optInStep || "…");
     else if (pushDiagS.optInLastResult) reason = "الإذن ممنوح وآخر محاولة اشتراك: " + pushDiagS.optInLastResult + " — دوس «إعادة محاولة الاشتراك».";
     else reason = "الإذن ممنوح بس لسه مفيش اشتراك مسجّل عند OneSignal على الجهاز ده — دوس «إعادة محاولة الاشتراك».";
     status = '<p class="small" style="color:var(--danger);font-weight:700">❌ إشعارات الدفع غير مفعّلة على الجهاز ده.</p><p class="small mut">' + esc(reason) + '</p>';
@@ -9382,8 +9446,10 @@ function pushSettingsHtmlS(){
     '<div>اشتراك المتصفح (PushManager): <b>' + esc(pushDiagS.browserPush || "—") + '</b></div>' +
     /* سطر المحاولة وسطر الخطأ بيظهروا دايمًا: التشخيص لازم يميّز «optIn لم يُستدعَ أصلًا» من
        «استُدعي وفشل» من «استُدعي واكتمل» — غياب السطر نفسه كان بيخفي الحالة الأولى خالص */
-    '<div>آخر محاولة optIn: <b>' + (pushDiagS.optInLastAt ? esc(pushDiagS.optInLastAt) + " — " + esc(pushDiagS.optInLastResult) : "— لم يُستدعَ optIn بعد") + '</b></div>' +
-    '<div>خطأ الاشتراك (optIn): ' + (pushDiagS.optInError ? '<span dir="ltr">' + esc(pushDiagS.optInError) + '</span>' : (pushDiagS.optInLastAt ? "لا يوجد خطأ مسجّل — آخر محاولة اكتملت من غير ما ترمي خطأ" : "لا يوجد خطأ مسجّل — لم يُستدعَ optIn بعد")) + '</div>' +
+    '<div>آخر محاولة optIn: <b>' + (pushDiagS.optInLastAt ? esc(pushDiagS.optInLastAt) + " — " + (pushDiagS.optInLastResult === "جارية" ? "جارية دلوقتي" : esc(pushDiagS.optInLastResult)) : "— لم يُستدعَ optIn بعد") + '</b></div>' +
+    (pushDiagS.optInStep ? '<div>آخر خطوة وصلت لها: <b>' + esc(pushDiagS.optInStep) + '</b></div>' : '') +
+    '<div>خطأ الاشتراك (optIn): ' + (pushDiagS.optInError ? '<span dir="ltr">' + esc(pushDiagS.optInError) + '</span>' : (pushDiagS.optInLastResult === "جارية" ? "لا يوجد خطأ مسجّل — المحاولة لسه شغّالة" : (pushDiagS.optInLastAt ? "لا يوجد خطأ مسجّل — آخر محاولة اكتملت من غير ما ترمي خطأ" : "لا يوجد خطأ مسجّل — لم يُستدعَ optIn بعد"))) + '</div>' +
+    (pushDiagS.optInLog.length ? '<div>سجل محاولات الاشتراك (الأحدث آخرًا):<ol style="margin:4px 0;padding-inline-start:18px">' + pushDiagS.optInLog.map(function(line){ return '<li>' + esc(line) + '</li>'; }).join("") + '</ol></div>' : '') +
     (pushDiagS.regError ? '<div>آخر خطأ في التسجيل: <span dir="ltr">' + esc(pushDiagS.regError) + '</span></div>' : '') +
     '</div>';
   var btns = "";
