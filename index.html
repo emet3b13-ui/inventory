@@ -116,7 +116,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:right;vertical-align:top}
 th{color:var(--dim);font-size:13px}
 .tblwrap{overflow-x:auto}
-.mut{color:var(--dim)} .small{font-size:13px} .pushdiag{max-width:100%} .pushdiag b,.pushdiag span,.pushdiag li{overflow-wrap:anywhere;word-break:break-word} .bold{font-weight:700}
+.mut{color:var(--dim)} .small{font-size:13px} .z0{display:inline-block;font-size:1.45em;font-weight:800;line-height:.75;vertical-align:-.06em}
+.pushdiag{max-width:100%} .pushdiag b,.pushdiag span,.pushdiag li{overflow-wrap:anywhere;word-break:break-word} .bold{font-weight:700}
 .err{background:var(--danger-soft);color:var(--danger);border-radius:12px;padding:10px 14px;font-weight:600;margin:10px 0}
 .okmsg{background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:10px 14px;font-weight:600;margin:10px 0}
 .warnmsg{background:var(--warn-soft);color:#92400e;border-radius:12px;padding:10px 14px;font-weight:600;margin:10px 0}
@@ -2090,12 +2091,41 @@ function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(
 function jsq(s){ return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;"); }
 function num(n){ if (n == null || isNaN(Number(n))) return "0"; var v = Number(n); return (Math.round(v * 1000) / 1000).toLocaleString(langIsEn() ? "en-US" : "ar-EG"); }
 function money(n){ return num(n) + (langIsEn() ? " EGP" : " ج"); }
+/* الصفر المشرقي «٠» بيترسم كنقطة صغيرة في الخط فبيبان كأنه مش رقم (اتلاحظ في كارت «زيادة ٠ صنف») —
+   numZ/moneyZ بيعرضوا الصفر الوحيد مكبّرًا ومثقّلًا (.z0) في القيم الإحصائية الكبيرة، وباقي الأرقام زي ما هي */
+function numZ(n){ if (!langIsEn() && Number(n) === 0) return '<span class="z0">٠</span>'; return num(n); }
+function moneyZ(n){ if (!langIsEn() && Number(n) === 0) return '<span class="z0">٠</span> ج'; return money(n); }
+/* نسبة مئوية كنص معروض (من غير علامة ٪): النسب الصغيرة غير الصفرية (أقل من ٠٫١٪) بتتعرض برقمين عشريين
+   عشان نسبة حقيقية زي ٠٫٠٣٪ ما تظهرش «٠٪» بالتقريب لرقم عشري واحد — والباقي برقم عشري واحد زي ما كان */
+function pctFmtS(part, total){
+  if (!total) return num(0);
+  var p = part / total * 100;
+  if (p === 0) return num(0);
+  if (Math.abs(p) < 0.1) return p.toLocaleString(langIsEn() ? "en-US" : "ar-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (Math.round(p * 10) / 10).toLocaleString(langIsEn() ? "en-US" : "ar-EG", { maximumFractionDigits: 1 });
+}
 function moneyCell(v){ return hasPerm("viewMoney") ? money(v) : "—"; }
 function iso(ms){ return ms ? new Date(Number(ms)).toISOString() : null; }
-function fmtDT(ms){ if (!ms) return "—"; try { var d = new Date(Number(ms)); return d.toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return new Date(Number(ms)).toLocaleString(); } }
-function fmtD(ms){ if (!ms) return "—"; try { return new Date(Number(ms)).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }); } catch(e){ return new Date(Number(ms)).toLocaleDateString(); } }
+function fmtDT(ms){ if (!ms) return "—"; try { var d = new Date(Number(ms)); return d.toLocaleDateString(langIsEn() ? "en-GB" : "ar-EG", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString(langIsEn() ? "en-GB" : "ar-EG", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return new Date(Number(ms)).toLocaleString(); } }
+function fmtD(ms){ if (!ms) return "—"; try { return new Date(Number(ms)).toLocaleDateString(langIsEn() ? "en-GB" : "ar-EG", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }); } catch(e){ return new Date(Number(ms)).toLocaleDateString(); } }
 function todayCairo(){ return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
-function cairoDayStartMs(dstr){ var p = dstr.split("-"); return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])) - 2 * 3600000; }
+/* إزاحة Africa/Cairo الحقيقية عن UTC عند لحظة معينة (بالتوقيت الصيفي): بتتحسب من Intl نفسه —
+   مصر بقت +3 صيفًا و+2 شتاءً، فأي إزاحة ثابتة بتغلط حسابات «اليوم» من أبريل لأكتوبر */
+function cairoOffsetMsAt(ms){
+  try {
+    var parts = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms));
+    var m = {}; for (var i = 0; i < parts.length; i++) m[parts[i].type] = parts[i].value;
+    var wallAsUTC = Date.UTC(Number(m.year), Number(m.month) - 1, Number(m.day), Number(m.hour) % 24, Number(m.minute), Number(m.second));
+    return wallAsUTC - Math.floor(ms / 1000) * 1000;
+  } catch(e){ return 2 * 3600000; }
+}
+function cairoDayStartMs(dstr){
+  var p = dstr.split("-"); var utcMid = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  var start = utcMid - cairoOffsetMsAt(utcMid);
+  var off2 = cairoOffsetMsAt(start);
+  if (off2 !== cairoOffsetMsAt(utcMid)) start = utcMid - off2;
+  return start;
+}
 function $(id){ return document.getElementById(id); }
 function val(id){ var e = $(id); return e ? e.value : ""; }
 /* زر Enter ينفّذ الدخول/التأكيد مباشرة (V25): حارس ضد الإرسال المزدوج إن ضُغط Enter مرتين بسرعة */
@@ -2135,6 +2165,10 @@ function deviceId(){
 function baseHeaders(extra){
   var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
   if (companyCode) h["x-company-code"] = companyCode;
+  if (mySessionToken) { h["x-member-token"] = mySessionToken; if (me) h["x-member-id"] = String(me.id); }
+  /* دخول الأدمن المباشر من لوحة صاحب التطبيق: اعتماد المالك بيتبعت مع الطلبات فالخادم يعرف إن
+     العمليات دي من جلسة المالك نفسها (is_owner) — بداله كانت هتتمنع بترحيل الإنفاذ لأنها بلا رمز عضو */
+  if (adminMode && ownerPw) h["x-owner-pw"] = ownerPw;
   var did = deviceId(); if (did) h["x-device-id"] = did;
   if (extra) for (var k in extra) h[k] = extra[k];
   return h;
@@ -3123,6 +3157,7 @@ function applyStateCacheS(p){
   stateFromCache = true; stateCacheSavedAt = p.savedAt || 0;
   me = null;
   if (myName) { var f = S.members.find(function(m){ return m.name === myName && m.status === "approved"; }); if (f) me = f; }
+  if (me && !mySessionToken && !adminMode && S.company && S.company.code) sessionTokenLoadFor(S.company.code, me.id);
   loadQueue();
 }
 async function loadState(){
@@ -4010,7 +4045,7 @@ async function loadGateExtras(){
   } catch(e){}
 }
 /* مسح هوية المستخدم عند أي دخول جديد بالكود (V21): loadState() تستعيد me تلقائياً من inv-user المحفوظ على الجهاز، فبدون هذا المسح الكود وحده كان يدخل التطبيق بكل الصلاحيات من غير اسم ولا PIN */
-function clearEntryIdentity(){ myName = ""; me = null; bootstrapMode = false; sessionUserClear(); try { localStorage.removeItem("inv-user"); } catch(e){} }
+function clearEntryIdentity(){ sessionTokenClear(); myName = ""; me = null; bootstrapMode = false; sessionUserClear(); try { localStorage.removeItem("inv-user"); } catch(e){} }
 /* لصق الكود في خانة الدخول: بننضّف اللي اتلصق قبل ما يتحط — مسافات وسطور ورموز خفية بتتشال، ولو اللي اتلصق رابط كامل بنستخرج الكود منه لوحده، فاللصق بيشتغل زي ما هو من غير أي خطأ */
 function gateCodePaste(ev){
   var text = "";
@@ -4070,6 +4105,9 @@ async function enterWithCode(){
       if (Number(c.waitlisted) === 1) { companyCode = ""; setMsg(errMsg(new Error("شركة «" + c.name + "» لسه في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، وشركتك هتتقبل الأسبوع اللي جاي. جرّب تدخل بالكود الأسبوع الجاي."))); return; }
     }
     if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error(!c.activated_at ? "شركة «" + c.name + "» لسه قيد المراجعة من صاحب التطبيق — التفعيل بيتم يدويًا، وهنبلّغكم على وسيلة التواصل اللي سجلتوها أول ما تتفعّل" : "شركة «" + c.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
+    /* إيقاف التجربة المنتهية: الدخول نفسه بيتمنع بعد انتهاء التجربة (مش تنبيه أحمر وبس)، والعدّ كمان مقفول
+       على مستوى قاعدة البيانات نفسها (ترحيل الإنفاذ) — البيانات محفوظة وصاحب التطبيق يقدر يفعّل باقة في أي وقت */
+    if (planInfo(c).trialExpired) { companyCode = ""; setMsg(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + c.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي وهترجع تشتغل فور التفعيل."))); return; }
     localStorage.setItem("inv-code", code);
     rememberCompanyCodeS(code, c.name);
     S = { company: c };
@@ -4434,6 +4472,7 @@ async function registerCompany(){
   } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
 function clearCompanySession(){
+  sessionTokenClear();
   LOCAL_DEMO = false;
   localStorage.removeItem("inv-code"); companyCode = ""; S = null; me = null; myName = ""; justReg = ""; localStorage.removeItem("inv-user"); sessionUserClear();
   /* مسح حالة الجلسة كلها — خصوصًا كروت وبوب أب إشعارات الوضع التجريبي/الشركة اللي خارجين منها، عشان متفضلش عايمة على شاشة الدخول */
@@ -4463,6 +4502,7 @@ function adminRolePick(cid){
   if (!sel || !wrap) return;
   wrap.innerHTML = '<label class="lbl" for="admin-member">العضو (اختياري)</label><select id="admin-member" class="inp">' + adminMemberOptionsHtml(cid, sel.value) + '</select><p class="small mut">اختار عضو بعينه تدخل باسمه وشاشته، أو سيب «الدور العام» عشان تدخل بصلاحيات الدور نفسه.</p>';
 }
+var adminSavedToken = "";
 function adminEnterPrompt(cid){
   var comp = (ownerCache.companies || []).find(function(x){ return Number(x.id) === Number(cid); });
   var roles = goldRoleListFor(comp ? comp.business_type : "company");
@@ -4476,7 +4516,7 @@ function adminEnterPrompt(cid){
     '<div id="admin-member-wrap" style="margin-top:8px"></div>' +
     rememberCheckHtml("admin-remember", !!(rememberedLoad() && rememberedLoad().kind === "admin" && rememberedLoad().companyId === cid)) + rememberForgetHtml() + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="adminEnterCompany(' + cid + ')">🚪 دخول بالدور ده</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
   adminRolePick(cid);
-  setTimeout(function(){ var el = $("admin-pw"); if (el) el.focus(); var remAd = rememberedLoad(); if (remAd && remAd.kind === "admin" && remAd.companyId === cid && remAd.pw && !rememberAutoTried) { rememberAutoTried = true; if (el) el.value = remAd.pw; } }, 50);
+  setTimeout(function(){ var el = $("admin-pw"); if (el) el.focus(); var remAd = rememberedLoad(); if (remAd && remAd.kind === "admin" && remAd.companyId === cid && !rememberAutoTried) { rememberAutoTried = true; if (remAd.token) { adminSavedToken = remAd.token; if (el) el.placeholder = "بيانات الدخول محفوظة على الجهاز ده — دوس «دخول» على طول"; } else if (remAd.pw && el) el.value = remAd.pw; } }, 50);
 }
 /* العضو الوهمي لدخول الأدمن المباشر (V24): ليس عضواً حقيقياً في S.members، فيُعاد تثبيته بعد كل loadState() — وإلا يمسحه البحث عن الاسم فيمسح هوية الأدمن */
 function adminFakeMe(){ return { id: 0, name: "دعم فني (أدمن)", role: "manager", roles: '["manager"]', status: "approved" }; }
@@ -4498,22 +4538,62 @@ var SESSION_USER_LS_KEY = "inv-session-user-persist";
 function sessionUserSave(name){ try { sessionStorage.setItem(SESSION_USER_KEY, name); } catch(e){} try { localStorage.setItem(SESSION_USER_LS_KEY, name); } catch(e){} }
 function sessionUserLoad(){ try { var s = sessionStorage.getItem(SESSION_USER_KEY); if (s) return s; } catch(e){} try { return localStorage.getItem(SESSION_USER_LS_KEY) || ""; } catch(e){ return ""; } }
 function sessionUserClear(){ try { sessionStorage.removeItem(SESSION_USER_KEY); } catch(e){} try { localStorage.removeItem(SESSION_USER_LS_KEY); } catch(e){} }
-/* «حفظ بيانات الدخول» (V25): opt-in فقط — كلمة السر / الـ PIN + اسم المستخدم والشركة في localStorage على هذا الجهاز، مع تحذير بعدم تعليمها على جهاز مشترك */
+/* «حفظ بيانات الدخول» (V25): opt-in فقط — كانت بتحفظ كلمة السر / الـ PIN نفسه على الجهاز،
+   واتبدّلت برموز جلسة آمنة صادرة من الخادم (ترحيل الإنفاذ): الـ PIN وكلمة السر لا يُحفظان أبدًا */
 var REMEMBER_KEY = "inv-remembered-login";
 var rememberAutoTried = false;
 function rememberedLoad(){ try { var o = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null"); return (o && typeof o === "object") ? o : null; } catch(e){ return null; } }
 function rememberedSave(o){ try { localStorage.setItem(REMEMBER_KEY, JSON.stringify(o)); } catch(e){} }
 function rememberedClear(){ try { localStorage.removeItem(REMEMBER_KEY); } catch(e){} }
 function rememberedClearIfPin(mid){ var r = rememberedLoad(); if (r && r.kind === "pin" && r.memberId === mid) rememberedClear(); }
-function rememberSavePinIfChecked(m, pin){ var cb = $("pin-remember"); if (cb && cb.checked && S && S.company) rememberedSave({ kind: "pin", companyCode: S.company.code, memberId: m.id, memberName: m.name, pin: pin }); }
+/* رمز جلسة العضو الآمن (ترحيل الإنفاذ): بيصدره الخادم بعد دخول ناجح بالـ PIN (member_login_token)
+   وبيتحفظ على الجهاز بدل الـ PIN نفسه — الـ PIN لا يُحفظ أبدًا كنص. الرمز بيتبعت في هيدر
+   x-member-token مع كل طلب، فالخادم يقدر يتحقق فعليًا من هوية المتصل وصلاحياته في قاعدة البيانات */
+var mySessionToken = "";
+var SESSION_TOKEN_KEY = "inv-session-token";
+function sessionTokenSave(){
+  try { if (mySessionToken && me && S && S.company) localStorage.setItem(SESSION_TOKEN_KEY, JSON.stringify({ code: S.company.code, memberId: me.id, token: mySessionToken })); } catch(e){}
+}
+function sessionTokenLoadFor(code, memberId){
+  try { var o = JSON.parse(localStorage.getItem(SESSION_TOKEN_KEY) || "null"); if (o && o.code === code && Number(o.memberId) === Number(memberId) && o.token) { mySessionToken = String(o.token); return true; } } catch(e){}
+  return false;
+}
+function sessionTokenClear(){
+  var oldTok = mySessionToken, oldMe = me;
+  mySessionToken = "";
+  try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch(e){}
+  if (oldTok && oldMe && !LOCAL_DEMO) { try { sbRpc("member_logout_token", { p_member_id: oldMe.id, p_token: oldTok }).catch(function(){}); } catch(e){} }
+}
+/* إصدار رمز جلسة بعد دخول ناجح بالـ PIN: لو ترحيل الإنفاذ لسه متشغّلش على القاعدة، الـ RPC مش موجودة
+   والجلسة بتكمل من غير رمز زي ما كانت — وبمجرد تشغيل الترحيل بتبدأ الرموز تصدر تلقائيًا */
+async function issueSessionToken(m, pin){
+  mySessionToken = "";
+  try {
+    var tok = await sbRpc("member_login_token", { p_member_id: m.id, p_pin: pin });
+    if (tok) { mySessionToken = String(tok); sessionTokenSave(); }
+  } catch(e){}
+}
+function rememberSavePinIfChecked(m, pin){
+  /* «حفظ بيانات الدخول» لم تعد تحفظ الـ PIN أبدًا: اللي بيتحفظ رمز الجلسة الآمن الصادر من الخادم بس —
+     والـ PIN نفسه لا يُكتب في أي تخزين. لو الرمز مش متاح (ترحيل الإنفاذ لسه متشغّلش) مفيش حفظ أصلًا */
+  var cb = $("pin-remember");
+  if (cb && cb.checked && S && S.company && mySessionToken) rememberedSave({ kind: "pin", companyCode: S.company.code, memberId: m.id, memberName: m.name, token: mySessionToken });
+}
 function rememberCheckHtml(id, checked){
-  return '<label class="switchrow" style="border:0"><input type="checkbox" id="' + id + '" class="big"' + (checked ? ' checked' : '') + ' onchange="if(!this.checked)rememberedClear()" /> \u2611\uFE0F حفظ بيانات الدخول على هذا الجهاز</label><p class="small mut">تُحفظ على هذا الجهاز فقط — لا تعلّمها على جهاز مشترك</p>';
+  return '<label class="switchrow" style="border:0"><input type="checkbox" id="' + id + '" class="big"' + (checked ? ' checked' : '') + ' onchange="if(!this.checked)rememberedClear()" /> \u2611\uFE0F حفظ بيانات الدخول على هذا الجهاز</label><p class="small mut">بيتحفظ رمز جلسة آمن بس — الرقم السري وكلمة السر لا يُحفظان أبدًا. على هذا الجهاز فقط، فلا تعلّمها على جهاز مشترك</p>';
 }
 function rememberForgetHtml(){
   if (!rememberedLoad()) return "";
   return '<p class="small"><button type="button" class="linkbtn" onclick="rememberForget()">\uD83D\uDDD1\uFE0F نسيان بيانات الدخول المحفوظة</button></p>';
 }
 function rememberForget(){
+  var recF = rememberedLoad();
+  if (recF && recF.token) {
+    try {
+      if (recF.kind === "pin" && recF.memberId) sbRpc("member_logout_token", { p_member_id: recF.memberId, p_token: recF.token }).catch(function(){});
+      else if (recF.kind === "owner" || recF.kind === "admin") sbRpc("owner_logout_token", { p_token: recF.token }).catch(function(){});
+    } catch(e){}
+  }
   rememberedClear();
   if (screenName === "picker") renderPicker("");
   else if (screenName === "ownergate") renderOwnerGate();
@@ -4531,6 +4611,7 @@ function rememberAutoEnterPin(){
 async function adminEnterCompany(cid){
   var pw = val("admin-pw") || "";
   var errEl = $("admin-pw-err");
+  if (!pw && adminSavedToken) pw = adminSavedToken;
   if (!pw){ if (errEl) errEl.textContent = "اكتب باسورد الأدمن الأول"; return; }
   var roleSel = document.querySelector('input[name="admin-role"]:checked');
   var role = roleSel ? roleSel.value : "";
@@ -4552,7 +4633,8 @@ async function ownerEnterAsMember(cid, mid){
 }
 async function adminEnterWith(cid, role, memberId, pw, errEl){
   try {
-    var ok = await sbRpc("owner_check_password", { p_pw: pw });
+    var ok = false;
+    try { ok = !!(await sbRpc("owner_check_credential", { p_pw: pw })); } catch(e0){ ok = !!(await sbRpc("owner_check_password", { p_pw: pw })); }
     if (!ok){ if (errEl) errEl.textContent = "باسورد الأدمن غلط"; var remA = rememberedLoad(); if (remA && remA.kind === "admin") rememberedClear(); return; }
     closeModal();
     var rows = await obSelect("companies", { select: "*", id: "eq." + cid, limit: "1" });
@@ -4562,7 +4644,14 @@ async function adminEnterWith(cid, role, memberId, pw, errEl){
     companyCode = c.code;
     localStorage.setItem("inv-code", c.code);
     S = { company: c };
-    var admRem = $("admin-remember"); if (admRem && admRem.checked) rememberedSave({ kind: "admin", companyId: c.id, pw: pw });
+    var admRem = $("admin-remember"); if (admRem && admRem.checked) {
+      /* حفظ دخول الأدمن: رمز آمن بس — لو الاعتماد اللي دخلنا بيه رمز أصلًا بنحفظه هو، ولو كان
+         كلمة السر بنصدر رمز من الخادم. كلمة السر لا تُحفظ أبدًا */
+      var admTok = null;
+      try { admTok = await sbRpc("owner_login_token", { p_pw: pw }); } catch(e1){}
+      if (!admTok) { try { if (await sbRpc("owner_verify_token", { p_token: pw })) admTok = pw; } catch(e2){} }
+      if (admTok) rememberedSave({ kind: "admin", companyId: c.id, token: String(admTok) }); else rememberedClear();
+    }
     me = adminBuildMe();
     myName = me.name;
     bootstrapMode = false;
@@ -4895,9 +4984,31 @@ function pickUser(id){
   /* بيانات دخول محفوظة لهذا العضو: املأ الـ PIN وادخل على طول (مرة واحدة في تحميل الصفحة) */
   if (remPinChecked && !rememberAutoTried) {
     rememberAutoTried = true;
-    var pinp = $("pin-gate-1"); if (pinp) pinp.value = remPinHere.pin;
-    submitPinGate(id, setup);
+    if (remPinHere.token) { autoEnterWithToken(id, remPinHere.token); }
+    else if (remPinHere.pin) {
+      /* سجل قديم من نسخة سابقة كان بيحفظ الـ PIN: بيُستخدم مرة أخيرة للدخول، وبعد النجاح
+         بيتبدل السجل برمز جلسة آمن وبيتمسح الـ PIN من الجهاز نهائيًا */
+      var pinp = $("pin-gate-1"); if (pinp) pinp.value = remPinHere.pin;
+      submitPinGate(id, setup);
+    }
   }
+}
+/* دخول تلقائي برمز جلسة محفوظ: الخادم بيتحقق من الرمز (member_verify_token) ولو سليم بندخل على طول
+   من غير ما الـ PIN يظهر أو يتحفظ في أي حتة */
+async function autoEnterWithToken(id, token){
+  var m = S.members.find(function(x){ return x.id === id; });
+  if (!m) return;
+  var ok = false;
+  try { ok = !!(await sbRpc("member_verify_token", { p_member_id: id, p_token: token })); } catch(e){ return; }
+  if (!ok) { rememberedClear(); sessionTokenClear(); return; }
+  mySessionToken = token;
+  closeModal();
+  myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
+  sessionUserSave(m.name);
+  sessionTokenSave();
+  playLoginChimeS();
+  applyLastTab();
+  render();
 }
 async function submitPinGate(id, setup){
   var m = S.members.find(function(x){ return x.id === id; });
@@ -4947,6 +5058,7 @@ async function submitPinGate(id, setup){
   closeModal();
   myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
   sessionUserSave(m.name);
+  await issueSessionToken(m, v);
   rememberSavePinIfChecked(m, v);
   playLoginChimeS();
   applyLastTab();
@@ -6041,6 +6153,7 @@ function render(){
 function switchUser(){
   if (adminMode){ adminExitCompany(); return; }
   mobileMenuOpen = false; bellOpen = false;
+  sessionTokenClear();
   myName = ""; me = null; bootstrapMode = false; justReg = "";
   localStorage.removeItem("inv-user");
   sessionUserClear();
@@ -6863,35 +6976,37 @@ function printZakat(){
 function goldProgressCard(items){
   var counted = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; });
   var pct = items.length ? Math.round(counted.length / items.length * 100) : 0;
-  return '<div class="card"><h3>📊 تقدم الجرد</h3><div class="bar"><i style="width:' + pct + '%"></i></div><p class="small mut">اتعد ' + counted.length + ' من ' + items.length + ' صنف (' + pct + '٪)</p>' +
+  return '<div class="card"><h3>📊 تقدم الجرد</h3><div class="bar"><i style="width:' + pct + '%"></i></div><p class="small mut">اتعد ' + num(counted.length) + ' من ' + num(items.length) + ' صنف (' + numZ(pct) + '٪)</p>' +
     S.warehouses.map(function(w){
       var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
       var wc = wi.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
       var wp = wi.length ? Math.round(wc / wi.length * 100) : 0;
-      return '<div style="border-bottom:1px solid var(--border);padding:7px 0"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small mut">' + wc + ' / ' + wi.length + ' (' + wp + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + wp + '%"></i></div></div>';
+      return '<div style="border-bottom:1px solid var(--border);padding:7px 0"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small mut">' + num(wc) + ' / ' + num(wi.length) + ' (' + num(wp) + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + wp + '%"></i></div></div>';
     }).join("") + '</div>';
 }
 function goldConfirmCard(items){
   var pend = goldNeedsConfirmItems(items);
   if (!pend.length) return '<div class="card"><h3>✅ تأكيد العادّ الثاني</h3><p class="mut small">مفيش قطع مستنية تأكيد عادّ ثانٍ.</p></div>';
-  return '<div class="card" style="border-color:var(--warn)"><h3>⚠️ قطع تحتاج تأكيد عادّ ثانٍ (' + pend.length + ')</h3>' + pend.map(function(i){
+  return '<div class="card" style="border-color:var(--warn)"><h3>⚠️ قطع تحتاج تأكيد عادّ ثانٍ (' + num(pend.length) + ')</h3>' + pend.map(function(i){
     return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc(goldNormMaterial(i.metal_type || "ذهب")) + (i.karat ? ' عيار ' + esc(i.karat) : '') + ' · فرق وزن ' + num(goldWeightDiff(i)) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + ' · عدّه ' + esc(i.counted_by || "") + '</span></div>' + (canApproveCount() ? '<button type="button" class="btn" onclick="confirmGoldCount(' + i.id + ')">✅ تأكيد العادّ الثاني</button>' : '<span class="small mut">التأكيد من صاحب المحل / المحاسب / مشرف البرنامج</span>') + '</div>';
   }).join("") + '</div>';
 }
 function goldHomeHtml(){
   var items = scopedItems();
   var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div class="rowflex" style="gap:0;flex-wrap:nowrap"><img src="images/gate-gold.jpg" alt="محل ذهب وفضة" style="width:110px;height:86px;object-fit:cover" /><div style="padding:10px 12px"><b>نشاط شركتك: 💍 محل ذهب وفضة</b><div class="small mut">ذهب وفضة وألماظ وبلاتين وتنجستن وأحجار كريمة ولؤلؤ — الحقول والتقارير مظبوطة على نشاطك.</div><button type="button" class="ghost" style="margin-top:6px" onclick="openGuide()">📖 دليل نشاطي</button></div></div></div>';
-  var h = guideBanner + backupReminderHtml() + divisionFilterHtml();
+  var h = backupReminderHtml() + divisionFilterHtml();
   h += goldMarketWidgetHtml();
   h += goldProgressCard(items);
+  /* بانر «نشاط شركتك» تحت أرقام التقدم مش فوقها */
+  h += guideBanner;
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
-  if (conflicts.length) h += '<div class="err">⚖️ فيه ' + conflicts.length + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+  if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
   if (conflicts.length) h += conflictsHtml(conflicts);
   if (isGoldSupervisor()){
     h += '<div class="card"><h3>👥 تقدم العدّادين</h3>' + S.members.filter(function(m){ return m.status === "approved" && memberEffPerms(m).count; }).map(function(m){
       var mine = items.filter(function(i){ return i.assigned_to === m.name; });
       var done = mine.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><b>' + esc(m.name) + '</b><span class="spacer"></span><span class="small mut">عدّ ' + done + ' من ' + mine.length + ' مُسند</span></div>';
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><b>' + esc(m.name) + '</b><span class="spacer"></span><span class="small mut">عدّ ' + num(done) + ' من ' + num(mine.length) + ' مُسند</span></div>';
     }).join("") + '<div style="margin-top:10px"><button type="button" class="btn" onclick="goTab(\'distribute\')">🎯 فتح التوزيع</button> <button type="button" class="ghost" onclick="goTab(\'team\')">👥 الحضور والفريق</button></div></div>';
     h += '<div class="card"><h3>⚖️ فروقات الوزن بالجرام (من غير فلوس)</h3>' + goldVarianceHtml(items) + '</div>';
     h += goldConfirmCard(items);
@@ -6913,7 +7028,7 @@ function goldHomeHtml(){
   h += goldConfirmCard(items);
   h += goldPricesHtml();
   var openIssues = S.issues.filter(function(x){ return Number(x.resolved) === 0; });
-  if (openIssues.length) h += '<div class="card"><h3>🚨 مشكلات مفتوحة (' + openIssues.length + ')</h3><p class="small mut">' + openIssues.slice(0, 5).map(function(x){ return "• " + esc(x.title); }).join("<br>") + '</p></div>';
+  if (openIssues.length) h += '<div class="card"><h3>🚨 مشكلات مفتوحة (' + num(openIssues.length) + ')</h3><p class="small mut">' + openIssues.slice(0, 5).map(function(x){ return "• " + esc(x.title); }).join("<br>") + '</p></div>';
   return h;
 }
 function homeHtml(){
@@ -6931,7 +7046,7 @@ function homeHtml(){
   var openIssues = S.issues.filter(function(x){ return Number(x.resolved) === 0; });
   var active = S.warehouses.find(function(w){ return w.status === "active"; });
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
-  var h = remBanner + guideBanner;
+  var h = remBanner;
   var curWh = active || S.warehouses.find(function(w){ return w.status === "paused"; }) || S.warehouses.find(function(w){ return w.status !== "done"; });
   if (curWh){
     var curItems = items.filter(function(i){ return i.warehouse_id === curWh.id; });
@@ -6960,7 +7075,7 @@ function homeHtml(){
     var curElapsedH = curStartedMs ? (Date.now() - curStartedMs) / 3600000 : 0;
     var curRate = curElapsedH > 0 && curSt.counted > 0 ? curSt.counted / curElapsedH : 0;
     var curEtaTxt = "";
-    if (curCounting && curRemaining > 0 && curRate > 0){ var eh = curRemaining / curRate; curEtaTxt = eh < 1 ? "حوالي " + Math.max(1, Math.round(eh * 60)) + " دقيقة" : eh < 48 ? "حوالي " + (Math.round(eh * 10) / 10) + " ساعة" : "حوالي " + (Math.round(eh / 24 * 10) / 10) + " يوم"; }
+    if (curCounting && curRemaining > 0 && curRate > 0){ var eh = curRemaining / curRate; curEtaTxt = eh < 1 ? "حوالي " + num(Math.max(1, Math.round(eh * 60))) + " دقيقة" : eh < 48 ? "حوالي " + num(Math.round(eh * 10) / 10) + " ساعة" : "حوالي " + num(Math.round(eh / 24 * 10) / 10) + " يوم"; }
     var curFirstUncounted = curItems.find(function(i){ return i.counted_qty == null; });
     var sigByRole = {}; S.signatures.forEach(function(sg){ sigByRole[sg.role] = sg; });
     var curRole = null; for (var ci = 0; ci < APPROVAL_CHAIN_S.length; ci++){ if (!sigByRole[APPROVAL_CHAIN_S[ci]]) { curRole = APPROVAL_CHAIN_S[ci]; break; } }
@@ -6974,11 +7089,11 @@ function homeHtml(){
       '<div class="small"><span style="color:#16a34a">●</span> آخر تحديث ' + cairoTimeOfMs(curLastUpdate) + ' · كل الأرقام للمخزن المفتوح حاليًا</div></div></div></div>';
     /* (٢) كارت البطل: التقدم ومعدل العدّ والوقت المتوقع */
     var rateParts = [];
-    if (curCounting && curRate > 0) rateParts.push('معدل العدّ: ' + (Math.round(curRate * 10) / 10) + ' صنف/ساعة');
+    if (curCounting && curRate > 0) rateParts.push('معدل العدّ: ' + num(Math.round(curRate * 10) / 10) + ' صنف/ساعة');
     rateParts.push(curLastCountedAt ? 'آخر عدّ: ' + fmtDT(curLastCountedAt) : 'لسه مفيش عدّات مسجلة');
-    rateParts.push(curRemaining > 0 ? 'باقي ' + curRemaining + ' صنف' : 'مفيش أصناف متبقية');
+    rateParts.push(curRemaining > 0 ? 'باقي ' + num(curRemaining) + ' صنف' : 'مفيش أصناف متبقية');
     if (curEtaTxt) rateParts.push('المتوقع الانتهاء خلال ' + curEtaTxt);
-    h += '<div class="card"><div class="rowflex"><div><div style="font-size:44px;font-weight:800;line-height:1;color:var(--accent)">' + curSt.pct + '٪</div><div class="small mut" style="margin-top:4px">اتعدّ ' + curSt.counted + ' من ' + curSt.total + ' صنف</div></div><span class="spacer"></span><div>' +
+    h += '<div class="card"><div class="rowflex"><div><div style="font-size:44px;font-weight:800;line-height:1;color:var(--accent)">' + numZ(curSt.pct) + '٪</div><div class="small mut" style="margin-top:4px">اتعدّ ' + num(curSt.counted) + ' من ' + num(curSt.total) + ' صنف</div></div><span class="spacer"></span><div>' +
       (curSt.pct >= 100 ? '<span class="chip ok">✅ العدّ خلص</span>' : '<span class="chip">🔄 العدّ لسه شغّال</span>') + ' ' +
       (allSigned ? '<span class="chip ok">✅ الاعتماد اكتمل</span>' : '<span class="chip warn">⏳ مستني اعتماد ' + esc(CHAIN_LABEL_S[curRole]) + '</span>') + '</div></div>' +
       '<div class="bar" style="margin-top:12px"><i style="width:' + curSt.pct + '%;background:#16a34a"></i></div>' +
@@ -6988,9 +7103,9 @@ function homeHtml(){
     if (showMoney && curCounted.length){
       h += '<div class="card"><div class="rowflex"><h3 style="margin:0">💰 صافي الفرق عن القيمة الدفترية</h3><span class="spacer"></span>' +
         (curNet < 0 ? '<span class="chip danger">عجز صافي</span>' : curNet > 0 ? '<span class="chip warn">زيادة صافية</span>' : '<span class="chip ok">متطابق تمامًا</span>') + '</div>' +
-        '<div style="font-size:34px;font-weight:800;margin-top:8px" dir="ltr">' + money(Math.abs(curNet)) + '</div>' +
-        '<p class="small mut">' + (curBookVal > 0 ? 'يمثل ' + (Math.round(Math.abs(curNet) / curBookVal * 1000) / 10) + '٪ من القيمة الدفترية للمعدود' : 'لسه مفيش قيمة دفترية للمعدود') + (curVarItems.length === 1 ? ' · الفرق كله في صنف واحد' : curVarItems.length > 1 ? ' · الفرق موزّع على ' + curVarItems.length + ' صنف' : '') + '</p>' +
-        '<div class="grid g2" style="margin-top:8px"><div class="kpi"><b style="color:var(--danger)">' + money(curShortageVal) + '</b><span>عجز — ' + curShortageItems.length + ' صنف</span></div><div class="kpi"><b style="color:#b45309">' + money(curSurplusVal) + '</b><span>زيادة — ' + curSurplusItems.length + ' صنف</span></div></div>' +
+        '<div style="font-size:34px;font-weight:800;margin-top:8px" dir="ltr">' + moneyZ(Math.abs(curNet)) + '</div>' +
+        '<p class="small mut">' + (curBookVal > 0 ? 'يمثل ' + pctFmtS(Math.abs(curNet), curBookVal) + '٪ من القيمة الدفترية للمعدود' : 'لسه مفيش قيمة دفترية للمعدود') + (curVarItems.length === 1 ? ' · الفرق كله في صنف واحد' : curVarItems.length > 1 ? ' · الفرق موزّع على ' + num(curVarItems.length) + ' صنف' : '') + '</p>' +
+        '<div class="grid g2" style="margin-top:8px"><div class="kpi"><b style="color:var(--danger)">' + moneyZ(curShortageVal) + '</b><span>عجز — ' + numZ(curShortageItems.length) + ' صنف</span></div><div class="kpi"><b style="color:#b45309">' + moneyZ(curSurplusVal) + '</b><span>زيادة — ' + numZ(curSurplusItems.length) + ' صنف</span></div></div>' +
         '<div style="margin-top:10px"><div class="rowflex"><span class="small mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(curBookVal) + '</b></div>' +
         '<div class="rowflex" style="margin-top:4px"><span class="small mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(curCountVal) + '</b></div></div></div>';
     }
@@ -7006,34 +7121,34 @@ function homeHtml(){
         '<button type="button" class="ghost" style="margin-top:8px" onclick="' + (hasPerm("count") ? 'openCountItem(' + curTopVar.id + ')' : 'goReport()') + '">اعرض الصنف والفروقات كلها ←</button></div>';
     }
     /* (٥) الاعتماد والتوقيع */
-    h += '<div class="card"><h3>✍️ الاعتماد والتوقيع</h3><div class="rowflex" style="flex-wrap:nowrap;overflow-x:auto;align-items:flex-start">' +
+    h += '<div class="card"><h3>✍️ الاعتماد والتوقيع</h3><div class="rowflex" style="flex-wrap:wrap;row-gap:12px;align-items:flex-start">' +
       APPROVAL_CHAIN_S.map(function(r, ix){
         var sg = sigByRole[r]; var isCur = r === curRole;
         var circle = sg ? '<span style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:#16a34a;color:#fff;font-weight:800">✓</span>'
           : isCur ? '<span style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:3px solid var(--accent);color:var(--accent);font-weight:800">' + num(ix + 1) + '</span>'
           : '<span style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:2px solid var(--border);color:var(--dim);font-weight:700">' + num(ix + 1) + '</span>';
         var conn = ix < APPROVAL_CHAIN_S.length - 1 ? '<span style="flex:1;height:3px;min-width:12px;margin-top:19px;background:' + (sg ? '#16a34a' : 'var(--border)') + '"></span>' : '';
-        return '<div style="text-align:center;min-width:76px">' + circle + '<div class="small" style="margin-top:5px;font-weight:' + (isCur ? '800' : '600') + '">' + esc(CHAIN_LABEL_S[r]) + '</div><div class="small mut">' + (sg ? fmtDT(sg.created_at) : isCur ? 'الحالي' : 'لسه') + '</div></div>' + conn;
+        return '<div style="text-align:center;flex:1 1 60px;min-width:60px;max-width:120px">' + circle + '<div class="small" style="margin-top:5px;line-height:1.45;text-wrap:balance;font-weight:' + (isCur ? '800' : '600') + '">' + esc(CHAIN_LABEL_S[r]) + '</div><div class="small mut" style="line-height:1.4">' + (sg ? fmtDT(sg.created_at) : isCur ? 'الحالي' : 'لسه') + '</div></div>' + conn;
       }).join("") + '</div>' +
       '<p class="small" style="margin-top:10px">المحضر مش بيتقفل غير لما الأربعة يعتمدوا. ' + (allSigned ? 'الأربعة اعتمدوا — الاعتماد اكتمل.' : 'المستني دلوقتي: <b>' + esc(CHAIN_LABEL_S[curRole]) + '</b>') + '</p></div>';
     /* (٦) جودة الجرد */
     var docPct = curVarItems.length ? Math.round(curDocumented / curVarItems.length * 100) : null;
     h += '<div class="card"><h3>🔍 جودة الجرد</h3><div class="grid g3">' +
-      '<div class="kpi"><b>' + curMatched + ' من ' + curCounted.length + '</b><span>أصناف مطابقة للدفتري</span></div>' +
-      '<div class="kpi"><b>' + (docPct == null ? '—' : docPct + '٪') + '</b><span>من الفروقات ليها سبب موثّق وصورة إثبات (' + curDocumented + ' من ' + curVarItems.length + ')</span></div>' +
-      '<div class="kpi"><b>' + curPendingPermits + '</b><span>فروق معلّقة على إذن</span></div></div></div>';
+      '<div class="kpi"><b>' + numZ(curMatched) + ' من ' + num(curCounted.length) + '</b><span>أصناف مطابقة للدفتري</span></div>' +
+      '<div class="kpi"><b>' + (docPct == null ? '—' : num(docPct) + '٪') + '</b><span>من الفروقات ليها سبب موثّق وصورة إثبات (' + num(curDocumented) + ' من ' + num(curVarItems.length) + ')</span></div>' +
+      '<div class="kpi"><b>' + numZ(curPendingPermits) + '</b><span>فروق معلّقة على إذن</span></div></div></div>';
     /* (٧) المخازن */
     var countedNotDone = S.warehouses.filter(function(w){ var s2 = whStats(w.id); return s2.total > 0 && s2.counted === s2.total && w.status !== "done"; });
-    h += '<div class="card"><h3>🏭 المخازن — ' + doneWhCount + ' من ' + S.warehouses.length + ' خلص عدّه</h3>' +
+    h += '<div class="card"><h3>🏭 المخازن — ' + num(doneWhCount) + ' من ' + num(S.warehouses.length) + ' خلص عدّه</h3>' +
       (S.warehouses.length ? S.warehouses.map(function(w){ var s2 = whStats(w.id); var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول</span>';
-        return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + s2.counted + ' من ' + s2.total + ' · ' + s2.pct + '٪</span></div><div class="bar" style="margin-top:6px"><i style="width:' + s2.pct + '%;background:#16a34a"></i></div></div>'; }).join("") : '<p class="mut">لسه مفيش مخازن.</p>') +
-      (countedNotDone.length ? '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد الاعتماد وقفله رسميًا — ' + countedNotDone.map(function(w){ return '«' + esc(w.name) + '»'; }).join('، ') + ' العدّ خلص فيه بس لسه مفتوح لحد الاعتماد، عشان كده «مخازن خلصت جردها» بتقرأ ' + S.warehouses.filter(function(w){ return w.status === "done"; }).length + ' من ' + S.warehouses.length + '.</p>' : '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد ما العدّ يخلص والاعتماد يكتمل ويتقفل رسميًا.</p>') + '</div>';
+        return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' من ' + num(s2.total) + ' · ' + num(s2.pct) + '٪</span></div><div class="bar" style="margin-top:6px"><i style="width:' + s2.pct + '%;background:#16a34a"></i></div></div>'; }).join("") : '<p class="mut">لسه مفيش مخازن.</p>') +
+      (countedNotDone.length ? '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد الاعتماد وقفله رسميًا — ' + countedNotDone.map(function(w){ return '«' + esc(w.name) + '»'; }).join('، ') + ' العدّ خلص فيه بس لسه مفتوح لحد الاعتماد، عشان كده «مخازن خلصت جردها» بتقرأ ' + num(S.warehouses.filter(function(w){ return w.status === "done"; }).length) + ' من ' + num(S.warehouses.length) + '.</p>' : '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد ما العدّ يخلص والاعتماد يكتمل ويتقفل رسميًا.</p>') + '</div>';
     /* (٨) مشكلات الطوارئ في المخزن المفتوح */
-    h += '<div class="card"><h3>🚨 مشكلات الطوارئ — ' + esc(curWh.name) + '</h3><div class="rowflex"><b style="font-size:22px">' + curOpenIssues.length + '</b><span class="small mut">مشكلة مفتوحة في المخزن المفتوح حاليًا (' + openIssues.length + ' في كل المخازن)</span><span class="spacer"></span><button type="button" class="btn" onclick="document.getElementById(\'issues-panel\').scrollIntoView({behavior:\'smooth\'})">🚨 سجّل مشكلة</button></div></div>';
+    h += '<div class="card"><h3>🚨 مشكلات الطوارئ — ' + esc(curWh.name) + '</h3><div class="rowflex"><b style="font-size:22px">' + numZ(curOpenIssues.length) + '</b><span class="small mut">مشكلة مفتوحة في المخزن المفتوح حاليًا (' + num(openIssues.length) + ' في كل المخازن)</span><span class="spacer"></span><button type="button" class="btn" onclick="document.getElementById(\'issues-panel\').scrollIntoView({behavior:\'smooth\'})">🚨 سجّل مشكلة</button></div></div>';
     /* (٩) الخطوة الجاية */
     h += '<div class="card"><h3>➡️ الخطوة الجاية</h3>';
     if (curRemaining > 0){
-      h += '<p class="small">لسه فيه ' + curRemaining + ' صنف متعدّش في «' + esc(curWh.name) + '» — كمّلوا العدّ الأول، وبعدها ييجي الاعتماد والتقارير.</p>' +
+      h += '<p class="small">لسه فيه ' + num(curRemaining) + ' صنف متعدّش في «' + esc(curWh.name) + '» — كمّلوا العدّ الأول، وبعدها ييجي الاعتماد والتقارير.</p>' +
         (hasPerm("count") ? '<button type="button" class="btn" onclick="startCount(' + curWh.id + ')">' + (curSt.counted > 0 ? '🧮 كمّل العدّ — ' : '▶ ابدأ العدّ — ') + esc(curWh.name) + '</button>' : '<p class="small mut">تسجيل العدّ محتاج صلاحية «العدّ».</p>');
     } else if (!allSigned){
       h += '<p class="small">العدّ خلص في «' + esc(curWh.name) + '» — الخطوة الجاية: اعتماد ' + esc(CHAIN_LABEL_S[curRole]) + '، وبعده باقي السلسلة بالترتيب لحد ما الأربعة يعتمدوا. بعد الاعتماد المحضر والتقرير النهائي جاهزين للتصدير والطباعة من تبويب التقارير.</p>' +
@@ -7043,25 +7158,25 @@ function homeHtml(){
         (hasPerm("manageWarehouses") ? '<button type="button" class="btn" onclick="closeWhMinutesS(' + curWh.id + ')">اقفل المخزن وطلّع المحضر</button>' : '<button type="button" class="btn" onclick="goReport()">فتح التقرير النهائي</button>');
     }
     h += '</div>';
-    if (conflicts.length) h += '<div class="err">⚖️ فيه ' + conflicts.length + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+    if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
     if (conflicts.length) h += conflictsHtml(conflicts);
-    if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + pendingN + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
+    if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + num(pendingN) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
   } else {
   h += '<div class="grid g4">' +
-    '<div class="kpi"><b>' + pct + '٪</b><span>نسبة إنجاز الجرد (' + countedItems.length + ' / ' + items.length + ' صنف)</span></div>' +
-    '<div class="kpi"><b>' + S.warehouses.filter(function(w){ return w.status === "done"; }).length + ' / ' + S.warehouses.length + '</b><span>مخازن خلصت جردها</span></div>' +
-    '<div class="kpi"><b>' + (surplusN + shortageN) + '</b><span>أصناف فيها فروقات (' + surplusN + ' زيادة · ' + shortageN + ' عجز)</span></div>' +
-    '<div class="kpi"><b>' + openIssues.length + '</b><span>مشكلات طوارئ مفتوحة</span></div></div>';
-  if (showMoney) h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b>' + money(totBookVal) + '</b><span>القيمة الدفترية للمخزون</span></div><div class="kpi"><b>' + money(totCountVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + money(totCountVal - items.filter(function(i){ return i.counted_qty != null; }).reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) + '</b><span>صافي فرق المعدود عن دفتريه</span></div></div>';
-  if (conflicts.length) h += '<div class="err">⚖️ فيه ' + conflicts.length + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+    '<div class="kpi"><b>' + numZ(pct) + '٪</b><span>نسبة إنجاز الجرد (' + num(countedItems.length) + ' / ' + num(items.length) + ' صنف)</span></div>' +
+    '<div class="kpi"><b>' + num(S.warehouses.filter(function(w){ return w.status === "done"; }).length) + ' / ' + num(S.warehouses.length) + '</b><span>مخازن خلصت جردها</span></div>' +
+    '<div class="kpi"><b>' + numZ(surplusN + shortageN) + '</b><span>أصناف فيها فروقات (' + num(surplusN) + ' زيادة · ' + num(shortageN) + ' عجز)</span></div>' +
+    '<div class="kpi"><b>' + numZ(openIssues.length) + '</b><span>مشكلات طوارئ مفتوحة</span></div></div>';
+  if (showMoney) h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b>' + moneyZ(totBookVal) + '</b><span>القيمة الدفترية للمخزون</span></div><div class="kpi"><b>' + moneyZ(totCountVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + moneyZ(totCountVal - items.filter(function(i){ return i.counted_qty != null; }).reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) + '</b><span>صافي فرق المعدود عن دفتريه</span></div></div>';
+  if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
   if (conflicts.length) h += conflictsHtml(conflicts);
-  if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + pendingN + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
+  if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + num(pendingN) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
   if (active){
     var st = whStats(active.id);
     var denomA = Number(active.planned_items) > 0 ? Number(active.planned_items) : st.total;
     var dpctA = denomA ? Math.round(st.counted / denomA * 100) : 0;
     h += '<div class="card"><h2>🏭 المخزن الحالي: ' + esc(active.name) + '</h2>' +
-      '<div class="bar"><i style="width:' + dpctA + '%"></i></div><p class="small mut">اتعد ' + st.counted + ' من ' + denomA + ' صنف (' + dpctA + '٪) · وضع الشغل: ' + (active.work_mode === "together" ? "🤝 تسجيل و عدّ مع بعض" : "✂️ تقسيم الشغل") + (active.location ? ' · 📍 ' + esc(active.location) : "") + '</p>' +
+      '<div class="bar"><i style="width:' + dpctA + '%"></i></div><p class="small mut">اتعد ' + num(st.counted) + ' من ' + num(denomA) + ' صنف (' + num(dpctA) + '٪) · وضع الشغل: ' + (active.work_mode === "together" ? "🤝 تسجيل و عدّ مع بعض" : "✂️ تقسيم الشغل") + (active.location ? ' · 📍 ' + esc(active.location) : "") + '</p>' +
       '<p class="small">' + esc(etaText(active)) + '</p>' +
       (hasPerm("count") ? '<button type="button" class="btn" onclick="startCount(' + active.id + ')">🧮 كمّل العدّ</button>' : "") + '</div>';
   } else {
@@ -7069,6 +7184,8 @@ function homeHtml(){
     if (nx) h += '<div class="card"><h2>📅 المخزن الجاي: ' + esc(nx.name) + '</h2><p class="mut">موعد الجرد المخطط: ' + esc(nx.planned_date || "—") + ' الساعة ' + esc(nx.planned_time || "09:00") + (nx.location ? ' · 📍 ' + esc(nx.location) : "") + '</p>' + ((hasPerm("manageWarehouses") || hasPerm("count")) ? '<button type="button" class="btn" onclick="startCount(' + nx.id + ')">▶ ابدأ العدّ</button>' : "") + '</div>';
   }
   }
+  /* بانر «نشاط شركتك»: تحت الأرقام ولوحات المخزن مش فوقها — الدليل مرجع جانبي مش أول حاجة تشوفها العين */
+  h += guideBanner;
   /* تنبيهات ذكية */
   var alerts = deriveNotifications().filter(function(n){ return n.tone === "danger" || n.tone === "warn"; }).slice(0, 6);
   if (alerts.length) h += '<div class="card"><h3>🚨 تنبيهات ذكية</h3>' + alerts.map(function(a){ return '<button type="button" class="nitem" style="border-bottom:1px solid var(--border);width:100%;text-align:right;background:none;border-top:0;border-left:0;border-right:0;padding:8px 4px" onclick="notifClick(\'' + a.id + '\',\'' + jsq(a.act || "") + '\')">' + a.icon + ' ' + esc(a.text) + ' <span class="small" style="color:var(--accent);font-weight:700">اضغط للفتح ←</span></button>'; }).join("") + '</div>';
@@ -7078,7 +7195,7 @@ function homeHtml(){
     var denom2 = Number(w.planned_items) > 0 ? Number(w.planned_items) : s2.total;
     var dpct2 = denom2 ? Math.round(s2.counted / denom2 * 100) : 0;
     var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول ' + esc(w.planned_date || "") + '</span>';
-    return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + s2.counted + ' / ' + denom2 + ' (' + dpct2 + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + dpct2 + '%"></i></div></div>';
+    return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' / ' + num(denom2) + ' (' + num(dpct2) + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + dpct2 + '%"></i></div></div>';
   }).join("") : '<p class="mut">لسه مفيش مخازن — ضيف أول مخزن من تبويب «المخازن والأصناف».</p>') + '</div>';
   /* آخر العدّات */
   var latest = countedItems.slice().sort(function(a, b){ return Number(b.counted_at || 0) - Number(a.counted_at || 0); }).slice(0, 10);
@@ -7100,7 +7217,7 @@ function homeHtml(){
       var t0 = cairoDayStartMs(todayCairo());
       var todayCounted = items.filter(function(i){ return i.counted_at && Number(i.counted_at) >= t0; });
       var topVar = todayCounted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); }).sort(function(a, b){ return Math.abs(Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0) - Math.abs(Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0); }).slice(0, 3);
-      var txt = "📊 ملخص جرد اليوم — " + S.company.name + "\nاتعد النهاردة: " + todayCounted.length + " صنف\nإجمالي التقدم: " + pct + "٪ (" + countedItems.length + "/" + items.length + ")\nمخازن خلصت: " + S.warehouses.filter(function(w){ return w.status === "done"; }).length + " من " + S.warehouses.length + (topVar.length ? "\nأكبر فروقات النهاردة:\n" + topVar.map(function(i){ return "• " + i.name + ": دفتري " + i.book_qty + " / معدود " + i.counted_qty + (i.diff_reason ? " (" + i.diff_reason + ")" : ""); }).join("\n") : "") + (openIssues.length ? "\n⚠️ مشكلات مفتوحة: " + openIssues.length : "");
+      var txt = "📊 ملخص جرد اليوم — " + S.company.name + "\nاتعد النهاردة: " + num(todayCounted.length) + " صنف\nإجمالي التقدم: " + num(pct) + "٪ (" + num(countedItems.length) + "/" + num(items.length) + ")\nمخازن خلصت: " + num(S.warehouses.filter(function(w){ return w.status === "done"; }).length) + " من " + num(S.warehouses.length) + (topVar.length ? "\nأكبر فروقات النهاردة:\n" + topVar.map(function(i){ return "• " + i.name + ": دفتري " + num(i.book_qty) + " / معدود " + num(i.counted_qty) + (i.diff_reason ? " (" + i.diff_reason + ")" : ""); }).join("\n") : "") + (openIssues.length ? "\n⚠️ مشكلات مفتوحة: " + num(openIssues.length) : "");
       h += '<div class="card"><h3>📲 ملخص اليوم على واتساب</h3><div class="rowflex">' + withWa.map(function(m){ var dg = String(m.whatsapp).replace(/[^\d]/g, ""); return '<a class="ghost" style="text-decoration:none" target="_blank" rel="noreferrer" href="https://wa.me/' + dg + '?text=' + encodeURIComponent(txt) + '">إرسال لـ ' + esc(m.name) + '</a>'; }).join("") + '</div></div>';
     }
   }
@@ -10807,7 +10924,7 @@ function xlSafeNameS(s){ return String(s || "شركة").replace(/[\\/:*?"<>|]/g,
 function xlR2S(n){ return Math.round(Number(n) * 100) / 100; }
 function xlR3S(n){ return Math.round(Number(n) * 1000) / 1000; }
 function cairoDayOfMs(ms){ if (ms == null || ms === "") return ""; var d = new Date(Number(ms)); if (isNaN(d.getTime())) d = new Date(ms); if (isNaN(d.getTime())) return ""; try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); } catch(e){ return ""; } }
-function cairoTimeOfMs(ms){ if (ms == null || ms === "") return ""; var d = new Date(Number(ms)); if (isNaN(d.getTime())) d = new Date(ms); if (isNaN(d.getTime())) return ""; try { return d.toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return ""; } }
+function cairoTimeOfMs(ms){ if (ms == null || ms === "") return ""; var d = new Date(Number(ms)); if (isNaN(d.getTime())) d = new Date(ms); if (isNaN(d.getTime())) return ""; try { return d.toLocaleTimeString(langIsEn() ? "en-GB" : "ar-EG", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return ""; } }
 function exportBackupExcel(){
   if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه محملتش — اتأكد من اتصال الإنترنت وحدّث الصفحة"))); return; }
   try {
@@ -12598,7 +12715,9 @@ async function renderOwnerGate(){
     /* صف البصمة نفسه مالوش قراءة من المتصفح — بنعرف إنه مضبوط ولا لأ ونتحقق من كلمة السر بدوال RPC بترجع boolean بس */
     var isSet = await sbRpc("owner_password_is_set", {});
     var body = $("owner-gate-body"); if (!body) return;
-    if (isSet && ownerPw && await sbRpc("owner_check_password", { p_pw: ownerPw })) { renderOwnerPanel(); return; }
+    var sessOk = false;
+    if (isSet && ownerPw) { try { sessOk = !!(await sbRpc("owner_check_credential", { p_pw: ownerPw })); } catch(e3){ try { sessOk = !!(await sbRpc("owner_check_password", { p_pw: ownerPw })); } catch(e4){} } }
+    if (sessOk) { renderOwnerPanel(); return; }
     if (!isSet) {
       body.innerHTML = '<h2 style="margin-top:0">🔐 ضبط كلمة سر صاحب التطبيق</h2><p class="mut small">لسه مفيش كلمة سر لصاحب التطبيق — عيّنها دلوقتي (٦ أحرف على الأقل). بتتحفظ بصمتها (SHA-256) بس، وبها هتدخل اللوحة كل مرة.</p>' +
         pwFieldHtml("ow-new1", "كلمة السر الجديدة", "new-password", "ownerSetPassword()") +
@@ -12616,7 +12735,12 @@ async function renderOwnerGate(){
     applyLangChrome();
     /* دخول تلقائي ببيانات محفوظة (V25): مرة واحدة في تحميل الصفحة، وحقل كلمة السر موجود فعلاً */
     var remOw = rememberedLoad();
-    if (remOw && remOw.kind === "owner" && remOw.pw && !rememberAutoTried && $("ow-pw")) {
+    if (remOw && remOw.kind === "owner" && remOw.token && !rememberAutoTried) {
+      rememberAutoTried = true;
+      ownerAutoLoginWithToken(remOw.token);
+    } else if (remOw && remOw.kind === "owner" && remOw.pw && !rememberAutoTried && $("ow-pw")) {
+      /* سجل قديم من نسخة سابقة كان بيحفظ كلمة السر نفسها: بتُستخدم مرة أخيرة للدخول،
+         وبعد النجاح بيتبدل السجل برمز جلسة آمن وبتتمسح كلمة السر من الجهاز نهائيًا */
       rememberAutoTried = true;
       var owInp = $("ow-pw"); if (owInp) owInp.value = remOw.pw;
       ownerLogin();
@@ -12639,6 +12763,15 @@ async function ownerSetPassword(){
     renderOwnerPanel();
   } catch(e){ if (err) err.textContent = (e && e.message ? e.message : String(e)) + " — اتأكد إن ملف supabase-migration-owner-setpw.sql اتنفذ في Supabase (موجود للتنزيل في قسم نسخة النشر جوه اللوحة وفي حزمة النشر)."; }
 }
+/* دخول تلقائي للمالك برمز جلسة محفوظ: الخادم بيتحقق منه (owner_verify_token) وبعدها الرمز نفسه
+   بيبقى اعتماد جلسة اللوحة — دالة is_owner() على الخادم بتقبله زي كلمة السر بالظبط */
+async function ownerAutoLoginWithToken(token){
+  var okT = false;
+  try { okT = !!(await sbRpc("owner_verify_token", { p_token: token })); } catch(e){ return; }
+  if (!okT) { rememberedClear(); return; }
+  ownerPw = token; try { sessionStorage.setItem("inv-owner-pw", token); } catch(e){}
+  renderOwnerPanel();
+}
 async function ownerLogin(){
   var err = $("ow-err");
   try {
@@ -12651,7 +12784,12 @@ async function ownerLogin(){
       var remO = rememberedLoad(); if (remO && remO.kind === "owner") rememberedClear(); return;
     }
     ownerPw = pw; try { sessionStorage.setItem("inv-owner-pw", pw); } catch(e){}
-    var owRem = $("ow-remember"); if (owRem && owRem.checked) rememberedSave({ kind: "owner", pw: pw });
+    var owRem = $("ow-remember"); if (owRem && owRem.checked) {
+      /* «حفظ الدخول» للمالك: رمز جلسة آمن من الخادم بس (owner_login_token) — كلمة السر لا تُحفظ أبدًا.
+         لو الترحيل لسه متشغّلش فالرمز مش هيصدر ومفيش حفظ بيحصل بدل ما نحفظ كلمة السر */
+      var owTok = null; try { owTok = await sbRpc("owner_login_token", { p_pw: pw }); } catch(e2){}
+      if (owTok) rememberedSave({ kind: "owner", token: String(owTok) }); else rememberedClear();
+    }
     renderOwnerPanel();
   } catch(e){ if (err) err.textContent = e && e.message ? e.message : String(e); }
 }
@@ -12959,6 +13097,7 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-item-edit-requests.sql\', ITEM_EDIT_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ✏️ ترحيل طلبات تعديل الأصناف (موافقة مزدوجة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-finance-sector-manager.sql\', FINANCE_ROLE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل دور «مدير القطاع المالي» الجديد (توسيع قيد الأدوار) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-push.sql\', PUSH_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔔 ترحيل إشعارات الدفع (OneSignal) — ⚠️ يتنفذ قبل تفعيل الدفع</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-enforcement.sql\', ENFORCEMENT_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🛡️ ترحيل الإنفاذ على الخادم (فحص الصلاحيات فعليًا + تجميد العدّ بعد اعتماد المحضر + إيقاف التجربة المنتهية + رموز جلسة آمنة بدل حفظ الـ PIN) — ⚠️ ارفع index.html الجديد الأول وبعده شغّل الترحيل ده على طول</button>' +
       '<button type="button" class="ghost" onclick="download(\'OneSignalSDKWorker.js\', ONESIGNAL_WORKER_JS, \'text/javascript;charset=utf-8\')">⬇️ OneSignalSDKWorker.js</button>' +
       '<button type="button" class="ghost" onclick="ownerDownloadConfig()">⬇️ supabase-config.js الحالي</button></div>' +
       '<p id="ow-zip-msg" class="small mut"></p>' : '<p class="mut small"><span>حزمة النشر الكاملة وخطوات النشر وروابط المشروع والريبو — دوس «المزيد» لعرض ملفات التنزيل والخطوات.</span></p>') + '</div>';
@@ -13511,6 +13650,388 @@ create policy "owner invoices" on public.invoices for all to anon, authenticated
   using (public.is_owner()) with check (public.is_owner());
 grant select on public.plans, public.invoices to anon, authenticated;
 grant select, insert, update, delete on public.plans, public.discounts, public.invoices to anon, authenticated;
+`;
+var ENFORCEMENT_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل الإنفاذ على الخادم (مراجعة Instinct — ديسمبر 2026)
+-- المشكلة: الصلاحيات كانت على الشاشة بس — أي حد معاه كود الشركة ومفتاح anon كان
+-- يقدر يعدّل دور عضو أو حالته أو سجل عدّ مباشرة من الـ API، والتجربة المنتهية
+-- كانت تنبيه أحمر وبس، والـ PIN كان بيتحفظ نصًا في المتصفح مع «حفظ الدخول».
+-- الترحيل ده بينفّذ الفحص على الخادم نفسه:
+--   ١) رموز جلسة آمنة: بعد دخول ناجح بالـ PIN الخادم بيصدر رمز جلسة عشوائي
+--      وبيحفظ بصمته بس (session_token_hash) — العميل بيبعت الرمز في هيدر
+--      x-member-token مع كل طلب، فالخادم يعرف مين المتصل فعلًا ودوره إيه.
+--      الـ PIN وكلمة سر المالك لا يُحفظان أبدًا على الجهاز بعد كده.
+--   ٢) تريجرات إنفاذ على members / items / count_records / signatures:
+--      - تعديل دور/حالة عضو أو حذفه: محتاج صلاحية إدارة/اعتماد أعضاء فعلية
+--        لحساب المتصل (أو جلسة صاحب التطبيق).
+--      - أي تغيير في حقول العدّ أو سجلات العدّ: محتاج صلاحية عدّ فعلية،
+--        وممنوع تمامًا بعد اكتمال توقيعات المحضر الأربعة (تجميد المحضر)،
+--        وممنوع بعد انتهاء التجربة المجانية.
+--      - التوقيع على المحضر: حساب الموقّع لازم يكون شايل دور التوقيع نفسه،
+--        وشيل توقيع (إعادة فتح المحضر) لمشرف الجرد أو صاحب التطبيق بس.
+--   ٣) وضع الإعداد الأولي (bootstrap) مستثنى: شركة لسه مفيهاش أي عضو معتمد
+--      بتكمل إعدادها زي ما هي — الإنفاذ بيشتغل من أول اعتماد.
+--   ٤) جلسات صاحب التطبيق في «الدخول المباشر» بتتبعت بهيدر x-owner-pw
+--      فبتعدي من is_owner() زي عمليات اللوحة بالظبط.
+-- آمن للتشغيل المتكرر: كل خطوة create or replace / add column if not exists /
+-- drop trigger if exists — شغّله أي عدد من المرات من غير ما يكسر حاجة.
+-- ⚠️ ترتيب النشر: ارفع index.html الجديد الأول وبعده شغّل الترحيل ده على طول —
+-- النسخ القديمة معندهاش رموز جلسة فهتتمنع من تعديلات العدّ والأعضاء لحد ما
+-- العضو يسجّل دخوله من جديد بالـ PIN (رسالة المنع نفسها بتقوله يعمل كده).
+-- ============================================================================
+
+-- ١) أعمدة رمز جلسة العضو (البصمة ووقت الانتهاء بس — الرمز نفسه لا يُحفظ)
+alter table public.members add column if not exists session_token_hash text not null default '';
+alter table public.members add column if not exists session_token_expires bigint not null default 0;
+
+-- ٢) قراءة هيدرات الجلسة + بصمات الرموز
+create or replace function public.req_member_token()
+returns text language sql stable as $$
+  select nullif(current_setting('request.headers', true), '')::json ->> 'x-member-token'
+$$;
+create or replace function public.member_token_digest(p_token text)
+returns text language sql immutable as $$
+  select encode(sha256(convert_to('jrd-token:' || coalesce(p_token, ''), 'UTF8')), 'hex')
+$$;
+create or replace function public.owner_token_digest(p_token text)
+returns text language sql immutable as $$
+  select encode(sha256(convert_to('jrd-otoken:' || coalesce(p_token, ''), 'UTF8')), 'hex')
+$$;
+
+-- ٣) رموز صاحب التطبيق: «حفظ الدخول» للوحة بيحفظ رمزًا آمنًا بدل كلمة السر
+create or replace function public.owner_token_ok(p_token text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(p_token, '') <> '' and exists (
+    select 1 from public.app_meta where key = 'owner_token' and value <> ''
+      and value = public.owner_token_digest(p_token))
+$$;
+create or replace function public.is_owner()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.app_meta where key = 'owner_pw' and value <> '' and value = public.owner_digest(public.req_owner_pw()))
+      or public.owner_token_ok(public.req_owner_pw())
+$$;
+create or replace function public.owner_check_credential(p_pw text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.owner_check_password(p_pw) or public.owner_token_ok(p_pw)
+$$;
+create or replace function public.owner_login_token(p_pw text)
+returns text language plpgsql security definer set search_path = public as $$
+declare tok text;
+begin
+  if not public.owner_check_password(p_pw) then return null; end if;
+  tok := encode(sha256(convert_to(random()::text || clock_timestamp()::text || random()::text, 'UTF8')), 'hex');
+  insert into public.app_meta (key, value) values ('owner_token', public.owner_token_digest(tok))
+  on conflict (key) do update set value = excluded.value;
+  return tok;
+end $$;
+create or replace function public.owner_verify_token(p_token text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.owner_token_ok(p_token)
+$$;
+create or replace function public.owner_logout_token(p_token text)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if public.owner_token_ok(p_token) then
+    update public.app_meta set value = '' where key = 'owner_token';
+    return true;
+  end if;
+  return false;
+end $$;
+grant execute on function public.owner_check_credential(text) to anon, authenticated;
+grant execute on function public.owner_login_token(text) to anon, authenticated;
+grant execute on function public.owner_verify_token(text) to anon, authenticated;
+grant execute on function public.owner_logout_token(text) to anon, authenticated;
+
+-- ٤) رموز جلسة الأعضاء: إصدار بعد PIN صحيح، تحقق، وإلغاء عند الخروج
+create or replace function public.member_login_token(p_member_id bigint, p_pin text)
+returns text language plpgsql security definer set search_path = public as $$
+declare tok text;
+begin
+  if not exists (select 1 from public.members m
+                 where m.id = p_member_id and m.company_id = public.req_company_id()
+                   and m.status = 'approved' and m.pin <> '' and public.pin_matches(m.pin, p_pin)) then
+    return null;
+  end if;
+  tok := encode(sha256(convert_to(random()::text || clock_timestamp()::text || p_member_id::text || random()::text, 'UTF8')), 'hex');
+  update public.members
+     set session_token_hash = public.member_token_digest(tok),
+         session_token_expires = (extract(epoch from now()) * 1000)::bigint + 2592000000
+   where id = p_member_id;
+  return tok;
+end $$;
+create or replace function public.member_verify_token(p_member_id bigint, p_token text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.members m
+                 where m.id = p_member_id and m.company_id = public.req_company_id()
+                   and m.status = 'approved' and m.session_token_hash <> ''
+                   and m.session_token_hash = public.member_token_digest(p_token)
+                   and m.session_token_expires > (extract(epoch from now()) * 1000)::bigint)
+$$;
+create or replace function public.member_logout_token(p_member_id bigint, p_token text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.members set session_token_hash = '', session_token_expires = 0
+   where id = p_member_id and company_id = public.req_company_id()
+     and session_token_hash <> '' and session_token_hash = public.member_token_digest(p_token);
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+grant execute on function public.member_login_token(bigint, text) to anon, authenticated;
+grant execute on function public.member_verify_token(bigint, text) to anon, authenticated;
+grant execute on function public.member_logout_token(bigint, text) to anon, authenticated;
+
+-- ٥) هوية المتصل وصلاحياته الفعلية (نفس منطق الواجهة: تجاوز فردي أولًا، وبعده
+--    أي دور من أدوار العضو — صف role_permissions بيعدّل الافتراضي لكل مفتاح،
+--    والأدوار المخصصة من جدول custom_roles، وشركات الدهب بقيم GOLD الافتراضية)
+create or replace function public.caller_member()
+returns bigint language sql stable security definer set search_path = public as $$
+  select m.id from public.members m
+  where m.company_id = public.req_company_id()
+    and m.status = 'approved'
+    and m.session_token_hash <> ''
+    and coalesce(public.req_member_token(), '') <> ''
+    and m.session_token_hash = public.member_token_digest(public.req_member_token())
+    and m.session_token_expires > (extract(epoch from now()) * 1000)::bigint
+  limit 1
+$$;
+create or replace function public.caller_roles()
+returns text[] language plpgsql stable security definer set search_path = public as $$
+declare mid bigint; mrow public.members%rowtype; r text[] := '{}'; extra text[];
+begin
+  mid := public.caller_member();
+  if mid is null then return r; end if;
+  select * into mrow from public.members where id = mid;
+  if coalesce(mrow.role, '') <> '' then r := array[mrow.role]; end if;
+  begin
+    select array(select jsonb_array_elements_text(mrow.roles::jsonb)) into extra;
+    if extra is not null then select array(select distinct unnest(r || extra)) into r; end if;
+  exception when others then null;
+  end;
+  return r;
+end $$;
+create or replace function public.builtin_perm(p_business_type text, p_role text, p_perm text)
+returns boolean language sql immutable as $$
+  select case
+    when p_business_type = 'gold' then
+      case p_role
+        when 'manager' then p_perm in ('count','manageMembers','approveMembers','manageItems','manageWarehouses')
+        when 'supervisor' then p_perm in ('approveMembers','manageItems')
+        when 'accountant' then p_perm in ('count')
+        when 'counter' then p_perm in ('count')
+        else false end
+    else
+      case p_role
+        when 'accountant' then p_perm in ('count')
+        when 'manager' then p_perm in ('manageMembers','approveMembers','manageItems','manageWarehouses')
+        when 'division_manager' then p_perm in ('manageItems','manageWarehouses')
+        when 'storekeeper' then p_perm in ('count','manageItems')
+        when 'counter' then p_perm in ('count')
+        else false end
+  end
+$$;
+create or replace function public.caller_has_perm(p_perm text)
+returns boolean language plpgsql stable security definer set search_path = public as $$
+declare mid bigint; mrow public.members%rowtype; roles text[]; rk text; rp text; bt text; is_gold boolean; v text;
+begin
+  mid := public.caller_member();
+  if mid is null then return false; end if;
+  select * into mrow from public.members where id = mid;
+  begin
+    if coalesce(mrow.perm_overrides, '') not in ('', '{}') then
+      v := mrow.perm_overrides::jsonb ->> p_perm;
+      if v is not null then return v = 'true'; end if;
+    end if;
+  exception when others then null;
+  end;
+  select business_type into bt from public.companies where id = mrow.company_id;
+  is_gold := bt = 'gold';
+  roles := public.caller_roles();
+  foreach rk in array roles loop
+    if rk ~ '^custom_[0-9]+$' then
+      select perms into rp from public.custom_roles where company_id = mrow.company_id and key = rk limit 1;
+      if rp is not null and rp <> '' then
+        begin if coalesce((rp::jsonb ->> p_perm) = 'true', false) then return true; end if;
+        exception when others then null; end;
+      end if;
+    else
+      if not is_gold then
+        rp := null;
+        select perms into rp from public.role_permissions where company_id = mrow.company_id and role = rk limit 1;
+        if rp is not null and rp <> '' and rp <> '{}' then
+          begin
+            v := rp::jsonb ->> p_perm;
+            if v = 'true' then return true; end if;
+            if v is not null then continue; end if;
+          exception when others then null; end;
+        end if;
+      end if;
+      if public.builtin_perm(bt, rk, p_perm) then return true; end if;
+    end if;
+  end loop;
+  return false;
+end $$;
+
+-- ٦) حالات الشركة: تجربة منتهية؟ محضر مكتمل التوقيعات؟ لسه في الإعداد الأولي؟
+--    (نفس حساب planInfo في الواجهة بالظبط: trial أو باقة مخصصة سعرها صفر،
+--    والنهاية من trial_ends_at أو من تاريخ الإنشاء + أيام التجربة)
+create or replace function public.company_trial_expired(p_company_id bigint)
+returns boolean language plpgsql stable security definer set search_path = public as $$
+declare c public.companies%rowtype; prow public.plans%rowtype; is_trial boolean := false; days int := 30; ends bigint; found_plan boolean := false;
+begin
+  select * into c from public.companies where id = p_company_id;
+  if not found then return false; end if;
+  if c.plan = 'trial' then
+    is_trial := true; days := 30;
+  elsif c.plan like 'custom:%' then
+    begin
+      select * into prow from public.plans where id = substring(c.plan from 8)::bigint;
+      found_plan := prow.id is not null;
+    exception when others then found_plan := false; prow := null;
+    end;
+    if not found_plan then
+      is_trial := true; days := 30;
+    elsif prow.price_monthly = 0 then
+      is_trial := true; days := greatest(coalesce(nullif(prow.trial_days, 0), 30), 0);
+    end if;
+  end if;
+  if not is_trial then return false; end if;
+  ends := coalesce(c.trial_ends_at, c.created_at + days::bigint * 86400000);
+  return (extract(epoch from now()) * 1000)::bigint >= ends;
+end $$;
+create or replace function public.company_minutes_signed(p_company_id bigint)
+returns boolean language sql stable security definer set search_path = public as $$
+  select (select count(distinct role) from public.signatures
+          where company_id = p_company_id and role in ('counter','manager','accountant','cfo')) = 4
+$$;
+create or replace function public.company_in_bootstrap(p_company_id bigint)
+returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.members where company_id = p_company_id and status = 'approved')
+$$;
+
+-- ٧) تريجر الأعضاء: تعديل الدور/الأدوار محتاج «إدارة الأعضاء»، وتغيير الحالة
+--    محتاج «إدارة الأعضاء» أو «اعتماد الأعضاء»، والحذف محتاج «إدارة الأعضاء» —
+--    أو جلسة صاحب التطبيق. باقي الأعمدة (واتساب، مخزن، صورة...) حرة زي ما هي
+create or replace function public.enforce_members_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_owner() then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'DELETE' then
+    if public.company_in_bootstrap(old.company_id) or public.caller_has_perm('manageMembers') then return old; end if;
+    raise exception 'صلاحيات غير كافية: حذف عضو محتاج صلاحية «إدارة الأعضاء» — سجّل دخولك بحسابك من شاشة اختيار الاسم الأول';
+  end if;
+  if (new.role is distinct from old.role) or (new.roles is distinct from old.roles) or (new.status is distinct from old.status) then
+    if public.company_in_bootstrap(old.company_id) then return new; end if;
+    if (new.role is distinct from old.role) or (new.roles is distinct from old.roles) then
+      if not public.caller_has_perm('manageMembers') then
+        raise exception 'صلاحيات غير كافية: تعديل دور عضو محتاج صلاحية «إدارة الأعضاء» — سجّل دخولك بحسابك من شاشة اختيار الاسم الأول';
+      end if;
+    else
+      if not (public.caller_has_perm('manageMembers') or public.caller_has_perm('approveMembers')) then
+        raise exception 'صلاحيات غير كافية: تغيير حالة عضو محتاج صلاحية «اعتماد الأعضاء» — سجّل دخولك بحسابك من شاشة اختيار الاسم الأول';
+      end if;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists members_guard on public.members;
+create trigger members_guard before update or delete on public.members
+  for each row execute function public.enforce_members_guard();
+
+-- ٨) تريجر الأصناف: أي تغيير في حقول العدّ/الفروقات بس هو اللي بيتحرس —
+--    محتاج جلسة مالك أو (لسه المحضر مفتوح + التجربة سارية + صلاحية عدّ فعلية)
+create or replace function public.enforce_items_counts_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_owner() then return new; end if;
+  if (new.counted_qty is distinct from old.counted_qty)
+     or (new.counted_by is distinct from old.counted_by)
+     or (new.counted_at is distinct from old.counted_at)
+     or (new.method is distinct from old.method)
+     or (new.weight_note is distinct from old.weight_note)
+     or (new.diff_reason is distinct from old.diff_reason)
+     or (new.diff_counterpart_id is distinct from old.diff_counterpart_id)
+     or (new.diff_permit_no is distinct from old.diff_permit_no)
+     or (new.diff_pending is distinct from old.diff_pending)
+     or (new.diff_photo_key is distinct from old.diff_photo_key)
+     or (new.diff_barcode is distinct from old.diff_barcode) then
+    if public.company_in_bootstrap(new.company_id) then return new; end if;
+    if public.company_minutes_signed(new.company_id) then
+      raise exception 'المحضر اتعتمد واتوقّع من الأربعة — العدّ مقفول. عشان تعدّل لازم مشرف الجرد يشيل توقيع من سلسلة الاعتماد الأول';
+    end if;
+    if public.company_trial_expired(new.company_id) then
+      raise exception 'انتهت التجربة المجانية للشركة — العدّ متوقف لحد ما صاحب التطبيق يفعّل باقة مدفوعة';
+    end if;
+    if not (public.caller_has_perm('count') or public.caller_has_perm('manageItems') or public.caller_has_perm('manageWarehouses')) then
+      raise exception 'صلاحيات غير كافية: تسجيل عدّ محتاج صلاحية «العدّ» — سجّل دخولك بحسابك من شاشة اختيار الاسم الأول';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists items_counts_guard on public.items;
+create trigger items_counts_guard before update on public.items
+  for each row execute function public.enforce_items_counts_guard();
+
+-- ٩) تريجر سجلات العدّ: نفس قواعد الأصناف على الإضافة والتعديل والحذف
+create or replace function public.enforce_count_records_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare cid bigint;
+begin
+  if public.is_owner() then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  cid := coalesce(new.company_id, old.company_id);
+  if public.company_in_bootstrap(cid) then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if public.company_minutes_signed(cid) then
+    raise exception 'المحضر اتعتمد واتوقّع من الأربعة — سجلات العدّ مقفولة. عشان تعدّل لازم مشرف الجرد يشيل توقيع من سلسلة الاعتماد الأول';
+  end if;
+  if public.company_trial_expired(cid) then
+    raise exception 'انتهت التجربة المجانية للشركة — العدّ متوقف لحد ما صاحب التطبيق يفعّل باقة مدفوعة';
+  end if;
+  if not (public.caller_has_perm('count') or public.caller_has_perm('manageItems') or public.caller_has_perm('manageWarehouses')) then
+    raise exception 'صلاحيات غير كافية: تسجيل عدّ محتاج صلاحية «العدّ» — سجّل دخولك بحسابك من شاشة اختيار الاسم الأول';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+drop trigger if exists count_records_guard on public.count_records;
+create trigger count_records_guard before insert or update or delete on public.count_records
+  for each row execute function public.enforce_count_records_guard();
+
+-- ١٠) تريجر التوقيعات: الموقّع لازم يكون شايل دور التوقيع نفسه في حسابه،
+--     وشيل توقيع (إعادة فتح المحضر) لمشرف الجرد/المشرف أو صاحب التطبيق بس
+create or replace function public.enforce_signatures_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare roles text[];
+begin
+  if public.is_owner() then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if public.company_in_bootstrap(new.company_id) then return new; end if;
+    roles := public.caller_roles();
+    if not (roles @> array[new.role]) then
+      raise exception 'صلاحيات غير كافية: التوقيع على المحضر محتاج إن حسابك يكون شايل نفس دور التوقيع — سجّل دخولك بحسابك من شاشة اختيار الاسم الأول';
+    end if;
+    return new;
+  end if;
+  roles := public.caller_roles();
+  if not (roles && array['manager','supervisor']) then
+    raise exception 'صلاحيات غير كافية: شيل توقيع من سلسلة الاعتماد محتاج حساب مشرف الجرد';
+  end if;
+  return old;
+end $$;
+drop trigger if exists signatures_guard on public.signatures;
+create trigger signatures_guard before insert or delete on public.signatures
+  for each row execute function public.enforce_signatures_guard();
 `;
 function invoiceNumberLabel(n){ return "INV-" + String(Number(n) || 0).padStart(4, "0"); }
 function fmtDateStr(s){ if (!s) return "—"; var p = String(s).split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : String(s); }
@@ -14692,6 +15213,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-owner-company-delete.sql", data: enc.encode(OWNER_COMPANY_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-custom-roles.sql", data: enc.encode(CUSTOM_ROLES_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-push.sql", data: enc.encode(PUSH_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-enforcement.sql", data: enc.encode(ENFORCEMENT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-reset-requests.sql", data: enc.encode(RESET_REQUESTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-item-edit-requests.sql", data: enc.encode(ITEM_EDIT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-finance-sector-manager.sql", data: enc.encode(FINANCE_ROLE_MIGRATION_SQL) });
@@ -14739,6 +15261,7 @@ async function boot(){
     try {
       var urows = await sbSelect("companies", { select: "*", code: "eq." + urlCode });
       var uc = urows[0];
+      if (uc && Number(uc.active) === 1 && planInfo(uc).trialExpired){ renderGate(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + uc.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي."))); return; }
       if (uc && Number(uc.active) === 1){
         companyCode = urlCode;
         localStorage.setItem("inv-code", urlCode);
@@ -14764,7 +15287,7 @@ async function boot(){
   if (lastScr === "ownerpanel" || lastScr === "ownergate"){
     var restored = false;
     if (ownerPw) {
-      try { restored = !!(await sbRpc("owner_check_password", { p_pw: ownerPw })); } catch(e){ restored = false; }
+      try { restored = !!(await sbRpc("owner_check_credential", { p_pw: ownerPw })); } catch(e){ try { restored = !!(await sbRpc("owner_check_password", { p_pw: ownerPw })); } catch(e2){ restored = false; } }
     }
     if (restored) { renderOwnerPanel(); return; }
     lastScreenClear();
@@ -14775,7 +15298,7 @@ async function boot(){
   try { admCid = Number(sessionStorage.getItem("inv-admin-company") || 0); } catch(e){}
   if (admCid && ownerPw) {
     var admOk = false;
-    try { admOk = !!(await sbRpc("owner_check_password", { p_pw: ownerPw })); } catch(e){ admOk = false; }
+    try { admOk = !!(await sbRpc("owner_check_credential", { p_pw: ownerPw })); } catch(e){ try { admOk = !!(await sbRpc("owner_check_password", { p_pw: ownerPw })); } catch(e2){ admOk = false; } }
     if (admOk) {
       showLoader("data");
       try {
@@ -14821,6 +15344,12 @@ async function boot(){
     var restoredFromCache = false;
     try {
       var rows = await sbSelect("companies", { select: "*", code: "eq." + companyCode });
+      if (rows[0] && Number(rows[0].active) === 1 && planInfo(rows[0]).trialExpired){
+        /* استعادة جلسة شركة تجربتها انتهت: مفيش دخول — البوابة بالسبب، والبيانات محفوظة لحد تفعيل باقة */
+        companyCode = ""; try { localStorage.removeItem("inv-code"); } catch(e){}
+        renderGate(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + rows[0].name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي وهترجع تشتغل فور التفعيل.")));
+        return;
+      }
       if (rows[0] && Number(rows[0].active) === 1){
         S = { company: rows[0] };
         /* بقاء الجلسة (V25 + V29.1): هوية الجلسة محفوظة على الجهاز (sessionStorage + localStorage) فتفضل بعد قفل التبويب أو التطبيق — إن وُجدت نستعيد myName ونترك loadState يثبّت me فقط إن كان العضو ما زال معتمداً، ولو اتوقف أو اتمسح بتتمسح الهوية المحفوظة وبيرجع سلوك V21: شاشة اختيار + PIN إلزامية */
