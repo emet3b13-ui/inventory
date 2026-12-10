@@ -9497,24 +9497,32 @@ function pushSettingsHtmlS(){
   if (!LOCAL_DEMO && !pushDiagBusyS && pushDiagForS !== pushDiagKeyS()) { pushDiagForS = pushDiagKeyS(); setTimeout(function(){ runPushDiagS(); }, 0); }
   var perm = typeof Notification !== "undefined" ? Notification.permission : "unsupported";
   var pid = pushDiagS.playerId || (oneSignalS && oneSignalS.User.PushSubscription.id) || "";
+  /* التفاصيل الفنية للأدمن بس: صاحب التطبيق (وضع الأدمن/الدخول المباشر) أو دور إداري في الشركة
+     (مشرف جرد/مدير مالي/مدير قطاع مالي/رئيس مجلس إدارة/مدير مخازن قطاع) — العضو العادي (أمين مخزن،
+     عدّاد، محاسب، …) الزر نفسه مش بيتبني له أصلًا فيشوف الحالة وزر إعادة المحاولة بس */
+  var pushTechAdminS = adminMode || !me || myRoles().some(function(r){ return ["manager", "cfo", "finance_sector_manager", "chairman", "division_manager"].indexOf(r) >= 0; });
   var status;
   if (pid) {
     status = '<p class="small" style="color:var(--ok,#15803d);font-weight:700">✅ إشعارات الدفع مفعّلة على الجهاز ده — التنبيهات المهمة هتوصلك حتى والتطبيق مقفول.</p>';
   } else {
     var reason;
+    /* السبب لغير الأدمن مختصر وغير تقني دايمًا: الفروع اللي بتحط نصًا تشخيصيًا بنصه (خطأ الـ SDK أو
+       خطأ/نتيجة/آخر خطوة محاولة optIn) بتظهر للأدمن بس — العضو العادي يشوف سببًا عامًا، والنص
+       التقني مكانه «التفاصيل الفنية» المطوية اللي هو مش بيقدر يفتحها أصلًا */
+    var shortReason = "الإشعارات مش مفعّلة على الجهاز ده — دوس «إعادة محاولة الاشتراك».";
     if (LOCAL_DEMO) reason = "الوضع التجريبي المحلي: بياناته على الجهاز بس ومفيش تسجيل اشتراك على السيرفر.";
     else if (perm === "denied") reason = "إذن الإشعارات محظور من المتصفح نفسه — فعّله من إعدادات الموقع أو من معلومات التطبيق على الموبايل، وبعدين ارجع هنا.";
     else if (perm === "default") reason = "لسه ماوافقتش على إذن الإشعارات على الجهاز ده.";
     else if (perm === "unsupported") reason = "المتصفح الحالي لا يدعم إشعارات الدفع — افتح التطبيق من Chrome أو من أيقونة الشاشة الرئيسية.";
-    else if (pushDiagS.sdk === "failed") reason = "مكتبة OneSignal فشلت في التهيئة على الجهاز ده" + (pushDiagS.sdkError ? ": " + pushDiagS.sdkError : ".");
-    else if (pushDiagS.optInError) reason = "الاشتراك (optIn) فشل على الجهاز ده: " + pushDiagS.optInError;
-    else if (pushDiagS.optInLastResult === "جارية") reason = "محاولة اشتراك شغّالة دلوقتي — آخر خطوة: " + (pushDiagS.optInStep || "…");
-    else if (pushDiagS.optInLastResult) reason = "الإذن ممنوح وآخر محاولة اشتراك: " + pushDiagS.optInLastResult + " — دوس «إعادة محاولة الاشتراك».";
+    else if (pushDiagS.sdk === "failed") reason = pushTechAdminS ? "مكتبة OneSignal فشلت في التهيئة على الجهاز ده" + (pushDiagS.sdkError ? ": " + pushDiagS.sdkError : ".") : shortReason;
+    else if (pushDiagS.optInError) reason = pushTechAdminS ? "الاشتراك (optIn) فشل على الجهاز ده: " + pushDiagS.optInError : shortReason;
+    else if (pushDiagS.optInLastResult === "جارية") reason = pushTechAdminS ? "محاولة اشتراك شغّالة دلوقتي — آخر خطوة: " + (pushDiagS.optInStep || "…") : "جارٍ محاولة تفعيل الإشعارات على الجهاز ده…";
+    else if (pushDiagS.optInLastResult) reason = pushTechAdminS ? "الإذن ممنوح وآخر محاولة اشتراك: " + pushDiagS.optInLastResult + " — دوس «إعادة محاولة الاشتراك»." : shortReason;
     else reason = "الإذن ممنوح بس لسه مفيش اشتراك مسجّل عند OneSignal على الجهاز ده — دوس «إعادة محاولة الاشتراك».";
     status = '<p class="small" style="color:var(--danger);font-weight:700">❌ إشعارات الدفع غير مفعّلة على الجهاز ده.</p><p class="small mut">' + esc(reason) + '</p>';
   }
   var sdkTxt = pushDiagS.sdk === "ready" ? "جاهزة" : pushDiagS.sdk === "loading" ? "بتتحمّل…" : pushDiagS.sdk === "failed" ? "فشلت في التهيئة" : "لسه متحملتش";
-  var diag = '<div style="margin-top:8px"><button type="button" class="ghost" onclick="togglePushTechS()">' + (pushTechOpenS ? '🔧 إخفاء التفاصيل الفنية' : '🔧 التفاصيل الفنية') + '</button></div>' + (pushTechOpenS ? '<div class="small" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px;line-height:1.9">' +
+  var diag = !pushTechAdminS ? '' : '<div style="margin-top:8px"><button type="button" class="ghost" onclick="togglePushTechS()">' + (pushTechOpenS ? '🔧 إخفاء التفاصيل الفنية' : '🔧 التفاصيل الفنية') + '</button></div>' + (pushTechOpenS ? '<div class="small" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px;line-height:1.9">' +
     '<div>حالة إذن المتصفح: <b dir="ltr">' + esc(perm) + '</b></div>' +
     '<div>مكتبة OneSignal: <b>' + sdkTxt + '</b>' + (pushDiagS.sdkError ? ' — <span dir="ltr">' + esc(pushDiagS.sdkError) + '</span>' : '') + '</div>' +
     '<div>عامل الخدمة: <b dir="ltr">' + esc(pushDiagS.sw || "—") + '</b></div>' +
@@ -9535,7 +9543,7 @@ function pushSettingsHtmlS(){
   var btns = "";
   if (perm !== "granted") btns += '<button type="button" class="btn" onclick="enablePushS()">🔔 تفعيل إشعارات الدفع</button> ';
   else if (!pid && !LOCAL_DEMO) btns += '<button type="button" class="btn" onclick="retryPushDiagS()">🔁 إعادة محاولة الاشتراك</button> ';
-  if (pushTechOpenS) btns += '<button type="button" class="ghost" onclick="refreshPushDiagS()">🔍 تحديث التشخيص</button>';
+  if (pushTechAdminS && pushTechOpenS) btns += '<button type="button" class="ghost" onclick="refreshPushDiagS()">🔍 تحديث التشخيص</button>';
   return '<div class="card"><h3>🔔 إشعارات الدفع (والتطبيق مقفول)</h3>' + status + diag + '<div style="margin-top:10px">' + btns + '</div></div>';
 }
 function soundSettingsHtmlS(){
