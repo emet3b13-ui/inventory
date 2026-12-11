@@ -221,7 +221,7 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
 .secttl{font-size:18px;font-weight:800;margin:18px 0 8px}
 input[type="checkbox"].big{width:24px;height:24px;flex:none;accent-color:var(--accent)}
 .perm-check{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
-.co-name{display:block;font-size:18px;line-height:1.3;overflow-wrap:anywhere}
+.co-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis;font-size:18px;line-height:1.3;overflow-wrap:break-word}
 .switchrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:14px;min-height:44px;cursor:pointer}
 /* بوب أب الإشعارات على جنب الشاشة */
 .popups{position:fixed;bottom:78px;inset-inline-end:12px;z-index:85;display:flex;flex-direction:column;gap:8px;width:min(92vw,370px)}
@@ -317,7 +317,13 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
   .hidesm{display:none!important}
   .monly{display:inline-flex!important}
   header.top{padding:6px 10px}
-  header.top .row{flex-wrap:nowrap}
+  header.top .row{flex-wrap:nowrap;gap:8px}
+  header.top .row>*{flex:none}
+  header.top .row>.co-wrap{flex:1 1 auto;min-width:0}
+  header.top .row>.spacer{display:none}
+  header.top .co-name{font-size:16px}
+  .reload-lbl{display:none}
+  header.top .reload-btn{min-width:44px;min-height:44px;padding:8px;justify-content:center}
   header.top img.logo{height:32px;width:32px;border-radius:9px}
   header.top [role="status"]{padding:6px 10px!important;margin:0 0 6px!important;font-size:12px;border-radius:10px}
   .ticker{display:none!important}
@@ -2648,7 +2654,7 @@ function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1 };
+var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1 };
 var LDB = null;
 function ldbDefaults(table){
   switch (table) {
@@ -2681,6 +2687,7 @@ function ldbDefaults(table){
     case "shop_expenses": return { shift_id: null, label: "", amount: 0, created_by: "", created_at: 0 };
     case "gold_rates": return { day: "", price24: 0, price_silver999: 0, sell_premium_pct: 0, buy_discount_pct: 2, vat_rate: 14, taxable_base: "making", stamp_per_g: 0, making_default_mode: "per_g", making_default_value: 0, overrides: {}, save_settings: {}, created_by: "", created_at: 0 };
     case "gold_gram_moves": return { party_id: null, kind: "purchase", grams_24: 0, grams_actual: 0, cash: 0, karat: "", note: "", created_by: "", created_at: 0 };
+    case "gold_treasury_moves": return { kind: "manual", amount: 0, reason: "", ref_type: "", ref_id: null, shift_id: null, created_by: "", created_at: 0 };
     case "stock_moves": return { warehouse_id: null, item_id: null, kind: "adjust", qty: 0, unit_cost: 0, ref_type: "", ref_id: null, reason: "", created_by: "", created_at: 0 };
     case "company_settings": return { settings: {}, updated_at: 0 };
     default: return {};
@@ -4894,7 +4901,7 @@ function resetCompanyCachesS(){
   stmtPartyS = 0; hubPreviewS = ""; hubItemS = 0; hubPartyS = 0; hubMsgS = {}; hubPdfUrlS = {};
   invPhotoS = null; thanksSetLoadedS = false; thanksSetLoadingS = false; thanksSetForS = 0;
   goldLoaded = false; goldLoading = false; goldForCompany = 0; goldLoadErr = "";
-  goldRates = []; goldMoves = []; goldReceipt = null; goldCloseDone = 0; goldLedgerParty = 0;
+  goldRates = []; goldMoves = []; goldTreasury = []; goldReceipt = null; goldCloseDone = 0; goldLedgerParty = 0;
   goldRateDay = ""; goldRateDraft = null; goldTagSel = {}; goldTagZone = ""; goldSaveDraft = null; goldView = "hub";
   goldSale = { itemId: 0, q: "", material: "ذهب", karat: "21", gross: "", stone: "0", rate: "", makingMode: "per_g", makingValue: "", stampMode: "per_g", stampValue: "", vatRate: "14", noVat: false, discount: "0", partyId: 0, pay: "cash", weightSale: false, newName: "", newPhone: "", receiptSize: "a5", staleOk: false, collAccountId: 0 };
   goldBuy = { material: "ذهب", karat: "18", gross: "", stone: "0", discountPct: "2", rate: "", discount: "0", partyId: 0, partyKind: "supplier", pay: "cash", outcome: "add", warehouseId: 0, kind: "كسر", name: "", newName: "", newPhone: "", collAccountId: 0 };
@@ -6639,7 +6646,7 @@ function render(){
   var h = '<header class="top">' + (adminMode ? adminBannerHtml() : "") + demoBannerHtml() + '<div class="row">' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
-    '<div style="min-width:0;flex:1"><b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span><div class="small mut hidesm">Inventory · ' + counted + ' / ' + items.length + ' صنف اتعد (' + pct + '٪)</div></div>' +
+    '<div class="co-wrap" style="min-width:0;flex:1 1 auto"><b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span><div class="small mut hidesm">Inventory · ' + counted + ' / ' + items.length + ' صنف اتعد (' + pct + '٪)</div></div>' +
     '<span class="spacer"></span>' +
     '<span id="live-chips" class="small mut hidesm"></span>' +
     '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">🔔' + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
@@ -6648,7 +6655,7 @@ function render(){
     '</span>' +
     themeBtnHtml("hidesm") +
     '<button type="button" class="ghost hidesm" onclick="refresh()" aria-label="تحديث البيانات">🔄 تحديث البيانات</button>' +
-    '<button type="button" class="ghost" style="min-height:44px" onclick="hardReloadAppS(this)" aria-label="تحديث التطبيق لأحدث نسخة" title="بيجيب أحدث نسخة من التطبيق لو فيه تحديث نزل — من غير ما يخرّجك من حسابك">🔄 تحديث التطبيق</button>' +
+    '<button type="button" class="ghost reload-btn" style="min-height:44px" onclick="hardReloadAppS(this)" aria-label="تحديث التطبيق" title="بيجيب أحدث نسخة من التطبيق لو فيه تحديث نزل — من غير ما يخرّجك من حسابك">🔄<span class="reload-lbl"> تحديث التطبيق</span></button>' +
     '<img class="logo hidesm" src="icon-512.png" alt="Inventory" style="margin-inline-start:4px" />' +
     '</div>' +
     /* قائمة الموبايل (☰): التبويبات عموديًا + بيانات المستخدم واللغة والصلاة/الطقس وحالة المزامنة — على الموبايل بس، والديسكتوب له شريط التبويبات وكارت المستخدم تحت */
@@ -12531,10 +12538,10 @@ function collDrawQrsS(){
 async function collInsertS(table, row){
   try { return await sbInsert(table, [row]); }
   catch(e) {
-    if (!row.collection_account_id) throw e;
+    if (!row.collection_account_id && !row.pay_method) throw e;
     collMigNeededS = true;
     var slim = {};
-    for (var k in row) if (k !== "collection_account_id") slim[k] = row[k];
+    for (var k in row) if (k !== "collection_account_id" && k !== "pay_method" && k !== "card_fee") slim[k] = row[k];
     return await sbInsert(table, [slim]);
   }
 }
@@ -15029,6 +15036,7 @@ function settingsHtmlS(){
     h += "</div>";
   });
   if (lastSection) h += "</div>";
+  h += goldTreasuryHtml();
   h += collAccountsHtmlS();
   return h;
 }
@@ -16556,6 +16564,7 @@ function goldCan(view){
 var goldView = "hub";
 var goldLoaded = false, goldLoading = false, goldForCompany = 0, goldLoadErr = "";
 var goldRates = [], goldMoves = [];
+var goldTreasury = [], goldTreasuryMig = false;
 var goldReceipt = null, goldCloseDone = 0, goldLedgerParty = 0;
 var goldRateDay = "", goldRateDraft = null;
 var goldSale = { itemId: 0, q: "", material: "ذهب", karat: "21", gross: "", stone: "0", rate: "", makingMode: "per_g", makingValue: "", stampMode: "per_g", stampValue: "", vatRate: "14", noVat: false, discount: "0", partyId: 0, pay: "cash", weightSale: false, newName: "", newPhone: "", receiptSize: "a5", staleOk: false, collAccountId: 0 };
@@ -16744,6 +16753,8 @@ async function loadGoldShopData(force){
     shopPartiesS = parties; shopDocsS = docs; shopLinesS = lines;
     shopPaymentsS = payments; shopShiftsS = shifts; shopExpensesS = expenses;
     goldRates = rates; goldMoves = moves;
+    try { goldTreasury = await sbSelectAll("gold_treasury_moves", { select: "*", company_id: "eq." + cid, order: "id.desc" }); goldTreasuryMig = false; }
+    catch(e2){ goldTreasury = []; goldTreasuryMig = true; }
     shopLoadedS = true; shopForCompanyS = cid; shopLoadErrS = "";
     goldLoaded = true; goldForCompany = cid; goldLoadErr = "";
   } catch(e) {
@@ -16776,6 +16787,137 @@ function goldHeadHtml(title, sub){
   return '<div class="rowflex" style="margin-bottom:10px"><button type="button" class="ghost gold-touch" onclick="goldGo(\'hub\')" aria-label="رجوع لموديول الحسابات">→ موديول الحسابات</button>' +
     '<div style="flex:1;min-width:150px"><div style="font-size:21px;font-weight:900">' + esc(title) + '</div>' +
     (sub ? '<div class="small mut">' + esc(sub) + '</div>' : "") + '</div></div>';
+}
+
+/* ---------- خزينة المحل وطرق الدفع (كاش / فيزا / تحويل لحساب) ----------
+   الكاش بيتحرك في خزينة المحل (gold_treasury_moves): بيع كاش يزوّد، شراء كاش
+   وتحصيل/دفع كاش ومصروفات تنقّص أو تزوّد حسب اتجاهها، + إيداع/سحب يدوي
+   ورصيد افتتاحي. الفيزا والتحويل مش بيلمسوا الخزينة: الفيزا بتتسجل برسومها
+   الاختيارية، والتحويل بيتنسب لحساب التحصيل المختار. */
+function goldPayMethodOf(d){
+  if (!d) return "cash";
+  if (d.pay_method) return d.pay_method;
+  if (d.payment_type === "credit") return "credit";
+  if (d.collection_account_id) return "transfer";
+  return "cash";
+}
+function goldPayLabel(m){
+  return m === "visa" ? "💳 فيزا" : m === "transfer" ? "🏦 تحويل لحساب" : m === "credit" ? "آجل" : m === "account" ? "خصم من رصيده" : "💵 كاش — خزينة المحل";
+}
+function goldVisaFeePct(){
+  var st = goldCurrentSettings();
+  var v = st && st.saveSettings ? Number(st.saveSettings.visaFeePct) : 0;
+  return v > 0 && v <= 100 ? v : 0;
+}
+function goldCardFee(amount, method){
+  if (method !== "visa") return 0;
+  return goldR2(Number(amount || 0) * goldVisaFeePct() / 100);
+}
+function goldCanTreasury(){
+  return adminMode || isGoldManager() || myRoles().indexOf("accountant") >= 0;
+}
+function goldTreasuryBalance(){
+  return goldR2(goldTreasury.reduce(function(sum, m){ return sum + Number(m.amount || 0); }, 0));
+}
+async function goldTreasuryRecord(kind, amount, reason, refType, refId){
+  try {
+    var shift = shopOpenShiftS();
+    var ins = await sbInsert("gold_treasury_moves", [{
+      company_id: S.company.id, kind: kind, amount: goldR2(amount),
+      reason: reason || "", ref_type: refType || "", ref_id: refId || null,
+      shift_id: shift ? shift.id : null, created_by: goldActorName(), created_at: Date.now()
+    }]);
+    if (ins && ins[0]) goldTreasury.unshift(ins[0]);
+    return true;
+  } catch(e){ goldTreasuryMig = true; return false; }
+}
+async function goldTreasuryManual(dir){
+  if (!goldCanTreasury()){ setMsg(errMsg(new Error("الإيداع والسحب اليدوي من الخزينة للمدير أو المحاسب بس."))); return; }
+  var amount = Number(val("gt-amount")) || 0;
+  var reason = val("gt-reason").trim();
+  if (!(amount > 0)){ setMsg(errMsg(new Error("اكتب مبلغ الإيداع أو السحب الأول."))); return; }
+  if (!reason){ setMsg(errMsg(new Error("اكتب سبب حركة الخزينة الأول."))); return; }
+  var ok = await goldTreasuryRecord(dir > 0 ? "deposit" : "withdraw", dir * amount, reason, "manual", null);
+  if (!ok){ setMsg(errMsg(new Error("تعذّر تسجيل حركة الخزينة — غالبًا ترحيل supabase-migration-gold-treasury.sql لسه متشغّلش."))); render(); return; }
+  await logAudit((dir > 0 ? "إيداع خزينة" : "سحب من الخزينة") + " — موديول الحسابات", amount + " ج — " + reason + " — بواسطة " + goldActorName());
+  await loadGoldShopData(true); render();
+  setMsg(okMsg(dir > 0 ? "✅ اتسجل الإيداع في خزينة المحل." : "✅ اتسجل السحب من خزينة المحل."));
+}
+async function goldTreasuryOpening(){
+  if (!goldCanTreasury()){ setMsg(errMsg(new Error("الرصيد الافتتاحي للخزينة للمدير أو المحاسب بس."))); return; }
+  var amount = Number(val("gt-opening"));
+  if (!(amount >= 0)){ setMsg(errMsg(new Error("اكتب الرصيد الافتتاحي للخزينة (صفر أو أكتر)."))); return; }
+  try {
+    var existing = null;
+    goldTreasury.forEach(function(m){ if (m.kind === "opening") existing = m; });
+    if (existing) await sbUpdate("gold_treasury_moves", { id: "eq." + existing.id, company_id: "eq." + S.company.id }, { amount: goldR2(amount), reason: "رصيد افتتاحي للخزينة (اتعدّل)", created_by: goldActorName() });
+    else await sbInsert("gold_treasury_moves", [{ company_id: S.company.id, kind: "opening", amount: goldR2(amount), reason: "رصيد افتتاحي للخزينة", ref_type: "opening", ref_id: null, shift_id: null, created_by: goldActorName(), created_at: Date.now() }]);
+    await logAudit("رصيد افتتاحي خزينة المحل — موديول الحسابات", "الرصيد الافتتاحي بقى " + amount + " ج — بواسطة " + goldActorName());
+    await loadGoldShopData(true); render();
+    setMsg(okMsg("✅ اتحفظ الرصيد الافتتاحي لخزينة المحل."));
+  } catch(e){ goldTreasuryMig = true; setMsg(errMsg(new Error("تعذّر حفظ الرصيد الافتتاحي — غالبًا ترحيل supabase-migration-gold-treasury.sql لسه متشغّلش. (" + (e && e.message ? e.message : e) + ")"))); render(); }
+}
+async function goldVisaFeeSave(){
+  if (!goldCanTreasury()){ setMsg(errMsg(new Error("نسبة رسوم الفيزا للمدير أو المحاسب بس."))); return; }
+  var pct = Number(val("gt-visafee"));
+  if (!(pct >= 0 && pct <= 100)){ setMsg(errMsg(new Error("نسبة رسوم الفيزا لازم تكون بين صفر و١٠٠."))); return; }
+  try {
+    var today = todayCairo();
+    var existing = null;
+    goldRates.forEach(function(r){ if (r.day === today) existing = r; });
+    var st = existing ? goldSettingsFromRow(existing, today) : goldCurrentSettings(today);
+    var saveSettings = Object.assign({}, st.saveSettings || {}, { visaFeePct: goldR2(pct) });
+    await sbInsert("gold_rates", [{
+      company_id: S.company.id, day: today,
+      price24: goldR2(st.price24), price_silver999: goldR2(st.priceSilver999),
+      sell_premium_pct: goldR2(st.sellPremium), buy_discount_pct: goldR2(st.buyDiscount),
+      vat_rate: goldR2(st.vatRate), taxable_base: st.taxableBase || "making",
+      stamp_per_g: goldR2(st.stampPerG), making_default_mode: st.makingMode || "per_g",
+      making_default_value: goldR2(st.makingValue), overrides: st.overrides || {},
+      save_settings: saveSettings, created_by: goldActorName(),
+      created_at: existing ? Number(existing.created_at || Date.now()) : Date.now()
+    }], { upsert: true, onConflict: "company_id,day" });
+    await logAudit("رسوم الفيزا — موديول الحسابات", "نسبة رسوم الفيزا بقت " + pct + "٪ — بواسطة " + goldActorName());
+    await loadGoldShopData(true); render();
+    setMsg(okMsg("✅ اتحفظت نسبة رسوم الفيزا."));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function goldTreasuryHtml(){
+  var showM = hasPerm("viewMoney");
+  var opening = null;
+  goldTreasury.forEach(function(m){ if (m.kind === "opening") opening = m; });
+  var kindLbl = { opening: "رصيد افتتاحي", sale: "بيع كاش", purchase: "شراء كاش", collection: "تحصيل كاش", payment: "دفع كاش", expense: "مصروف", deposit: "إيداع يدوي", withdraw: "سحب يدوي" };
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0;flex:1">🏧 خزينة المحل</h3>' +
+    (showM ? '<span class="chip">الرصيد الحالي: <b>' + money(goldTreasuryBalance()) + '</b></span>' : '<span class="chip">المبالغ مخفية عن دورك</span>') + '</div>' +
+    '<p class="small mut">الكاش بس اللي بيتحرك هنا: بيع وتحصيل كاش يزوّد، شراء ودفع ومصروفات تنقّص. الفيزا والتحويل لحساب مش بيلمسوا الخزينة.</p>';
+  if (goldTreasuryMig){
+    h += '<p class="err">ترحيل الخزينة لسه متشغّلش — شغّل supabase-migration-gold-treasury.sql مرة واحدة في SQL Editor في Supabase وبعدين حدّث الصفحة.</p>' +
+      '<button type="button" class="ghost gold-touch" onclick="download(\'supabase-migration-gold-treasury.sql\', GOLD_TREASURY_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف ترحيل الخزينة</button>';
+  }
+  if (goldCanTreasury() && showM){
+    h += '<div class="gold-form-grid" style="margin-top:10px">' +
+      '<div><label class="lbl" for="gt-opening">الرصيد الافتتاحي للخزينة (ج)</label><input id="gt-opening" class="inp gold-touch" type="number" min="0" step="any" value="' + esc(opening ? Number(opening.amount || 0) : 0) + '" /></div>' +
+      '<div><label class="lbl" for="gt-visafee">رسوم الفيزا ٪ (اختياري)</label><input id="gt-visafee" class="inp gold-touch" type="number" min="0" max="100" step="any" value="' + esc(goldVisaFeePct()) + '" /></div></div>' +
+      '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost gold-touch" onclick="goldTreasuryOpening()">💾 حفظ الرصيد الافتتاحي</button>' +
+      '<button type="button" class="ghost gold-touch" onclick="goldVisaFeeSave()">💳 حفظ رسوم الفيزا</button></div>' +
+      '<div class="gold-form-grid" style="margin-top:12px">' +
+      '<div><label class="lbl" for="gt-amount">إيداع / سحب يدوي (ج)</label><input id="gt-amount" class="inp gold-touch" type="number" min="0" step="any" /></div>' +
+      '<div><label class="lbl" for="gt-reason">السبب</label><input id="gt-reason" class="inp gold-touch" placeholder="فكة من البنك، سحب صاحب المحل…" /></div></div>' +
+      '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn gold-touch" onclick="goldTreasuryManual(1)">⬇️ إيداع في الخزينة</button>' +
+      '<button type="button" class="ghost gold-touch" onclick="goldTreasuryManual(-1)">⬆️ سحب من الخزينة</button></div>';
+  }
+  if (showM && goldTreasury.length){
+    h += '<h4 style="margin:14px 0 6px">آخر حركات الخزينة</h4>' + goldTreasury.slice(0, 15).map(function(m){
+      var amt = Number(m.amount || 0);
+      return '<div class="rowflex" style="padding:6px 0;border-bottom:1px solid var(--border)"><span style="flex:1;min-width:150px">' + esc(kindLbl[m.kind] || m.kind) +
+        (m.reason ? ' — ' + esc(m.reason) : "") +
+        '<span class="small mut" style="display:block">' + esc(fmtDT(m.created_at)) + (m.created_by ? ' · ' + esc(m.created_by) : "") + '</span></span>' +
+        '<b style="color:' + (amt < 0 ? "var(--danger)" : "var(--ok)") + '">' + (amt < 0 ? "▼ " : "▲ ") + money(Math.abs(amt)) + '</b></div>';
+    }).join("");
+  } else if (showM && !goldTreasuryMig){
+    h += '<p class="mut small">لسه مفيش حركات خزينة — حط الرصيد الافتتاحي، وكل بيع أو شراء كاش هيتسجل هنا لوحده.</p>';
+  }
+  return h + '</div>';
 }
 function goldHubHtml(){
   goldEnsureData();
@@ -17159,6 +17301,7 @@ async function goldSaleSave(){
   if (!(c.net > 0)){ setMsg(errMsg(new Error("الوزن الصافي لازم يكون أكبر من صفر — راجع الوزن القائم ووزن الحجر."))); return; }
   if (!(c.rate > 0)){ setMsg(errMsg(new Error("سعر الجرام صفر — احفظ أسعار اليوم الأول أو اكتب سعر الجرام."))); return; }
   if (c.total < 0){ setMsg(errMsg(new Error("الخصم أكبر من إجمالي الفاتورة."))); return; }
+  if (goldSale.pay === "transfer" && !goldSale.collAccountId){ setMsg(errMsg(new Error("التحويل لازم يتنسب لحساب محل — اختر الحساب اللي استلم، أو ضيف حساب من «حسابات التحصيل» في موديول الحسابات الأول."))); return; }
   if (goldSale.pay === "credit" && !goldSale.partyId && !String(goldSale.newName || "").trim()){ setMsg(errMsg(new Error("البيع الآجل لازم يتربط بعميل — اختر عميل أو اكتب اسم عميل جديد."))); return; }
   /* إعادة تحقق لحظة الحفظ: القطعة لسه موجودة؟ والوزن/الكمية مش أكبر من المتاح؟ */
   if (!goldItemAvailable(it)){ setMsg(errMsg(new Error("القطعة «" + it.name + "» خلصت من المخزون (رصيدها صفر) ومينفعش تتباع تاني — الفاتورة ما اتحفظتش."))); return; }
@@ -17189,9 +17332,10 @@ async function goldSaleSave(){
       company_id: S.company.id, kind: "sale", number: number,
       party_id: party ? party.id : null, warehouse_id: it.warehouse_id || null,
       payment_type: goldSale.pay === "credit" ? "credit" : "cash", total: c.total,
+      pay_method: goldSale.pay, card_fee: goldCardFee(c.total, goldSale.pay),
       note: "بيع ذهب — " + it.name, created_by: goldActorName(), created_at: now,
       shift_id: shift ? shift.id : null, paid_amount: null,
-      collection_account_id: goldSale.pay === "credit" ? null : (goldSale.collAccountId || null),
+      collection_account_id: (goldSale.pay === "visa" || goldSale.pay === "transfer") ? (goldSale.collAccountId || null) : null,
       gold_day: st.sourceDay || st.day, subtotal: c.subtotal, discount_total: c.discount,
       making_total: c.making, stamp_total: c.stamp, vat_total: c.vat,
       gold_total_g: goldIsDiamond(goldSale.material) ? 0 : c.net
@@ -17222,11 +17366,12 @@ async function goldSaleSave(){
     }
     await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, patch);
     Object.assign(it, patch);
-    await logAudit("بيع ذهب — موديول الحسابات", "فاتورة بيع رقم " + number + " — «" + it.name + "» — صافي " + c.net + " — الإجمالي " + c.total + " ج — " + (goldSale.pay === "credit" ? "آجل" : "كاش") + (goldSale.pay !== "credit" && goldSale.collAccountId ? " — على حساب " + collLabelByIdS(goldSale.collAccountId) : "") + " — بواسطة " + goldActorName());
+    if (goldSale.pay === "cash") await goldTreasuryRecord("sale", c.total, "بيع فاتورة رقم " + number + " — " + it.name, "shop_documents", doc.id);
+    await logAudit("بيع ذهب — موديول الحسابات", "فاتورة بيع رقم " + number + " — «" + it.name + "» — صافي " + c.net + " — الإجمالي " + c.total + " ج — " + goldPayLabel(goldSale.pay) + ((goldSale.pay === "visa" || goldSale.pay === "transfer") && goldSale.collAccountId ? " — على حساب " + collLabelByIdS(goldSale.collAccountId) : "") + " — بواسطة " + goldActorName());
     goldReceipt = {
       doc: doc, line: lineIns[0], calc: c, item: Object.assign({}, it),
       material: goldSale.material, karat: goldSale.karat,
-      partyName: party ? party.name : "", pay: goldSale.pay,
+      partyName: party ? party.name : "", pay: goldSale.pay, cardFee: goldCardFee(c.total, goldSale.pay),
       taxableBase: st.taxableBase, rateDay: st.sourceDay || st.day
     };
     goldSale.itemId = 0; goldSale.partyId = 0; goldSale.newName = ""; goldSale.newPhone = ""; goldSale.collAccountId = 0;
@@ -17241,7 +17386,7 @@ function goldReceiptHtml(){
   return '<div class="card" style="border-color:var(--ok)"><div class="rowflex"><h3 style="margin:0;flex:1">🧾 إيصال بيع رقم ' + num(r.doc.number) + '</h3>' +
     '<button type="button" class="ghost gold-touch" onclick="goldSale.receiptSize=\'a5\';render()" aria-pressed="' + (goldSale.receiptSize === "a5") + '">A5</button>' +
     '<button type="button" class="ghost gold-touch" onclick="goldSale.receiptSize=\'80mm\';render()" aria-pressed="' + (goldSale.receiptSize === "80mm") + '">٨٠ مم</button></div>' +
-    '<p class="small mut">' + esc(S.company.name) + ' · ' + esc(fmtDT(r.doc.created_at)) + (r.partyName ? ' · العميل: ' + esc(r.partyName) : "") + ' · ' + (r.pay === "credit" ? "آجل" : "كاش") +
+    '<p class="small mut">' + esc(S.company.name) + ' · ' + esc(fmtDT(r.doc.created_at)) + (r.partyName ? ' · العميل: ' + esc(r.partyName) : "") + ' · ' + goldPayLabel(r.pay) + (r.cardFee > 0 && showM ? ' · رسوم فيزا ' + money(r.cardFee) + ' · الصافي المستلم ' + money(goldR2(c.total - r.cardFee)) : "") +
     (collDocTextS(r.doc) ? ' · 🏦 ' + esc(collDocTextS(r.doc)) : "") + '</p>' +
     '<div class="gold-breakdown">' + goldSaleBreakdownHtml(c, r.material, r.taxableBase) + '</div>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="goldPrintReceipt()">🖨️ طباعة الإيصال</button>' +
@@ -17263,7 +17408,7 @@ function goldPrintReceipt(){
     (showM ? row("سعر الجرام", money(c.rate)) + row("قيمة الذهب", money(c.goldValue)) + row("المصنعية", money(c.making)) +
       row("الدمغة", money(c.stamp)) + row("الضريبة (" + num(c.vatRate) + "٪ على " + esc(goldTaxableBaseLabel(r.taxableBase)) + ")", money(c.vat)) +
       row("الخصم" + (c.discount > 0 ? " (قلّل أساس الضريبة بنفس نسبته)" : ""), money(c.discount)) + row("الإجمالي", money(c.total)) : "") +
-    row("طريقة الدفع", r.pay === "credit" ? "آجل" : "كاش") +
+    row("طريقة الدفع", goldPayLabel(r.pay)) + (r.cardFee > 0 && showM ? row("رسوم الفيزا", money(r.cardFee)) + row("الصافي المستلم", money(goldR2(c.total - r.cardFee))) : "") +
     (collDocTextS(r.doc) ? row("حساب التحصيل", esc(collDocTextS(r.doc))) : "") +
     (r.partyName ? row("العميل", esc(r.partyName)) : "") +
     row("البائع", esc(r.doc.created_by || goldActorName())) + '</table>' +
@@ -17313,8 +17458,8 @@ function goldPosHtml(){
     '<div><label class="lbl" for="gs-party">العميل (اختياري)</label><select id="gs-party" class="inp gold-touch" onchange="goldSaleLive()">' + goldPartyOptions("customer", goldSale.partyId) + '</select></div>' +
     '<div><label class="lbl" for="gs-newname">أو عميل جديد</label><input id="gs-newname" class="inp gold-touch" value="' + esc(goldSale.newName) + '" placeholder="اسم العميل" oninput="goldSaleLive()" /></div>' +
     '<div><label class="lbl" for="gs-newphone">موبايل العميل الجديد</label><input id="gs-newphone" class="inp gold-touch" dir="ltr" value="' + esc(goldSale.newPhone) + '" placeholder="01xxxxxxxxx" oninput="goldSaleLive()" /></div>' +
-    '<div><label class="lbl" for="gs-pay">الدفع</label><select id="gs-pay" class="inp gold-touch" onchange="goldSaleLive()"><option value="cash"' + (goldSale.pay === "cash" ? " selected" : "") + '>كاش</option><option value="credit"' + (goldSale.pay === "credit" ? " selected" : "") + '>آجل</option></select></div>' +
-    (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gs-collacc", goldSale.collAccountId, "استلمت على حساب (انستاباي/تحويل)", "goldSaleLive()"); return sel ? "<div>" + sel + "</div>" : ""; })() +
+    '<div><label class="lbl" for="gs-pay">الدفع</label><select id="gs-pay" class="inp gold-touch" onchange="goldSaleLive()"><option value="cash"' + (goldSale.pay === "cash" ? " selected" : "") + '>💵 كاش — خزينة المحل</option><option value="visa"' + (goldSale.pay === "visa" ? " selected" : "") + '>💳 فيزا</option><option value="transfer"' + (goldSale.pay === "transfer" ? " selected" : "") + '>🏦 تحويل لحساب</option><option value="credit"' + (goldSale.pay === "credit" ? " selected" : "") + '>آجل</option></select></div>' +
+    (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gs-collacc", goldSale.collAccountId, "حساب المحل اللي استلم (للتحويل/الفيزا)", "goldSaleLive()"); return sel ? "<div>" + sel + "</div>" : ""; })() +
     '</div><div id="gs-breakdown" class="gold-breakdown">' + goldSaleBreakdownHtml(goldSaleRead()) + '</div>' +
     '<button type="button" class="btn gold-touch" style="width:100%;justify-content:center;font-size:18px;margin-top:12px" onclick="goldSaleSave()">✅ تم البيع</button></div>';
   return h;
@@ -17390,6 +17535,7 @@ async function goldBuySave(){
   if (!(c.net > 0)){ setMsg(errMsg(new Error("اكتب وزن الشراء الأول، والصافي لازم يكون أكبر من صفر."))); return; }
   if (!(c.rate > 0)){ setMsg(errMsg(new Error("سعر شراء الجرام صفر — احفظ أسعار اليوم الأول أو اكتب السعر."))); return; }
   if (c.total < 0){ setMsg(errMsg(new Error("الخصم أكبر من قيمة الشراء."))); return; }
+  if (goldBuy.pay === "transfer" && !goldBuy.collAccountId){ setMsg(errMsg(new Error("التحويل لازم يتنسب لحساب محل — اختر الحساب اللي دفع، أو ضيف حساب من «حسابات التحصيل» في موديول الحسابات الأول."))); return; }
   if (goldBuy.pay === "account" && !goldBuy.partyId && !String(goldBuy.newName || "").trim()){ setMsg(errMsg(new Error("الخصم من الرصيد لازم يتربط بطرف — اختر عميل أو مورد أو اكتب اسم طرف جديد."))); return; }
   if (goldBuy.outcome === "add" && !goldBuy.warehouseId){ setMsg(errMsg(new Error("مفيش مخزن متاح تضيف عليه الكسر — اختر «بدون إضافة للمخزون» أو أنشئ مخزن الأول."))); return; }
   var createdItem = null;
@@ -17422,15 +17568,16 @@ async function goldBuySave(){
     }
     var number = await goldNextDocNumber("purchase");
     var shift = shopOpenShiftS();
-    var paid = goldBuy.pay === "cash" ? c.total : 0;
+    var paid = goldBuy.pay === "account" ? 0 : c.total;
     var docIns = await collInsertS("shop_documents", {
       company_id: S.company.id, kind: "purchase", number: number,
       party_id: party ? party.id : null,
       warehouse_id: createdItem ? createdItem.warehouse_id : (goldBuy.warehouseId || null),
-      payment_type: goldBuy.pay === "cash" ? "cash" : "credit", total: c.total,
+      payment_type: goldBuy.pay === "account" ? "credit" : "cash", total: c.total,
+      pay_method: goldBuy.pay, card_fee: goldCardFee(c.total, goldBuy.pay),
       note: "شراء ذهب/كسر — " + goldBuy.material + (goldBuy.karat ? " عيار " + goldBuy.karat : ""),
       created_by: goldActorName(), created_at: now, shift_id: shift ? shift.id : null,
-      paid_amount: paid, collection_account_id: goldBuy.pay === "cash" ? (goldBuy.collAccountId || null) : null,
+      paid_amount: paid, collection_account_id: (goldBuy.pay === "visa" || goldBuy.pay === "transfer") ? (goldBuy.collAccountId || null) : null,
       gold_day: st.sourceDay || st.day, subtotal: c.subtotal,
       discount_total: c.discount, making_total: 0, stamp_total: 0, vat_total: 0,
       gold_total_g: c.net
@@ -17446,7 +17593,7 @@ async function goldBuySave(){
       making_mode: "", making_value: 0, making_amount: 0, stamp_amount: 0,
       vat_rate: 0, vat_amount: 0, line_total: c.total
     }]);
-    if (party && party.kind === "supplier" && c.grams24 > 0 && goldBuy.pay !== "cash"){
+    if (party && party.kind === "supplier" && c.grams24 > 0 && goldBuy.pay === "account"){
       await sbInsert("gold_gram_moves", [{
         company_id: S.company.id, party_id: party.id, kind: "purchase",
         grams_24: c.grams24, grams_actual: c.net, cash: c.total,
@@ -17454,7 +17601,8 @@ async function goldBuySave(){
         created_by: goldActorName(), created_at: now
       }]);
     }
-    await logAudit("شراء ذهب/كسر — موديول الحسابات", "مستند شراء رقم " + number + " — صافي " + c.net + " جم عيار " + goldBuy.karat + " — معادل ٢٤: " + c.grams24 + " جم — الإجمالي " + c.total + " ج — " + (goldBuy.pay === "cash" ? "كاش" : "خصم من رصيد الطرف") + " — بواسطة " + goldActorName());
+    if (goldBuy.pay === "cash") await goldTreasuryRecord("purchase", -c.total, "شراء مستند رقم " + number, "shop_documents", doc.id);
+    await logAudit("شراء ذهب/كسر — موديول الحسابات", "مستند شراء رقم " + number + " — صافي " + c.net + " جم عيار " + goldBuy.karat + " — معادل ٢٤: " + c.grams24 + " جم — الإجمالي " + c.total + " ج — " + goldPayLabel(goldBuy.pay) + " — بواسطة " + goldActorName());
     goldBuy.gross = ""; goldBuy.stone = "0"; goldBuy.discount = "0"; goldBuy.name = ""; goldBuy.newName = ""; goldBuy.newPhone = ""; goldBuy.collAccountId = 0;
     await loadGoldShopData(true);
     var balanceText = "";
@@ -17493,14 +17641,14 @@ function goldBuyHtml(){
     '<div><label class="lbl" for="gb-party">الطرف</label><select id="gb-party" class="inp gold-touch" onchange="goldBuyLive()">' + goldPartyOptions(goldBuy.partyKind, goldBuy.partyId) + '</select></div>' +
     '<div><label class="lbl" for="gb-newname">أو طرف جديد</label><input id="gb-newname" class="inp gold-touch" value="' + esc(goldBuy.newName) + '" placeholder="اسم الطرف" oninput="goldBuyLive()" /></div>' +
     '<div><label class="lbl" for="gb-newphone">موبايل الطرف الجديد</label><input id="gb-newphone" class="inp gold-touch" dir="ltr" value="' + esc(goldBuy.newPhone) + '" placeholder="01xxxxxxxxx" oninput="goldBuyLive()" /></div>' +
-    '<div><label class="lbl" for="gb-pay">الدفع</label><select id="gb-pay" class="inp gold-touch" onchange="goldBuyLive()"><option value="cash"' + (goldBuy.pay === "cash" ? " selected" : "") + '>كاش</option><option value="account"' + (goldBuy.pay === "account" ? " selected" : "") + '>خصم من رصيده</option></select></div>' +
+    '<div><label class="lbl" for="gb-pay">الدفع</label><select id="gb-pay" class="inp gold-touch" onchange="goldBuyLive()"><option value="cash"' + (goldBuy.pay === "cash" ? " selected" : "") + '>💵 كاش — من خزينة المحل</option><option value="visa"' + (goldBuy.pay === "visa" ? " selected" : "") + '>💳 فيزا</option><option value="transfer"' + (goldBuy.pay === "transfer" ? " selected" : "") + '>🏦 تحويل من حساب</option><option value="account"' + (goldBuy.pay === "account" ? " selected" : "") + '>خصم من رصيده</option></select></div>' +
     '<div><label class="lbl" for="gb-outcome">النتيجة</label><select id="gb-outcome" class="inp gold-touch" onchange="goldBuyLive()"><option value="add"' + (goldBuy.outcome === "add" ? " selected" : "") + '>أضف للمخزون</option><option value="none"' + (goldBuy.outcome === "none" ? " selected" : "") + '>بدون إضافة للمخزون</option></select></div>' +
     '<div><label class="lbl" for="gb-warehouse">المخزن</label><select id="gb-warehouse" class="inp gold-touch" onchange="goldBuyLive()">' +
       S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (Number(goldBuy.warehouseId) === Number(w.id) ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></div>' +
     '<div><label class="lbl" for="gb-kind">نوع القطعة في المخزون</label><select id="gb-kind" class="inp gold-touch" onchange="goldBuyLive()">' +
       GOLD_ITEM_KINDS.map(function(k){ return '<option value="' + esc(k) + '"' + (goldBuy.kind === k ? " selected" : "") + '>' + esc(k) + '</option>'; }).join("") + '</select></div>' +
     '<div><label class="lbl" for="gb-name">اسم القطعة (اختياري)</label><input id="gb-name" class="inp gold-touch" value="' + esc(goldBuy.name) + '" placeholder="يتولد تلقائيًا لو فاضي" oninput="goldBuyLive()" /></div>' +
-    (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gb-collacc", goldBuy.collAccountId, "اتدفع من حساب (انستاباي/تحويل)", "goldBuyLive()"); return sel ? "<div>" + sel + "</div>" : ""; })() +
+    (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gb-collacc", goldBuy.collAccountId, "حساب المحل اللي دفع (للتحويل/الفيزا)", "goldBuyLive()"); return sel ? "<div>" + sel + "</div>" : ""; })() +
     '</div><div id="gb-breakdown" class="gold-breakdown"></div>' +
     '<button type="button" class="btn gold-touch" style="width:100%;justify-content:center;font-size:18px;margin-top:12px" onclick="goldBuySave()">✅ تسجيل الشراء</button></div>';
 }
@@ -17675,12 +17823,16 @@ async function goldLedgerSettleCash(partyId){
     var now = Date.now();
     var shift = shopOpenShiftS();
     var collAccId = Number(val("gl-cash-acc")) || 0;
-    await collInsertS("shop_payments", {
+    var payMethod = val("gl-cash-method") || "cash";
+    if (payMethod === "transfer" && !collAccId){ setMsg(errMsg(new Error("التحويل لازم يتنسب لحساب محل — اختر الحساب، أو ضيف حساب من «حسابات التحصيل» في موديول الحسابات الأول."))); return; }
+    var payIns = await collInsertS("shop_payments", {
       company_id: S.company.id, party_id: party.id, amount: goldR2(amount),
       note: note || "تسوية نقدية", created_by: goldActorName(),
       created_at: now, shift_id: shift ? shift.id : null,
-      collection_account_id: collAccId || null
+      pay_method: payMethod, card_fee: goldCardFee(amount, payMethod),
+      collection_account_id: (payMethod === "visa" || payMethod === "transfer") ? (collAccId || null) : null
     });
+    if (payMethod === "cash") await goldTreasuryRecord(party.kind === "customer" ? "collection" : "payment", party.kind === "customer" ? amount : -amount, (party.kind === "customer" ? "تحصيل من " : "دفع لـ") + party.name + (note ? " — " + note : ""), "shop_payments", payIns && payIns[0] ? payIns[0].id : null);
     await sbInsert("gold_gram_moves", [{
       company_id: S.company.id, party_id: party.id, kind: "settle",
       grams_24: 0, grams_actual: 0, cash: -goldR2(amount), karat: "",
@@ -17784,7 +17936,8 @@ function goldLedgerHtml(){
     h += '<div class="gold-form-grid" style="margin-top:14px">' +
       '<div><label class="lbl" for="gl-cash-amount">تسوية نقدية (ج)</label><input id="gl-cash-amount" class="inp gold-touch" type="number" min="0" step="any" /></div>' +
       '<div><label class="lbl" for="gl-cash-note">ملحوظة التسوية النقدية</label><input id="gl-cash-note" class="inp gold-touch" /></div>' +
-      (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gl-cash-acc", 0, party.kind === "customer" ? "استلمت على حساب (انستاباي/تحويل)" : "دفعت من حساب (انستاباي/تحويل)"); return sel ? "<div>" + sel + "</div>" : ""; })() + '</div>' +
+      '<div><label class="lbl" for="gl-cash-method">طريقة الدفع</label><select id="gl-cash-method" class="inp gold-touch"><option value="cash">💵 كاش — خزينة المحل</option><option value="visa">💳 فيزا</option><option value="transfer">🏦 تحويل لحساب</option></select></div>' +
+      (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gl-cash-acc", 0, party.kind === "customer" ? "حساب المحل اللي استلم (للتحويل/الفيزا)" : "حساب المحل اللي دفع (للتحويل/الفيزا)"); return sel ? "<div>" + sel + "</div>" : ""; })() + '</div>' +
       '<button type="button" class="ghost gold-touch" style="margin-top:10px" onclick="goldLedgerSettleCash(' + party.id + ')">💵 تسوية نقدية</button>';
   }
   h += '<div class="gold-form-grid" style="margin-top:14px">' +
@@ -17831,9 +17984,18 @@ function goldShiftSummary(shift){
     .reduce(function(s, p){ return s + Number(p.amount || 0); }, 0));
   var paymentsOut = goldR2(pays.filter(function(p){ var pt = shopPartyByIdS(p.party_id); return pt && pt.kind === "supplier"; })
     .reduce(function(s, p){ return s + Number(p.amount || 0); }, 0));
-  var salesCash = goldR2(sales.reduce(function(s, d){ return s + shopDocCashS(d); }, 0));
+  var salesCash = goldR2(sales.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "cash" ? shopDocCashS(d) : 0); }, 0));
+  var salesVisa = goldR2(sales.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "visa" ? shopDocCashS(d) : 0); }, 0));
+  var salesTransfer = goldR2(sales.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "transfer" ? shopDocCashS(d) : 0); }, 0));
+  var cardFees = goldR2(docs.reduce(function(s, d){ return s + Number(d.card_fee || 0); }, 0) + pays.reduce(function(s, p){ return s + Number(p.card_fee || 0); }, 0));
+  var paymentsInCash = goldR2(pays.filter(function(p){ var pt = shopPartyByIdS(p.party_id); return pt && pt.kind === "customer" && goldPayMethodOf(p) === "cash"; }).reduce(function(s, p){ return s + Number(p.amount || 0); }, 0));
+  var paymentsOutCash = goldR2(pays.filter(function(p){ var pt = shopPartyByIdS(p.party_id); return pt && pt.kind === "supplier" && goldPayMethodOf(p) === "cash"; }).reduce(function(s, p){ return s + Number(p.amount || 0); }, 0));
+  var paymentsVisa = goldR2(pays.filter(function(p){ return goldPayMethodOf(p) === "visa"; }).reduce(function(s, p){ return s + Number(p.amount || 0); }, 0));
+  var paymentsTransfer = goldR2(pays.filter(function(p){ return goldPayMethodOf(p) === "transfer"; }).reduce(function(s, p){ return s + Number(p.amount || 0); }, 0));
   var salesCredit = goldR2(sales.reduce(function(s, d){ return s + shopDocCreditS(d); }, 0));
-  var purchasesCash = goldR2(purchases.reduce(function(s, d){ return s + shopDocCashS(d); }, 0));
+  var purchasesCash = goldR2(purchases.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "cash" ? shopDocCashS(d) : 0); }, 0));
+  var purchasesVisa = goldR2(purchases.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "visa" ? shopDocCashS(d) : 0); }, 0));
+  var purchasesTransfer = goldR2(purchases.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "transfer" ? shopDocCashS(d) : 0); }, 0));
   var purchasesTotal = goldR2(purchases.reduce(function(s, d){ return s + Number(d.total || 0); }, 0));
   var expensesTotal = goldR2(exps.reduce(function(s, e){ return s + Number(e.amount || 0); }, 0));
   var gramOut = goldR3(sales.reduce(function(s, d){ return s + Number(d.gold_total_g || 0); }, 0));
@@ -17851,7 +18013,7 @@ function goldShiftSummary(shift){
     docs: docs, sales: sales, purchases: purchases, expenses: exps,
     salesCount: sales.length,
     salesTotal: goldR2(sales.reduce(function(s, d){ return s + Number(d.total || 0); }, 0)),
-    salesCash: salesCash, salesCredit: salesCredit,
+    salesCash: salesCash, salesCredit: salesCredit, salesVisa: salesVisa, salesTransfer: salesTransfer, purchasesVisa: purchasesVisa, purchasesTransfer: purchasesTransfer, cardFees: cardFees, paymentsVisa: paymentsVisa, paymentsTransfer: paymentsTransfer, treasuryBalance: goldTreasuryBalance(),
     purchasesCount: purchases.length, purchasesTotal: purchasesTotal, purchasesCash: purchasesCash,
     paymentsIn: paymentsIn, paymentsOut: paymentsOut, expensesTotal: expensesTotal,
     makingTotal: goldR2(sales.reduce(function(s, d){ return s + Number(d.making_total || 0); }, 0) ||
@@ -17862,7 +18024,7 @@ function goldShiftSummary(shift){
       saleLines.reduce(function(s, l){ return s + Number(l.vat_amount || 0); }, 0)),
     approxProfit: goldR2(saleLines.reduce(function(s, l){ return s + goldLineTotal(l) - Number(l.vat_amount || 0) - goldLineCost(l); }, 0)),
     openingCash: openingCash,
-    expectedCash: goldR2(openingCash + salesCash + paymentsIn - purchasesCash - paymentsOut - expensesTotal),
+    expectedCash: goldR2(openingCash + salesCash + paymentsInCash - purchasesCash - paymentsOutCash - expensesTotal),
     openingGrams: openingGrams, gramIn: gramIn, gramOut: gramOut,
     expectedGrams: goldR3(openingGrams + gramIn - gramOut)
   };
@@ -17892,10 +18054,11 @@ async function goldAddExpense(){
   if (!(amount > 0)){ setMsg(errMsg(new Error("اكتب مبلغ المصروف الأول."))); return; }
   var shift = shopOpenShiftS();
   try {
-    await sbInsert("shop_expenses", [{
+    var expIns = await sbInsert("shop_expenses", [{
       company_id: S.company.id, shift_id: shift ? shift.id : null, label: label,
       amount: goldR2(amount), created_by: goldActorName(), created_at: Date.now()
     }]);
+    await goldTreasuryRecord("expense", -amount, "مصروف وردية — " + label, "shop_expenses", expIns && expIns[0] ? expIns[0].id : null);
     await logAudit("مصروف وردية ذهب — موديول الحسابات", label + " — " + amount + " ج — بواسطة " + goldActorName());
     await loadGoldShopData(true);
     render();
@@ -17995,11 +18158,11 @@ function goldPrintShift(shiftId){
     '<table style="width:100%;border-collapse:collapse;margin-top:10px">' +
     row("عدد فواتير البيع", num(sum.salesCount)) +
     (showM ? row("إجمالي المبيعات", money(sum.salesTotal)) + row("مبيعات كاش", money(sum.salesCash)) +
-      row("مبيعات آجل", money(sum.salesCredit)) + row("مشتريات", money(sum.purchasesTotal)) +
+      row("مبيعات فيزا", money(sum.salesVisa)) + row("مبيعات تحويل لحساب", money(sum.salesTransfer)) + row("رسوم الفيزا", money(sum.cardFees)) + row("مبيعات آجل", money(sum.salesCredit)) + row("مشتريات", money(sum.purchasesTotal)) +
       row("مشتريات اتدفعت كاش", money(sum.purchasesCash)) + row("مصروفات", money(sum.expensesTotal)) +
       row("المصنعية المحصلة", money(sum.makingTotal)) + row("الدمغة المحصلة", money(sum.stampTotal)) +
       row("الضريبة المحصلة", money(sum.vatTotal)) +
-      row("كاش البداية", money(sum.openingCash)) + row("الكاش المفروض", money(expectedCash)) +
+      row("كاش البداية", money(sum.openingCash)) + row("رصيد خزينة المحل", money(sum.treasuryBalance)) + row("الكاش المفروض في الدرج", money(expectedCash)) +
       row("الكاش المعدود", countedCash == null ? "—" : money(countedCash)) +
       row("فرق الكاش", cashDiff == null ? "—" : goldMoneyDiffHtml(cashDiff)) : "") +
     row("وزن البداية", num(sum.openingGrams) + " جم") +
@@ -18046,7 +18209,7 @@ function goldCloseHtml(){
           '<button type="button" class="ghost gold-touch" onclick="goldPrintShift(' + s.id + ')">🖨️ المحضر</button></div>';
       }).join("") + '</div>';
     }
-    return h;
+    return h + goldTreasuryHtml();
   }
   var sum = goldShiftSummary(shift);
   function stat(label, value){
@@ -18057,7 +18220,7 @@ function goldCloseHtml(){
     (shift.opened_by ? '<span class="chip">فتحها ' + esc(shift.opened_by) + '</span>' : "") + '</div>' +
     '<div class="grid g4" style="margin-top:12px">' +
     stat("فواتير بيع", num(sum.salesCount)) +
-    (showM ? stat("إجمالي المبيعات", money(sum.salesTotal)) + stat("مبيعات كاش", money(sum.salesCash)) + stat("مبيعات آجل", money(sum.salesCredit)) : "") +
+    (showM ? stat("إجمالي المبيعات", money(sum.salesTotal)) + stat("مبيعات كاش — خزينة", money(sum.salesCash)) + stat("مبيعات فيزا", money(sum.salesVisa)) + stat("مبيعات تحويل لحساب", money(sum.salesTransfer)) + stat("مبيعات آجل", money(sum.salesCredit)) + stat("رسوم الفيزا", money(sum.cardFees)) + stat("رصيد خزينة المحل", money(sum.treasuryBalance)) : "") +
     stat("مشتريات", num(sum.purchasesCount)) +
     (showM ? stat("إجمالي المشتريات", money(sum.purchasesTotal)) + stat("مصروفات", money(sum.expensesTotal)) +
       stat("المصنعية المحصلة", money(sum.makingTotal)) + stat("الضريبة المحصلة", money(sum.vatTotal)) : "") +
@@ -18083,7 +18246,7 @@ function goldCloseHtml(){
     '<div id="gc-diff"></div>' +
     '<button type="button" class="btn gold-touch" style="width:100%;justify-content:center;font-size:18px;margin-top:12px" onclick="goldCloseShift()">🧾 اعتماد تقفيل الوردية</button>' +
     '<button type="button" class="ghost gold-touch" style="width:100%;justify-content:center;margin-top:8px" onclick="goldPrintShift(' + shift.id + ')">🖨️ طباعة محضر الوردية الحالي</button></div>';
-  return h;
+  return h + goldTreasuryHtml();
 }
 
 /* ---------- تحليلات محل الدهب ---------- */
@@ -18133,6 +18296,9 @@ function goldAnalyticsHtml(){
   var pieces = saleLines.length;
   var avgPiece = pieces ? goldR2(salesTotal / pieces) : 0;
   var scrapPurchases = goldR2(purchases.reduce(function(s, d){ return s + Number(d.total || 0); }, 0));
+  var visaSales = goldR2(sales.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "visa" ? Number(d.total || 0) : 0); }, 0));
+  var transferSales = goldR2(sales.reduce(function(s, d){ return s + (goldPayMethodOf(d) === "transfer" ? Number(d.total || 0) : 0); }, 0));
+  var visaFees = goldR2(docs.reduce(function(s, d){ return s + Number(d.card_fee || 0); }, 0));
   function stat(label, value, sub){
     return '<div class="kpi"><b>' + value + '</b><span>' + label + (sub ? '<span class="small mut" style="display:block">' + sub + '</span>' : "") + '</span></div>';
   }
@@ -18148,7 +18314,7 @@ function goldAnalyticsHtml(){
     (showM ? stat("المبيعات", money(salesTotal)) + stat("إجمالي المصنعية", money(makingTotal)) +
       stat("إجمالي الدمغة", money(stampTotal)) + stat("الضريبة", money(vatTotal)) : "") +
     stat("عدد القطع المباعة", num(pieces)) +
-    (showM ? stat("متوسط سعر القطعة", money(avgPiece)) + stat("مشتريات الكسر", money(scrapPurchases)) +
+    (showM ? stat("متوسط سعر القطعة", money(avgPiece)) + stat("مشتريات الكسر", money(scrapPurchases)) + stat("مبيعات فيزا", money(visaSales), "رسومها " + money(visaFees)) + stat("مبيعات تحويل لحساب", money(transferSales)) +
       stat("ربح إجمالي تقديري", goldMoneyDiffHtml(profit), "المبيعات − تكلفة الذهب المسجلة؛ من غير إيجار ومرتبات") : "") +
     stat("جرام مباع", num(sales.reduce(function(s, d){ return s + Number(d.gold_total_g || 0); }, 0)) + " جم") +
     stat("جرام مشترى", num(purchases.reduce(function(s, d){ return s + Number(d.gold_total_g || 0); }, 0)) + " جم") +
@@ -21090,6 +21256,49 @@ grant update (screen_visibility) on public.members to anon, authenticated;
 `;
 
 
+var GOLD_TREASURY_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل: خزينة محل الدهب + طرق الدفع (كاش / فيزا / تحويل لحساب)
+-- Inventory (Supabase) — شغّله مرة واحدة في SQL Editor بعد ترحيل محل الدهب
+-- (supabase-migration-gold-shop.sql) وترحيل حسابات التحصيل.
+-- آمن للتشغيل المتكرر. التطبيق بيشتغل من غيره (الخزينة بس اللي هتطلب الترحيل).
+-- ============================================================================
+
+create table if not exists public.gold_treasury_moves (
+  id bigint generated by default as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  kind text not null default 'manual',
+  amount numeric(14,2) not null default 0,
+  reason text not null default '',
+  ref_type text not null default '',
+  ref_id bigint,
+  shift_id bigint,
+  created_by text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists gold_treasury_moves_company_idx on public.gold_treasury_moves(company_id);
+create index if not exists gold_treasury_moves_created_idx on public.gold_treasury_moves(company_id, created_at);
+
+alter table public.shop_documents add column if not exists pay_method text not null default '';
+alter table public.shop_documents add column if not exists card_fee numeric(14,2) not null default 0;
+alter table public.shop_payments add column if not exists pay_method text not null default '';
+alter table public.shop_payments add column if not exists card_fee numeric(14,2) not null default 0;
+
+alter table public.gold_treasury_moves enable row level security;
+drop policy if exists "company scoped" on public.gold_treasury_moves;
+create policy "company scoped" on public.gold_treasury_moves for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.gold_treasury_moves;
+create policy "owner read" on public.gold_treasury_moves for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner update" on public.gold_treasury_moves;
+create policy "owner update" on public.gold_treasury_moves for update to anon, authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner delete" on public.gold_treasury_moves;
+create policy "owner delete" on public.gold_treasury_moves for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.gold_treasury_moves to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+`;
 var COLLECTION_ACCOUNTS_MIGRATION_SQL = `-- ============================================================================
 -- ترحيل: حسابات التحصيل (انستاباي / محفظة إلكترونية / حساب بنكي / كاش)
 -- Inventory (Supabase) — شغّله مرة واحدة في SQL Editor بعد ترحيلي وضع المحل
@@ -22978,6 +23187,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-owner-storage.sql", data: enc.encode(OWNER_STORAGE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-member-screens.sql", data: enc.encode(MEMBER_SCREENS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-collection-accounts.sql", data: enc.encode(COLLECTION_ACCOUNTS_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-gold-treasury.sql", data: enc.encode(GOLD_TREASURY_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-push.sql", data: enc.encode(PUSH_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-enforcement.sql", data: enc.encode(ENFORCEMENT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-reset-requests.sql", data: enc.encode(RESET_REQUESTS_MIGRATION_SQL) });
