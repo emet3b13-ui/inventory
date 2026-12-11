@@ -15069,7 +15069,7 @@ function partyBalanceAtS(p, atMs){
 }
 function cashOnHandS(){
   var shift = shopOpenShiftS();
-  if (shift) { var o = shopShiftOutS(shift); return { value: o.expectedCash, note: "الكاش المتوقع في درج الوردية المفتوحة" }; }
+  if (shift) { var o = shopShiftOutS(shift); return { value: o.expectedCash, note: "الكاش المتوقع في درج الوردية المفتوحة (كاش بس — الفيزا والتحويلات وحسابات التحصيل بره الدرج)" }; }
   var closed = shopShiftsS.filter(function(x){ return x.closed_at && x.counted_cash != null; });
   if (closed.length) return { value: Number(closed[closed.length - 1].counted_cash), note: "آخر كاش اتعدّ في تقفيل وردية (" + fmtD(closed[closed.length - 1].closed_at) + ")" };
   return { value: null, note: "غير معروف — مفيش وردية متققلة بعدّ كاش لسه" };
@@ -15161,9 +15161,9 @@ function shopFinDataS(b){
   var cashInSales = cur.salesCash, cashInSalesPrev = prev.salesCash;
   var cashFlow = [
     { label: "كاش مبيعات داخل", cur: cashInSales, prev: cashInSalesPrev },
-    { label: "تحصيلات من عملاء", cur: cur.paymentsIn, prev: prev.paymentsIn },
+    { label: "تحصيلات كاش من عملاء", cur: cur.paymentsInCash, prev: prev.paymentsInCash },
     { label: "مشتريات اتدفعت كاش (−)", cur: -cur.purchasesCash, prev: -prev.purchasesCash },
-    { label: "دفعات لموردين (−)", cur: -cur.paymentsOut, prev: -prev.paymentsOut },
+    { label: "دفعات كاش لموردين (−)", cur: -cur.paymentsOutCash, prev: -prev.paymentsOutCash },
     { label: "مصروفات (−)", cur: -cur.expensesTotal, prev: -prev.expensesTotal },
     { label: "صافي حركة الكاش التشغيلية", cur: cur.cashNet, prev: prev.cashNet, bold: true }
   ];
@@ -15182,9 +15182,7 @@ function shopFinDataS(b){
     { label: "رأس المال العامل", value: money(shopRound2S(assetsNow - payNow)), meaning: "الأصول المتداولة ناقص اللي عليك للموردين — وسادة السيولة بتاعتك." }
   ];
   var ncShop = noCostItemsS();
-  return {
-    noCost: ncShop,
-    balance: [
+  var balanceRows = [
       { label: "المخزون بالتكلفة", cur: invNow, prev: invPrev,
         warn: (ncShop.zero.length || ncShop.priceFallback.length) ? noCostWarnTextS(ncShop) : "",
         warnNames: ncShop.zero.concat(ncShop.priceFallback) },
@@ -15194,7 +15192,12 @@ function shopFinDataS(b){
       { label: "مستحقات الموردين", cur: payNow, prev: payPrev },
       { label: "إجمالي الالتزامات", cur: payNow, prev: payPrev, bold: true },
       { label: "حقوق الملكية (رقم موازن = أصول − التزامات)", cur: shopRound2S(assetsNow - payNow), prev: assetsPrev == null ? null : shopRound2S(assetsPrev - payPrev), bold: true }
-    ],
+    ];
+  var bankInfoShop = bankChannelInfoRowS();
+  if (bankInfoShop) balanceRows.push(bankInfoShop);
+  return {
+    noCost: ncShop,
+    balance: balanceRows,
     income: income, cashFlow: cashFlow, ratios: ratios,
     notes: ["المخزون بالتكلفة = الكمية × متوسط التكلفة المتحرك (أو آخر سعر شراء لو المتوسط مش متسجل).",
       "الكاش: " + cash.note + ".",
@@ -15234,7 +15237,10 @@ function goldFinDataS(b){
   var gramPayableCash = shopRound2S(gramPayable * buy24);
   var gramRecvCash = shopRound2S(gramReceivable * buy24);
   var cash = cashOnHandS();
-  var assets = shopRound2S(invValue + recvCash + gramRecvCash + (cash.value || 0));
+  /* الأصل النقدي في الدهب هو رصيد خزينة المحل نفسه (افتتاحي + حركة الكاش) —
+     كاش الدرج المتوقع معلومة بس، وإضافته فوق الخزينة تحسب الكاش مرتين */
+  var treasury = goldTreasuryMig ? null : goldTreasuryBalance();
+  var assets = shopRound2S(invValue + recvCash + gramRecvCash + (treasury || 0));
   var liab = shopRound2S(payCash + gramPayableCash);
   var periodGold = function(from, to){
     var docs = docsInS(from, to, ["sale", "purchase"], true);
@@ -15272,9 +15278,9 @@ function goldFinDataS(b){
   ];
   var cashFlow = [
     { label: "كاش مبيعات داخل", cur: cur.summary.salesCash, prev: prev.summary.salesCash },
-    { label: "تحصيلات من عملاء", cur: cur.summary.paymentsIn, prev: prev.summary.paymentsIn },
+    { label: "تحصيلات كاش من عملاء", cur: cur.summary.paymentsInCash, prev: prev.summary.paymentsInCash },
     { label: "مشتريات كسر اتدفعت كاش (−)", cur: -cur.summary.purchasesCash, prev: -prev.summary.purchasesCash },
-    { label: "دفعات لموردين (−)", cur: -cur.summary.paymentsOut, prev: -prev.summary.paymentsOut },
+    { label: "دفعات كاش لموردين (−)", cur: -cur.summary.paymentsOutCash, prev: -prev.summary.paymentsOutCash },
     { label: "مصروفات (−)", cur: -cur.exps, prev: -prev.exps },
     { label: "صافي حركة الكاش التشغيلية", cur: cur.summary.cashNet, prev: prev.summary.cashNet, bold: true }
   ];
@@ -15292,26 +15298,32 @@ function goldFinDataS(b){
     { label: "رأس المال العامل", value: money(shopRound2S(assets - liab)), meaning: "الأصول المتداولة ناقص الالتزامات — وسادة السيولة." }
   ];
   var ncGold = noCostItemsS();
-  return {
-    noCost: ncGold,
-    balance: [
+  var balanceRows = [
       { label: "مخزون الذهب والفضة بالتكلفة — تكلفة الجرام المسجلة أو سعر شراء النهاردة (" + num(invGrams24) + " جم معادل ٢٤)", cur: invValue, prev: null,
         warn: (ncGold.zero.length || ncGold.priceFallback.length) ? noCostWarnTextS(ncGold) : "",
         warnNames: ncGold.zero.concat(ncGold.priceFallback) },
       { label: "مديونية عملاء نقدية", cur: recvCash, prev: null },
       { label: "جرام لنا عند الأطراف (" + num(gramReceivable) + " جم معادل ٢٤ بسعر شراء النهاردة)", cur: gramRecvCash, prev: null },
-      { label: "كاش في الدرج", cur: cash.value, prev: null, note: cash.note },
+      { label: "خزينة المحل (كاش)", cur: treasury, prev: null,
+        note: treasury == null ? "غير معروف — ترحيل الخزينة لسه متشغّلش، فالرصيد مش داخل الأصول" : "رصيد خزينة المحل الحالي: الافتتاحي + بيع وتحصيل كاش − شراء ودفع ومصروفات كاش" },
       { label: "إجمالي الأصول المتداولة", cur: assets, prev: null, bold: true },
       { label: "مستحقات موردين نقدية", cur: payCash, prev: null },
       { label: "جرام علينا للموردين (" + num(gramPayable) + " جم معادل ٢٤ بسعر شراء النهاردة)", cur: gramPayableCash, prev: null },
       { label: "إجمالي الالتزامات", cur: liab, prev: null, bold: true },
-      { label: "حقوق الملكية (رقم موازن = أصول − التزامات)", cur: shopRound2S(assets - liab), prev: null, bold: true }
-    ],
+      { label: "حقوق الملكية (رقم موازن = أصول − التزامات)", cur: shopRound2S(assets - liab), prev: null, bold: true },
+      { label: "كاش الدرج المتوقع (بره الأصول — معلومة بس)", cur: cash.value, prev: null, info: true,
+        note: cash.note + " — مش مضاف للأصول عشان الكاش ميتحسبش مرتين مع خزينة المحل." }
+    ];
+  var bankInfoGold = bankChannelInfoRowS();
+  if (bankInfoGold) balanceRows.push(bankInfoGold);
+  return {
+    noCost: ncGold,
+    balance: balanceRows,
     income: income, cashFlow: cashFlow, ratios: ratios,
     gramsByKarat: Object.keys(gramsByKarat).map(function(k){ return gramsByKarat[k]; }).sort(function(x, y){ return y.value - x.value; }),
     notes: ["المخزون بالتكلفة: صافي الجرام × تكلفة جرام الصنف المسجلة (gold_cost_per_g)، ولو مش متسجلة × سعر شراء النهاردة للعيار — مش سعر البيع أبدًا. القطع غير الجرامية (ألماظ/تنجستن) بمتوسط تكلفتها أو آخر سعر شراء مسجل.",
       "التزام الجرام متحوّل لنقدي بسعر شراء جرام ٢٤ النهاردة (" + money(buy24) + ") وبيتغيّر مع السعر.",
-      "الكاش: " + cash.note + ".",
+      "الكاش في الأصول هو رصيد خزينة المحل" + (treasury == null ? " — وهو غير معروف دلوقتي لأن ترحيل الخزينة لسه متشغّلش، فالأصول ناقصة بقيمته" : " (" + money(treasury) + ")") + ". كاش الدرج المتوقع سطر معلومة بره الأصول عشان ميتحسبش مرتين، وصافي الفيزا والتحويلات بره الأصول لحد ما يبقى فيه رصيد افتتاحي وسحوبات للحسابات.",
       "مقارنة الميزانية بالفترة اللي فاتت مش متاحة للدهب — المخزون والجرام بيتحسبوا بوضع النهاردة وسعر النهاردة."]
   };
 }
@@ -15322,7 +15334,7 @@ function finTableHtmlS(title, rows, b){
     '<p class="small" style="font-weight:700">قوائم تقديرية مبنية على بيانات التطبيق — مش بديل عن المحاسب.</p>' +
     '<div class="shop2-tblwrap"><table class="shop2-sheet"><thead><tr><th>البند</th><th>' + esc(b.label) + '</th><th>الفترة اللي فاتت</th><th>التغيّر</th></tr></thead><tbody>' +
     rows.map(function(r){
-      return '<tr' + (r.bold ? ' style="font-weight:800"' : "") + "><td>" + esc(r.label) + (r.note ? '<div class="small mut">' + esc(r.note) + "</div>" : "") +
+      return '<tr' + (r.bold ? ' style="font-weight:800"' : r.info ? ' style="color:var(--dim);font-style:italic"' : "") + "><td>" + esc(r.label) + (r.note ? '<div class="small mut">' + esc(r.note) + "</div>" : "") +
         (r.warn ? '<div class="small" style="color:var(--warn);font-weight:700;margin-top:4px">' + esc(r.warn) +
           (r.warnNames && r.warnNames.length ? '<details><summary style="cursor:pointer">أسماء الأصناف دي</summary>' +
             r.warnNames.map(function(x){ return '<div class="small" style="font-weight:400">• ' + esc(x.name) + " — الكمية " + num(x.qty) + (x.tag ? " (" + esc(x.tag) + ")" : "") + "</div>"; }).join("") + "</details>" : "") + "</div>" : "") +
@@ -15362,7 +15374,7 @@ function finSheetHtmlS(){
     return '<h3 style="margin:16px 0 6px">' + esc(title) + '</h3><table style="width:100%;border-collapse:collapse"><thead><tr>' +
       ["البند", b.label, "الفترة اللي فاتت"].map(function(x){ return '<th style="border-bottom:2px solid #c2410c;text-align:start;padding:6px">' + esc(x) + "</th>"; }).join("") +
       "</tr></thead><tbody>" + rows.map(function(r){
-        return '<tr' + (r.bold ? ' style="font-weight:800"' : "") + '><td style="border-bottom:1px solid #ead9c4;padding:6px">' + esc(r.label) +
+        return '<tr' + (r.bold ? ' style="font-weight:800"' : r.info ? ' style="color:#555;font-style:italic"' : "") + '><td style="border-bottom:1px solid #ead9c4;padding:6px">' + esc(r.label) +
           (r.warn ? '<div style="color:#b45309;font-weight:700;font-size:13px;margin-top:4px">' + esc(r.warn) +
             (r.warnNames && r.warnNames.length ? " الأصناف: " + esc(r.warnNames.map(function(x){ return x.name + " × " + num(x.qty); }).join("، ")) + "." : "") + "</div>" : "") +
           '</td><td style="border-bottom:1px solid #ead9c4;padding:6px">' +
@@ -15533,6 +15545,15 @@ function adviceDataS(b){
       strengths.push("فواتير البيع طالعة: " + money(cur.salesTotal) + " مقابل " + money(prev.salesTotal) + " الفترة اللي فاتت.");
     if (!risks.length && cur.salesCount > 0) strengths.push("مفيش مخاطر واضحة في الفترة دي — تغطية الجرام كويسة والمصنعية شايلة الربح.");
   }
+  var bankNet = bankChannelNetS();
+  if (Math.abs(bankNet.total) > 0.005) {
+    risks.push("صافي " + money(bankNet.total) + " دخل فيزا/تحويلات لحسابات ومش داخل في أصول الميزانية — بيظهر سطر تحذير بره الأصول لأن مفيش رصيد افتتاحي ولا سحوبات متسجلة للحسابات، فالرقم التراكمي ده ممكن يكون اتسحب منه ومش رصيد حساب.");
+    tips.push("قارن صافي الفيزا والتحويلات في الميزانية بكشف حساب البنك/حساب التحصيل، ولو سحبت منه كاش للمحل سجّله " + (gold ? "إيداع في خزينة المحل" : "كاش أول وردية") + " عشان يظهر في الأصول.");
+  }
+  if (gold && goldTreasuryMig) {
+    risks.push("رصيد خزينة المحل مش داخل الميزانية لأن ترحيل الخزينة لسه متشغّلش — الأصول ناقصة بقيمة الكاش اللي في الخزينة.");
+    tips.push("شغّل ملف supabase-migration-gold-treasury.sql مرة واحدة في SQL Editor في Supabase، وبعدين حط الرصيد الافتتاحي للخزينة من الإعدادات.");
+  }
   return { risks: risks, strengths: strengths, tips: tips };
 }
 function adviceHtmlS(){
@@ -15568,6 +15589,56 @@ function shopDocCreditS(d){
   var credit = shopRound2S(Number(d.total || 0) - shopDocCashS(d));
   if (d.kind === "return" || d.kind === "purchase_return") return -credit;
   return credit;
+}
+/* قناة دفع المستند/الدفعة: كاش درج، ولا فيزا، ولا تحويل/حساب تحصيل.
+   الجزء المدفوع (shopDocCashS) بيقول اتدفع ولا آجل، والقناة بتقول الفلوس
+   راحت فين — الفيزا والتحويل وحساب التحصيل مش كاش في الدرج أبدًا، حتى لو
+   المستند «مدفوع كاش» بالكامل */
+function payChannelS(d){
+  if (!d) return "cash";
+  if (d.pay_method) return d.pay_method;
+  if (d.collection_account_id) return "transfer";
+  return "cash";
+}
+function shopDocDrawerCashS(d){ return payChannelS(d) === "cash" ? shopDocCashS(d) : 0; }
+function shopPayDrawerCashS(p){ return payChannelS(p) === "cash" ? Number(p.amount || 0) : 0; }
+/* صافي الفيزا والتحويلات تراكميًا (كل الوقت): اللي دخل حسابات البنك/التحصيل
+   ناقص اللي خرج منها ورسوم الكارت. ده مش رصيد حساب — مفيش رصيد افتتاحي
+   ولا سحوبات متسجلة للحسابات، فبيظهر معلومة بره الأصول بس ومبيتضافش لها
+   برقم تراكمي ممكن يكون اتسحب منه */
+function bankChannelNetS(){
+  var visa = 0, transfer = 0;
+  var add = function(channel, amount){
+    if (channel === "visa") visa = shopRound2S(visa + amount);
+    else if (channel === "transfer") transfer = shopRound2S(transfer + amount);
+  };
+  shopDocsS.forEach(function(d){
+    var ch = payChannelS(d);
+    if (ch !== "visa" && ch !== "transfer") return;
+    var paid = shopDocCashS(d);
+    if (!(paid > 0)) return;
+    var fee = ch === "visa" ? Number(d.card_fee || 0) : 0;
+    if (d.kind === "sale" || d.kind === "purchase_return") add(ch, paid - fee);
+    else if (d.kind === "purchase" || d.kind === "return") add(ch, -(paid + fee));
+  });
+  shopPaymentsS.forEach(function(p){
+    var ch = payChannelS(p);
+    if (ch !== "visa" && ch !== "transfer") return;
+    var pt = shopPartyByIdS(p.party_id);
+    var fee = ch === "visa" ? Number(p.card_fee || 0) : 0;
+    if (pt && pt.kind === "customer") add(ch, Number(p.amount || 0) - fee);
+    else if (pt && pt.kind === "supplier") add(ch, -(Number(p.amount || 0) + fee));
+  });
+  return { visa: visa, transfer: transfer, total: shopRound2S(visa + transfer) };
+}
+function bankChannelInfoRowS(){
+  var net = bankChannelNetS();
+  if (Math.abs(net.total) <= 0.005) return null;
+  var parts = [];
+  if (Math.abs(net.visa) > 0.005) parts.push("فيزا " + money(net.visa));
+  if (Math.abs(net.transfer) > 0.005) parts.push("تحويلات لحسابات " + money(net.transfer));
+  return { label: "⚠️ صافي الفيزا والتحويلات لحسابات (بره الأصول — معلومة بس)", cur: net.total, prev: null, info: true,
+    warn: "صافي تراكمي دخل حسابات البنك/التحصيل (" + parts.join(" + ") + ") ومش داخل في الأصول: مفيش رصيد افتتاحي ولا سحوبات متسجلة للحسابات، فالرقم ده ممكن يكون اتسحب منه — مش رصيد حساب ومبيتضافش للأصول." };
 }
 function shopBalanceS(party){
   var bal = Number(party.opening_balance || 0);
@@ -15607,17 +15678,20 @@ function shopPeriodSummaryS(from, to){
   var returnsTotal = shopSumS(returns, function(d){ return Number(d.total || 0); });
   var grossPurchases = shopSumS(purchases, function(d){ return Number(d.total || 0); });
   var purchReturnsTotal = shopSumS(purchReturns, function(d){ return Number(d.total || 0); });
-  var sCash = shopSumS(sales, shopDocCashS), sCredit = shopSumS(sales, shopDocCreditS);
-  var pCash = shopSumS(purchases, shopDocCashS), pCredit = shopSumS(purchases, shopDocCreditS);
-  var retCash = shopSumS(returns, shopDocCashS), purchRetCash = shopSumS(purchReturns, shopDocCashS);
+  /* حركة الدرج كاش بس: الفيزا والتحويل وحساب التحصيل مدفوعين لكن مش في الدرج */
+  var sCash = shopSumS(sales, shopDocDrawerCashS), sCredit = shopSumS(sales, shopDocCreditS);
+  var pCash = shopSumS(purchases, shopDocDrawerCashS), pCredit = shopSumS(purchases, shopDocCreditS);
+  var retCash = shopSumS(returns, shopDocDrawerCashS), purchRetCash = shopSumS(purchReturns, shopDocDrawerCashS);
+  var paysInCash = shopSumS(pays.filter(function(p){ var pt = shopPartyByIdS(p.party_id); return pt && pt.kind === "customer"; }), shopPayDrawerCashS);
+  var paysOutCash = shopSumS(pays.filter(function(p){ var pt = shopPartyByIdS(p.party_id); return pt && pt.kind === "supplier"; }), shopPayDrawerCashS);
   var profit = shopRound2S(marginOf(sales) - marginOf(returns) -
     docDiscountOf(sales.concat(returns)) - expTotal);
   return { docs: docs, salesCount: sales.length, salesTotal: shopRound2S(grossSales - returnsTotal),
     salesCash: shopRound2S(sCash - retCash), salesCredit: shopRound2S(sCredit + shopSumS(returns, shopDocCreditS)),
     purchasesCount: purchases.length, purchasesTotal: shopRound2S(grossPurchases - purchReturnsTotal),
     purchasesCash: shopRound2S(pCash - purchRetCash), purchasesCredit: shopRound2S(pCredit + shopSumS(purchReturns, shopDocCreditS)),
-    paymentsIn: paysIn, paymentsOut: paysOut, expensesTotal: expTotal,
-    cashNet: shopRound2S(sCash - retCash + paysIn - pCash + purchRetCash - paysOut - expTotal), approxProfit: profit };
+    paymentsIn: paysIn, paymentsOut: paysOut, paymentsInCash: paysInCash, paymentsOutCash: paysOutCash, expensesTotal: expTotal,
+    cashNet: shopRound2S(sCash - retCash + paysInCash - pCash + purchRetCash - paysOutCash - expTotal), approxProfit: profit };
 }
 function shopGoS(v){
   if (!screenAllowedS(SHOP_SCREEN_IDS[v] || "shop")) {
