@@ -2608,7 +2608,7 @@ function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, stock_moves: 1, company_settings: 1 };
+var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1 };
 var LDB = null;
 function ldbDefaults(table){
   switch (table) {
@@ -2633,9 +2633,10 @@ function ldbDefaults(table){
     case "reset_requests": return { warehouse_name: "", requested_by: "", items_count: 0, total_book_qty: 0, total_book_value: 0, status: "pending", decided_by: "", decision_reason: "", decided_at: null };
     case "item_edit_requests": return { warehouse_id: 0, item_name: "", item_sku: "", changes: "[]", requested_by: "", status: "pending", acct_status: "pending", acct_by: "", acct_reason: "", acct_at: null, mgr_status: "pending", mgr_by: "", mgr_reason: "", mgr_at: null, applied_at: null };
     case "shop_parties": return { kind: "customer", name: "", phone: "", note: "", created_at: 0, last_reminder_at: null, credit_limit: 0, opening_balance: 0, active: 1 };
-    case "shop_documents": return { kind: "sale", number: 0, party_id: null, warehouse_id: null, payment_type: "cash", total: 0, note: "", created_by: "", created_at: 0, shift_id: null, paid_amount: null, photo_url: null, gold_day: "", subtotal: 0, discount_total: 0, making_total: 0, stamp_total: 0, vat_total: 0, gold_total_g: 0, tax_total: 0, due_date: null, supplier_invoice_no: null, photo_key: null, status: "confirmed", notes: "" };
+    case "shop_documents": return { kind: "sale", number: 0, party_id: null, warehouse_id: null, payment_type: "cash", total: 0, note: "", created_by: "", created_at: 0, shift_id: null, paid_amount: null, photo_url: null, gold_day: "", subtotal: 0, discount_total: 0, making_total: 0, stamp_total: 0, vat_total: 0, gold_total_g: 0, tax_total: 0, due_date: null, supplier_invoice_no: null, photo_key: null, status: "confirmed", notes: "", collection_account_id: null };
     case "shop_document_lines": return { document_id: 0, item_id: null, item_name: "", sku: "", qty: 0, unit_price: 0, unit_cost: 0, created_at: 0, gold_gross_g: 0, gold_stone_g: 0, gold_net_g: 0, gold_karat: "", gold_rate: 0, gold_cost_rate: 0, making_mode: "", making_value: 0, making_amount: 0, stamp_amount: 0, vat_rate: 0, vat_amount: 0, line_total: null, discount: 0, tax_rate: 0, tax_amount: 0, unit: "", qty_units: 0 };
-    case "shop_payments": return { party_id: 0, amount: 0, note: "", created_by: "", created_at: 0, shift_id: null };
+    case "shop_payments": return { party_id: 0, amount: 0, note: "", created_by: "", created_at: 0, shift_id: null, collection_account_id: null };
+    case "collection_accounts": return { name: "", kind: "instapay", handle: "", owner_type: "company", owner_name: "", note: "", active: 1, created_at: 0 };
     case "shop_shifts": return { number: 0, opened_by: "", opening_cash: 0, opened_at: 0, closed_by: "", closed_at: null, counted_cash: null, expected_cash: null, diff_reason: "", sales_count: 0, sales_total: 0, sales_cash: 0, sales_credit: 0, purchases_cash: 0, expenses_total: 0, payments_in: 0, payments_out: 0, approx_profit: 0, gold_open_g: 0, gold_in_g: 0, gold_out_g: 0, gold_expected_g: 0, gold_counted_g: null, gold_diff_g: null, gold_diff_reason: "" };
     case "shop_expenses": return { shift_id: null, label: "", amount: 0, created_by: "", created_at: 0 };
     case "gold_rates": return { day: "", price24: 0, price_silver999: 0, sell_premium_pct: 0, buy_discount_pct: 2, vat_rate: 14, taxable_base: "making", stamp_per_g: 0, making_default_mode: "per_g", making_default_value: 0, overrides: {}, save_settings: {}, created_by: "", created_at: 0 };
@@ -4638,9 +4639,17 @@ async function seedDemoShopData(bt, cid, whId, items, now, h, today){
         { company_id: cid, warehouse_id: whId, item_id: it0.id, kind: "purchase", qty: 20, unit_cost: buyCost, ref_type: "shop_document", reason: "فاتورة مشتريات رقم 1 — ديمو", created_by: "منى خالد", created_at: h(30) }
       ]);
     }
+    /* حسابات تحصيل الديمو: شخصي والشركة وصاحب المحل — والتحصيل والدفعة اللي
+       تحت منسوبين لحسابين منهم عشان كشف الحساب وتقرير «التحصيلات حسب الحساب»
+       يفتحوا فيها بيانات على طول (نسبة بس، الأرقام زي ما هي) */
+    var collSeed = await sbInsert("collection_accounts", [
+      { company_id: cid, name: "انستاباي", kind: "instapay", handle: "ahmed.samy@instapay", owner_type: "person", owner_name: "أحمد سامي", note: "حساب ديمو شخصي", active: 1, created_at: h(50) },
+      { company_id: cid, name: "انستاباي الشركة", kind: "instapay", handle: "demo.company@instapay", owner_type: "company", owner_name: "", note: "حساب ديمو للشركة", active: 1, created_at: h(50) },
+      { company_id: cid, name: "محفظة صاحب المحل", kind: "wallet", handle: "01000000001", owner_type: "owner", owner_name: "", note: "حساب ديمو لصاحب المحل", active: 1, created_at: h(50) }
+    ]);
     await sbInsert("shop_payments", [
-      { company_id: cid, party_id: cust2.id, amount: bt === "gold" ? 10000 : 100, note: "تحصيل ديمو", created_by: "منى خالد", created_at: h(4), shift_id: shift ? shift.id : null },
-      { company_id: cid, party_id: sup1.id, amount: bt === "gold" ? 5000 : 200, note: "دفعة ديمو", created_by: "منى خالد", created_at: h(6), shift_id: shift ? shift.id : null }
+      { company_id: cid, party_id: cust2.id, amount: bt === "gold" ? 10000 : 100, note: "تحصيل ديمو", created_by: "منى خالد", created_at: h(4), shift_id: shift ? shift.id : null, collection_account_id: collSeed && collSeed[0] ? collSeed[0].id : null },
+      { company_id: cid, party_id: sup1.id, amount: bt === "gold" ? 5000 : 200, note: "دفعة ديمو", created_by: "منى خالد", created_at: h(6), shift_id: shift ? shift.id : null, collection_account_id: collSeed && collSeed[1] ? collSeed[1].id : null }
     ]);
     await sbInsert("shop_expenses", [{
       company_id: cid, shift_id: shift ? shift.id : null, label: "مصروفات تشغيل ديمو",
@@ -12297,6 +12306,7 @@ async function closeSupConv(id){
 }
 /* ---------- ما بعد العرض ---------- */
 function afterRender(){
+  collDrawQrsS();
   if (tab === "goldmodule") goldAfterRender();
   if (tab === "shop") shopAfterRenderS();
   if (tab === "products" || (tab === "shop" && shopViewS === "products")) prodRenderListS();
@@ -12336,6 +12346,314 @@ var shopCartS = [], shopWhS = 0, shopPartySelS = 0, shopQueryS = "", shopNoteS =
 var shopCurItemS = 0, shopPayChoiceS = "cash", shopPaidS = "", shopPhotoDataS = "";
 var shopPartyKindS = "customer", shopPartyQueryS = "", shopEditPartyS = 0, shopDelArmS = 0, shopPayOpenS = 0;
 var shopReceiptS = null, shopSavingS = false, shopCloseDoneS = 0, shopReminderMsgS = "";
+/* ---------- حسابات التحصيل 🏦 (انستاباي وغيره) ----------
+   سجل حسابات الشركة/المحل اللي الفلوس بتستقبل عليها: انستاباي (الافتراضي)
+   أو محفظة إلكترونية أو حساب بنكي أو كاش، وكل حساب معروف صاحبه: شخص باسمه
+   أو الشركة أو صاحب المحل. وقت التحصيل من عميل أو الدفع لمورد أو بيع كاش/
+   تحويل (محل ودهب) الكاشير بيختار الحساب اللي استقبل الفلوس، وبيتسجل على
+   الدفعة/المستند (collection_account_id) فدايمًا معروف مين استقبلها على
+   حسابه. دي نسبة وتوثيق بس — مفيش أي إجمالي أو رصيد بيتغير، والاختيار
+   اختياري: الكاش من غير حساب بيبقى زي النهاردة بالظبط. الإدارة (إضافة/
+   تعديل/إيقاف) للمدير من «الإعدادات» (وفي الدهب من موديول الحسابات)،
+   والاختيار وقت التحصيل لأي حد بيحصّل النهاردة. الترحيل:
+   supabase-migration-collection-accounts.sql — من غيره التطبيق شغال عادي
+   والقسم ده بس بيعرض رسالة الترحيل، وأي حفظ باختيار حساب بيتحفظ من غير
+   النسبة لحد ما الترحيل يتنفذ. */
+var collAccountsS = [], collLoadedS = false, collLoadingS = false, collForCompanyS = 0, collMigNeededS = false;
+var collEditS = 0, collQrS = 0, shopCollSelS = 0;
+var COLL_KINDS_S = [["instapay", "انستاباي"], ["wallet", "محفظة إلكترونية"], ["bank", "حساب بنكي"], ["cash", "كاش"]];
+var COLL_OWNERS_S = [["person", "شخص"], ["company", "الشركة"], ["owner", "صاحب المحل"]];
+function collKindLabelS(kind){
+  for (var i = 0; i < COLL_KINDS_S.length; i++) if (COLL_KINDS_S[i][0] === kind) return COLL_KINDS_S[i][1];
+  return "انستاباي";
+}
+function collOwnerLabelS(a){
+  if (!a) return "";
+  if (a.owner_type === "person") return (String(a.owner_name || "").trim() || "شخص") + " (شخص)";
+  if (a.owner_type === "owner") return "صاحب المحل";
+  return "الشركة";
+}
+function collAccountLabelS(a){
+  if (!a) return "";
+  return (String(a.name || "").trim() || collKindLabelS(a.kind)) + " — " + collOwnerLabelS(a);
+}
+function collByIdS(id){
+  for (var i = 0; i < collAccountsS.length; i++) if (Number(collAccountsS[i].id) === Number(id)) return collAccountsS[i];
+  return null;
+}
+function collLabelByIdS(id){ var a = id ? collByIdS(id) : null; return a ? collAccountLabelS(a) : ""; }
+function collActiveS(){ return collAccountsS.filter(function(a){ return Number(a.active) !== 0; }); }
+function canManageCollS(){ return adminMode || myRoles().indexOf("manager") >= 0 || hasPerm("managePermissions"); }
+async function loadCollDataS(){
+  if (collLoadingS || !S) return;
+  collLoadingS = true;
+  var cid = S.company.id;
+  try {
+    collAccountsS = await sbSelect("collection_accounts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    collMigNeededS = false;
+  } catch(e) {
+    collAccountsS = [];
+    collMigNeededS = true;
+  }
+  collLoadedS = true; collForCompanyS = cid; collLoadingS = false;
+  if (["shop", "settings", "reports-hub", "goldmodule", "analytics"].indexOf(tab) >= 0) render();
+}
+function ensureCollDataS(){
+  if (!S || !S.company) return;
+  if (collForCompanyS !== S.company.id && collLoadedS) { collLoadedS = false; collAccountsS = []; collEditS = 0; collQrS = 0; shopCollSelS = 0; }
+  if (!collLoadedS && !collLoadingS) loadCollDataS();
+}
+function collMigMsgHtmlS(){
+  if (!collMigNeededS) return "";
+  return '<div class="warnmsg">⚠️ ترحيل حسابات التحصيل لسه متشغّلش — شغّل ملف <b dir="ltr">supabase-migration-collection-accounts.sql</b> مرة واحدة في SQL Editor في Supabase عشان حسابات انستاباي تتسجل وتتختار وقت التحصيل والبيع. باقي التطبيق شغال عادي، وأي تحصيل أو بيع هيتحفظ من غير نسبة لحساب لحد ما الترحيل يتنفذ.</div>';
+}
+/* قائمة اختيار الحساب اللي استقبل/دفع الفلوس — بتظهر بس لو فيه حسابات مفعّلة،
+   والافتراضي دايمًا «كاش / من غير حساب» زي النهاردة */
+function collSelectHtmlS(id, selected, label, onchange){
+  var act = collActiveS();
+  if (!act.length) return "";
+  return '<label class="small" style="flex:1;min-width:190px">🏦 ' + esc(label) +
+    ' <select id="' + esc(id) + '" class="inp" style="width:100%" aria-label="' + esc(label) + '"' +
+    (onchange ? ' onchange="' + onchange + '"' : "") + '><option value="0">— كاش / من غير حساب —</option>' +
+    act.map(function(a){
+      return '<option value="' + a.id + '"' + (Number(selected) === Number(a.id) ? " selected" : "") + ">" + esc(collAccountLabelS(a)) + "</option>";
+    }).join("") + "</select></label>";
+}
+async function collCopyHandleS(id){
+  var a = collByIdS(id); if (!a || !a.handle) return;
+  var text = String(a.handle);
+  try {
+    await navigator.clipboard.writeText(text);
+    setMsg(okMsg("✅ اتنسخ عنوان حساب «" + collAccountLabelS(a) + "»: " + text));
+  } catch(e) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+      setMsg(okMsg("✅ اتنسخ عنوان حساب «" + collAccountLabelS(a) + "»: " + text));
+    } catch(e2) { setMsg(errMsg(new Error("معرفناش ننسخ تلقائيًا — العنوان هو: " + text))); }
+  }
+}
+function collDrawQrsS(){
+  if (!window.QRCodeGen || !QRCodeGen.toString) return;
+  var els = document.querySelectorAll("[data-coll-qr]");
+  for (var i = 0; i < els.length; i++) {
+    (function(el){
+      QRCodeGen.toString(el.getAttribute("data-coll-qr"), { type: "svg", width: 190, margin: 1, errorCorrectionLevel: "M" })
+        .then(function(svg){ el.innerHTML = svg; }).catch(function(){});
+    })(els[i]);
+  }
+}
+/* حفظ دفعة/مستند بنسبة حساب مع رجوع من غير النسبة لو الترحيل لسه متشغّلش —
+   الفلوس بتتسجل دايمًا، النسبة بس اللي بتستنى الترحيل */
+async function collInsertS(table, row){
+  try { return await sbInsert(table, [row]); }
+  catch(e) {
+    if (!row.collection_account_id) throw e;
+    collMigNeededS = true;
+    var slim = {};
+    for (var k in row) if (k !== "collection_account_id") slim[k] = row[k];
+    return await sbInsert(table, [slim]);
+  }
+}
+/* سطر الإيصال: الحساب اللي استقبل/دفع + عنوانه */
+function collDocTextS(d){
+  if (!d || !d.collection_account_id) return "";
+  var a = collByIdS(d.collection_account_id); if (!a) return "";
+  var verb = d.kind === "sale" ? "استلم على حساب" : d.kind === "return" ? "اترد من حساب" : "اتدفع من حساب";
+  return verb + " " + collAccountLabelS(a) + (a.handle ? " · " + a.handle : "");
+}
+/* تقرير «التحصيلات حسب الحساب»: وارد (تحصيلات عملاء + كاش المبيعات) وصادر
+   (دفعات موردين + كاش المشتريات والمرتجعات) لكل حساب وصاحبه في الفترة،
+   وسطر «من غير حساب» عشان الإجمالي يطابق تحصيلات ومبيعات الفترة بالظبط */
+function collReportDataS(from, to){
+  var agg = {};
+  function slot(id){
+    var key = id ? String(id) : "0";
+    return agg[key] || (agg[key] = { id: id || 0, inn: 0, out: 0, count: 0 });
+  }
+  shopPaymentsS.forEach(function(x){
+    var t = Number(x.created_at) || 0;
+    if (t < from || t >= to) return;
+    var p = shopPartyByIdS(x.party_id);
+    var s = slot(x.collection_account_id);
+    if (p && p.kind === "supplier") s.out = shopRound2S(s.out + Number(x.amount || 0));
+    else s.inn = shopRound2S(s.inn + Number(x.amount || 0));
+    s.count++;
+  });
+  shopDocsS.forEach(function(d){
+    var t = Number(d.created_at) || 0;
+    if (t < from || t >= to) return;
+    if (d.status === "received" || d.status === "historical") return;
+    var cash = shopDocCashS(d);
+    if (!(cash > 0)) return;
+    var s = slot(d.collection_account_id);
+    if (d.kind === "sale" || d.kind === "purchase_return") s.inn = shopRound2S(s.inn + cash);
+    else s.out = shopRound2S(s.out + cash);
+    s.count++;
+  });
+  var rows = Object.keys(agg).map(function(k){
+    var s = agg[k];
+    var a = s.id ? collByIdS(s.id) : null;
+    return {
+      name: a ? (String(a.name || "").trim() || collKindLabelS(a.kind)) : "من غير حساب (كاش الدرج)",
+      kind: a ? collKindLabelS(a.kind) : "كاش",
+      owner: a ? collOwnerLabelS(a) : "—",
+      inn: s.inn, out: s.out, net: shopRound2S(s.inn - s.out), count: s.count, hasAccount: !!a
+    };
+  }).sort(function(x, y){ return (y.hasAccount - x.hasAccount) || (y.inn - x.inn) || (y.out - x.out); })
+    .map(function(r){ return [r.name, r.kind, r.owner, r.inn, r.out, r.net, r.count]; });
+  return { headers: ["الحساب", "النوع", "صاحب الحساب", "وارد (تحصيلات ومبيعات)", "صادر (مدفوعات ومشتريات)", "الصافي", "عدد الحركات"],
+    widths: [30, 16, 20, 24, 24, 16, 14], moneyCols: [3, 4, 5], rows: rows,
+    total: ["الإجمالي", "", "", shopSumS(rows, function(r){ return r[3]; }), shopSumS(rows, function(r){ return r[4]; }),
+      shopSumS(rows, function(r){ return r[5]; }), shopSumS(rows, function(r){ return r[6]; })],
+    notes: ["الوارد = تحصيلات من العملاء + الجزء الكاش من فواتير البيع ومرتجعات الشراء، والصادر = دفعات للموردين + الجزء الكاش من المشتريات ومرتجعات البيع — متقسمة حسب الحساب اللي استقبل أو دفع (انستاباي/محفظة/بنك/كاش) وصاحبه: شخص أو الشركة أو صاحب المحل.",
+      "سطر «من غير حساب» هو الكاش اللي اتسجل من غير اختيار حساب، فإجمالي التقرير بيطابق تحصيلات ومبيعات الفترة بالظبط — دي نسبة وتوثيق بس ومفيش رقم اتغير."] };
+}
+function collReportTableHtmlS(data){
+  return '<div class="shop2-tblwrap" style="margin-top:8px"><table class="shop2-sheet"><thead><tr>' +
+    data.headers.map(function(x){ return "<th>" + esc(x) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+    (data.rows.length ? data.rows.map(function(r){
+      return "<tr>" + r.map(function(v, i){ return "<td>" + reportCellS(v, data.moneyCols.indexOf(i) >= 0) + "</td>"; }).join("") + "</tr>";
+    }).join("") : '<tr><td colspan="' + data.headers.length + '" class="small mut">مفيش تحصيلات أو مدفوعات في الفترة دي.</td></tr>') +
+    (data.rows.length ? '<tr style="font-weight:800">' + data.total.map(function(v, i){
+      return "<td>" + reportCellS(v, data.moneyCols.indexOf(i) >= 0) + "</td>";
+    }).join("") + "</tr>" : "") +
+    "</tbody></table></div>" +
+    data.notes.map(function(n){ return '<p class="small mut">' + esc(n) + "</p>"; }).join("");
+}
+async function goldCollPdfS(){
+  var b = goldAnalyticsBounds();
+  var data = collReportDataS(cairoDayStartMs(b.fromDay), cairoDayStartMs(goldDateAdd(b.toDay, 1)));
+  try {
+    await pdfFromHtmlS(reportSheetHtmlS({ title: "التحصيلات حسب الحساب" }, data, b), "التحصيلات-حسب-الحساب-" + todayCairo() + ".pdf");
+    setMsg(okMsg("✅ اتحفظ تقرير «التحصيلات حسب الحساب» PDF"));
+  } catch(e) { setMsg(errMsg(e)); }
+}
+function goldCollExcelS(){
+  if (!window.XLSXS) { setMsg(errMsg(new Error("مكتبة Excel لسه محملتش — اتأكد من اتصال الإنترنت وحدّث الصفحة"))); return; }
+  var b = goldAnalyticsBounds();
+  var data = collReportDataS(cairoDayStartMs(b.fromDay), cairoDayStartMs(goldDateAdd(b.toDay, 1)));
+  var showM = hasPerm("viewMoney");
+  var mask = function(r){ return r.map(function(v, i){ return data.moneyCols.indexOf(i) >= 0 && !showM ? "—" : v; }); };
+  styledWorkbookDownload([{ name: "التحصيلات حسب الحساب", headers: data.headers, widths: data.widths,
+    rows: data.rows.map(mask), totalRow: mask(data.total) }],
+    "التحصيلات-حسب-الحساب-" + todayCairo() + ".xlsx");
+  setMsg(okMsg("✅ اتصدّر تقرير «التحصيلات حسب الحساب» Excel بنفس أرقام الشاشة"));
+}
+/* قسم إدارة حسابات التحصيل — في الإعدادات (محل وشركة) وفي موديول حسابات
+   الدهب. الكل يشوف القائمة وينسخ العنوان ويعرض QR للعميل، والإضافة
+   والتعديل والإيقاف للمدير بس */
+function collAccountsHtmlS(){
+  ensureCollDataS();
+  var canManage = canManageCollS();
+  var h = '<div class="card"><h3 style="margin-top:0">🏦 حسابات التحصيل (انستاباي وغيره)</h3>' + collMigMsgHtmlS() +
+    '<p class="small mut">الحسابات اللي الفلوس بتستقبل عليها — انستاباي أو محفظة أو حساب بنكي أو كاش — وكل حساب معروف صاحبه: شخص باسمه أو الشركة أو صاحب المحل. وقت التحصيل من عميل أو الدفع لمورد أو البيع الكاش/التحويل اختار الحساب اللي استقبل الفلوس، فهيبقى معروف دايمًا راحت لمين، وتقرير «التحصيلات حسب الحساب» بيجمعها لكل حساب وصاحبه.</p>';
+  if (!collLoadedS) return h + '<p class="mut">⏳ جارٍ تحميل حسابات التحصيل…</p></div>';
+  if (!collAccountsS.length) {
+    h += '<p class="small mut">لسه مفيش حسابات تحصيل مسجلة — ضيف حساب انستاباي الشركة أو صاحب المحل أو أي شخص بيستقبل على حسابه.</p>';
+  } else {
+    h += collAccountsS.map(function(a){
+      var isLink = /^https?:\/\//i.test(String(a.handle || ""));
+      var row = '<div style="border:1px solid var(--border);border-radius:14px;padding:10px;margin-top:8px' +
+        (Number(a.active) === 0 ? ";opacity:.62" : "") + '"><div class="rowflex"><div style="flex:1;min-width:150px"><b>' +
+        esc(String(a.name || "").trim() || collKindLabelS(a.kind)) + '</b> <span class="chip">' + esc(collKindLabelS(a.kind)) + '</span> ' +
+        '<span class="chip ' + (a.owner_type === "person" ? "warn" : "ok") + '">' + esc(collOwnerLabelS(a)) + "</span>" +
+        (Number(a.active) === 0 ? ' <span class="chip grey">موقوف</span>' : "") +
+        (a.handle ? '<div class="small mut" dir="ltr" style="text-align:end;word-break:break-all">' + esc(a.handle) + "</div>" : "") +
+        (a.note ? '<div class="small mut">' + esc(a.note) + "</div>" : "") + "</div></div>" +
+        '<div class="rowflex" style="margin-top:8px">' +
+        (a.handle ? '<button type="button" class="ghost" onclick="collCopyHandleS(' + a.id + ')">📋 نسخ العنوان</button>' : "") +
+        (isLink ? '<button type="button" class="ghost" onclick="collQrS=' + (collQrS === a.id ? 0 : a.id) + ';render()" aria-expanded="' + (collQrS === a.id) + '">🔳 QR الحساب</button>' : "") +
+        (canManage ? '<button type="button" class="ghost" onclick="collEditS=' + a.id + ';render()">✏️ تعديل</button>' +
+          '<button type="button" class="ghost" onclick="collToggleActiveS(' + a.id + ')">' + (Number(a.active) === 0 ? "▶️ تفعيل" : "⏸ إيقاف") + "</button>" : "") +
+        "</div>";
+      if (collQrS === a.id && isLink) {
+        row += '<div style="text-align:center;margin-top:10px"><div data-coll-qr="' + esc(a.handle) +
+          '" style="display:inline-block;background:#fff;padding:10px;border-radius:14px;border:1px solid var(--border);width:214px;height:214px" role="img" aria-label="QR حساب ' + esc(collAccountLabelS(a)) + '"></div>' +
+          '<div class="small mut">العميل يمسح الكود ده ويدفع على حساب «' + esc(collAccountLabelS(a)) + '»</div></div>';
+      }
+      return row + "</div>";
+    }).join("");
+  }
+  if (canManage) {
+    if (collEditS !== 0) {
+      var cur = collEditS > 0 ? collByIdS(collEditS) : null;
+      var f = cur || { name: "", kind: "instapay", handle: "", owner_type: "company", owner_name: "", note: "", active: 1 };
+      h += '<div style="border:1px solid var(--accent);border-radius:14px;padding:12px;margin-top:12px"><b>' +
+        (cur ? "✏️ تعديل حساب «" + esc(collAccountLabelS(cur)) + "»" : "➕ حساب تحصيل جديد") + "</b>" +
+        '<div class="rowflex" style="margin-top:8px">' +
+        '<label class="small" style="flex:1;min-width:160px">اسم الحساب <input id="coll-f-name" class="inp" style="width:100%" maxlength="80" value="' + esc(f.name || "") + '" placeholder="انستاباي" aria-label="اسم حساب التحصيل" /></label>' +
+        '<label class="small" style="flex:1;min-width:150px">النوع <select id="coll-f-kind" class="inp" style="width:100%" aria-label="نوع حساب التحصيل">' +
+        COLL_KINDS_S.map(function(k){ return '<option value="' + k[0] + '"' + (f.kind === k[0] ? " selected" : "") + ">" + esc(k[1]) + "</option>"; }).join("") + "</select></label></div>" +
+        '<div class="rowflex" style="margin-top:8px">' +
+        '<label class="small" style="flex:1;min-width:200px">عنوان انستاباي أو الرابط <input id="coll-f-handle" class="inp" style="width:100%" dir="ltr" maxlength="300" value="' + esc(f.handle || "") + '" placeholder="name@instapay أو https://ipn.eg/…" aria-label="عنوان أو رابط حساب التحصيل" /></label></div>' +
+        '<div class="rowflex" style="margin-top:8px">' +
+        '<label class="small" style="flex:1;min-width:150px">صاحب الحساب <select id="coll-f-owner" class="inp" style="width:100%" aria-label="صاحب حساب التحصيل">' +
+        COLL_OWNERS_S.map(function(o){ return '<option value="' + o[0] + '"' + (f.owner_type === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>" +
+        '<label class="small" style="flex:1;min-width:160px">اسم الشخص (لو الحساب شخصي) <input id="coll-f-ownername" class="inp" style="width:100%" maxlength="80" value="' + esc(f.owner_name || "") + '" placeholder="أحمد" aria-label="اسم صاحب الحساب الشخصي" /></label></div>' +
+        '<div class="rowflex" style="margin-top:8px;align-items:center">' +
+        '<label class="small" style="flex:1;min-width:160px">ملحوظة (اختياري) <input id="coll-f-note" class="inp" style="width:100%" maxlength="160" value="' + esc(f.note || "") + '" aria-label="ملحوظة حساب التحصيل" /></label>' +
+        '<label class="switchrow" style="border:0"><input id="coll-f-active" type="checkbox" class="big" ' + (Number(f.active) !== 0 ? "checked" : "") + ' /> الحساب مفعّل</label></div>' +
+        '<p class="small mut">لو حطيت رابط انستاباي هيظهر له QR العميل يمسحه ويدفع على طول. الحساب الموقوف بيختفي من اختيارات التحصيل والبيع، وتاريخه القديم بيفضل زي ما هو في الكشوف والتقارير.</p>' +
+        '<div class="rowflex"><button type="button" class="btn" onclick="collSaveAccountS()">💾 حفظ الحساب</button>' +
+        '<button type="button" class="ghost" onclick="collEditS=0;render()">إلغاء</button></div></div>';
+    } else {
+      h += '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="collEditS=-1;render()">➕ إضافة حساب تحصيل</button></div>';
+    }
+  } else {
+    h += '<p class="small mut">إضافة الحسابات وتعديلها للمدير بس — دورك يقدر يختار الحساب وقت التحصيل والبيع وينسخ عنوانه.</p>';
+  }
+  return h + "</div>";
+}
+async function collSaveAccountS(){
+  if (!canManageCollS()) { setMsg(errMsg(new Error("إدارة حسابات التحصيل للمدير بس"))); return; }
+  var row = {
+    company_id: S.company.id,
+    name: val("coll-f-name").trim(),
+    kind: val("coll-f-kind") || "instapay",
+    handle: val("coll-f-handle").trim(),
+    owner_type: val("coll-f-owner") || "company",
+    owner_name: val("coll-f-ownername").trim(),
+    note: val("coll-f-note").trim(),
+    active: $("coll-f-active") && $("coll-f-active").checked ? 1 : 0
+  };
+  if (!row.name) { setMsg(errMsg(new Error("اكتب اسم الحساب الأول — زي «انستاباي» أو «انستاباي الشركة»"))); return; }
+  if (row.owner_type === "person" && !row.owner_name) { setMsg(errMsg(new Error("الحساب ده شخصي — اكتب اسم الشخص صاحب الحساب عشان يبقى معروف الفلوس راحت لمين"))); return; }
+  if (row.owner_type !== "person") row.owner_name = "";
+  try {
+    if (collEditS > 0) {
+      await sbUpdate("collection_accounts", { id: "eq." + collEditS, company_id: "eq." + S.company.id }, row);
+    } else {
+      row.created_at = Date.now();
+      await sbInsert("collection_accounts", [row]);
+    }
+    await logAudit("حسابات التحصيل", (collEditS > 0 ? "تعديل" : "إضافة") + " حساب «" + collAccountLabelS(row) + "» — بواسطة " + (me ? me.name : ""));
+    collEditS = 0; collLoadedS = false;
+    await loadCollDataS();
+    render();
+    setMsg(okMsg("✅ اتحفظ حساب التحصيل «" + collAccountLabelS(row) + "» — هيظهر في اختيارات التحصيل والبيع"));
+  } catch(e) {
+    collMigNeededS = true;
+    render();
+    setMsg(errMsg(new Error("الحساب متحفظش — غالبًا ترحيل supabase-migration-collection-accounts.sql لسه متشغّلش: شغّله مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e && e.message ? e.message : e) + ")")));
+  }
+}
+async function collToggleActiveS(id){
+  if (!canManageCollS()) { setMsg(errMsg(new Error("إدارة حسابات التحصيل للمدير بس"))); return; }
+  var a = collByIdS(id); if (!a) return;
+  var next = Number(a.active) === 0 ? 1 : 0;
+  try {
+    await sbUpdate("collection_accounts", { id: "eq." + id, company_id: "eq." + S.company.id }, { active: next });
+    await logAudit("حسابات التحصيل", (next ? "تفعيل" : "إيقاف") + " حساب «" + collAccountLabelS(a) + "» — بواسطة " + (me ? me.name : ""));
+    collLoadedS = false;
+    await loadCollDataS();
+    render();
+    setMsg(okMsg(next ? "✅ اتفعّل حساب «" + collAccountLabelS(a) + "»" : "⏸ اتوقف حساب «" + collAccountLabelS(a) + "» — مش هيظهر في اختيارات التحصيل والبيع، وتاريخه القديم زي ما هو"));
+  } catch(e) { setMsg(errMsg(e)); }
+}
+
 async function loadShopDataS(){
   if (shopLoadingS || !S) return;
   shopLoadingS = true;
@@ -12590,6 +12908,7 @@ function shopIsOverdueS(p, info){
 }
 function shopDaysSinceS(ts){ return Math.max(0, Math.floor((Date.now() - (Number(ts) || 0)) / 86400000)); }
 function shopAccountsHtmlS(){
+  ensureCollDataS();
   var showM = shopMoneyS(); var canOp = shopCanOperateS();
   var kind = shopPartyKindS; var isCustomer = kind === "customer";
   var h = '<div class="card">' + shopSubHeadHtmlS("👥 الحسابات", "أرصدة العملاء والموردين والدفعات");
@@ -12633,13 +12952,15 @@ function shopAccountsHtmlS(){
         (shopDelArmS === p.id ? '<button type="button" class="danger-btn" onclick="shopDeletePartyS(' + p.id + ')">أكيد حذف؟</button>' : '<button type="button" class="ghost" onclick="shopDelArmS=' + p.id + ';render()">🗑 حذف</button>') + '</div>';
     }
     if (shopPayOpenS === p.id && canOp && showM) {
-      row += '<div class="rowflex" style="margin-top:8px"><input id="shop-pay-' + p.id + '" type="number" min="0" step="any" class="inp" style="width:130px" placeholder="المبلغ" aria-label="مبلغ الدفعة" /><input id="shop-paynote-' + p.id + '" class="inp" style="flex:1;min-width:120px" placeholder="ملحوظة (اختياري)" aria-label="ملحوظة الدفعة" /><button type="button" class="btn" onclick="shopPayS(' + p.id + ')">' + (isCustomer ? "تسجيل القبض" : "تسجيل الدفع") + '</button></div>';
+      row += '<div class="rowflex" style="margin-top:8px"><input id="shop-pay-' + p.id + '" type="number" min="0" step="any" class="inp" style="width:130px" placeholder="المبلغ" aria-label="مبلغ الدفعة" /><input id="shop-paynote-' + p.id + '" class="inp" style="flex:1;min-width:120px" placeholder="ملحوظة (اختياري)" aria-label="ملحوظة الدفعة" /><button type="button" class="btn" onclick="shopPayS(' + p.id + ')">' + (isCustomer ? "تسجيل القبض" : "تسجيل الدفع") + '</button></div>' +
+        (collSelectHtmlS("shop-payacc-" + p.id, 0, isCustomer ? "استلمت على حساب (انستاباي/تحويل)" : "دفعت من حساب (انستاباي/تحويل)")
+          ? '<div class="rowflex" style="margin-top:8px">' + collSelectHtmlS("shop-payacc-" + p.id, 0, isCustomer ? "استلمت على حساب (انستاباي/تحويل)" : "دفعت من حساب (انستاباي/تحويل)") + '</div>' : "");
     }
     if (shopEditPartyS === p.id && canOp) {
       row += '<div class="rowflex" style="margin-top:8px"><input id="shop-ep-name" class="inp" style="flex:1;min-width:140px" value="' + esc(p.name) + '" aria-label="اسم الطرف" /><input id="shop-ep-phone" class="inp" style="width:140px" value="' + esc(p.phone || "") + '" aria-label="موبايل الطرف" /><input id="shop-ep-note" class="inp" style="flex:1;min-width:120px" value="' + esc(p.note || "") + '" aria-label="ملحوظة الطرف" /><button type="button" class="btn" onclick="shopSavePartyEditS(' + p.id + ')">💾 حفظ</button></div>';
     }
     var pays = shopPaymentsS.filter(function(x){ return x.party_id === p.id; }).slice(0, 3);
-    if (pays.length) row += pays.map(function(x){ return '<div class="small mut" style="margin-top:4px">💵 ' + esc(fmtDT(x.created_at)) + (showM ? ' — ' + money(x.amount) : "") + (x.note ? ' — ' + esc(x.note) : "") + '</div>'; }).join("");
+    if (pays.length) row += pays.map(function(x){ var accLbl = collLabelByIdS(x.collection_account_id); return '<div class="small mut" style="margin-top:4px">💵 ' + esc(fmtDT(x.created_at)) + (showM ? ' — ' + money(x.amount) : "") + (accLbl ? ' — 🏦 ' + esc(accLbl) : "") + (x.note ? ' — ' + esc(x.note) : "") + '</div>'; }).join("");
     return row + '</div>';
   }).join("");
   if (stmtPartyS) { var stmtP = shopPartyByIdS(stmtPartyS); if (stmtP && stmtP.kind === kind) h += partyStatementHtmlS(stmtP); }
@@ -12691,12 +13012,13 @@ async function shopPayS(partyId){
   if (amount <= 0) { setMsg(errMsg(new Error("اكتب مبلغ الدفعة الأول"))); return; }
   var p = shopPartyByIdS(partyId); if (!p) return;
   var shift = shopOpenShiftS();
+  var collAccId = Number(val("shop-payacc-" + partyId)) || 0;
   try {
-    await sbInsert("shop_payments", [{ company_id: S.company.id, party_id: partyId, amount: amount, note: val("shop-paynote-" + partyId).trim(), created_by: me.name, created_at: Date.now(), shift_id: shift ? shift.id : null }]);
-    await logAudit("دفعة — وضع المحل", (p.kind === "customer" ? "مقبوضات من العميل" : "مدفوعات للمورد") + " «" + p.name + "» — " + amount + " ج — بواسطة " + me.name);
+    await collInsertS("shop_payments", { company_id: S.company.id, party_id: partyId, amount: amount, note: val("shop-paynote-" + partyId).trim(), created_by: me.name, created_at: Date.now(), shift_id: shift ? shift.id : null, collection_account_id: collAccId || null });
+    await logAudit("دفعة — وضع المحل", (p.kind === "customer" ? "مقبوضات من العميل" : "مدفوعات للمورد") + " «" + p.name + "» — " + amount + " ج" + (collAccId ? " — على حساب " + collLabelByIdS(collAccId) : "") + " — بواسطة " + me.name);
     shopPayOpenS = 0; shopLoadedS = false; await loadShopDataS();
     var np = shopPartyByIdS(partyId);
-    setMsg(okMsg("✅ اتسجلت الدفعة" + (np ? " — الرصيد الآجل دلوقتي " + money(Math.abs(shopBalanceS(np))) : "")));
+    setMsg(okMsg("✅ اتسجلت الدفعة" + (collAccId ? " على حساب «" + collLabelByIdS(collAccId) + "»" : "") + (np ? " — الرصيد الآجل دلوقتي " + money(Math.abs(shopBalanceS(np))) : "")));
   } catch(e) { setMsg(errMsg(e)); }
 }
 async function shopRemindS(partyId){
@@ -13734,11 +14056,15 @@ function partyStatementS(p, from, to){
       : d.kind === "purchase" ? "فاتورة شراء رقم " + num(d.number) + (d.supplier_invoice_no ? " (فاتورة مورد " + d.supplier_invoice_no + ")" : "")
       : d.kind === "return" ? "مرتجع بيع رقم " + num(d.number)
       : d.kind === "purchase_return" ? "مرتجع شراء رقم " + num(d.number) : "مستند رقم " + num(d.number);
+    if (d.collection_account_id && shopDocCashS(d) > 0 && collLabelByIdS(d.collection_account_id))
+      label += " — الكاش على حساب " + collLabelByIdS(d.collection_account_id);
     moves.push({ at: Number(d.created_at) || 0, label: label, doc: d, delta: credit, total: Number(d.total || 0), cash: shopDocCashS(d) });
   });
   shopPaymentsS.forEach(function(x){
     if (x.party_id !== p.id) return;
-    moves.push({ at: Number(x.created_at) || 0, label: (p.kind === "customer" ? "تحصيل" : "دفعة") + (x.note ? " — " + x.note : ""), delta: -Number(x.amount || 0), total: Number(x.amount || 0), cash: Number(x.amount || 0) });
+    moves.push({ at: Number(x.created_at) || 0, label: (p.kind === "customer" ? "تحصيل" : "دفعة") +
+      (x.collection_account_id && collLabelByIdS(x.collection_account_id) ? (p.kind === "customer" ? " — على حساب " : " — من حساب ") + collLabelByIdS(x.collection_account_id) : "") +
+      (x.note ? " — " + x.note : ""), delta: -Number(x.amount || 0), total: Number(x.amount || 0), cash: Number(x.amount || 0) });
   });
   moves.sort(function(a, b){ return a.at - b.at; });
   var run = opening;
@@ -14233,6 +14559,9 @@ function reportDefsS(){
       total: ["الإجمالي", shopSumS(rows, function(r){ return r[1]; }), shopSumS(rows, function(r){ return r[2]; })],
       notes: ["الضريبة لكل صنف مفعّلة من الإعدادات — الافتراضي " + num(settingS("vatDefaultRate")) + "٪ للصنف اللي ملوش نسبة خاصة."] };
   }, true);
+  add("🏦 التحصيلات", "collections-by-account", "التحصيلات حسب الحساب", "كل حساب تحصيل (انستاباي/محفظة/بنك) وصاحبه — شخص أو الشركة أو صاحب المحل — استقبل كام ودفع كام في الفترة.", function(b){
+    return collReportDataS(b.from, b.to);
+  }, true);
   return defs;
 }
 function moveKindLabelS(kind){
@@ -14355,6 +14684,7 @@ function hubClosePreviewS(id){
 }
 function reportsHubHtmlS(){
   ensurePlusDataS();
+  ensureCollDataS();
   var b = periodBoundsS();
   var defs = reportDefsS();
   var h = '<div class="card"><h2 style="margin-top:0">📊 مركز التقارير</h2>' + plusMigMsgHtmlS() +
@@ -14607,6 +14937,7 @@ function settingsHtmlS(){
     h += "</div>";
   });
   if (lastSection) h += "</div>";
+  h += collAccountsHtmlS();
   return h;
 }
 async function setToggleS(key){
@@ -15313,6 +15644,9 @@ function shopRenderSaleCartS(box){
       customers.map(function(p){ return '<option value="' + p.id + '"' + (shopPartySelS === p.id ? " selected" : "") + ">" + esc(p.name) + "</option>"; }).join("") + "</select></label></div>";
     h += '<div class="rowflex" style="margin-top:6px"><input id="shop-np-name-customer" class="inp" style="flex:1;min-width:130px" placeholder="عميل جديد: الاسم" aria-label="اسم عميل جديد" /><input id="shop-np-phone-customer" class="inp" style="width:130px" placeholder="الموبايل" aria-label="موبايل عميل جديد" /><input id="shop-np-note-customer" class="inp" style="width:120px" placeholder="ملحوظة" aria-label="ملحوظة عميل جديد" /><button type="button" class="ghost" onclick="shopAddPartyS(\'customer\',true)">＋ إضافة عميل</button></div>';
     if (canOp) {
+      ensureCollDataS();
+      if (collSelectHtmlS("shop-collacc", shopCollSelS, isReturn ? "الكاش هيترد من حساب (انستاباي/تحويل)" : "استلمت على حساب (انستاباي/تحويل)", "shopCollSelS=Number(this.value)"))
+        h += '<div class="rowflex" style="margin-top:8px">' + collSelectHtmlS("shop-collacc", shopCollSelS, isReturn ? "الكاش هيترد من حساب (انستاباي/تحويل)" : "استلمت على حساب (انستاباي/تحويل)", "shopCollSelS=Number(this.value)") + "</div>";
       if (showM && shopPayChoiceS === "cash") h += '<div class="rowflex" style="margin-top:8px;align-items:center"><label class="small" style="flex:1;min-width:170px">💵 العميل دفع كام؟ (عشان نحسب الباقي) <input type="number" min="0" step="any" class="inp" style="width:140px" value="' + esc(shopTenderedS) + '" placeholder="' + num(calc.total) + '" onchange="shopTenderedS=this.value;shopRenderCartS()" aria-label="المبلغ اللي العميل دفعه" /></label>' +
         (shopTenderedS !== "" && Number(shopTenderedS) >= calc.total ? '<b style="font-size:19px">الباقي: ' + money(shopRound2S(Number(shopTenderedS) - calc.total)) + "</b>" : "") + "</div>";
       h += '<button type="button" onclick="shopSaveDocS(\'cash\')" ' + (shopSavingS ? "disabled" : "") + ' style="width:100%;border:0;border-radius:14px;background:var(--ok,#1d9e75);color:#fff;font-size:17px;font-weight:800;padding:14px;cursor:pointer;margin-top:10px">' +
@@ -15447,6 +15781,11 @@ function shopRenderBuyCartS(box){
     h += '<div class="rowflex" style="margin-top:8px"><label class="small" style="flex:1;min-width:150px">رقم فاتورة المورد <input class="inp" style="width:100%" maxlength="60" value="' + esc(shopSupInvNoS) + '" oninput="shopSupInvNoS=this.value" aria-label="رقم فاتورة المورد" placeholder="اختياري" /></label>' +
       (isReceive ? "" : '<label class="small" style="flex:1;min-width:150px">تاريخ استحقاق الباقي <input type="date" class="inp" style="width:100%" value="' + esc(shopDueDateS) + '" onchange="shopDueDateS=this.value" aria-label="تاريخ استحقاق الباقي" /></label>') + "</div>";
   }
+  if (!isReceive) {
+    ensureCollDataS();
+    if (collSelectHtmlS("shop-collacc", shopCollSelS, isReturn ? "المورد رد الكاش على حساب (انستاباي/تحويل)" : "الدفعة الكاش اتدفعت من حساب (انستاباي/تحويل)", "shopCollSelS=Number(this.value)"))
+      h += '<div class="rowflex" style="margin-top:8px">' + collSelectHtmlS("shop-collacc", shopCollSelS, isReturn ? "المورد رد الكاش على حساب (انستاباي/تحويل)" : "الدفعة الكاش اتدفعت من حساب (انستاباي/تحويل)", "shopCollSelS=Number(this.value)") + "</div>";
+  }
   h += '<input id="shop-note" class="inp" style="width:100%;margin-top:8px" placeholder="ملحوظة (اختياري)" value="' + esc(shopNoteS) + '" oninput="shopNoteS=this.value" aria-label="ملحوظة الاستلام" />';
   h += '<div class="rowflex" style="margin-top:8px"><label class="ghost" style="border-radius:12px;padding:9px 14px;cursor:pointer;font-weight:700">📷 صوّر فاتورة المورد (اختياري)<input type="file" accept="image/*" capture="environment" style="display:none" onchange="shopPhotoPickS(this)" aria-label="صورة فاتورة المورد" /></label>' +
     (shopPhotoDataS ? '<img src="' + shopPhotoDataS + '" alt="صورة فاتورة المورد" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--border)" /><button type="button" class="ghost" onclick="shopPhotoDataS=\'\';shopRenderCartS()">حذف الصورة</button>' : "") + '</div>';
@@ -15545,12 +15884,14 @@ async function shopSaveDocS(mode){
       discount_total: calc.discountTotal, tax_total: calc.taxTotal,
       due_date: !isSaleView && !isReceive ? (shopDueDateS || null) : null,
       supplier_invoice_no: !isSaleView ? (shopSupInvNoS.trim() || null) : null,
+      collection_account_id: (!isReceive && shopCollSelS && (isSaleView ? payType === "cash" : paidAmount > 0)) ? shopCollSelS : null,
       status: isReceive ? "received" : "confirmed" };
     var ins;
     try { ins = await sbInsert("shop_documents", [docRow]); }
     catch(e1) {
       plusMigNeededS = true;
-      var slim = {}; for (var k in docRow) if (["notes", "tax_total", "due_date", "supplier_invoice_no", "status"].indexOf(k) < 0) slim[k] = docRow[k];
+      if (docRow.collection_account_id) collMigNeededS = true;
+      var slim = {}; for (var k in docRow) if (["notes", "tax_total", "due_date", "supplier_invoice_no", "status", "collection_account_id"].indexOf(k) < 0) slim[k] = docRow[k];
       ins = await sbInsert("shop_documents", [slim]);
     }
     var doc = ins[0];
@@ -15606,9 +15947,10 @@ async function shopSaveDocS(mode){
     var kindLabel = isSale ? "بيع — وضع المحل" : isReturn ? "مرتجع بيع — وضع المحل" : isReceive ? "استلام بضاعة — وضع المحل" : isPurchReturn ? "مرتجع شراء — وضع المحل" : "شراء/استلام — وضع المحل";
     await logAudit(kindLabel, "مستند رقم " + number + " — " + lines.length + " صنف — الإجمالي " + total + " ج" +
       (calc.discountTotal > 0 ? " — خصم " + calc.discountTotal + " ج" : "") + (calc.taxTotal > 0 ? " — ضريبة " + calc.taxTotal + " ج" : "") +
-      " — " + (isReceive ? "استلام من غير فاتورة مورد" : payType === "cash" ? "نقدي" : "آجل") + " — بواسطة " + me.name);
+      " — " + (isReceive ? "استلام من غير فاتورة مورد" : payType === "cash" ? "نقدي" : "آجل") +
+      (docRow.collection_account_id ? " — على حساب " + collLabelByIdS(docRow.collection_account_id) : "") + " — بواسطة " + me.name);
     shopCartS = []; shopNoteS = ""; shopPartySelS = 0; shopQueryS = ""; shopCurItemS = 0; shopPayChoiceS = "cash";
-    shopPaidS = ""; shopPhotoDataS = ""; shopInvDiscS = ""; shopTenderedS = ""; shopSupInvNoS = ""; shopDueDateS = "";
+    shopPaidS = ""; shopPhotoDataS = ""; shopInvDiscS = ""; shopTenderedS = ""; shopSupInvNoS = ""; shopDueDateS = ""; shopCollSelS = 0;
     shopLoadedS = false;
     await loadShopDataS();
     if (isSaleView) {
@@ -15652,6 +15994,7 @@ function receiptSheetHtmlS(d, widthPx){
     (showM ? '<p style="margin:6px 0"><b>الإجمالي: ' + money(d.total) + "</b> · " + (d.payment_type === "cash" ? "نقدي" : "آجل") + "</p>" : '<p style="margin:6px 0">' + (d.payment_type === "cash" ? "نقدي" : "آجل") + "</p>") +
     (showM && (d.kind === "purchase" || d.kind === "purchase_return") && d.status !== "received" ? '<p style="margin:4px 0">اتدفع كاش: <b>' + money(shopDocCashS(d)) + "</b>" + (Math.abs(shopDocCreditS(d)) > 0 ? " · على الحساب: <b>" + money(Math.abs(shopDocCreditS(d))) + "</b>" : "") + "</p>" : "") +
     (showM && change ? '<p style="margin:4px 0">العميل دفع: ' + money(change.tendered) + '</p><p style="margin:4px 0;font-size:26px;font-weight:800">الباقي: ' + money(Math.max(change.change, 0)) + "</p>" : "") +
+    (collDocTextS(d) ? '<p style="margin:4px 0">🏦 ' + esc(collDocTextS(d)) + "</p>" : "") +
     (d.due_date ? '<p style="margin:4px 0">تاريخ استحقاق الباقي: ' + esc(d.due_date) + "</p>" : "") +
     (d.note ? '<p style="margin:4px 0">ملحوظة: ' + esc(d.note) + "</p>" : "") +
     '<p style="text-align:center;margin-top:10px">' + esc(footer || "شكرًا لتعاملكم معنا 🌹") + "</p></div>";
@@ -15814,8 +16157,8 @@ var goldLoaded = false, goldLoading = false, goldForCompany = 0, goldLoadErr = "
 var goldRates = [], goldMoves = [];
 var goldReceipt = null, goldCloseDone = 0, goldLedgerParty = 0;
 var goldRateDay = "", goldRateDraft = null;
-var goldSale = { itemId: 0, q: "", material: "ذهب", karat: "21", gross: "", stone: "0", rate: "", makingMode: "per_g", makingValue: "", stampMode: "per_g", stampValue: "", vatRate: "14", noVat: false, discount: "0", partyId: 0, pay: "cash", weightSale: false, newName: "", newPhone: "", receiptSize: "a5", staleOk: false };
-var goldBuy = { material: "ذهب", karat: "18", gross: "", stone: "0", discountPct: "2", rate: "", discount: "0", partyId: 0, partyKind: "supplier", pay: "cash", outcome: "add", warehouseId: 0, kind: "كسر", name: "", newName: "", newPhone: "" };
+var goldSale = { itemId: 0, q: "", material: "ذهب", karat: "21", gross: "", stone: "0", rate: "", makingMode: "per_g", makingValue: "", stampMode: "per_g", stampValue: "", vatRate: "14", noVat: false, discount: "0", partyId: 0, pay: "cash", weightSale: false, newName: "", newPhone: "", receiptSize: "a5", staleOk: false, collAccountId: 0 };
+var goldBuy = { material: "ذهب", karat: "18", gross: "", stone: "0", discountPct: "2", rate: "", discount: "0", partyId: 0, partyKind: "supplier", pay: "cash", outcome: "add", warehouseId: 0, kind: "كسر", name: "", newName: "", newPhone: "", collAccountId: 0 };
 var goldTagSel = {}, goldTagZone = "", goldTagSize = "50x30";
 var goldAnalytics = { period: "month", from: "", to: "" };
 var goldSaveDraft = null;
@@ -16044,6 +16387,7 @@ function goldHubHtml(){
     '</div>' + (goldLoadErr ? '<p class="err" style="margin-top:10px">' + esc(goldLoadErr) + '</p>' : "") + '</div>';
   h += cards ? '<div class="gold-hub-grid">' + cards + '</div>'
     : '<div class="card"><p class="mut">دورك الحالي مالوش صلاحية لأي شاشة في موديول الحسابات. اطلب من صاحب المحل يراجع صلاحيات دورك.</p></div>';
+  h += collAccountsHtmlS();
   return h;
 }
 function goldModuleHtml(){
@@ -16358,6 +16702,7 @@ function goldSaleRead(){
   if ($("gs-stale-ok")) goldSale.staleOk = $("gs-stale-ok").checked;
   if ($("gs-newname")) goldSale.newName = val("gs-newname");
   if ($("gs-newphone")) goldSale.newPhone = val("gs-newphone");
+  if ($("gs-collacc")) goldSale.collAccountId = Number(val("gs-collacc")) || 0;
   var st = goldCurrentSettings();
   return goldSaleCalc({
     gross: goldSale.gross, stone: goldSale.stone, rate: goldSale.rate,
@@ -16433,16 +16778,17 @@ async function goldSaleSave(){
     var number = await goldNextDocNumber("sale");
     var now = Date.now();
     var shift = shopOpenShiftS();
-    var docIns = await sbInsert("shop_documents", [{
+    var docIns = await collInsertS("shop_documents", {
       company_id: S.company.id, kind: "sale", number: number,
       party_id: party ? party.id : null, warehouse_id: it.warehouse_id || null,
       payment_type: goldSale.pay === "credit" ? "credit" : "cash", total: c.total,
       note: "بيع ذهب — " + it.name, created_by: goldActorName(), created_at: now,
       shift_id: shift ? shift.id : null, paid_amount: null,
+      collection_account_id: goldSale.pay === "credit" ? null : (goldSale.collAccountId || null),
       gold_day: st.sourceDay || st.day, subtotal: c.subtotal, discount_total: c.discount,
       making_total: c.making, stamp_total: c.stamp, vat_total: c.vat,
       gold_total_g: goldIsDiamond(goldSale.material) ? 0 : c.net
-    }]);
+    });
     var doc = docIns[0];
     var costRate = goldCostRateFor(it, goldSale.material, goldSale.karat);
     var qty = goldSale.weightSale ? c.net : 1;
@@ -16469,14 +16815,14 @@ async function goldSaleSave(){
     }
     await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, patch);
     Object.assign(it, patch);
-    await logAudit("بيع ذهب — موديول الحسابات", "فاتورة بيع رقم " + number + " — «" + it.name + "» — صافي " + c.net + " — الإجمالي " + c.total + " ج — " + (goldSale.pay === "credit" ? "آجل" : "كاش") + " — بواسطة " + goldActorName());
+    await logAudit("بيع ذهب — موديول الحسابات", "فاتورة بيع رقم " + number + " — «" + it.name + "» — صافي " + c.net + " — الإجمالي " + c.total + " ج — " + (goldSale.pay === "credit" ? "آجل" : "كاش") + (goldSale.pay !== "credit" && goldSale.collAccountId ? " — على حساب " + collLabelByIdS(goldSale.collAccountId) : "") + " — بواسطة " + goldActorName());
     goldReceipt = {
       doc: doc, line: lineIns[0], calc: c, item: Object.assign({}, it),
       material: goldSale.material, karat: goldSale.karat,
       partyName: party ? party.name : "", pay: goldSale.pay,
       taxableBase: st.taxableBase, rateDay: st.sourceDay || st.day
     };
-    goldSale.itemId = 0; goldSale.partyId = 0; goldSale.newName = ""; goldSale.newPhone = "";
+    goldSale.itemId = 0; goldSale.partyId = 0; goldSale.newName = ""; goldSale.newPhone = ""; goldSale.collAccountId = 0;
     await loadGoldShopData(true);
     render();
     setMsg(okMsg("✅ تم البيع — فاتورة رقم " + num(number) + (hasPerm("viewMoney") ? " بإجمالي " + money(c.total) : "") + " والمخزون اتحدّث."));
@@ -16488,7 +16834,8 @@ function goldReceiptHtml(){
   return '<div class="card" style="border-color:var(--ok)"><div class="rowflex"><h3 style="margin:0;flex:1">🧾 إيصال بيع رقم ' + num(r.doc.number) + '</h3>' +
     '<button type="button" class="ghost gold-touch" onclick="goldSale.receiptSize=\'a5\';render()" aria-pressed="' + (goldSale.receiptSize === "a5") + '">A5</button>' +
     '<button type="button" class="ghost gold-touch" onclick="goldSale.receiptSize=\'80mm\';render()" aria-pressed="' + (goldSale.receiptSize === "80mm") + '">٨٠ مم</button></div>' +
-    '<p class="small mut">' + esc(S.company.name) + ' · ' + esc(fmtDT(r.doc.created_at)) + (r.partyName ? ' · العميل: ' + esc(r.partyName) : "") + ' · ' + (r.pay === "credit" ? "آجل" : "كاش") + '</p>' +
+    '<p class="small mut">' + esc(S.company.name) + ' · ' + esc(fmtDT(r.doc.created_at)) + (r.partyName ? ' · العميل: ' + esc(r.partyName) : "") + ' · ' + (r.pay === "credit" ? "آجل" : "كاش") +
+    (collDocTextS(r.doc) ? ' · 🏦 ' + esc(collDocTextS(r.doc)) : "") + '</p>' +
     '<div class="gold-breakdown">' + goldSaleBreakdownHtml(c, r.material, r.taxableBase) + '</div>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="goldPrintReceipt()">🖨️ طباعة الإيصال</button>' +
     '<button type="button" class="ghost gold-touch" onclick="goldReceipt=null;render()">بيع جديد</button></div></div>';
@@ -16509,6 +16856,7 @@ function goldPrintReceipt(){
       row("الدمغة", money(c.stamp)) + row("الضريبة (" + num(c.vatRate) + "٪ على " + esc(goldTaxableBaseLabel(r.taxableBase)) + ")", money(c.vat)) +
       row("الخصم" + (c.discount > 0 ? " (قلّل أساس الضريبة بنفس نسبته)" : ""), money(c.discount)) + row("الإجمالي", money(c.total)) : "") +
     row("طريقة الدفع", r.pay === "credit" ? "آجل" : "كاش") +
+    (collDocTextS(r.doc) ? row("حساب التحصيل", esc(collDocTextS(r.doc))) : "") +
     (r.partyName ? row("العميل", esc(r.partyName)) : "") +
     row("البائع", esc(r.doc.created_by || goldActorName())) + '</table>' +
     '<p style="text-align:center">' + (r.rateDay && r.rateDay !== todayCairo() ? 'السعر المستخدم بتاريخ ' + esc(r.rateDay) + ' (مش سعر النهاردة)' : 'الأسعار سارية يوم ' + esc(r.rateDay || todayCairo())) + '<br />شكرًا لتعاملكم معنا 🌹</p></div>';
@@ -16558,6 +16906,7 @@ function goldPosHtml(){
     '<div><label class="lbl" for="gs-newname">أو عميل جديد</label><input id="gs-newname" class="inp gold-touch" value="' + esc(goldSale.newName) + '" placeholder="اسم العميل" oninput="goldSaleLive()" /></div>' +
     '<div><label class="lbl" for="gs-newphone">موبايل العميل الجديد</label><input id="gs-newphone" class="inp gold-touch" dir="ltr" value="' + esc(goldSale.newPhone) + '" placeholder="01xxxxxxxxx" oninput="goldSaleLive()" /></div>' +
     '<div><label class="lbl" for="gs-pay">الدفع</label><select id="gs-pay" class="inp gold-touch" onchange="goldSaleLive()"><option value="cash"' + (goldSale.pay === "cash" ? " selected" : "") + '>كاش</option><option value="credit"' + (goldSale.pay === "credit" ? " selected" : "") + '>آجل</option></select></div>' +
+    (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gs-collacc", goldSale.collAccountId, "استلمت على حساب (انستاباي/تحويل)", "goldSaleLive()"); return sel ? "<div>" + sel + "</div>" : ""; })() +
     '</div><div id="gs-breakdown" class="gold-breakdown">' + goldSaleBreakdownHtml(goldSaleRead()) + '</div>' +
     '<button type="button" class="btn gold-touch" style="width:100%;justify-content:center;font-size:18px;margin-top:12px" onclick="goldSaleSave()">✅ تم البيع</button></div>';
   return h;
@@ -16597,6 +16946,7 @@ function goldBuyRead(){
   if ($("gb-name")) goldBuy.name = val("gb-name");
   if ($("gb-newname")) goldBuy.newName = val("gb-newname");
   if ($("gb-newphone")) goldBuy.newPhone = val("gb-newphone");
+  if ($("gb-collacc")) goldBuy.collAccountId = Number(val("gb-collacc")) || 0;
   var gross = goldR2(goldBuy.gross), stone = goldR2(goldBuy.stone);
   var net = goldR2(Math.max(gross - stone, 0));
   var rate = goldR2(goldBuy.rate);
@@ -16665,17 +17015,18 @@ async function goldBuySave(){
     var number = await goldNextDocNumber("purchase");
     var shift = shopOpenShiftS();
     var paid = goldBuy.pay === "cash" ? c.total : 0;
-    var docIns = await sbInsert("shop_documents", [{
+    var docIns = await collInsertS("shop_documents", {
       company_id: S.company.id, kind: "purchase", number: number,
       party_id: party ? party.id : null,
       warehouse_id: createdItem ? createdItem.warehouse_id : (goldBuy.warehouseId || null),
       payment_type: goldBuy.pay === "cash" ? "cash" : "credit", total: c.total,
       note: "شراء ذهب/كسر — " + goldBuy.material + (goldBuy.karat ? " عيار " + goldBuy.karat : ""),
       created_by: goldActorName(), created_at: now, shift_id: shift ? shift.id : null,
-      paid_amount: paid, gold_day: st.sourceDay || st.day, subtotal: c.subtotal,
+      paid_amount: paid, collection_account_id: goldBuy.pay === "cash" ? (goldBuy.collAccountId || null) : null,
+      gold_day: st.sourceDay || st.day, subtotal: c.subtotal,
       discount_total: c.discount, making_total: 0, stamp_total: 0, vat_total: 0,
       gold_total_g: c.net
-    }]);
+    });
     var doc = docIns[0];
     await sbInsert("shop_document_lines", [{
       company_id: S.company.id, document_id: doc.id,
@@ -16696,7 +17047,7 @@ async function goldBuySave(){
       }]);
     }
     await logAudit("شراء ذهب/كسر — موديول الحسابات", "مستند شراء رقم " + number + " — صافي " + c.net + " جم عيار " + goldBuy.karat + " — معادل ٢٤: " + c.grams24 + " جم — الإجمالي " + c.total + " ج — " + (goldBuy.pay === "cash" ? "كاش" : "خصم من رصيد الطرف") + " — بواسطة " + goldActorName());
-    goldBuy.gross = ""; goldBuy.stone = "0"; goldBuy.discount = "0"; goldBuy.name = ""; goldBuy.newName = ""; goldBuy.newPhone = "";
+    goldBuy.gross = ""; goldBuy.stone = "0"; goldBuy.discount = "0"; goldBuy.name = ""; goldBuy.newName = ""; goldBuy.newPhone = ""; goldBuy.collAccountId = 0;
     await loadGoldShopData(true);
     var balanceText = "";
     if (party && party.kind === "supplier"){
@@ -16741,6 +17092,7 @@ function goldBuyHtml(){
     '<div><label class="lbl" for="gb-kind">نوع القطعة في المخزون</label><select id="gb-kind" class="inp gold-touch" onchange="goldBuyLive()">' +
       GOLD_ITEM_KINDS.map(function(k){ return '<option value="' + esc(k) + '"' + (goldBuy.kind === k ? " selected" : "") + '>' + esc(k) + '</option>'; }).join("") + '</select></div>' +
     '<div><label class="lbl" for="gb-name">اسم القطعة (اختياري)</label><input id="gb-name" class="inp gold-touch" value="' + esc(goldBuy.name) + '" placeholder="يتولد تلقائيًا لو فاضي" oninput="goldBuyLive()" /></div>' +
+    (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gb-collacc", goldBuy.collAccountId, "اتدفع من حساب (انستاباي/تحويل)", "goldBuyLive()"); return sel ? "<div>" + sel + "</div>" : ""; })() +
     '</div><div id="gb-breakdown" class="gold-breakdown"></div>' +
     '<button type="button" class="btn gold-touch" style="width:100%;justify-content:center;font-size:18px;margin-top:12px" onclick="goldBuySave()">✅ تسجيل الشراء</button></div>';
 }
@@ -16914,11 +17266,13 @@ async function goldLedgerSettleCash(partyId){
   try {
     var now = Date.now();
     var shift = shopOpenShiftS();
-    await sbInsert("shop_payments", [{
+    var collAccId = Number(val("gl-cash-acc")) || 0;
+    await collInsertS("shop_payments", {
       company_id: S.company.id, party_id: party.id, amount: goldR2(amount),
       note: note || "تسوية نقدية", created_by: goldActorName(),
-      created_at: now, shift_id: shift ? shift.id : null
-    }]);
+      created_at: now, shift_id: shift ? shift.id : null,
+      collection_account_id: collAccId || null
+    });
     await sbInsert("gold_gram_moves", [{
       company_id: S.company.id, party_id: party.id, kind: "settle",
       grams_24: 0, grams_actual: 0, cash: -goldR2(amount), karat: "",
@@ -17021,7 +17375,8 @@ function goldLedgerHtml(){
   if (showM){
     h += '<div class="gold-form-grid" style="margin-top:14px">' +
       '<div><label class="lbl" for="gl-cash-amount">تسوية نقدية (ج)</label><input id="gl-cash-amount" class="inp gold-touch" type="number" min="0" step="any" /></div>' +
-      '<div><label class="lbl" for="gl-cash-note">ملحوظة التسوية النقدية</label><input id="gl-cash-note" class="inp gold-touch" /></div></div>' +
+      '<div><label class="lbl" for="gl-cash-note">ملحوظة التسوية النقدية</label><input id="gl-cash-note" class="inp gold-touch" /></div>' +
+      (function(){ ensureCollDataS(); var sel = collSelectHtmlS("gl-cash-acc", 0, party.kind === "customer" ? "استلمت على حساب (انستاباي/تحويل)" : "دفعت من حساب (انستاباي/تحويل)"); return sel ? "<div>" + sel + "</div>" : ""; })() + '</div>' +
       '<button type="button" class="ghost gold-touch" style="margin-top:10px" onclick="goldLedgerSettleCash(' + party.id + ')">💵 تسوية نقدية</button>';
   }
   h += '<div class="gold-form-grid" style="margin-top:14px">' +
@@ -17487,6 +17842,12 @@ function goldAnalyticsHtml(){
   } else {
     h += '<div class="card"><h3 style="margin-top:0">🧮 الفروقات في آخر جرد</h3><p class="mut">موديول المخازن والجرد مقفول للشركة دي، ففروقات الجرد مش معروضة هنا.</p></div>';
   }
+  ensureCollDataS();
+  h += '<div class="card"><h3 style="margin-top:0">🏦 التحصيلات حسب الحساب — ' + esc(bounds.label) + '</h3>' + collMigMsgHtmlS() +
+    '<p class="small mut">كل حساب تحصيل (انستاباي/محفظة/بنك) وصاحبه — شخص أو الشركة أو صاحب المحل — استقبل كام ودفع كام في الفترة.</p>' +
+    collReportTableHtmlS(collReportDataS(cairoDayStartMs(bounds.fromDay), cairoDayStartMs(goldDateAdd(bounds.toDay, 1)))) +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost gold-touch" onclick="goldCollPdfS()">حفظ PDF</button>' +
+    '<button type="button" class="ghost gold-touch" onclick="goldCollExcelS()">تصدير Excel</button></div></div>';
   return h;
 }
 
@@ -19277,6 +19638,7 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-shop-plus.sql\', SHOP_PLUS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏪 ترحيل طبقة المحلات والشركات المتقدمة (حركات مخزون + إعدادات شركة + متوسط تكلفة + خصم وضريبة واستحقاق وحالة مستند + حد ائتمان ورصيد افتتاحي) — ⚠️ يتنفذ بعد ترحيلي وضع المحل وقبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-storage.sql\', OWNER_STORAGE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل سياسات تخزين صاحب التطبيق (رفع صور إعلانات الغلاف ودليل الاستخدام وشعار الهوية من اللوحة) — يتنفذ مرة واحدة لو عايز رفع صور الإعلانات والدليل من لوحة المالك يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-screens.sql\', MEMBER_SCREENS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل شاشات العضو (اختيار الشاشات اللي كل عضو يشوفها من لوحة المالك) — يتنفذ مرة واحدة لو عايز زرار «الشاشات» جنب كل عضو يشتغل</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-collection-accounts.sql\', COLLECTION_ACCOUNTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل حسابات التحصيل (انستاباي/محفظة/بنك + صاحب كل حساب: شخص أو الشركة أو صاحب المحل) — يتنفذ مرة واحدة عشان «حسابات التحصيل» في الإعدادات وموديول الدهب تشتغل وتتختار وقت التحصيل والبيع</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-reset-requests.sql\', RESET_REQUESTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ↩️ ترحيل طلبات إعادة تعيين أرصدة المخازن (طلب وموافقة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-item-edit-requests.sql\', ITEM_EDIT_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ✏️ ترحيل طلبات تعديل الأصناف (موافقة مزدوجة) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-finance-sector-manager.sql\', FINANCE_ROLE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل دور «مدير القطاع المالي» الجديد (توسيع قيد الأدوار) — ⚠️ يتنفذ قبل رفع index.html الجديد</button>' +
@@ -20320,6 +20682,80 @@ grant update (screen_visibility) on public.members to anon, authenticated;
 `;
 
 
+var COLLECTION_ACCOUNTS_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل: حسابات التحصيل (انستاباي / محفظة إلكترونية / حساب بنكي / كاش)
+-- Inventory (Supabase) — شغّله مرة واحدة في SQL Editor بعد ترحيلي وضع المحل
+-- (supabase-migration-shop.sql وsupabase-migration-shop-shifts.sql)، وقبل أو
+-- بعد رفع index.html الجديد. آمن للتشغيل المتكرر (if not exists في كل خطوة،
+-- وdrop policy if exists قبل create policy).
+--
+-- اللي بيضيفه:
+--   • collection_accounts: سجل حسابات التحصيل بتاعة الشركة/المحل. كل حساب
+--     له اسم ونوع (instapay / wallet / bank / cash) وعنوان أو رابط انستاباي
+--     (handle) وصاحب الحساب: شخص باسمه (person + owner_name) أو الشركة
+--     (company) أو صاحب المحل (owner)، وملحوظة وعلامة نشط. الإدارة من
+--     «الإعدادات ← حسابات التحصيل» (وفي الدهب من موديول الحسابات).
+--   • shop_payments.collection_account_id: الحساب اللي استقبل التحصيل من
+--     العميل أو اتدفعت منه الدفعة للمورد.
+--   • shop_documents.collection_account_id: الحساب اللي استقبل فلوس البيع
+--     الكاش/التحويل (أو اتدفعت منه دفعة الشراء الكاش) في المحل والدهب.
+-- دي نسبة/توثيق بس (attribution): مفيش أي رقم أو رصيد أو إجمالي بيتغير —
+-- الفلوس زي ما هي، بس بقى معروف مين استقبلها على حسابه. الاختيار اختياري
+-- دايمًا: الكاش من غير حساب بيبقى null زي النهاردة بالظبط.
+-- الأمان: نفس نمط باقي جداول المحل — سياسة الشركة (company scoped بهيدر
+-- x-company-code) + صلاحيات صاحب التطبيق للقراءة/التعديل/الحذف.
+-- من غير الترحيل ده التطبيق بيفتح عادي وكل الشاشات شغالة، وقسم «حسابات
+-- التحصيل» بس بيعرض رسالة إن الترحيل لازم يتشغّل، وأي حفظ فيه اختيار حساب
+-- بيتحفظ من غير النسبة لحد ما الترحيل يتنفذ.
+-- ============================================================================
+
+-- ---------- سجل حسابات التحصيل ----------
+create table if not exists public.collection_accounts (
+  id bigint generated always as identity primary key,
+  company_id bigint not null references public.companies(id) on delete cascade,
+  name text not null default '',
+  kind text not null default 'instapay'
+    check (kind in ('instapay','wallet','bank','cash')),
+  handle text not null default '',
+  owner_type text not null default 'company'
+    check (owner_type in ('person','company','owner')),
+  owner_name text not null default '',
+  note text not null default '',
+  active integer not null default 1,
+  created_at bigint not null default 0
+);
+create index if not exists collection_accounts_company_idx
+  on public.collection_accounts(company_id, active);
+
+alter table public.collection_accounts enable row level security;
+drop policy if exists "company scoped" on public.collection_accounts;
+create policy "company scoped" on public.collection_accounts for all to anon, authenticated
+  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.collection_accounts;
+create policy "owner read" on public.collection_accounts for select to anon, authenticated
+  using (public.is_owner());
+drop policy if exists "owner update" on public.collection_accounts;
+create policy "owner update" on public.collection_accounts for update to anon, authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists "owner delete" on public.collection_accounts;
+create policy "owner delete" on public.collection_accounts for delete to anon, authenticated
+  using (public.is_owner());
+grant select, insert, update, delete on public.collection_accounts to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- ---------- نسبة التحصيل/الدفع للحساب اللي استقبل أو دفع ----------
+alter table if exists public.shop_payments
+  add column if not exists collection_account_id bigint
+  references public.collection_accounts(id) on delete set null;
+create index if not exists shop_payments_collection_account_idx
+  on public.shop_payments(company_id, collection_account_id);
+
+alter table if exists public.shop_documents
+  add column if not exists collection_account_id bigint
+  references public.collection_accounts(id) on delete set null;
+create index if not exists shop_documents_collection_account_idx
+  on public.shop_documents(company_id, collection_account_id);
+`;
 var APP_SETTINGS_MIGRATION_SQL = "-- ============================================================================\n-- ترحيل تخصيص التطبيق من لوحة صاحب التطبيق — Inventory — شغّله مرة واحدة في SQL Editor\n-- ----------------------------------------------------------------------------\n-- بيضيف دالتين: get_app_settings (قراءة إعدادات التخصيص العامة للعملاء —\n-- JSON واحد محفوظ في app_meta المقفول بمفتاح app_settings) و\n-- owner_set_app_settings (حفظها من لوحة صاحب التطبيق بس)، وبيستبدل حارس\n-- التسجيل companies_registration_guard بنسخة بتقرأ شروط التجربة من نفس\n-- الإعدادات (أيام التجربة، أيام العرض التأسيسي وحدّ شركاته، وحد قبول\n-- الأسبوع) — ولو مفيش إعدادات محفوظة بيستخدم الافتراضيات الحالية بالظبط\n-- (٣٠ يوم / ١٨٠ يوم لأول ١٠ شركات / ٥ شركات في الأسبوع)، فمفيش أي تغيير\n-- في السلوك قبل ما صاحب التطبيق يعدّل حاجة من اللوحة.\n-- آمن للتشغيل المتكرر.\n-- ============================================================================\n\ncreate or replace function public.get_app_settings()\nreturns jsonb\nlanguage sql\nstable\nsecurity definer\nset search_path = public\nas $$\n  select coalesce((select value::jsonb from public.app_meta where key = 'app_settings'), '{}'::jsonb)\n$$;\ngrant execute on function public.get_app_settings() to anon, authenticated;\n\ncreate or replace function public.owner_set_app_settings(p_settings jsonb)\nreturns boolean\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\nbegin\n  if not public.is_owner() then return false; end if;\n  insert into public.app_meta (key, value) values ('app_settings', coalesce(p_settings, '{}'::jsonb)::text)\n  on conflict (key) do update set value = excluded.value;\n  return true;\nend;\n$$;\ngrant execute on function public.owner_set_app_settings(jsonb) to anon, authenticated;\n\n-- حارس التسجيل: نفس القواعد الحالية بالظبط، لكن شروط التجربة بتتقرأ من\n-- إعدادات التخصيص (app_settings) مع الافتراضيات الحالية عند غيابها\ncreate or replace function public.companies_registration_guard()\nreturns trigger\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\ndeclare\n  dev text := coalesce(public.req_device_id(), '');\n  now_ms bigint := (extract(epoch from now()) * 1000)::bigint;\n  founders_taken int;\n  accepted_week int;\n  cfg jsonb := '{}'::jsonb;\n  f_limit int := 10;\n  f_days int := 180;\n  t_days int := 30;\n  w_cap int := 5;\nbegin\n  if NEW.code = 'DEMO' then return NEW; end if;\n  begin\n    select coalesce(value::jsonb, '{}'::jsonb) into cfg from public.app_meta where key = 'app_settings';\n    if cfg is null then cfg := '{}'::jsonb; end if;\n  exception when others then cfg := '{}'::jsonb;\n  end;\n  f_limit := coalesce(nullif(cfg->>'foundersLimit', '')::int, 10);\n  f_days := coalesce(nullif(cfg->>'foundersDays', '')::int, 180);\n  t_days := coalesce(nullif(cfg->>'trialDays', '')::int, 30);\n  w_cap := coalesce(nullif(cfg->>'weeklyCap', '')::int, 5);\n  if f_limit < 1 then f_limit := 10; end if;\n  if f_days < 1 then f_days := 180; end if;\n  if t_days < 1 then t_days := 30; end if;\n  if w_cap < 1 then w_cap := 5; end if;\n  if dev <> '' then\n    if exists (select 1 from public.registration_log where device_key = dev and created_at > now_ms - 3600000) then\n      raise exception 'اتسجلت شركة من الجهاز ده في آخر ساعة — حدّ التسجيل شركة واحدة في الساعة من نفس الجهاز عشان نحمي قاعدة البيانات من التسجيلات الوهمية. جرّب تاني بعد شوية';\n    end if;\n    if (select count(*) from public.registration_log where device_key = dev) >= 3 then\n      raise exception 'وصلت لحدّ الشركات المسجلة من المتصفح ده (٣ شركات) — سجّل من جهاز تاني أو تواصل مع صاحب التطبيق';\n    end if;\n  end if;\n  if (select count(*) from public.registration_log where created_at > now_ms - 3600000) >= 10 then\n    raise exception 'وصلنا لحدّ التسجيلات في الساعة دي — جرّب تاني بعد شوية';\n  end if;\n  NEW.plan := 'trial';\n  select count(*) into founders_taken from public.companies where founders = 1;\n  if founders_taken < f_limit then\n    NEW.founders := 1;\n    NEW.trial_ends_at := now_ms + f_days * 86400000;\n  else\n    NEW.founders := 0;\n    NEW.trial_ends_at := now_ms + t_days * 86400000;\n  end if;\n  select count(*) into accepted_week from public.companies\n    where code <> 'DEMO' and waitlisted = 0 and created_at > now_ms - 7 * 86400000;\n  if accepted_week >= w_cap then\n    NEW.waitlisted := 1;\n    NEW.active := 0;\n  else\n    NEW.waitlisted := 0;\n    NEW.active := coalesce(NEW.active, 1);\n  end if;\n  insert into public.registration_log (device_key, created_at) values (dev, now_ms);\n  return NEW;\nend $$;";
 var PUSH_MIGRATION_SQL = `-- ============================================================================
 -- ترحيل إشعارات الدفع (OneSignal) — Inventory — شغّله مرة واحدة في SQL Editor
@@ -22133,6 +22569,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-shop-plus.sql", data: enc.encode(SHOP_PLUS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-storage.sql", data: enc.encode(OWNER_STORAGE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-member-screens.sql", data: enc.encode(MEMBER_SCREENS_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-collection-accounts.sql", data: enc.encode(COLLECTION_ACCOUNTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-push.sql", data: enc.encode(PUSH_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-enforcement.sql", data: enc.encode(ENFORCEMENT_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-reset-requests.sql", data: enc.encode(RESET_REQUESTS_MIGRATION_SQL) });
