@@ -4380,6 +4380,7 @@ async function enterWithCode(){
     if (planInfo(c).trialExpired) { companyCode = ""; setMsg(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + c.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي وهترجع تشتغل فور التفعيل."))); return; }
     localStorage.setItem("inv-code", code);
     rememberCompanyCodeS(code, c.name);
+    resetCompanyCachesS();
     S = { company: c };
     clearEntryIdentity();
     showLoader("data");
@@ -4400,6 +4401,7 @@ async function enterDemo(btype){
   companyCode = "DEMO";
   showLoader("demo");
   try {
+    resetCompanyCachesS();
     /* الوضع التجريبي المحلي (الحل أ): نسخة نضيفة من بيانات الزرع بتتجهز على جهاز الزائر نفسه في localStorage — مفيش أي قراءة أو كتابة في قاعدة البيانات، وكل زائر يبدأ من الزرع الأصلي النضيف مهما عمل اللي قبله */
     LOCAL_DEMO = true;
     ldbReset();
@@ -4793,6 +4795,7 @@ function resetDemoPrompt(){
 async function doResetDemo(){
   if (!S || S.company.code !== "DEMO") return;
   closeModal();
+  resetCompanyCachesS();
   var cid = S.company.id;
   showLoader("demo");
   try {
@@ -4866,7 +4869,38 @@ async function registerCompany(){
     renderGate(okMsg(regNote));
   } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
+/* تصفير كاشات الشركة في الذاكرة (محل/دهب/حسابات تحصيل/إعدادات وحركات مخزون ومسودات الشاشات):
+   كل أنواع الديمو بنفس معرّف الشركة المحلي، فالكاشات المفتاحية بالمعرّف كانت بتفضل شايلة
+   عملاء وفواتير النوع اللي قبله لحد إعادة تحميل الصفحة — ونفس الخطر مع تبديل الشركات
+   الحقيقية والدخول المباشر من لوحة صاحب التطبيق وإعادة ضبط الديمو. cacheGenS بيزيد مع كل
+   تصفير عشان أي تحميل كان شغال قبل التبديل تترمي نتيجته ومتلوثش الشركة الجديدة، حتى لو
+   نفس المعرّف زي الديمو */
+var cacheGenS = 0;
+function resetCompanyCachesS(){
+  cacheGenS++;
+  shopLoadedS = false; shopLoadingS = false; shopForCompanyS = 0; shopLoadErrS = "";
+  shopPartiesS = []; shopDocsS = []; shopLinesS = []; shopPaymentsS = []; shopShiftsS = []; shopExpensesS = [];
+  shopViewS = "home"; shopCartS = []; shopWhS = 0; shopPartySelS = 0; shopQueryS = ""; shopNoteS = ""; shopScanMsgS = "";
+  shopCurItemS = 0; shopPayChoiceS = "cash"; shopPaidS = ""; shopPhotoDataS = "";
+  shopPartyKindS = "customer"; shopPartyQueryS = ""; shopEditPartyS = 0; shopDelArmS = 0; shopPayOpenS = 0;
+  shopReceiptS = null; shopSavingS = false; shopCloseDoneS = 0; shopReminderMsgS = "";
+  shopSaleModeS = "sale"; shopBuyModeS = "invoice"; shopInvDiscS = ""; shopTenderedS = "";
+  shopChangeS = null; shopPriceKindS = "retail"; shopSupInvNoS = ""; shopDueDateS = ""; shopConvertS = 0;
+  collAccountsS = []; collLoadedS = false; collLoadingS = false; collForCompanyS = 0; collMigNeededS = false;
+  collEditS = 0; collQrS = 0; shopCollSelS = 0;
+  plusLoadedS = false; plusLoadingS = false; plusForCompanyS = 0; plusMigNeededS = false;
+  stockMovesS = []; companySettingsS = null; setupReopenS = false;
+  impPlusS = null; prodStateS = { q: "", wh: 0, cat: "", status: "", sort: "name" };
+  stmtPartyS = 0; hubPreviewS = ""; hubItemS = 0; hubPartyS = 0; hubMsgS = {}; hubPdfUrlS = {};
+  invPhotoS = null; thanksSetLoadedS = false; thanksSetLoadingS = false; thanksSetForS = 0;
+  goldLoaded = false; goldLoading = false; goldForCompany = 0; goldLoadErr = "";
+  goldRates = []; goldMoves = []; goldReceipt = null; goldCloseDone = 0; goldLedgerParty = 0;
+  goldRateDay = ""; goldRateDraft = null; goldTagSel = {}; goldTagZone = ""; goldSaveDraft = null; goldView = "hub";
+  goldSale = { itemId: 0, q: "", material: "ذهب", karat: "21", gross: "", stone: "0", rate: "", makingMode: "per_g", makingValue: "", stampMode: "per_g", stampValue: "", vatRate: "14", noVat: false, discount: "0", partyId: 0, pay: "cash", weightSale: false, newName: "", newPhone: "", receiptSize: "a5", staleOk: false, collAccountId: 0 };
+  goldBuy = { material: "ذهب", karat: "18", gross: "", stone: "0", discountPct: "2", rate: "", discount: "0", partyId: 0, partyKind: "supplier", pay: "cash", outcome: "add", warehouseId: 0, kind: "كسر", name: "", newName: "", newPhone: "", collAccountId: 0 };
+}
 function clearCompanySession(){
+  resetCompanyCachesS();
   sessionTokenClear();
   LOCAL_DEMO = false;
   localStorage.removeItem("inv-code"); companyCode = ""; S = null; me = null; myName = ""; justReg = ""; localStorage.removeItem("inv-user"); sessionUserClear();
@@ -5038,6 +5072,7 @@ async function adminEnterWith(cid, role, memberId, pw, errEl){
     adminMode = true; adminCompanyId = c.id; adminEntryAt = Date.now(); adminRole = role; adminMemberId = memberId; adminSessionSave();
     companyCode = c.code;
     localStorage.setItem("inv-code", c.code);
+    resetCompanyCachesS();
     S = { company: c };
     var admRem = $("admin-remember"); if (admRem && admRem.checked) {
       /* حفظ دخول الأدمن: رمز آمن بس — لو الاعتماد اللي دخلنا بيه رمز أصلًا بنحفظه هو، ولو كان
@@ -5202,6 +5237,7 @@ async function applyNavSnap(target){
       if (!c || Number(c.active) !== 1) { renderGate(""); return; }
       companyCode = target.code;
       try { localStorage.setItem("inv-code", target.code); } catch(e){}
+      resetCompanyCachesS();
       S = { company: c };
       clearEntryIdentity();
       showLoader("data");
@@ -12429,11 +12465,14 @@ function canManageCollS(){ return adminMode || myRoles().indexOf("manager") >= 0
 async function loadCollDataS(){
   if (collLoadingS || !S) return;
   collLoadingS = true;
-  var cid = S.company.id;
+  var cid = S.company.id, gen = cacheGenS;
   try {
-    collAccountsS = await sbSelect("collection_accounts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var accounts = await sbSelect("collection_accounts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    if (gen !== cacheGenS) return;
+    collAccountsS = accounts;
     collMigNeededS = false;
   } catch(e) {
+    if (gen !== cacheGenS) return;
     collAccountsS = [];
     collMigNeededS = true;
   }
@@ -12699,16 +12738,20 @@ async function collToggleActiveS(id){
 async function loadShopDataS(){
   if (shopLoadingS || !S) return;
   shopLoadingS = true;
+  var cid = S.company.id, gen = cacheGenS;
   try {
-    var cid = S.company.id;
-    shopPartiesS = await sbSelect("shop_parties", { select: "*", company_id: "eq." + cid, order: "id.asc" });
-    shopDocsS = await sbSelectAll("shop_documents", { select: "*", company_id: "eq." + cid, order: "id.desc" });
-    shopLinesS = await sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, order: "id.asc" });
-    shopPaymentsS = await sbSelectAll("shop_payments", { select: "*", company_id: "eq." + cid, order: "id.desc" });
-    shopShiftsS = await sbSelectAll("shop_shifts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
-    shopExpensesS = await sbSelectAll("shop_expenses", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var parties = await sbSelect("shop_parties", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var docs = await sbSelectAll("shop_documents", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var lines = await sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var payments = await sbSelectAll("shop_payments", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var shifts = await sbSelectAll("shop_shifts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var expenses = await sbSelectAll("shop_expenses", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    if (gen !== cacheGenS) return; /* الشركة اتبدلت أثناء التحميل — النتيجة دي بتاعة الشركة اللي قبلها */
+    shopPartiesS = parties; shopDocsS = docs; shopLinesS = lines;
+    shopPaymentsS = payments; shopShiftsS = shifts; shopExpensesS = expenses;
     shopLoadedS = true; shopForCompanyS = cid; shopLoadErrS = "";
   } catch(e) {
+    if (gen !== cacheGenS) return;
     shopLoadErrS = "تعذّر تحميل بيانات المحل — غالبًا ترحيلات وضع المحل لسه متشغّلتش: شغّل ملف supabase-migration-shop.sql وبعده supabase-migration-shop-shifts.sql مرة واحدة في SQL Editor في Supabase وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
   }
   shopLoadingS = false;
@@ -13262,15 +13305,18 @@ function settingRawS(key){ return companySettingsS && companySettingsS[key] !== 
 async function loadPlusDataS(){
   if (plusLoadingS || !S || isGoldCompany()) return;
   plusLoadingS = true;
-  var cid = S.company.id;
+  var cid = S.company.id, gen = cacheGenS;
   try {
-    stockMovesS = await sbSelectAll("stock_moves", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var moves = await sbSelectAll("stock_moves", { select: "*", company_id: "eq." + cid, order: "id.asc" });
     var rows = await sbSelect("company_settings", { select: "*", company_id: "eq." + cid });
+    if (gen !== cacheGenS) return;
+    stockMovesS = moves;
     var st = rows && rows[0] ? rows[0].settings : {};
     if (typeof st === "string") { try { st = JSON.parse(st); } catch(e){ st = {}; } }
     companySettingsS = (st && typeof st === "object") ? st : {};
     plusMigNeededS = false;
   } catch(e) {
+    if (gen !== cacheGenS) return;
     stockMovesS = []; if (!companySettingsS) companySettingsS = {};
     plusMigNeededS = true;
   }
@@ -15020,6 +15066,49 @@ function cashOnHandS(){
   if (closed.length) return { value: Number(closed[closed.length - 1].counted_cash), note: "آخر كاش اتعدّ في تقفيل وردية (" + fmtD(closed[closed.length - 1].closed_at) + ")" };
   return { value: null, note: "غير معروف — مفيش وردية متققلة بعدّ كاش لسه" };
 }
+/* أصناف عندها رصيد بس مفيش تكلفة مسجلة: قيمتها في الميزانية صفر (ألماظ/تنجستن
+   من غير متوسط تكلفة ولا آخر سعر شراء، أو دهب من غير تكلفة جرام ولا سعر شراء
+   النهاردة) أو محسوبة بسعر البيع (محل: مفيش تكلفة بس فيه سعر بيع). مفيش قيمة
+   بتتخترع لهم — التحذير بيقول العدد والأسماء بس عشان الأصول متنقصش في صمت */
+function noCostItemsS(){
+  var zero = [], priceFallback = [];
+  if (isGoldCompany()) {
+    var st = goldCurrentSettings();
+    scopedItems().forEach(function(i){
+      var qty = Number(i.book_qty || 0);
+      if (qty <= 0) return;
+      var m = goldNormMaterial(i.metal_type || "ذهب");
+      if (goldIsGram(m)) {
+        var net = goldNet(i, false) || 0;
+        var costPerG = Number(i.gold_cost_per_g || 0) || goldBuyRate(m, i.karat, st);
+        if (net > 0 && !(costPerG > 0)) zero.push({ name: i.name, qty: qty });
+      } else if (!(Number(i.avg_cost || 0) > 0) && !(Number(i.cost_price || 0) > 0)) {
+        zero.push({ name: i.name, qty: qty });
+      }
+    });
+  } else {
+    scopedItems().forEach(function(i){
+      var qty = Number(i.book_qty || 0);
+      if (qty <= 0) return;
+      if (Number(i.avg_cost || 0) > 0 || Number(i.cost_price || 0) > 0) return;
+      if (Number(i.price || 0) > 0) priceFallback.push({ name: i.name, qty: qty, tag: "محسوب بسعر البيع" });
+      else zero.push({ name: i.name, qty: qty });
+    });
+  }
+  var pieces = function(list){ return list.reduce(function(sum, x){ return sum + x.qty; }, 0); };
+  return { zero: zero, priceFallback: priceFallback, zeroPieces: pieces(zero), priceFallbackPieces: pieces(priceFallback) };
+}
+function noCostWarnTextS(nc){
+  var parts = [];
+  if (nc.zero.length) parts.push("⚠️ " + num(nc.zeroPieces) + " قطعة (" + num(nc.zero.length) + " صنف) من غير تكلفة مسجلة — قيمتها مش محسوبة في المخزون، فالأصول وحقوق الملكية ناقصين بقيمتها الحقيقية.");
+  if (nc.priceFallback.length) parts.push("⚠️ " + num(nc.priceFallbackPieces) + " قطعة (" + num(nc.priceFallback.length) + " صنف) من غير تكلفة مسجلة — محسوبة في المخزون بسعر البيع مش بالتكلفة.");
+  return parts.join(" ");
+}
+function noCostNamesTextS(nc, cap){
+  var all = nc.zero.concat(nc.priceFallback);
+  var shown = all.slice(0, cap || 5).map(function(x){ return "«" + x.name + "» × " + num(x.qty); }).join("، ");
+  return shown + (all.length > (cap || 5) ? " وغيرهم " + num(all.length - (cap || 5)) + " صنف" : "");
+}
 function shopFinDataS(b){
   var days = Math.max(Math.round((b.to - b.from) / 86400000), 1);
   var invNow = shopSumS(scopedItems(), function(i){ return Number(i.book_qty || 0) * itemCostS(i).cost; });
@@ -15084,9 +15173,13 @@ function shopFinDataS(b){
     { label: "نسبة التداول", value: payNow > 0 ? num(Math.round(assetsNow / payNow * 100) / 100) : "—", meaning: "الأصول المتداولة قدّ التزامات الموردين كام مرة — فوق ١ يعني تغطية موجودة." },
     { label: "رأس المال العامل", value: money(shopRound2S(assetsNow - payNow)), meaning: "الأصول المتداولة ناقص اللي عليك للموردين — وسادة السيولة بتاعتك." }
   ];
+  var ncShop = noCostItemsS();
   return {
+    noCost: ncShop,
     balance: [
-      { label: "المخزون بالتكلفة", cur: invNow, prev: invPrev },
+      { label: "المخزون بالتكلفة", cur: invNow, prev: invPrev,
+        warn: (ncShop.zero.length || ncShop.priceFallback.length) ? noCostWarnTextS(ncShop) : "",
+        warnNames: ncShop.zero.concat(ncShop.priceFallback) },
       { label: "مديونية العملاء (آجل عندهم)", cur: recvNow, prev: recvPrev },
       { label: "كاش في الدرج", cur: cash.value, prev: null, note: cash.note },
       { label: "إجمالي الأصول المتداولة", cur: assetsNow, prev: assetsPrev, bold: true },
@@ -15190,9 +15283,13 @@ function goldFinDataS(b){
     { label: "نسبة التداول", value: liab > 0 ? num(Math.round(assets / liab * 100) / 100) : "—", meaning: "الأصول المتداولة قدّ الالتزامات كام مرة." },
     { label: "رأس المال العامل", value: money(shopRound2S(assets - liab)), meaning: "الأصول المتداولة ناقص الالتزامات — وسادة السيولة." }
   ];
+  var ncGold = noCostItemsS();
   return {
+    noCost: ncGold,
     balance: [
-      { label: "مخزون الذهب والفضة بالتكلفة — تكلفة الجرام المسجلة أو سعر شراء النهاردة (" + num(invGrams24) + " جم معادل ٢٤)", cur: invValue, prev: null },
+      { label: "مخزون الذهب والفضة بالتكلفة — تكلفة الجرام المسجلة أو سعر شراء النهاردة (" + num(invGrams24) + " جم معادل ٢٤)", cur: invValue, prev: null,
+        warn: (ncGold.zero.length || ncGold.priceFallback.length) ? noCostWarnTextS(ncGold) : "",
+        warnNames: ncGold.zero.concat(ncGold.priceFallback) },
       { label: "مديونية عملاء نقدية", cur: recvCash, prev: null },
       { label: "جرام لنا عند الأطراف (" + num(gramReceivable) + " جم معادل ٢٤ بسعر شراء النهاردة)", cur: gramRecvCash, prev: null },
       { label: "كاش في الدرج", cur: cash.value, prev: null, note: cash.note },
@@ -15217,7 +15314,11 @@ function finTableHtmlS(title, rows, b){
     '<p class="small" style="font-weight:700">قوائم تقديرية مبنية على بيانات التطبيق — مش بديل عن المحاسب.</p>' +
     '<div class="shop2-tblwrap"><table class="shop2-sheet"><thead><tr><th>البند</th><th>' + esc(b.label) + '</th><th>الفترة اللي فاتت</th><th>التغيّر</th></tr></thead><tbody>' +
     rows.map(function(r){
-      return '<tr' + (r.bold ? ' style="font-weight:800"' : "") + "><td>" + esc(r.label) + (r.note ? '<div class="small mut">' + esc(r.note) + "</div>" : "") + "</td><td>" + cell(r.cur) + "</td><td>" + cell(r.prev) + "</td><td>" +
+      return '<tr' + (r.bold ? ' style="font-weight:800"' : "") + "><td>" + esc(r.label) + (r.note ? '<div class="small mut">' + esc(r.note) + "</div>" : "") +
+        (r.warn ? '<div class="small" style="color:var(--warn);font-weight:700;margin-top:4px">' + esc(r.warn) +
+          (r.warnNames && r.warnNames.length ? '<details><summary style="cursor:pointer">أسماء الأصناف دي</summary>' +
+            r.warnNames.map(function(x){ return '<div class="small" style="font-weight:400">• ' + esc(x.name) + " — الكمية " + num(x.qty) + (x.tag ? " (" + esc(x.tag) + ")" : "") + "</div>"; }).join("") + "</details>" : "") + "</div>" : "") +
+        "</td><td>" + cell(r.cur) + "</td><td>" + cell(r.prev) + "</td><td>" +
         (r.cur == null || r.prev == null || !showM ? "—" : '<span class="small">' + kpiCompareHtmlS(r.cur, r.prev, true, false) + "</span>") + "</td></tr>";
     }).join("") + "</tbody></table></div></div>";
 }
@@ -15253,7 +15354,10 @@ function finSheetHtmlS(){
     return '<h3 style="margin:16px 0 6px">' + esc(title) + '</h3><table style="width:100%;border-collapse:collapse"><thead><tr>' +
       ["البند", b.label, "الفترة اللي فاتت"].map(function(x){ return '<th style="border-bottom:2px solid #c2410c;text-align:start;padding:6px">' + esc(x) + "</th>"; }).join("") +
       "</tr></thead><tbody>" + rows.map(function(r){
-        return '<tr' + (r.bold ? ' style="font-weight:800"' : "") + '><td style="border-bottom:1px solid #ead9c4;padding:6px">' + esc(r.label) + '</td><td style="border-bottom:1px solid #ead9c4;padding:6px">' +
+        return '<tr' + (r.bold ? ' style="font-weight:800"' : "") + '><td style="border-bottom:1px solid #ead9c4;padding:6px">' + esc(r.label) +
+          (r.warn ? '<div style="color:#b45309;font-weight:700;font-size:13px;margin-top:4px">' + esc(r.warn) +
+            (r.warnNames && r.warnNames.length ? " الأصناف: " + esc(r.warnNames.map(function(x){ return x.name + " × " + num(x.qty); }).join("، ")) + "." : "") + "</div>" : "") +
+          '</td><td style="border-bottom:1px solid #ead9c4;padding:6px">' +
           (r.cur == null ? "—" : money(r.cur)) + '</td><td style="border-bottom:1px solid #ead9c4;padding:6px">' + (r.prev == null ? "—" : money(r.prev)) + "</td></tr>";
       }).join("") + "</tbody></table>";
   };
@@ -15281,7 +15385,7 @@ function finExcelS(){
   var data = gold ? goldFinDataS(b) : shopFinDataS(b);
   var sheet = function(name, rows){
     return { name: name, headers: ["البند", b.label, "الفترة اللي فاتت"], widths: [58, 20, 20],
-      rows: rows.map(function(r){ return [r.label, r.cur == null ? "—" : r.cur, r.prev == null ? "—" : r.prev]; }), totalRow: null };
+      rows: rows.map(function(r){ return [r.label + (r.warn ? "\n" + r.warn + (r.warnNames && r.warnNames.length ? " الأصناف: " + r.warnNames.map(function(x){ return x.name + " × " + num(x.qty); }).join("، ") + "." : "") : ""), r.cur == null ? "—" : r.cur, r.prev == null ? "—" : r.prev]; }), totalRow: null };
   };
   styledWorkbookDownload([sheet("الميزانية", data.balance), sheet("قائمة الدخل", data.income), sheet("التدفقات النقدية", data.cashFlow),
     { name: "النسب", headers: ["النسبة", "القيمة", "معناها"], widths: [34, 24, 70], rows: data.ratios.map(function(r){ return [r.label, r.value, r.meaning]; }), totalRow: null }],
@@ -15320,6 +15424,11 @@ function adviceDataS(b){
     if (stockOutTop.length) {
       risks.push("أصناف بتتباع وخلصت: " + stockOutTop.slice(0, 3).map(function(x){ return "«" + x.it.name + "» (اتباع " + num(x.qty) + " في الفترة)"; }).join("، ") + " — كل يوم من غيرها مبيعات ضايعة.");
       tips.push("اطلب الأصناف اللي خلصت وبتتباع الأول قبل أي بضاعة جديدة، وحط لها حد أدنى للتنبيه من شاشة المنتجات.");
+    }
+    var ncShop = noCostItemsS();
+    if (ncShop.zero.length || ncShop.priceFallback.length) {
+      risks.push(noCostWarnTextS(ncShop) + " الأصناف: " + noCostNamesTextS(ncShop) + ".");
+      tips.push("سجّل تكلفة شراء الأصناف اللي من غير تكلفة من شاشة المنتجات أو من فاتورة شراء، عشان قيمة المخزون في الميزانية تبقى كاملة ومش ناقصة في صمت.");
     }
     var diffShifts = shopShiftsS.filter(function(x){ var t = Number(x.opened_at) || 0; return t >= b.from && t < b.to && x.closed_at && x.counted_cash != null && x.expected_cash != null && Math.abs(Number(x.counted_cash) - Number(x.expected_cash)) > 0.005; });
     if (diffShifts.length >= 2) {
@@ -15383,6 +15492,10 @@ function adviceDataS(b){
     if (gramPayable > 0 && invGrams24 < gramPayable) {
       risks.push("مكشوف بالجرام: عليك للموردين " + num(gramPayable) + " جم معادل ٢٤ ومخزونك " + num(invGrams24) + " جم بس — لو سعر الجرام طلع، سداد الفرق هيكلفك أكتر.");
       tips.push("غطّي التزام الجرام بشراء أو تسوية جزء منه، أو ارفع مصنعية البيع مؤقتًا لحد ما التغطية ترجع فوق ١.");
+    }
+    if (fin.noCost && (fin.noCost.zero.length || fin.noCost.priceFallback.length)) {
+      risks.push(noCostWarnTextS(fin.noCost) + " القطع: " + noCostNamesTextS(fin.noCost) + ".");
+      tips.push("سجّل تكلفة القطع اللي من غير تكلفة من تعديل الصنف — تكلفة الجرام للذهب والفضة، ومتوسط التكلفة أو آخر سعر شراء للألماظ والتنجستن وغيرها — عشان قيمة المخزون في الميزانية تبقى كاملة ومش ناقصة في صمت.");
     }
     var makingShare = fin.income[7].cur > 0 ? fin.income[1].cur / fin.income[7].cur : 0;
     if (fin.income[7].cur > 0 && makingShare < 0.3) {
@@ -16100,15 +16213,16 @@ function invThanksMsgS(){
 async function loadThanksSettingS(){
   if (thanksSetLoadingS || !S || !S.company) return;
   thanksSetLoadingS = true;
-  var cid = S.company.id;
+  var cid = S.company.id, gen = cacheGenS;
   try {
     var rows = await sbSelect("company_settings", { select: "*", company_id: "eq." + cid });
+    if (gen !== cacheGenS) return;
     var st = rows && rows[0] ? rows[0].settings : {};
     if (typeof st === "string") { try { st = JSON.parse(st); } catch(e){ st = {}; } }
     if (!companySettingsS) companySettingsS = (st && typeof st === "object") ? st : {};
     else if (st && typeof st === "object" && companySettingsS.thanksMessage === undefined && st.thanksMessage !== undefined)
       companySettingsS.thanksMessage = st.thanksMessage;
-  } catch(e){ if (!companySettingsS) companySettingsS = {}; }
+  } catch(e){ if (gen !== cacheGenS) return; if (!companySettingsS) companySettingsS = {}; }
   thanksSetLoadedS = true; thanksSetForS = cid; thanksSetLoadingS = false;
   if (tab === "goldmodule") render();
 }
@@ -16613,22 +16727,27 @@ function goldMoneyDiffHtml(diff){
 }
 async function loadGoldShopData(force){
   if (!S || goldLoading) return;
-  var cid = S.company.id;
+  var cid = S.company.id, gen = cacheGenS;
   if (goldForCompany !== cid){ goldLoaded = false; goldLoadErr = ""; goldReceipt = null; goldCloseDone = 0; goldLedgerParty = 0; goldRateDraft = null; goldSaveDraft = null; }
   if (goldLoaded && !force) return;
   goldLoading = true;
   try {
-    shopPartiesS = await sbSelect("shop_parties", { select: "*", company_id: "eq." + cid, order: "id.asc" });
-    shopDocsS = await sbSelectAll("shop_documents", { select: "*", company_id: "eq." + cid, order: "id.desc" });
-    shopLinesS = await sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, order: "id.asc" });
-    shopPaymentsS = await sbSelectAll("shop_payments", { select: "*", company_id: "eq." + cid, order: "id.desc" });
-    shopShiftsS = await sbSelectAll("shop_shifts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
-    shopExpensesS = await sbSelectAll("shop_expenses", { select: "*", company_id: "eq." + cid, order: "id.desc" });
-    goldRates = await sbSelectAll("gold_rates", { select: "*", company_id: "eq." + cid, order: "day.desc" });
-    goldMoves = await sbSelectAll("gold_gram_moves", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var parties = await sbSelect("shop_parties", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var docs = await sbSelectAll("shop_documents", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var lines = await sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var payments = await sbSelectAll("shop_payments", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var shifts = await sbSelectAll("shop_shifts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var expenses = await sbSelectAll("shop_expenses", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var rates = await sbSelectAll("gold_rates", { select: "*", company_id: "eq." + cid, order: "day.desc" });
+    var moves = await sbSelectAll("gold_gram_moves", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    if (gen !== cacheGenS) return; /* الشركة اتبدلت أثناء التحميل — النتيجة دي بتاعة الشركة اللي قبلها */
+    shopPartiesS = parties; shopDocsS = docs; shopLinesS = lines;
+    shopPaymentsS = payments; shopShiftsS = shifts; shopExpensesS = expenses;
+    goldRates = rates; goldMoves = moves;
     shopLoadedS = true; shopForCompanyS = cid; shopLoadErrS = "";
     goldLoaded = true; goldForCompany = cid; goldLoadErr = "";
   } catch(e) {
+    if (gen !== cacheGenS) return;
     goldLoaded = false; goldForCompany = cid;
     goldLoadErr = "تعذّر تحميل بيانات موديول الحسابات — غالبًا ترحيل محل الدهب لسه متشغّلش: شغّل ملف supabase-migration-gold-shop.sql مرة واحدة في SQL Editor في Supabase (بعد ترحيلي وضع المحل) وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
   }
