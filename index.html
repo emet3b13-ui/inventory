@@ -2297,6 +2297,46 @@ function setUiLang(l){
   else renderGate("");
 }
 function langBtnHtml(){ return '<button type="button" class="ghost" onclick="setUiLang(\'' + (langIsEn() ? "ar" : "en") + '\')" aria-label="Language / اللغة">' + (langIsEn() ? "🌐 عربي" : "🌐 English") + '</button>'; }
+/* ---------- زرارا الرجوع وتحديث التطبيق ----------
+   الرجوع: شريط علوي واضح في كل شاشة بوابة فرعية (الديمو، التسجيل، الانضمام،
+   دخول صاحب التطبيق) عشان محدش يتحبس في شاشة من غير طريق رجوع لشاشة الدخول.
+   التحديث: بيمسح كاش عامل الخدمة (Cache API بس — الجلسة والبيانات المحلية
+   زي ما هي، مفيش خروج من الحساب) وبيعّيد تحميل الصفحة برابط كسر كاش، فأي
+   نسخة جديدة منشورة تشتغل فورًا من غير انتظار. */
+function reloadAppBtnHtmlS(){
+  return '<button type="button" class="ghost" style="min-height:44px" onclick="hardReloadAppS(this)" aria-label="تحديث التطبيق لأحدث نسخة" title="بيجيب أحدث نسخة من التطبيق لو فيه تحديث نزل — من غير ما يخرّجك من حسابك">🔄 تحديث التطبيق</button>';
+}
+function gateTopBarHtmlS(backOnclick){
+  return '<div class="rowflex" style="justify-content:space-between;margin-bottom:8px">' +
+    (backOnclick ? '<button type="button" class="ghost" style="min-height:44px;font-weight:800" onclick="' + backOnclick + '" aria-label="رجوع لشاشة الدخول">⬅️ رجوع</button>' : '<span></span>') +
+    '<span class="rowflex" style="margin:0">' + reloadAppBtnHtmlS() + langBtnHtml() + '</span></div>';
+}
+function gateBackToTopS(){
+  var m = $("gate-more");
+  if (m && m.classList.contains("open")) toggleGateMore();
+  try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch(e){ window.scrollTo(0, 0); }
+  var c = $("gate-code"); if (c) setTimeout(function(){ try { c.focus({ preventScroll: true }); } catch(e){} }, 350);
+}
+async function hardReloadAppS(btn){
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ جاري التحديث…"; }
+  try {
+    if (window.caches && caches.keys) {
+      var keys = await caches.keys();
+      await Promise.all(keys.map(function(k){ return caches.delete(k); }));
+    }
+  } catch(e){}
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      var regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(function(r){ return r.update ? r.update().catch(function(){}) : null; }));
+    }
+  } catch(e){}
+  try {
+    var u = new URL(location.href);
+    u.searchParams.set("fresh", String(Date.now()));
+    location.replace(u.toString());
+  } catch(e){ location.reload(); }
+}
 
 /* ---------- أدوات عامة ---------- */
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -4113,14 +4153,14 @@ function renderGate(msg){
   var pb = $("popups"); if (pb) pb.innerHTML = "";
   var app = $("app");
   if (configMissing()){
-    app.innerHTML = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>Inventory</h1><p>جرد المخازن والأصول السنوي</p></div>' +
+    app.innerHTML = '<div class="wrap">' + gateTopBarHtmlS(null) + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>Inventory</h1><p>جرد المخازن والأصول السنوي</p></div>' +
     '<div class="card"><h2>⚙️ لسه ناقص خطوة إعداد واحدة</h2><p class="mut">ملف <b dir="ltr">supabase-config.js</b> لسه من غير مفتاح الاتصال. افتحه وحط مفتاح <b>anon public</b> من لوحة Supabase (Project Settings ← API) مكان <span dir="ltr">PASTE_YOUR_ANON_PUBLIC_KEY_HERE</span>، وبعدين حدّث الصفحة. رابط المشروع جاهز فيه: <b dir="ltr">' + esc(SB_URL || "https://sardgxeownethvkupibe.supabase.co") + '</b></p>' +
     '<p class="mut">واتأكد كمان إن ملف <b dir="ltr">supabase-schema.sql</b> اتنفذ كامل مرة واحدة في <b>SQL Editor</b> في مشروع Supabase — هو اللي بينشئ الجداول والصلاحيات وبيزرع شركة SIGMA بكودها الحالي.</p></div></div>';
     renderSupport(null);
     navSync();
     return;
   }
-  var h = '<div class="wrap"><div class="rowflex" style="justify-content:flex-end;margin-bottom:8px">' + langBtnHtml() + '</div>';
+  var h = '<div class="wrap">' + gateTopBarHtmlS(null);
   /* على الموبايل: الدخول أول حاجة — لوجو صغير وكود الشركة وزر الدخول ولينك التسجيل، والهيرو بصوره على الديسكتوب بس */
   h += '<div class="gate-mbrand"><img data-applogo src="icon-512.png" alt="Inventory" /><div><b data-appname style="font-size:22px">Inventory</b><div data-tagline class="small mut">جرد المخازن والأصول السنوي — عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel</div></div></div>';
   h += '<div class="gate-hero-zone">' + gateHeroHtml() + gateChipsHtml() + '</div>';
@@ -4151,7 +4191,7 @@ function renderGate(msg){
   /* على الموبايل باقي الأقسام في «المزيد» مقفول — وعلى الديسكتوب ظاهرة على طول */
   h += '<button type="button" class="ghost gate-more-btn" id="gate-more-btn" onclick="toggleGateMore()" aria-expanded="false">المزيد ▾ — تسجيل شركة جديدة · لوحة صاحب التطبيق · تعليمات الاستخدام</button>';
   h += '<div class="gate-more" id="gate-more">';
-  h += '<div class="card"><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٣٠ يوم (وأول ١٠ شركات مسجلة بياخدوا العرض التأسيسي: ١٨٠ يوم مجانًا)، ويتولد لها كود دخول خاص بيها — وبعد التسجيل بتستنى تفعيل صاحب التطبيق قبل ما فريقها يقدر يدخل. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، واللي بعدهم بيتحط في قائمة انتظار للأسبوع اللي بعده.</p>' +
+  h += '<div class="card"><div class="rowflex" style="justify-content:space-between;margin-bottom:6px"><button type="button" class="ghost" style="min-height:44px;font-weight:800" onclick="gateBackToTopS()" aria-label="رجوع لشاشة الدخول">⬅️ رجوع</button>' + reloadAppBtnHtmlS() + '</div><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٣٠ يوم (وأول ١٠ شركات مسجلة بياخدوا العرض التأسيسي: ١٨٠ يوم مجانًا)، ويتولد لها كود دخول خاص بيها — وبعد التسجيل بتستنى تفعيل صاحب التطبيق قبل ما فريقها يقدر يدخل. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، واللي بعدهم بيتحط في قائمة انتظار للأسبوع اللي بعده.</p>' +
     '<p id="reg-founders" class="small" style="display:none;background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:10px;padding:7px 10px;margin:0 0 10px"></p>' +
     '<label class="lbl" for="reg-name">اسم الشركة</label><input id="reg-name" class="inp" maxlength="80" />' +
     '<label class="lbl" for="reg-phone">رقم الموبايل / واتساب</label><input id="reg-phone" class="inp" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="01xxxxxxxxx" />' +
@@ -4384,9 +4424,9 @@ var DEMO_TYPE_DESCS = { company: "جرّد مصنع أو شركة — مكوّن
 function demoTypeName(bt){ return DEMO_TYPE_NAMES[bt] || DEMO_TYPE_NAMES.company; }
 function renderDemoPicker(){
   screenName = "demopicker";
-  var h = '<div class="wrap"><div class="rowflex" style="justify-content:flex-end;margin-bottom:8px">' + langBtnHtml() + '</div><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>🧪 جرّب التطبيق حسب نشاطك</h1><p>اختار نشاطك — هيتفتح ديمو جاهز ببيانات مناسبة للنشاط ده، وتدخل بحساب «منى خالد» على طول من غير تسجيل ولا PIN</p></div><div class="grid g2">' +
+  var h = '<div class="wrap">' + gateTopBarHtmlS("renderGate('')") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>🧪 جرّب التطبيق حسب نشاطك</h1><p>اختار نشاطك — هيتفتح ديمو جاهز ببيانات مناسبة للنشاط ده، وتدخل بحساب «منى خالد» على طول من غير تسجيل ولا PIN</p></div><div class="grid g2">' +
     BUSINESS_TYPES.map(function(t){ return '<button type="button" class="card" style="text-align:right;cursor:pointer;font-family:inherit" onclick="enterDemo(\'' + t[0] + '\')"><b style="font-size:17px">' + esc(t[1]) + '</b><div class="small mut" style="margin-top:4px">' + esc(DEMO_TYPE_DESCS[t[0]] || "") + '</div></button>'; }).join("") +
-    '</div><div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ رجوع لشاشة الدخول</button></div></div>';
+    '</div></div>';
   $("app").innerHTML = h;
   renderSupport(null);
   navSync();
@@ -5220,7 +5260,7 @@ function joinWaitingHtml(pj){
 function renderPicker(msg){
   screenName = "picker";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
-  var h = '<div class="wrap">' + demoBannerHtml() + '<div class="rowflex" style="justify-content:flex-end;margin-bottom:8px">' + langBtnHtml() + '</div><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
+  var h = '<div class="wrap">' + demoBannerHtml() + gateTopBarHtmlS("exitCompany()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
   if (justReg && S.company.code === justReg){
     h += '<div class="card" style="border-color:var(--ok);text-align:center"><h2 style="margin-top:0">🎉 اتسجلت شركتك بنجاح</h2><p class="mut">ده كود دخول شركتك — احفظه وشاركه مع فريقك (أو انسخه من هنا). أي حد معاه الكود يقدر يطلب الانضمام، والدخول الفعلي باسم وبرقم سري (PIN) وبموافقة المشرف.</p><p style="font-size:30px;font-weight:900;letter-spacing:2px;margin:8px 0" dir="ltr">' + esc(S.company.code) + '</p><div class="rowflex" style="justify-content:center"><button type="button" class="btn" onclick="copyCode()">📋 نسخ الكود</button><span id="copy-msg" class="small" style="color:var(--ok);font-weight:700"></span></div><p class="small mut" style="margin-top:10px">حمولة باركود الشركة (للطباعة والمسح من نسخة Hatch): <b dir="ltr">INVENTORY://company/' + esc(S.company.code) + '</b></p></div>';
     h += appLinkButtonsHtml(S.company.code, false);
@@ -6571,7 +6611,8 @@ function render(){
       (notifs.length ? notifs.map(function(n){ return '<button type="button" class="nitem" onclick="notifClick(\'' + n.id + '\',\'' + jsq(n.act || "") + '\')">' + (readNotifs[n.id] ? "" : "🔵 ") + n.icon + " " + esc(n.text) + (n.at ? '<span class="small mut" style="display:block">' + fmtDT(n.at) + '</span>' : "") + '</button>' + (n.code ? '<button type="button" class="ghost" style="margin:0 10px 8px" onclick="copyNoticeCode(\'' + n.code + '\')">📋 نسخ الكود: <b dir="ltr">' + esc(n.code) + "</b></button>" : ""); }).join("") : '<p class="mut small" style="padding:8px">مفيش إشعارات دلوقتي</p>') + '</span>' : "") +
     '</span>' +
     themeBtnHtml("hidesm") +
-    '<button type="button" class="ghost hidesm" onclick="refresh()" aria-label="تحديث البيانات">🔄 تحديث</button>' +
+    '<button type="button" class="ghost hidesm" onclick="refresh()" aria-label="تحديث البيانات">🔄 تحديث البيانات</button>' +
+    '<button type="button" class="ghost" style="min-height:44px" onclick="hardReloadAppS(this)" aria-label="تحديث التطبيق لأحدث نسخة" title="بيجيب أحدث نسخة من التطبيق لو فيه تحديث نزل — من غير ما يخرّجك من حسابك">🔄 تحديث التطبيق</button>' +
     '<img class="logo hidesm" src="icon-512.png" alt="Inventory" style="margin-inline-start:4px" />' +
     '</div>' +
     /* قائمة الموبايل (☰): التبويبات عموديًا + بيانات المستخدم واللغة والصلاة/الطقس وحالة المزامنة — على الموبايل بس، والديسكتوب له شريط التبويبات وكارت المستخدم تحت */
@@ -6583,6 +6624,7 @@ function render(){
       (queue.length ? '<span class="chip warn">⏳ ' + num(queue.length) + ' عدّ بانتظار المزامنة</span>' + (onlineNow ? '<button type="button" class="ghost" onclick="flushQueue()">🔄 مزامنة الآن</button>' : '<span class="chip danger">🔴 غير متصل</span>') : (!onlineNow ? '<span class="chip danger">🔴 غير متصل — العدّ يتحفظ على الجهاز</span>' : "")) +
       themeBtnHtml("") +
       '<button type="button" class="ghost" onclick="refresh()">🔄 تحديث البيانات</button>' +
+      reloadAppBtnHtmlS() +
       (hasPerm("pause") && !S.paused ? '<button type="button" class="ghost" onclick="pausePrompt()">⏸️ إيقاف الجرد (صلاة)</button>' : "") +
       '<button type="button" class="ghost" onclick="switchUser()">تبديل المستخدم</button>' +
       '<button type="button" class="danger-btn" onclick="exitCompany()">خروج</button></div>' +
@@ -13195,6 +13237,7 @@ var SET_DEFS_S = [
   { section: "👥 العملاء", key: "creditLimitEnabled", label: "حد ائتمان للعميل ومنع تجاوزه", desc: "البيع الآجل بيترفض لو هيعدّي حد ائتمان العميل.", type: "toggle", def: false },
   { section: "👥 العملاء", key: "whatsappReminder", label: "تذكير واتساب للمتأخر", desc: "تمييز العميل المتأخر وإتاحة تذكيره بواتساب.", type: "toggle", def: true },
   { section: "👥 العملاء", key: "reminderDays", label: "المتأخر بعد كام يوم", desc: "عدد الأيام بعد أقدم فاتورة آجلة (أو تاريخ استحقاقها) عشان يبقى متأخر.", type: "number", def: 7 },
+  { section: "👥 العملاء", key: "thanksMessage", label: "رسالة شكر للعميل", desc: "الرسالة اللي بتتبعت مع صورة الفاتورة الورقية على واتساب العميل. اكتب {اسم المحل} وهيتبدل باسم المحل تلقائيًا — وسيبها فاضية عشان الرسالة الافتراضية تشتغل.", type: "text", def: "" },
   { section: "🕗 التشغيل", key: "requireDailyClose", label: "تقفيل يومي إجباري قبل أول بيع في اليوم", desc: "لو وردية امبارح لسه مفتوحة، البيع بيقف لحد ما تتقفل.", type: "toggle", def: false },
   { section: "🕗 التشغيل", key: "invoiceApproval", label: "اعتماد فاتورة فوق مبلغ معيّن", desc: "الفاتورة اللي تعدّي المبلغ ده محتاجة مدير يعتمدها بنفسه.", type: "toggle", def: false },
   { section: "🕗 التشغيل", key: "approvalAmount", label: "مبلغ الاعتماد (ج)", desc: "الحد اللي فوقه الفاتورة محتاجة اعتماد مدير.", type: "number", def: 0 },
@@ -14130,7 +14173,7 @@ function partyStatementHtmlS(p){
     var editable = mv.doc && (Date.now() - mv.at) <= Math.max(Number(settingS("editWindowHours")) || 0, 0) * 3600000;
     return "<tr><td>" + esc(fmtD(mv.at)) + "</td><td>" + esc(mv.label) + (mv.doc && mv.doc.due_date ? '<div class="small mut">استحقاق: ' + esc(mv.doc.due_date) + "</div>" : "") + "</td>" +
       (showM ? "<td>" + money(mv.total) + "</td><td>" + (mv.delta >= 0 ? money(mv.delta) : "−" + money(-mv.delta)) + "</td><td><b>" + money(mv.balance) + "</b></td>" : "") +
-      "<td>" + (editable ? '<button type="button" class="ghost" onclick="docEditPromptS(' + mv.doc.id + ')" aria-label="تعديل ملحوظة الفاتورة">✏️</button>' : "") + "</td></tr>";
+      "<td>" + (mv.doc ? invPhotoBtnHtmlS(mv.doc, true) : "") + (editable ? '<button type="button" class="ghost" style="min-height:44px" onclick="docEditPromptS(' + mv.doc.id + ')" aria-label="تعديل ملحوظة الفاتورة">✏️</button>' : "") + "</td></tr>";
   }).join("");
   h += '<tr><td>—</td><td><b>رصيد ختامي للفترة</b></td>' + (showM ? "<td>—</td><td>—</td><td><b>" + money(st.closing) + "</b></td>" : "") + "<td></td></tr>";
   h += "</tbody></table></div>";
@@ -14171,6 +14214,7 @@ function docEditPromptS(docId){
     '<label class="lbl" for="de-note">ملحوظة الفاتورة</label><input id="de-note" class="inp" maxlength="200" value="' + esc(d.note || "") + '" />' +
     '<label class="lbl" for="de-due">تاريخ استحقاق الآجل</label><input id="de-due" type="date" class="inp" value="' + esc(d.due_date || "") + '" />' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="docEditSaveS(' + docId + ')">💾 حفظ</button>' +
+    invPhotoBtnHtmlS(d) +
     '<button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 async function docEditSaveS(docId){
@@ -14920,7 +14964,7 @@ function settingsHtmlS(){
     var v = settingS(d.key);
     var defLabel = d.type === "toggle" ? (d.def ? "الافتراضي: مفتوح" : "الافتراضي: مقفول")
       : d.type === "select" ? "الافتراضي: " + ((d.options.find(function(o){ return o[0] === String(d.def); }) || [])[1] || d.def)
-      : d.type === "text" ? "الافتراضي: فاضي" : "الافتراضي: " + num(d.def);
+      : d.type === "text" ? (d.key === "thanksMessage" ? "الافتراضي: " + invThanksDefaultS() : "الافتراضي: فاضي") : "الافتراضي: " + num(d.def);
     h += '<div class="set-row"><div class="set-txt"><b>' + esc(d.label) + '</b><span>' + esc(d.desc) + '</span><div class="set-def">' + esc(defLabel) + "</div></div>";
     if (d.type === "toggle") {
       h += '<button type="button" class="set-switch' + (v ? " on" : "") + '" ' + (canEdit ? "" : "disabled") +
@@ -14929,6 +14973,8 @@ function settingsHtmlS(){
     } else if (d.type === "select") {
       h += '<select class="inp" ' + (canEdit ? "" : "disabled") + ' onchange="setValueS(\'' + d.key + '\',this.value)" aria-label="' + esc(d.label) + '">' +
         d.options.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (String(v) === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>";
+    } else if (d.type === "text" && d.key === "thanksMessage") {
+      h += '<textarea class="inp" style="flex:1;min-width:220px" rows="2" maxlength="300" ' + (canEdit ? "" : "disabled") + ' onchange="setValueS(\'' + d.key + '\',this.value)" aria-label="' + esc(d.label) + '" placeholder="' + esc(invThanksDefaultS()) + '">' + esc(v) + '</textarea>';
     } else if (d.type === "text") {
       h += '<input class="inp" style="max-width:220px" maxlength="160" ' + (canEdit ? "" : "disabled") + ' value="' + esc(v) + '" onchange="setValueS(\'' + d.key + '\',this.value)" aria-label="' + esc(d.label) + '" placeholder="فاضي" />';
     } else {
@@ -16010,6 +16056,7 @@ function shopReceiptHtmlS(d){
     '<button type="button" class="ghost" onclick="shopPrintReceiptS(' + d.id + ',\'80mm\')">🖨 حراري 80mm</button>' +
     '<button type="button" class="ghost" onclick="shopPrintReceiptS(' + d.id + ',\'A5\')">🖨 A5</button>' +
     '<button type="button" class="ghost" onclick="shopReceiptPdfS(' + d.id + ')">حفظ PDF</button>' +
+    invPhotoBtnHtmlS(d) +
     '<button type="button" class="ghost" onclick="shopReceiptS=null;shopChangeS=null;render()">إغلاق</button></div></div>';
 }
 function shopPrintReceiptS(docId, size){
@@ -16025,6 +16072,246 @@ async function shopReceiptPdfS(docId){
   if (!d) return;
   try { await pdfFromHtmlS(receiptSheetHtmlS(d, 560), "إيصال-" + d.number + "-" + todayCairo() + ".pdf"); setMsg(okMsg("✅ اتحفظ الإيصال PDF")); }
   catch(e) { setMsg(errMsg(e)); }
+}
+/* ---------- 📷 تصوير الفاتورة الورقية وإرسالها للعميل ----------
+   من إيصال البيع (محل ودهب) ومن كشف حساب العميل: الكاشير بيصوّر الفاتورة
+   الورقية، الصورة بتتحفظ على المستند نفسه (shop_documents.photo_key في حاوية
+   photos — نفس نمط صورة فاتورة المورد) عشان تتبعت تاني في أي وقت، وبتتبعت
+   للعميل على واتساب مع رسالة شكر شيك (قابلة للتعديل من الإعدادات).
+   الإرسال: مشاركة النظام (Web Share) بالملف نفسه لو متاحة فالصورة بتوصل
+   مرفقة فعلًا، ولو مش متاحة بننزّل الصورة ونفتح wa.me على رقم العميل
+   بالرسالة ونقول للمستخدم بصراحة يرفق الصورة المحفوظة بنفسه — عمرنا ما
+   بنقول إنها اترفقت وهي ما اترفقتش. */
+var invPhotoS = null;
+var thanksSetLoadedS = false, thanksSetLoadingS = false, thanksSetForS = 0;
+function invThanksDefaultS(){
+  return "شكرًا لشرائك من " + (S && S.company ? S.company.name : "محلنا") + " 🌟 دي صورة فاتورتك، نتمنى نشوفك تاني قريب";
+}
+function invThanksMsgS(){
+  var custom = "";
+  try { custom = String(settingS("thanksMessage") || "").trim(); } catch(e){}
+  if (!custom) return invThanksDefaultS();
+  return custom.split("{اسم المحل}").join(S && S.company ? S.company.name : "")
+    .split("{shop}").join(S && S.company ? S.company.name : "");
+}
+/* إعدادات الشركة لمحلات الدهب: شاشة الإعدادات مش بتظهر للدهب وloadPlusDataS
+   بتتخطاه، فبنقرأ company_settings لوحدها عشان رسالة الشكر المخصصة تشتغل
+   في الدهب زي المحل بالظبط — متسامحة قبل الترحيل (الافتراضية بتشتغل) */
+async function loadThanksSettingS(){
+  if (thanksSetLoadingS || !S || !S.company) return;
+  thanksSetLoadingS = true;
+  var cid = S.company.id;
+  try {
+    var rows = await sbSelect("company_settings", { select: "*", company_id: "eq." + cid });
+    var st = rows && rows[0] ? rows[0].settings : {};
+    if (typeof st === "string") { try { st = JSON.parse(st); } catch(e){ st = {}; } }
+    if (!companySettingsS) companySettingsS = (st && typeof st === "object") ? st : {};
+    else if (st && typeof st === "object" && companySettingsS.thanksMessage === undefined && st.thanksMessage !== undefined)
+      companySettingsS.thanksMessage = st.thanksMessage;
+  } catch(e){ if (!companySettingsS) companySettingsS = {}; }
+  thanksSetLoadedS = true; thanksSetForS = cid; thanksSetLoadingS = false;
+  if (tab === "goldmodule") render();
+}
+function ensureThanksSettingS(){
+  if (!S || !S.company) return;
+  if (thanksSetForS !== S.company.id && thanksSetLoadedS) { thanksSetLoadedS = false; }
+  if (!thanksSetLoadedS && !thanksSetLoadingS) loadThanksSettingS();
+}
+/* كارت رسالة الشكر في موديول الدهب (نفس حقل الإعدادات ونفس التخزين) */
+function thanksSettingCardHtmlS(){
+  ensureThanksSettingS();
+  var canEdit = canEditSettingsS();
+  var v = "";
+  try { v = String(settingS("thanksMessage") || ""); } catch(e){}
+  return '<div class="card"><h3 style="margin-top:0">💌 رسالة شكر للعميل</h3>' +
+    '<p class="small mut">الرسالة اللي بتتبعت مع صورة الفاتورة الورقية على واتساب العميل من إيصال البيع. اكتب {اسم المحل} وهيتبدل باسم المحل تلقائيًا — وسيبها فاضية عشان الافتراضية تشتغل: «' + esc(invThanksDefaultS()) + '»</p>' +
+    '<label class="lbl" for="gold-thanks-msg">رسالة شكر للعميل</label>' +
+    '<textarea id="gold-thanks-msg" class="inp" rows="2" maxlength="300" ' + (canEdit ? "" : "disabled") +
+    ' placeholder="' + esc(invThanksDefaultS()) + '" aria-label="رسالة شكر للعميل">' + esc(v) + '</textarea>' +
+    (canEdit ? '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn gold-touch" onclick="saveThanksMsgS()">💾 حفظ الرسالة</button></div>'
+      : '<p class="small mut">دورك بيتابع بس — التعديل للمدير.</p>') + '</div>';
+}
+async function saveThanksMsgS(){
+  await saveSettingsS({ thanksMessage: val("gold-thanks-msg").trim() });
+  render();
+}
+/* تطبيع رقم موبايل مصري لصيغة wa.me — نفس منطق تذكير الواتساب، وبيقبل
+   الأرقام العربية المشرقية وبادئة 0020 و+20 */
+function invWaIntlS(phone){
+  var d = String(phone || "")
+    .replace(/[٠-٩]/g, function(c){ return String("٠١٢٣٤٥٦٧٨٩".indexOf(c)); })
+    .replace(/[۰-۹]/g, function(c){ return String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)); })
+    .replace(/\D/g, "");
+  if (d.indexOf("0020") === 0) d = d.slice(2);
+  if (d.length === 11 && d.indexOf("01") === 0) return "2" + d;
+  if (d.length === 10 && d.indexOf("1") === 0) return "20" + d;
+  if (d.indexOf("20") === 0 && d.length === 12) return d;
+  return "";
+}
+function invPhotoDocS(docId){
+  for (var i = 0; i < shopDocsS.length; i++) if (Number(shopDocsS[i].id) === Number(docId)) return shopDocsS[i];
+  if (typeof goldReceipt !== "undefined" && goldReceipt && goldReceipt.doc && Number(goldReceipt.doc.id) === Number(docId)) return goldReceipt.doc;
+  if (typeof shopReceiptS !== "undefined" && shopReceiptS && Number(shopReceiptS.id) === Number(docId)) return shopReceiptS;
+  return null;
+}
+function invPhotoStoredUrlS(d){
+  if (!d) return "";
+  if (d.photo_key) return pubUrl("photos", d.photo_key) || "";
+  return d.photo_url || "";
+}
+function invPhotoBtnHtmlS(d, small, extraClass){
+  if (!d || (d.kind !== "sale" && d.kind !== "return")) return "";
+  var stored = !!(d.photo_key || d.photo_url);
+  if (small)
+    return '<button type="button" class="ghost" style="min-height:44px" onclick="openInvPhotoS(' + d.id + ')" aria-label="📷 صوّر الفاتورة وابعتها للعميل" title="📷 صوّر الفاتورة وابعتها للعميل' + (stored ? " — فيه صورة محفوظة على الفاتورة" : "") + '">📷' + (stored ? " ✓" : "") + '</button>';
+  return '<button type="button" class="ghost ' + (extraClass || "") + '" style="min-height:44px" onclick="openInvPhotoS(' + d.id + ')">📷 صوّر الفاتورة وابعتها للعميل</button>' +
+    (stored ? '<span class="chip ok">فيه صورة محفوظة على الفاتورة ✓</span>' : "");
+}
+function invPhotoNoteS(html, kind){
+  var n = $("invph-note"); if (!n) return;
+  n.innerHTML = html ? '<div class="' + (kind === "err" ? "err" : kind === "warn" ? "warnmsg" : "okmsg") + '" style="margin-top:10px">' + html + '</div>' : "";
+}
+function invPhotoPreviewHtmlS(){
+  if (!invPhotoS) return "";
+  var url = invPhotoS.url || invPhotoS.storedUrl || "";
+  if (!url) return '<p class="small mut" style="text-align:center;margin:8px 0">لسه مفيش صورة — صوّر الفاتورة الورقية من الزرار اللي تحت.</p>';
+  return '<div style="text-align:center"><img src="' + esc(url) + '" alt="صورة الفاتورة الورقية" style="max-width:100%;max-height:320px;object-fit:contain;border-radius:12px;border:1px solid var(--border)" /></div>' +
+    (invPhotoS.stored ? '<p class="small" style="text-align:center;color:var(--ok);font-weight:700;margin:6px 0 0">الصورة محفوظة على الفاتورة ✓ — تقدر تبعتها تاني في أي وقت</p>' : "");
+}
+function openInvPhotoS(docId){
+  var d = invPhotoDocS(docId);
+  if (!d) { setMsg(errMsg(new Error("الفاتورة دي مش موجودة في البيانات المحمّلة — حدّث الصفحة وجرّب تاني"))); return; }
+  ensureThanksSettingS();
+  var party = d.party_id ? shopPartyByIdS(d.party_id) : null;
+  var storedUrl = invPhotoStoredUrlS(d);
+  invPhotoS = { docId: d.id, file: null, url: "", storedUrl: storedUrl, stored: !!storedUrl, busy: false };
+  openModal('<h3 style="margin-top:0">📷 صورة الفاتورة الورقية — فاتورة رقم ' + num(d.number) + '</h3>' +
+    '<p class="small mut">صوّر الفاتورة الورقية وابعتها للعميل على واتساب مع رسالة شكر. الصورة بتتحفظ على الفاتورة نفسها عشان تقدر تبعتها تاني بعدين.</p>' +
+    '<div id="invph-preview">' + invPhotoPreviewHtmlS() + '</div>' +
+    '<label class="lbl" for="invph-file">' + (storedUrl ? "تصوير صورة جديدة بدل المحفوظة" : "تصوير الفاتورة") + '</label>' +
+    '<input id="invph-file" type="file" accept="image/*" capture="environment" class="inp" style="min-height:44px" onchange="invPhotoPickS(this)" aria-label="تصوير الفاتورة الورقية" />' +
+    '<label class="lbl" for="invph-phone">رقم موبايل العميل (واتساب)</label>' +
+    '<input id="invph-phone" class="inp" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="25" style="min-height:44px;text-align:center;font-weight:700" value="' + esc(party && party.phone ? party.phone : "") + '" placeholder="01xxxxxxxxx" aria-label="رقم موبايل العميل" />' +
+    (party ? '<p class="small mut" style="margin:4px 0 0">العميل: ' + esc(party.name) + (party.phone ? " — الرقم متعبّي من بطاقته وتقدر تعدّله" : " — ملوش رقم محفوظ، اكتبه هنا وهيتحفظ على بطاقته") + '</p>' : '<p class="small mut" style="margin:4px 0 0">الفاتورة دي من غير عميل مسجل — اكتب رقم العميل هنا.</p>') +
+    '<label class="lbl" for="invph-msg">رسالة الشكر</label>' +
+    '<textarea id="invph-msg" class="inp" rows="2" maxlength="300" aria-label="رسالة الشكر">' + esc(invThanksMsgS()) + '</textarea>' +
+    '<div id="invph-note"></div>' +
+    '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" id="invph-send" style="min-height:44px;flex:1" onclick="invPhotoSendS()">📲 ابعت الصورة للعميل</button>' +
+    '<button type="button" class="ghost" style="min-height:44px" onclick="closeModal()">إغلاق</button></div>');
+  /* مفيش صورة محفوظة: افتح الكاميرا على طول من نفس الدوسة */
+  if (!storedUrl) {
+    var inp = $("invph-file");
+    if (inp) { try { inp.click(); } catch(e){} }
+  }
+}
+async function invPhotoPickS(input){
+  var f = input && input.files ? input.files[0] : null;
+  if (!f || !invPhotoS) return;
+  if (f.type && f.type.indexOf("image/") !== 0) { invPhotoNoteS("الملف ده مش صورة — صوّر الفاتورة أو اختار صورة من المعرض.", "err"); return; }
+  if (invPhotoS.url) { try { URL.revokeObjectURL(invPhotoS.url); } catch(e){} }
+  invPhotoS.file = f;
+  invPhotoS.url = URL.createObjectURL(f);
+  invPhotoS.stored = false;
+  var pv = $("invph-preview"); if (pv) pv.innerHTML = invPhotoPreviewHtmlS();
+  invPhotoNoteS("⏳ بنحفظ الصورة على الفاتورة…", "warn");
+  var okStored = await invPhotoStoreS(f);
+  if (pv) pv.innerHTML = invPhotoPreviewHtmlS();
+  if (okStored) invPhotoNoteS("✅ اتحفظت الصورة على الفاتورة — دلوقتي ابعتها للعميل من الزرار اللي تحت.", "ok");
+  else invPhotoNoteS("⚠️ الصورة جاهزة للإرسال دلوقتي، بس معرفناش نحفظها على الفاتورة (اتأكد من النت) — لو عايز تبعتها تاني بعدين هتحتاج تصوّرها من جديد.", "warn");
+}
+/* حفظ الصورة على المستند: حاوية photos + photo_key، نفس نمط فاتورة المورد */
+async function invPhotoStoreS(file){
+  if (!invPhotoS) return false;
+  var d = invPhotoDocS(invPhotoS.docId);
+  if (!d) return false;
+  try {
+    var ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    var key = S.company.id + "/invoice-photos/" + d.id + "-" + Date.now() + "." + ext;
+    await sbUpload("photos", key, file);
+    await sbUpdate("shop_documents", { id: "eq." + d.id, company_id: "eq." + S.company.id }, { photo_key: key });
+    d.photo_key = key;
+    shopDocsS.forEach(function(x){ if (Number(x.id) === Number(d.id)) x.photo_key = key; });
+    if (typeof goldReceipt !== "undefined" && goldReceipt && goldReceipt.doc && Number(goldReceipt.doc.id) === Number(d.id)) goldReceipt.doc.photo_key = key;
+    if (typeof shopReceiptS !== "undefined" && shopReceiptS && Number(shopReceiptS.id) === Number(d.id)) shopReceiptS.photo_key = key;
+    invPhotoS.stored = true;
+    invPhotoS.storedUrl = pubUrl("photos", key) || invPhotoS.storedUrl;
+    try { await logAudit("تصوير فاتورة ورقية — إرسال للعميل", "فاتورة رقم " + d.number + " — اتحفظت صورتها على المستند — بواسطة " + (me ? me.name : "")); } catch(e){}
+    return true;
+  } catch(e){ return false; }
+}
+/* جلب الصورة المحفوظة كملف عشان تتبعت تاني بالمشاركة أو التنزيل */
+async function invPhotoFetchStoredS(){
+  if (!invPhotoS || !invPhotoS.storedUrl) return null;
+  try {
+    var res = await fetch(invPhotoS.storedUrl);
+    if (!res.ok) return null;
+    var blob = await res.blob();
+    var type = blob.type && blob.type.indexOf("image/") === 0 ? blob.type : "image/jpeg";
+    var ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+    return new File([blob], "فاتورة-" + (invPhotoDocS(invPhotoS.docId) || {}).number + "." + ext, { type: type });
+  } catch(e){ return null; }
+}
+async function invPhotoSendS(){
+  if (!invPhotoS || invPhotoS.busy) return;
+  var d = invPhotoDocS(invPhotoS.docId);
+  var phoneRaw = val("invph-phone");
+  var intl = invWaIntlS(phoneRaw);
+  if (!intl) { invPhotoNoteS("اكتب رقم موبايل مصري صحيح للعميل الأول (زي 01xxxxxxxxx) عشان نفتح واتساب عليه.", "err"); var ph = $("invph-phone"); if (ph) ph.focus(); return; }
+  var msg = val("invph-msg").trim() || invThanksMsgS();
+  invPhotoS.busy = true;
+  var sendBtn = $("invph-send"); if (sendBtn) sendBtn.disabled = true;
+  try {
+    var file = invPhotoS.file;
+    if (!file && invPhotoS.storedUrl) file = await invPhotoFetchStoredS();
+    if (!file) {
+      invPhotoNoteS(invPhotoS.storedUrl
+        ? "معرفناش نجيب الصورة المحفوظة دلوقتي (اتأكد من النت) — صوّر الفاتورة من جديد أو جرّب تاني."
+        : "صوّر الفاتورة الورقية الأول من خانة التصوير اللي فوق، وبعدين ابعتها.", "err");
+      return;
+    }
+    /* حفظ رقم العميل على بطاقته لو مكانش محفوظ */
+    if (d && d.party_id) {
+      var party = shopPartyByIdS(d.party_id);
+      if (party && !String(party.phone || "").trim()) {
+        try {
+          await sbUpdate("shop_parties", { id: "eq." + party.id, company_id: "eq." + S.company.id }, { phone: phoneRaw.trim() });
+          party.phone = phoneRaw.trim();
+        } catch(e){}
+      }
+    }
+    var shared = false, cancelled = false;
+    if (navigator.share && navigator.canShare) {
+      var shareData = { files: [file], text: msg, title: "صورة الفاتورة" };
+      var can = false;
+      try { can = navigator.canShare(shareData); } catch(e){ can = false; }
+      if (can) {
+        try { await navigator.share(shareData); shared = true; }
+        catch(e){ if (e && e.name === "AbortError") cancelled = true; }
+      }
+    }
+    if (shared) {
+      invPhotoNoteS("✅ اتفتحت قائمة المشاركة والصورة مرفقة مع رسالة الشكر — اختار واتساب ثم العميل صاحب الرقم <b dir=\"ltr\">" + esc(phoneRaw.trim()) + "</b> وابعت.", "ok");
+      return;
+    }
+    if (cancelled) {
+      invPhotoNoteS("اتلغت المشاركة — الصورة محفوظة على الفاتورة، دوس «ابعت الصورة للعميل» تاني وقت ما تحب.", "warn");
+      return;
+    }
+    /* بديل صريح: واتساب من المتصفح مبيسمحش نرفق صورة تلقائيًا، فننزّلها
+       ونفتح المحادثة بالرسالة والمستخدم يرفق الصورة المحفوظة بنفسه */
+    try {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(file);
+      a.download = file.name || "فاتورة.jpg";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ try { URL.revokeObjectURL(a.href); } catch(e){} }, 4000);
+    } catch(e){}
+    window.open("https://wa.me/" + intl + "?text=" + encodeURIComponent(msg), "_blank");
+    invPhotoNoteS("📥 نزّلنا صورة الفاتورة على جهازك وفتحنا واتساب على رقم العميل بالرسالة جاهزة — <b>ارفق الصورة اللي اتنزّلت بنفسك قبل ما تبعت</b>، لأن واتساب من المتصفح مبيسمحش نرفقها تلقائيًا.", "warn");
+  } finally {
+    invPhotoS.busy = false;
+    var b2 = $("invph-send"); if (b2) b2.disabled = false;
+  }
 }
 function shopDailySummaryWaS(){
   var b = shopTodayBoundsS();
@@ -16388,6 +16675,7 @@ function goldHubHtml(){
   h += cards ? '<div class="gold-hub-grid">' + cards + '</div>'
     : '<div class="card"><p class="mut">دورك الحالي مالوش صلاحية لأي شاشة في موديول الحسابات. اطلب من صاحب المحل يراجع صلاحيات دورك.</p></div>';
   h += collAccountsHtmlS();
+  h += thanksSettingCardHtmlS();
   return h;
 }
 function goldModuleHtml(){
@@ -16838,6 +17126,7 @@ function goldReceiptHtml(){
     (collDocTextS(r.doc) ? ' · 🏦 ' + esc(collDocTextS(r.doc)) : "") + '</p>' +
     '<div class="gold-breakdown">' + goldSaleBreakdownHtml(c, r.material, r.taxableBase) + '</div>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="goldPrintReceipt()">🖨️ طباعة الإيصال</button>' +
+    invPhotoBtnHtmlS(r.doc, false, "gold-touch") +
     '<button type="button" class="ghost gold-touch" onclick="goldReceipt=null;render()">بيع جديد</button></div></div>';
 }
 function goldPrintReceipt(){
@@ -19246,7 +19535,7 @@ async function renderOwnerGate(){
   screenName = "ownergate";
   if (configMissing()){ renderGate(""); return; }
   var app = $("app");
-  app.innerHTML = '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>إدارة كل الشركات والإعلانات والدعم ونسخة النشر</p></div><div id="flash"></div><div class="card" id="owner-gate-body"><p class="mut">جارٍ التحقق من كلمة السر…</p></div><div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ رجوع لشاشة الدخول</button></div></div>';
+  app.innerHTML = '<div class="wrap">' + gateTopBarHtmlS("renderGate('')") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>إدارة كل الشركات والإعلانات والدعم ونسخة النشر</p></div><div id="flash"></div><div class="card" id="owner-gate-body"><p class="mut">جارٍ التحقق من كلمة السر…</p></div></div>';
   renderSupport(null);
   navSync();
   try {
@@ -19377,7 +19666,7 @@ async function ownerFetchAll(){
   return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6], plans: t[7] || [], discounts: t[8] || [], invoices: t[9] || [], divisions: t[10] || [], customRoles: t[11] || [], installs: installs };
 }
 function ownerShellHtml(){
-  return '<div class="wrap"><div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق <span id="owner-notif-badge"></span></h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
+  return '<div class="wrap">' + gateTopBarHtmlS("ownerLogout()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق <span id="owner-notif-badge"></span></h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
 }
 /* إشعارات الدفع في لوحة صاحب التطبيق: ضبط الـ App ID (معرّف علني) بدالة owner_set_push_app_id المحروسة بـ is_owner،
    وعدد الأجهزة المشتركة من جدول push_subscriptions بسياسة قراءة صاحب التطبيق. مفتاح REST API مش هنا إطلاقًا — سرّ على دالة push-send بس */
