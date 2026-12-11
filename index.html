@@ -195,6 +195,16 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
 .exit-fab{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));inset-inline-end:14px;z-index:72;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--danger);color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:800;font-size:15px;box-shadow:0 10px 26px rgba(220,38,38,.4);cursor:pointer}
 .exit-fab:active{transform:scale(.97)}
 @media print{.exit-fab{display:none!important}}
+/* زرار الرجوع للرئيسية العائم: بيظهر بس بعد ما المستخدم ينزل بالسكرول في شاشة فرعية اتفتحت من
+   الشاشة البسيطة (أو من موديول حسابات الدهب)، ومكانه فوق زرار الدعم الفني (أسفل البداية) وفوق
+   شريط تنقّل المحل السفلي، وبعيد عن زرار الخروج و«＋ صنف جديد» (أسفل النهاية). مخفي فوق خالص
+   (الهيدر والتنقّل باينين أصلًا) ومخفي مع أي مودال وفي الطباعة. */
+.home-fab{position:fixed;bottom:calc(78px + env(safe-area-inset-bottom));inset-inline-start:14px;z-index:69;min-width:44px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--accent);color:#fff;border:2px solid var(--surface);border-radius:999px;padding:11px 18px;font-weight:800;font-size:15px;box-shadow:0 10px 26px rgba(154,52,18,.4);opacity:0;pointer-events:none;transform:translateY(14px);transition:opacity .18s ease,transform .18s ease}
+.home-fab.show{opacity:1;pointer-events:auto;transform:none}
+.home-fab:active{transform:scale(.97)}
+[data-theme="dark"] .home-fab{box-shadow:none}
+@media print{.home-fab{display:none!important}}
+@media (prefers-reduced-motion:reduce){.home-fab{transition:none}}
 .support-panel{position:fixed;bottom:76px;inset-inline-start:14px;z-index:70;width:min(92vw,370px);height:min(70vh,540px);background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 20px 50px rgba(60,30,0,.25);display:flex;flex-direction:column;overflow:hidden}
 .support-panel .msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .msg{max-width:85%;border-radius:14px;padding:8px 12px;font-size:14px;line-height:1.6;white-space:pre-wrap}
@@ -508,6 +518,12 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
 .hub-card h3{margin:0 0 4px;font-size:16px}
 .hub-card p{margin:0 0 10px;font-size:13px;color:var(--dim)}
 .hub-sect{font-size:18px;font-weight:800;margin:16px 0 10px}
+/* معاينة التقرير بتتفتح تحت الكارت اللي اتداس عليه على طول (مش في آخر الصفحة) وبتاخد عرض الشبكة كله */
+.hub-preview{grid-column:1/-1;border-color:var(--accent);margin-bottom:0}
+.hub-msg{margin:10px 0 0;font-size:14px;font-weight:700}
+.hub-msg.ok{color:var(--ok)}
+.hub-msg.err{color:var(--danger)}
+.hub-msg a{color:var(--accent);font-weight:800}
 .an-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
 @media(min-width:768px){.an-kpis{grid-template-columns:repeat(4,1fr)}}
 .an-kpi{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px}
@@ -6341,6 +6357,47 @@ function syncTopPad(){ try { var hd = document.querySelector("header.top"); docu
 /* زرار الخروج الثابت (V19): يظهر في شاشات التطبيق بعد الدخول فقط — لا على شاشة الدخول العامة ولا في الوضع التجريبي (له زرار خروجه الخاص في البانر البرتقالي).
    في وضع الأدمن exitCompany() بترجع للوحة صاحب التطبيق. */
 function exitFabHtml(){ if (LOCAL_DEMO) return ""; if (S && S.company && S.company.code === "DEMO") return ""; return '<button type="button" class="exit-fab noprint" onclick="exitCompany()" aria-label="خروج من الشركة">🚪 خروج</button>'; }
+/* زرار «🏠 الرئيسية» العائم: في الشاشات الفرعية اللي اتفتحت من الشاشة البسيطة (بيع/شراء/منتجات/
+   حسابات/تقفيل/تقارير/تحليل/إعدادات/قوائم/توصيات للمحل، وتبويبات الشركة في الوضع البسيط) بيرجّع
+   للرئيسية البسيطة، وفي شاشات موديول حسابات الدهب بيرجّع لشاشة الموديول نفسها («🏠 الموديول»).
+   بيظهر بس بعد سكرول ~٢٠٠px، وبيختفي فوق خالص ومع المودال وشات الدعم وفي الطباعة. */
+function homeFabTargetS(){
+  if (!S || !S.company) return null;
+  if (isGoldCompany()){
+    if (tab === "goldmodule" && goldView !== "hub" && goldAccountsOn()) return { kind: "gold", label: "🏠 الموديول", aria: "رجوع لموديول الحسابات" };
+    return null;
+  }
+  if (homeModeS() !== "simple") return null;
+  var list = (adminMode || LOCAL_DEMO || !me) ? null : memberScreenList(me);
+  if (isShopBizS()){
+    var inShopSub = tab === "shop" && shopViewS !== "home";
+    var inShopTab = ["products", "reports-hub", "analytics", "settings", "fin", "advice"].indexOf(tab) >= 0;
+    if (!inShopSub && !inShopTab) return null;
+    if (list && list.indexOf("shop") < 0) return null;
+    return { kind: "shop", label: "🏠 الرئيسية", aria: "رجوع للرئيسية" };
+  }
+  if (tab === "home") return null;
+  if (list && list.indexOf("home") < 0) return null;
+  return { kind: "company", label: "🏠 الرئيسية", aria: "رجوع للرئيسية" };
+}
+function homeFabHtml(){
+  var t = homeFabTargetS(); if (!t) return "";
+  return '<button type="button" id="home-fab" class="home-fab noprint" onclick="homeFabGoS()" aria-label="' + t.aria + '" aria-hidden="true" tabindex="-1">' + t.label + '</button>';
+}
+function homeFabGoS(){
+  var t = homeFabTargetS(); if (!t) return;
+  if (t.kind === "gold") goldGo("hub");
+  else if (t.kind === "shop"){ if (tab !== "shop") goTab("shop"); shopGoS("home"); }
+  else goTab("home");
+}
+function homeFabSyncS(){
+  var el = $("home-fab"); if (!el) return;
+  var modalOpen = !!document.querySelector("#modal-root .modal");
+  var show = !modalOpen && !supOpen && (window.scrollY || document.documentElement.scrollTop || 0) > 200;
+  el.classList.toggle("show", show);
+  el.setAttribute("aria-hidden", show ? "false" : "true");
+  el.tabIndex = show ? 0 : -1;
+}
 function render(){
   if (!S) { renderGate(""); return; }
   /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
@@ -6430,7 +6487,7 @@ function render(){
   h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + TABS.filter(function(t){ return t[2]() && screenAllowedS(t[0]); }).map(function(t){ var tr = TAB_TR[t[0]]; return '<button type="button" class="' + (tab === t[0] ? "on" : "") + '" onclick="goTab(\'' + t[0] + '\')"' + (tr ? ' data-tr="' + esc(tr[1]) + '" data-emoji="' + tr[0] + '"' : "") + '>' + t[1] + '</button>'; }).join("") + '</nav>';
   var goldClassicCls = (isGoldCompany() && (tab === "home" || tab === "market" || tab === "goldmodule")) ? ' class="gold-classic"' : "";
   h += '<main id="view"' + goldClassicCls + '>' + panelHtml() + '</main>';
-  h += '</div>' + exitFabHtml() + tourCardHtml() + '<div id="printarea" class="printonly"></div>';
+  h += '</div>' + exitFabHtml() + homeFabHtml() + tourCardHtml() + '<div id="printarea" class="printonly"></div>';
   $("app").innerHTML = h;
   renderSupport("app");
   loadLiveChips();
@@ -6444,6 +6501,7 @@ function render(){
   navSync();
   applyPendingWh();
   syncTopPad();
+  homeFabSyncS();
 }
 /* تبديل المستخدم (V21): كان بيمسح me ويعيد رسم التطبيق، لكن render() لا يتحقق من me وhasPerm() ترجع true عند غيابه — فلم يكن يتغير شيء عملياً. الآن يرجع لشاشة اختيار الاسم، ومن دخول الأدمن يعود للوحة صاحب التطبيق */
 function switchUser(){
@@ -6660,8 +6718,8 @@ async function setPaused(paused, reason){
 function pausePrompt(){
   openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="closeModal();setPaused(true,val(\'pause-reason\'))">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
-function openModal(html){ closeSupport(); var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = "hidden"; $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); arabizeFileInputs(); }
-function closeModal(){ $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); try { maybeStartTour(); } catch(e){} }
+function openModal(html){ closeSupport(); var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = "hidden"; $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); arabizeFileInputs(); homeFabSyncS(); }
+function closeModal(){ $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); homeFabSyncS(); try { maybeStartTour(); } catch(e){} }
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
 function whStats(whId){
@@ -11932,18 +11990,21 @@ function toggleSupport(){
   var p = $("sup-panel"); if (p) p.style.display = supOpen ? "flex" : "none";
   var b = $("sup-backdrop"); if (b) b.style.display = supOpen ? "block" : "none";
   if (supOpen) { positionSupPanel(); loadSupThread(); }
+  homeFabSyncS();
 }
 /* الدوس برّه نافذة الشات بيقفلها ويرجّع للصفحة — والأيقونة بتفضل في مكانها */
 function closeSupport(){
   supOpen = false;
   var p = $("sup-panel"); if (p) p.style.display = "none";
   var b = $("sup-backdrop"); if (b) b.style.display = "none";
+  homeFabSyncS();
 }
 /* أيقونة الدعم عائمة وقابلة للسحب والإفلات لأي مكان على الشاشة، ومكانها بيتحفظ على الجهاز وبيفضل ثابت بعد التنقل بين الشاشات */
 var supFabMoved = false;
 /* إخفاء زرار الدعم العائم أثناء التمرير: بيختفي أول ما الصفحة تتحرك وبيرجع بعد ما التمرير يقف بـ ٧٠٠ms — عشان آخر صف في أي قايمة يفضل باين بالكامل ومفيش حاجة واقفة فوقه */
 var fabScrollTimer = null;
 window.addEventListener("scroll", function(){
+  homeFabSyncS();
   var fab = document.querySelector(".support-fab"); if (!fab) return;
   fab.classList.add("fab-hide");
   if (fabScrollTimer) clearTimeout(fabScrollTimer);
@@ -14065,7 +14126,7 @@ function reportCellS(v, isMoney){
   return esc(v);
 }
 function reportSheetHtmlS(def, data, b){
-  var head = def.headers.map(function(h){ return '<th style="border-bottom:2px solid #c2410c;text-align:start;padding:6px">' + esc(h) + "</th>"; }).join("");
+  var head = data.headers.map(function(h){ return '<th style="border-bottom:2px solid #c2410c;text-align:start;padding:6px">' + esc(h) + "</th>"; }).join("");
   var rowHtml = function(r, bold){
     return "<tr>" + r.map(function(v, i){
       return '<td style="border-bottom:1px solid #ead9c4;padding:6px' + (bold ? ";font-weight:800" : "") + '">' + reportCellS(v, data.moneyCols.indexOf(i) >= 0) + "</td>";
@@ -14077,29 +14138,101 @@ function reportSheetHtmlS(def, data, b){
     '<p style="margin:2px 0"><b>' + esc(def.title) + "</b> · الفترة: " + esc(b.label) + " (" + esc(b.fromDay) + " — " + esc(b.toDay) + ")</p>" +
     '<p style="margin:2px 0">اتطبع: ' + esc(fmtDT(Date.now())) + (me ? " · بواسطة " + esc(me.name) : "") + "</p>" +
     '<table style="width:100%;border-collapse:collapse;margin-top:12px"><thead><tr>' + head + "</tr></thead><tbody>" +
-    (data.rows.length ? data.rows.map(function(r){ return rowHtml(r, false); }).join("") : '<tr><td colspan="' + def.headers.length + '" style="padding:8px">مفيش بيانات في الفترة دي.</td></tr>') +
+    (data.rows.length ? data.rows.map(function(r){ return rowHtml(r, false); }).join("") : '<tr><td colspan="' + data.headers.length + '" style="padding:8px">مفيش بيانات في الفترة دي.</td></tr>') +
     (data.total ? rowHtml(data.total, true) : "") +
     "</tbody></table>" +
     (data.notes && data.notes.length ? data.notes.map(function(n){ return '<p style="margin-top:8px;font-size:13px">' + esc(n) + "</p>"; }).join("") : "") +
     "</div>";
 }
 function findReportS(id){ var defs = reportDefsS(); for (var i = 0; i < defs.length; i++) if (defs[i].id === id) return defs[i]; return null; }
-async function reportPdfS(id){
+/* تغذية راجعة جنب زرار التقرير نفسه: على الموبايل المعاينة كانت بتتفتح في آخر الصفحة ورسالة
+   النجاح فوق خالص (وsetMsg بيعمل سكرول لفوق) فالضغطة كانت بتبان كأنها معملتش حاجة. دلوقتي
+   المعاينة بتتفتح تحت الكارت اللي اتداس عليه وبتتزحلق للعين، وحالة PDF/Excel بتتكتب تحت
+   أزرار نفس الكارت من غير أي سكرول. */
+var hubMsgS = {}; /* id -> { html, tone } آخر رسالة لكل تقرير، بتفضل باينة بعد أي إعادة رسم */
+var hubPdfUrlS = {}; /* id -> object URL لآخر PDF اتعمل، عشان لينك «افتحه من هنا» لو التنزيل مبدأش */
+function hubMsgHtmlS(id){
+  var m = hubMsgS[id];
+  return '<p class="hub-msg ' + (m ? m.tone : "") + '" id="hub-msg-' + id + '" role="status"' + (m ? "" : ' style="display:none"') + ">" + (m ? m.html : "") + "</p>";
+}
+function hubSetMsgS(id, html, tone){
+  hubMsgS[id] = { html: html, tone: tone || "" };
+  var el = $("hub-msg-" + id);
+  if (el){ el.className = "hub-msg " + (tone || ""); el.innerHTML = html; el.style.display = ""; }
+}
+function hubBusyS(btn, busyText){
+  if (!btn) return function(){};
+  var orig = btn.textContent;
+  btn.disabled = true; btn.textContent = busyText;
+  return function(){ btn.disabled = false; btn.textContent = orig; };
+}
+async function reportPdfS(id, btn){
   var def = findReportS(id); if (!def) return;
   var b = periodBoundsS();
-  try { await pdfFromHtmlS(reportSheetHtmlS(def, def.build(b), b), xlSafeNameS(def.title) + "-" + todayCairo() + ".pdf"); setMsg(okMsg("✅ اتحفظ «" + def.title + "» PDF")); }
-  catch(e) { setMsg(errMsg(e)); }
+  var done = hubBusyS(btn, "⏳ جاري التحضير…");
+  hubSetMsgS(id, "⏳ جاري تحضير ملف PDF لـ«" + esc(def.title) + "»…", "");
+  try {
+    var blob = await pdfBlobFromHtmlS(reportSheetHtmlS(def, def.build(b), b));
+    if (hubPdfUrlS[id]) { try { URL.revokeObjectURL(hubPdfUrlS[id]); } catch(e){} }
+    var url = URL.createObjectURL(blob);
+    hubPdfUrlS[id] = url;
+    var a = document.createElement("a");
+    a.href = url; a.download = xlSafeNameS(def.title) + "-" + todayCairo() + ".pdf";
+    document.body.appendChild(a); a.click(); a.remove();
+    hubSetMsgS(id, "✅ اتحفظ «" + esc(def.title) + "» PDF — شوف التنزيلات. لو التنزيل مبدأش، <a href=\"" + url + "\" target=\"_blank\" rel=\"noreferrer\">افتح الـ PDF من هنا</a>", "ok");
+  } catch(e) {
+    hubSetMsgS(id, "❌ معرفناش نعمل الـ PDF: " + esc(e && e.message ? e.message : String(e)), "err");
+  } finally { done(); }
 }
-function reportExcelS(id){
+function reportExcelS(id, btn){
   var def = findReportS(id); if (!def) return;
-  if (!window.XLSXS) { setMsg(errMsg(new Error("مكتبة Excel لسه محملتش — اتأكد من اتصال الإنترنت وحدّث الصفحة"))); return; }
-  var b = periodBoundsS(); var data = def.build(b);
-  var showM = hasPerm("viewMoney");
-  var mask = function(r){ return r.map(function(v, i){ return data.moneyCols.indexOf(i) >= 0 && !showM ? "—" : v; }); };
-  styledWorkbookDownload([{ name: def.title.slice(0, 28), headers: def.headers, widths: data.widths,
-    rows: data.rows.map(mask), totalRow: data.total ? mask(data.total) : null }],
-    xlSafeNameS(def.title) + "-" + todayCairo() + ".xlsx");
-  setMsg(okMsg("✅ اتصدّر «" + def.title + "» Excel بنفس أرقام الشاشة"));
+  if (!window.XLSXS) { hubSetMsgS(id, "❌ مكتبة Excel لسه محملتش — اتأكد من اتصال الإنترنت وحدّث الصفحة", "err"); return; }
+  var done = hubBusyS(btn, "⏳ جاري التحضير…");
+  hubSetMsgS(id, "⏳ جاري تحضير ملف Excel لـ«" + esc(def.title) + "»…", "");
+  /* مهلة صغيرة عشان حالة «جاري التحضير» تترسم قبل الشغل المتزامن بتاع بناء الملف */
+  setTimeout(function(){
+    try {
+      var b = periodBoundsS(); var data = def.build(b);
+      var showM = hasPerm("viewMoney");
+      var mask = function(r){ return r.map(function(v, i){ return data.moneyCols.indexOf(i) >= 0 && !showM ? "—" : v; }); };
+      styledWorkbookDownload([{ name: def.title.slice(0, 28), headers: data.headers, widths: data.widths,
+        rows: data.rows.map(mask), totalRow: data.total ? mask(data.total) : null }],
+        xlSafeNameS(def.title) + "-" + todayCairo() + ".xlsx");
+      hubSetMsgS(id, "✅ اتصدّر «" + esc(def.title) + "» Excel بنفس أرقام الشاشة — شوف التنزيلات", "ok");
+    } catch(e) {
+      hubSetMsgS(id, "❌ معرفناش نصدّر Excel: " + esc(e && e.message ? e.message : String(e)), "err");
+    } finally { done(); }
+  }, 30);
+}
+function hubPreviewHtmlS(def, b){
+  var data = def.build(b);
+  return '<div class="card hub-preview" id="hub-preview-' + def.id + '" tabindex="-1"><div class="rowflex"><h3 style="margin:0;flex:1">' + esc(def.title) + " — " + esc(b.label) + "</h3>" +
+    '<button type="button" class="ghost" onclick="hubClosePreviewS(\'' + def.id + '\')">إغلاق العرض</button></div>' +
+    '<div class="shop2-tblwrap" style="margin-top:8px"><table class="shop2-sheet"><thead><tr>' +
+    data.headers.map(function(x){ return "<th>" + esc(x) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+    (data.rows.length ? data.rows.map(function(r){ return "<tr>" + r.map(function(v, i){ return "<td>" + reportCellS(v, data.moneyCols.indexOf(i) >= 0) + "</td>"; }).join("") + "</tr>"; }).join("")
+      : '<tr><td colspan="' + data.headers.length + '" class="small mut">مفيش بيانات في الفترة دي.</td></tr>') +
+    (data.total ? '<tr style="font-weight:800">' + data.total.map(function(v, i){ return "<td>" + reportCellS(v, data.moneyCols.indexOf(i) >= 0) + "</td>"; }).join("") + "</tr>" : "") +
+    "</tbody></table></div>" +
+    (data.notes && data.notes.length ? data.notes.map(function(n){ return '<p class="small mut">' + esc(n) + "</p>"; }).join("") : "") +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="reportPdfS(\'' + def.id + '\',this)">حفظ PDF</button>' +
+    '<button type="button" class="ghost" onclick="reportExcelS(\'' + def.id + '\',this)">تصدير Excel</button></div></div>';
+}
+function hubShowPreviewS(id){
+  hubPreviewS = hubPreviewS === id ? "" : id;
+  render();
+  if (!hubPreviewS) return;
+  var el = $("hub-preview-" + id); if (!el) return;
+  var hd = document.querySelector("header.top");
+  el.style.scrollMarginTop = ((hd ? hd.offsetHeight : 0) + 10) + "px";
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  try { el.focus({ preventScroll: true }); } catch(e){}
+}
+function hubClosePreviewS(id){
+  hubPreviewS = "";
+  render();
+  var btn = $("hub-view-" + id);
+  if (btn){ btn.scrollIntoView({ block: "nearest" }); try { btn.focus({ preventScroll: true }); } catch(e){} }
 }
 function reportsHubHtmlS(){
   ensurePlusDataS();
@@ -14126,29 +14259,16 @@ function reportsHubHtmlS(){
       h += '<div class="hub-sect">' + esc(def.section) + '</div><div class="hub-grid">';
       lastSection = def.section;
     }
+    var open = hubPreviewS === def.id;
     h += '<div class="hub-card"><h3>' + esc(def.title) + "</h3><p>" + esc(def.desc) + "</p>" +
-      '<div class="rowflex"><button type="button" class="btn" onclick="hubPreviewS=\'' + def.id + '\';render()">👁 عرض</button>' +
-      '<button type="button" class="ghost" onclick="reportPdfS(\'' + def.id + '\')">PDF</button>' +
-      '<button type="button" class="ghost" onclick="reportExcelS(\'' + def.id + '\')">Excel</button></div></div>';
+      '<div class="rowflex"><button type="button" class="btn" id="hub-view-' + def.id + '" aria-expanded="' + (open ? "true" : "false") + '" onclick="hubShowPreviewS(\'' + def.id + '\')">' + (open ? "🙈 إخفاء" : "👁 عرض") + "</button>" +
+      '<button type="button" class="ghost" onclick="reportPdfS(\'' + def.id + '\',this)">PDF</button>' +
+      '<button type="button" class="ghost" onclick="reportExcelS(\'' + def.id + '\',this)">Excel</button></div>' +
+      hubMsgHtmlS(def.id) + "</div>";
+    /* المعاينة تحت الكارت اللي اتداس عليه على طول، مش في آخر الصفحة */
+    if (open) h += hubPreviewHtmlS(def, b);
   });
   if (lastSection) h += "</div>";
-  if (hubPreviewS) {
-    var def2 = findReportS(hubPreviewS);
-    if (def2) {
-      var data = def2.build(b);
-      h += '<div class="card" style="border-color:var(--accent)"><div class="rowflex"><h3 style="margin:0;flex:1">' + esc(def2.title) + " — " + esc(b.label) + "</h3>" +
-        '<button type="button" class="ghost" onclick="hubPreviewS=\'\';render()">إغلاق العرض</button></div>' +
-        '<div class="shop2-tblwrap" style="margin-top:8px"><table class="shop2-sheet"><thead><tr>' +
-        def2.headers.map(function(x){ return "<th>" + esc(x) + "</th>"; }).join("") + "</tr></thead><tbody>" +
-        (data.rows.length ? data.rows.map(function(r){ return "<tr>" + r.map(function(v, i){ return "<td>" + reportCellS(v, data.moneyCols.indexOf(i) >= 0) + "</td>"; }).join("") + "</tr>"; }).join("")
-          : '<tr><td colspan="' + def2.headers.length + '" class="small mut">مفيش بيانات في الفترة دي.</td></tr>') +
-        (data.total ? '<tr style="font-weight:800">' + data.total.map(function(v, i){ return "<td>" + reportCellS(v, data.moneyCols.indexOf(i) >= 0) + "</td>"; }).join("") + "</tr>" : "") +
-        "</tbody></table></div>" +
-        (data.notes && data.notes.length ? data.notes.map(function(n){ return '<p class="small mut">' + esc(n) + "</p>"; }).join("") : "") +
-        '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="reportPdfS(\'' + def2.id + '\')">حفظ PDF</button>' +
-        '<button type="button" class="ghost" onclick="reportExcelS(\'' + def2.id + '\')">تصدير Excel</button></div></div>';
-    }
-  }
   return h;
 }
 
