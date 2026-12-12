@@ -534,6 +534,19 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
 @media (prefers-reduced-motion: reduce){.cp-slide{transition:none}}
 .cpd-about-slogan{font-weight:800;color:#0A305E;margin:0 0 10px;font-size:16px}
 .cpd-acct{border-color:var(--accent)}
+.cpq-count{font-size:12.5px;color:var(--dim);font-weight:700;margin-top:2px}
+.cpq-list{max-height:50vh;overflow-y:auto;padding-inline-end:2px}
+.cpq-cat{font-weight:800;font-size:14px;color:#0A305E;margin:12px 0 2px}
+.cpq-row{display:flex;align-items:center;gap:10px;border:1.5px solid var(--border);border-radius:12px;padding:8px;margin-top:8px;cursor:pointer;background:var(--surface)}
+.cpq-row.on{border-color:var(--accent);background:var(--accent-soft)}
+.cpq-check{width:22px;height:22px;flex:none;accent-color:var(--accent);cursor:pointer;margin:0}
+.cpq-img{width:52px;height:52px;flex:none;border-radius:9px;object-fit:cover;background:var(--accent-soft)}
+.cpq-noimg{width:52px;height:52px;flex:none;border-radius:9px;background:var(--accent-soft);display:grid;place-items:center;font-size:24px}
+.cpq-body{flex:1;min-width:0;display:flex;flex-direction:column}
+.cpq-name{font-weight:800;font-size:14.5px;line-height:1.5}
+.cpq-specs{font-size:12px;color:var(--dim);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpq-avail{font-size:11.5px;color:var(--danger);font-weight:700}
+.cpq-qty{width:88px;flex:none}
 .cpd-nav{position:fixed;bottom:0;inset-inline:0;z-index:65;display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border-top:1px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(29,39,51,.07)}
 .cpd-nav-it{border:0;background:transparent;font-family:inherit;font-size:12.5px;font-weight:700;color:var(--dim);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px;border-radius:12px;min-height:52px}
 .cpd-nav-it.on{color:#0A305E;background:var(--accent-soft)}
@@ -6771,6 +6784,11 @@ async function enterWithCode(){
     resetCompanyCachesS();
     S = { company: c };
     clearEntryIdentity();
+    /* الكود اتقبل والشركة دخلت: نغمة الدخول بتتسمّع هنا (نفس نغمة نجاح
+       الـ PIN) — playLoginChimeS بتحترم المفتاح الرئيسي ومفتاح نغمة
+       الدخول في إعدادات الأصوات، وبتتلعب قبل تحميل البيانات عشان تبقى
+       لسه جوّه نافذة لمسة زر الدخول */
+    playLoginChimeS();
     showLoader("data");
     await loadState();
     renderPicker();
@@ -9062,7 +9080,21 @@ function companyScreenHiddenS(id){
   if (f && ov.hide.indexOf(f) >= 0) return true;
   return false;
 }
+/* قفل الباقات على مستوى الشاشات: الشاشة المرتبطة بميزة باقة أعلى
+   (القوائم المالية/التوصيات/التحليلات وشاشات موديول الدهب المقابلة لها)
+   بتختفي من التنقّل والقوائم خالص للباقة الأقل — في معاينة الباقات
+   والشركات الحقيقية على حد سواء — بدل ما تظهر مقفولة. الحد الأدنى لكل
+   ميزة بييجي من مصفوفة مزايا الباقات اللي صاحب التطبيق بيعدّلها
+   (planFeatureMinS): الأساسية (محلات متناهية الصغر/صغيرة) = العدّ والبيع
+   وشاشات المحل الأساسية بس، والاحترافية (متوسطة) بتضيف المالية
+   والتحليلات، والأعمال بتفتح الكل — وشاشات الجرد الأساسية مش مرتبطة
+   بميزة فعمرها ما بتتأثر بالقفل ده */
+function planScreenHiddenS(id){
+  var f = TAB_FEATURE_S[id] || GOLD_VIEW_FEATURE_S[id];
+  return !!f && !featureOpenS(f);
+}
 function screenAllowedS(id){
+  if (planScreenHiddenS(id)) return false;
   if (adminMode || LOCAL_DEMO || !me) return true;
   if (companyScreenHiddenS(id)) return false;
   var list = memberScreenList(me);
@@ -9078,6 +9110,12 @@ function firstVisibleTabS(){
   return vis.length ? vis[0][0] : "help";
 }
 function goTab(t){
+  if (planScreenHiddenS(t)) {
+    tab = firstVisibleTabS(); bellOpen = false; mobileMenuOpen = false; render();
+    setMsg(errMsg(new Error("الشاشة دي مش ضمن باقتك الحالية — بتظهر في الباقات الأعلى.")));
+    window.scrollTo({ top: 0 });
+    return;
+  }
   if (!screenAllowedS(t)) {
     tab = firstVisibleTabS(); bellOpen = false; mobileMenuOpen = false; render();
     setMsg(errMsg(new Error("الشاشة دي مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس.")));
@@ -12879,8 +12917,9 @@ function teamHtml(){
       h += '<div class="rowflex"><select id="att-wh" class="inp" style="max-width:240px">' + S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select>' +
         (myOpen ? '<span class="chip ok">أنت مسجل حضور في «' + esc((whById(myOpen.warehouse_id) || {}).name || "") + '» من ' + fmtDT(myOpen.check_in_at) + '</span><button type="button" class="btn" onclick="checkOut()">تسجيل انصراف</button>' : '<button type="button" class="btn" onclick="checkIn()">تسجيل حضور بالموقع</button>') + '</div>';
     }
-    h += S.attendance.length ? '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>العضو</th><th>المخزن</th><th>الحضور</th><th>الانصراف</th><th>الموقع</th></tr></thead><tbody>' + S.attendance.slice(0, 20).map(function(a){
-      return '<tr><td>' + avatarHtmlByName(a.member_name, 26) + ' ' + esc(a.member_name) + '</td><td>' + esc((whById(a.warehouse_id) || {}).name || "") + '</td><td>' + fmtDT(a.check_in_at) + '</td><td>' + (a.check_out_at ? fmtDT(a.check_out_at) : '<span class="chip ok">لسه شغال</span>') + '</td><td class="small">' + (a.lat ? '<a target="_blank" rel="noreferrer" href="https://www.google.com/maps?q=' + a.lat + ',' + a.lng + '">📍 موقع الحضور</a>' : "—") + '</td></tr>';
+    var attOwner = adminMode && !adminRole;
+    h += S.attendance.length ? '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>العضو</th><th>المخزن</th><th>الحضور</th><th>الانصراف</th><th>الموقع</th>' + (attOwner ? '<th></th>' : "") + '</tr></thead><tbody>' + S.attendance.slice(0, 20).map(function(a){
+      return '<tr><td>' + avatarHtmlByName(a.member_name, 26) + ' ' + esc(a.member_name) + '</td><td>' + esc((whById(a.warehouse_id) || {}).name || "") + '</td><td>' + fmtDT(a.check_in_at) + '</td><td>' + (a.check_out_at ? fmtDT(a.check_out_at) : '<span class="chip ok">لسه شغال</span>') + '</td><td class="small">' + (a.lat ? '<a target="_blank" rel="noreferrer" href="https://www.google.com/maps?q=' + a.lat + ',' + a.lng + '">📍 موقع الحضور</a>' : "—") + '</td>' + (attOwner ? '<td><button type="button" class="danger-btn" onclick="deleteAttendancePrompt(' + a.id + ')" aria-label="حذف سجل حضور ' + esc(a.member_name) + '">حذف</button></td>' : "") + '</tr>';
     }).join("") + '</tbody></table></div>' : '<p class="mut small">مفيش تسجيلات حضور.</p>';
     h += '</div>';
   }
@@ -13007,6 +13046,25 @@ async function checkOut(){
   try {
     await sbUpdate("attendance", { id: "eq." + open.id, company_id: "eq." + S.company.id }, { check_out_at: Date.now(), out_lat: pos ? pos.lat : null, out_lng: pos ? pos.lng : null });
     await refresh(true); setMsg(okMsg("🕐 اتسجل انصرافك — يوم جرد موفق"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+/* حذف سجل حضور بالموقع — لصاحب التطبيق بس (دخوله المباشر كأدمن، مش بدور
+   عضو ولا باسم عضو): بيعدي بتأكيد صريح الأول، والحذف نفسه بيتسجل في سجل
+   التدقيق باسم اللي حذفه ووقته (logAudit بتختم الصف بوقت الحذف) */
+function deleteAttendancePrompt(id){
+  if (!(adminMode && !adminRole)) return;
+  var a = S.attendance.find(function(x){ return x.id === id; });
+  if (!a) return;
+  openModal('<h3 style="margin-top:0">حذف سجل حضور «' + esc(a.member_name) + '»؟</h3><p class="mut">حضور ' + fmtDT(a.check_in_at) + ' في «' + esc((whById(a.warehouse_id) || {}).name || "") + '»' + (a.check_out_at ? ' — انصراف ' + fmtDT(a.check_out_at) : ' — لسه مفتوح (مفيش انصراف مسجل)') + (a.lat ? ' — السجل متسجل بموقع الحضور' : '') + '. الحذف نهائي والسجل هيختفي من قائمة الحضور، وبيتسجل في سجل التدقيق مين حذفه وإمتى.</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();doDeleteAttendance(' + id + ')">أيوه، احذف السجل</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function doDeleteAttendance(id){
+  if (!(adminMode && !adminRole)) { setMsg(errMsg(new Error("حذف سجلات الحضور لصاحب التطبيق بس."))); return; }
+  var a = S.attendance.find(function(x){ return x.id === id; });
+  try {
+    await sbDelete("attendance", { id: "eq." + id, company_id: "eq." + S.company.id });
+    logAudit("حذف سجل حضور", "اتحذف سجل حضور «" + (a ? a.member_name : "#" + id) + "»" + (a ? " (حضور " + fmtDT(a.check_in_at) + " — «" + ((whById(a.warehouse_id) || {}).name || "") + "»)" : "") + " — بواسطة صاحب التطبيق" + (me && me.name ? " («" + me.name + "»)" : ""));
+    await refresh(true);
+    setMsg(okMsg("🗑️ اتحذف سجل الحضور — والحذف اتسجل في سجل التدقيق"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 
@@ -16176,10 +16234,10 @@ function shopTilesHtmlS(){
     tileHtmlS("👥", "العملاء", "goTab('shop');shopPartyKindS='customer';shopGoS('accounts')", overdue) +
     tileHtmlS("🚚", "الموردين", "goTab('shop');shopPartyKindS='supplier';shopGoS('accounts')") +
     tileHtmlS("📊", "التقارير", "goTab('reports-hub')", unpaid) +
-    tileHtmlS("📈", "التحليل", "goTab('analytics')") +
+    (screenAllowedS("analytics") ? tileHtmlS("📈", "التحليل", "goTab('analytics')") : "") +
     tileHtmlS("🌙", "تقفيل اليوم", "goTab('shop');shopGoS('close')") +
-    tileHtmlS("📑", "القوائم المالية", "goTab('fin')") +
-    (canAdviceS() ? tileHtmlS("💡", "توصيات صاحب المحل", "goTab('advice')") : "") +
+    (screenAllowedS("fin") ? tileHtmlS("📑", "القوائم المالية", "goTab('fin')") : "") +
+    (canAdviceS() && screenAllowedS("advice") ? tileHtmlS("💡", "توصيات صاحب المحل", "goTab('advice')") : "") +
     tileHtmlS("⚙️", "الإعدادات", "goTab('settings')") +
     "</div>";
 }
@@ -16193,7 +16251,7 @@ function companyTilesHtmlS(){
     tileHtmlS("🎯", "التوزيع", "goTab('distribute')") +
     tileHtmlS("👥", "الفريق", "goTab('team')") +
     tileHtmlS("📊", "التقارير", "goTab('reports-hub')") +
-    tileHtmlS("📈", "التحليل", "goTab('analytics')") +
+    (screenAllowedS("analytics") ? tileHtmlS("📈", "التحليل", "goTab('analytics')") : "") +
     tileHtmlS("🗄️", "الأصول", "goTab('assets')") +
     tileHtmlS("⚖️", "المقارنة", "goTab('compare')") +
     tileHtmlS("⚙️", "الإعدادات", "goTab('settings')") +
@@ -17468,8 +17526,8 @@ function reportsHubHtmlS(){
     '<p class="small mut">كل تقرير له عرض وPDF وExcel بنفس الأرقام — اختر الفترة الأول وهتتطبق على كل التقارير.</p>' +
     periodPickerHtmlS("render()");
   if (isShopBizS()) {
-    h += '<div class="rowflex"><button type="button" class="ghost" onclick="goTab(\'fin\')">📑 القوائم المالية (ميزانية ودخل وتدفقات)</button>' +
-      (canAdviceS() ? '<button type="button" class="ghost" onclick="goTab(\'advice\')">💡 توصيات صاحب المحل</button>' : "") + "</div>";
+    h += '<div class="rowflex">' + (screenAllowedS("fin") ? '<button type="button" class="ghost" onclick="goTab(\'fin\')">📑 القوائم المالية (ميزانية ودخل وتدفقات)</button>' : "") +
+      (canAdviceS() && screenAllowedS("advice") ? '<button type="button" class="ghost" onclick="goTab(\'advice\')">💡 توصيات صاحب المحل</button>' : "") + "</div>";
   } else {
     h += '<div class="rowflex"><button type="button" class="ghost" onclick="goTab(\'reports\')">📋 تقارير الجرد الحالية (نهائي/مراجع/راكد/يومية)</button></div>';
   }
@@ -29334,7 +29392,7 @@ function renderPortal(code){
   screenName = "portal";
   document.body.classList.add("portal-on");
   portalView = { code: String(code || "").toUpperCase(), data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null };
-  cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", svcTicket: null, tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "", acctTicket: null, myReqs: null, myReqsLoading: false };
+  cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", svcTicket: null, tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "", acctTicket: null, myReqs: null, myReqsLoading: false, quoteSel: {}, quoteFree: "", quoteNote: "" };
   var app = $("app");
   if (app) app.innerHTML = '<div class="portal-wrap">' + portalBackBtnHtml() + '<div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>';
   portalFetch(false);
@@ -29571,7 +29629,7 @@ function portalBranchesHtml(d){
    هوية الشركة هي الغالبة (لونها وشعارها وصورتها)، والمنتجات بالتوفر بس،
    وكل قنوات التواصل، ودعم فني ذكي بهوية الشركة، وطلب خدمة عملاء بيتحفظ
    عند الشركة وبيوصل فريقها جوه التطبيق + واتساب خدمة العملاء */
-var cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "", sortCat: "pop" };
+var cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "", sortCat: "pop", quoteSel: {}, quoteFree: "", quoteNote: "" };
 function cpPayloadIsCompany(){
   var d = portalView.data;
   if (d) return d.kind === "company";
@@ -29880,7 +29938,7 @@ function cpDesignOf(d){
   return "services";
 }
 function cpTabSet(tab){
-  /* تبويبات قديمة من قبل الهيكلة (كشف حساب/اعتمادات) بتتحوّل لـ «طلباتي» عشان أي حالة محفوظة أو رابط قديم ما يكسرش الصفحة */
+  /* تبويبات قديمة من قبل هيكلة صفحة العملاء بتتحوّل لـ «طلباتي» عشان أي حالة محفوظة أو رابط قديم ما يكسرش الصفحة */
   if (tab === "statement" || tab === "lcs") tab = "requests";
   cpView.tab = tab; cpView.acctOpen = false; portalRender(); try { window.scrollTo(0, 0); } catch(e){}
 }
@@ -30083,8 +30141,9 @@ function cpOrderCardHtml(){
     '<div class="cpd-timeline">' + tl + '</div>' +
     '<div class="cpd-lc-grid"><div><b>' + esc(CP_DEMO.order.product) + '</b><span>المنتج</span></div><div><b>' + esc(CP_DEMO.order.qty) + '</b><span>الكمية</span></div></div></div>';
 }
-/* طلب عرض السعر هو إجراء الصفحة الأساسي بعد الهيكلة: العميل بيكتب المنتج
-   والكمية وملاحظاته، والطلب بيتحفظ كطلب عميل وبيوصل فريق الشركة جوه
+/* طلب عرض السعر هو إجراء الصفحة الأساسي بعد الهيكلة: العميل بيختار
+   المنتجات من الكتالوج المصنّف بصورها ويكتب كمية كل منتج (أو يكتب منتج
+   مش في الكتالوج)، والطلب بيتحفظ كطلب عميل وبيوصل فريق الشركة جوه
    التطبيق برقم تذكرة يقدر يتابعه من «طلباتي» */
 function cpQuoteOpen(){
   if (!portalPreview && !portalView.cust){
@@ -30093,14 +30152,73 @@ function cpQuoteOpen(){
   }
   cpView.acctOpen = true; cpView.acctDone = false; cpView.acctErr = ""; portalRender();
 }
+/* منتقي منتجات طلب عرض السعر: منتجات الكتالوج متجمعة بتصنيفاتها بنفس
+   ترتيبها في الكتالوج، وكل منتج بصورته — العميل يعلّم على اللي عايزه
+   ويكتب كمية كل واحد، ولسه يقدر يكتب منتج أو خدمة مش في الكتالوج نصيًا.
+   الاختيار والكميات بيتحفظوا في cpView فميتفقدوش مع أي إعادة رسم */
+function cpQuoteKey(p, i){ return p && p.id != null && p.id !== "" ? "id:" + p.id : "ix:" + i; }
+function cpQuoteGroups(d){
+  var groups = [], byCat = {};
+  (d.products || []).forEach(function(p, i){
+    var cat = String(p.category || "").trim() || "منتجات أخرى";
+    if (!byCat[cat]){ byCat[cat] = { cat: cat, items: [] }; groups.push(byCat[cat]); }
+    byCat[cat].items.push({ p: p, key: cpQuoteKey(p, i) });
+  });
+  return groups;
+}
+function cpQuoteSelCount(){
+  var sel = cpView.quoteSel || {}, n = 0;
+  Object.keys(sel).forEach(function(k){ if (sel[k]) n++; });
+  return n;
+}
+function cpQuotePickerHtml(d){
+  var sel = cpView.quoteSel || {};
+  var groups = cpQuoteGroups(d);
+  var h = '<div class="cpq-count">المختار: <b>' + cpQuoteSelCount() + '</b> منتج</div>';
+  if (!groups.length) return h + '<p class="small mut" style="margin:6px 0 0">الشركة لسه مضافتش منتجات في الكتالوج — اكتب اللي محتاجه في خانة «مش في القائمة» تحت وهيوصل للمبيعات زي ما هو.</p>';
+  h += '<div class="cpq-list">' + groups.map(function(g){
+    return '<div class="cpq-cat">' + esc(g.cat) + '</div>' + g.items.map(function(it){
+      var p = it.p, on = !!sel[it.key];
+      return '<div class="cpq-row' + (on ? " on" : "") + '" data-key="' + esc(it.key) + '" onclick="cpQuoteRowToggle(event,this.getAttribute(\'data-key\'))">' +
+        '<input type="checkbox" class="cpq-check" data-key="' + esc(it.key) + '" onchange="cpQuoteToggleKey(this.getAttribute(\'data-key\'))"' + (on ? " checked" : "") + ' aria-label="اختيار ' + esc(p.name) + '" />' +
+        (p.photoUrl ? '<img class="cpq-img" src="' + esc(p.photoUrl) + '" alt="' + esc(p.name) + '" loading="lazy" />' : '<span class="cpq-noimg" aria-hidden="true">📦</span>') +
+        '<span class="cpq-body"><span class="cpq-name" dir="auto">' + esc(p.name) + '</span>' +
+        (p.specs ? '<span class="cpq-specs" dir="auto">' + esc(p.specs) + '</span>' : "") +
+        (p.available === false ? '<span class="cpq-avail">غير متوفر حاليًا</span>' : "") + '</span>' +
+        (on ? '<input type="number" min="1" step="1" inputmode="numeric" class="inp cpq-qty" data-key="' + esc(it.key) + '" placeholder="الكمية" aria-label="كمية ' + esc(p.name) + '" value="' + esc(sel[it.key].qty || "") + '" oninput="cpQuoteSetQty(this.getAttribute(\'data-key\'),this.value)" />' : "") +
+        '</div>';
+    }).join("");
+  }).join("") + '</div>';
+  return h;
+}
+function cpQuotePickerRefresh(){
+  var el = $("cp-quote-picker"), d = portalView.data;
+  if (el && d) el.innerHTML = cpQuotePickerHtml(d);
+}
+function cpQuoteToggleKey(key){
+  if (!key) return;
+  cpView.quoteSel = cpView.quoteSel || {};
+  if (cpView.quoteSel[key]) delete cpView.quoteSel[key];
+  else cpView.quoteSel[key] = { qty: "" };
+  cpQuotePickerRefresh();
+}
+function cpQuoteRowToggle(ev, key){
+  var t = ev && ev.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "BUTTON" || t.tagName === "A")) return;
+  cpQuoteToggleKey(key);
+}
+function cpQuoteSetQty(key, v){
+  cpView.quoteSel = cpView.quoteSel || {};
+  if (key && cpView.quoteSel[key]) cpView.quoteSel[key].qty = String(v || "");
+}
 function cpAcctFormHtml(d){
   var c = portalView.cust || {};
   return '<div class="card cpd-acct"><b>💰 طلب عرض سعر</b>' +
     (cpView.acctErr ? '<p class="err">' + esc(cpView.acctErr) + '</p>' : "") +
     '<p class="small mut" style="margin:6px 0;line-height:1.8">هيتبعت باسم: <b>' + esc(c.name || "") + '</b> · <span dir="ltr">' + esc(c.phone || "") + '</span>' + (c.custCompany ? ' · ' + esc(c.custCompany) : "") + ' — الطلب بيتحفظ عند الشركة وبيوصل فريق المبيعات جوه التطبيق، وتقدر تكمله على واتساب خدمة العملاء.</p>' +
-    '<div><label class="lbl" for="cp-quote-product">المنتج أو الخدمة المطلوبة *</label><input id="cp-quote-product" class="inp gold-touch" placeholder="اكتب اسم المنتج من الكتالوج أو الخدمة اللي عايز لها عرض سعر" /></div>' +
-    '<div style="margin-top:8px"><label class="lbl" for="cp-quote-qty">الكمية (اختياري)</label><input id="cp-quote-qty" class="inp gold-touch" placeholder="مثال: 2" /></div>' +
-    '<div style="margin-top:8px"><label class="lbl" for="cp-acct-note">تفاصيل إضافية (اختياري)</label><textarea id="cp-acct-note" class="inp gold-touch" rows="3" placeholder="أي مواصفات أو ملاحظات تساعد فريق المبيعات يجهّز لك العرض…"></textarea></div>' +
+    '<div><span class="lbl">اختر المنتجات اللي عايز لها عرض سعر *</span><div id="cp-quote-picker">' + cpQuotePickerHtml(d) + '</div></div>' +
+    '<div style="margin-top:10px"><label class="lbl" for="cp-quote-free">منتج أو خدمة مش في القائمة؟ اكتبها هنا</label><input id="cp-quote-free" class="inp gold-touch" placeholder="اسم المنتج أو الخدمة اللي مش لاقيها في القائمة فوق" value="' + esc(cpView.quoteFree || "") + '" oninput="cpView.quoteFree=this.value" /></div>' +
+    '<div style="margin-top:8px"><label class="lbl" for="cp-acct-note">تفاصيل إضافية (اختياري)</label><textarea id="cp-acct-note" class="inp gold-touch" rows="3" placeholder="أي مواصفات أو ملاحظات تساعد فريق المبيعات يجهّز لك العرض…" oninput="cpView.quoteNote=this.value">' + esc(cpView.quoteNote || "") + '</textarea></div>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="cpAcctSubmit()">📨 إرسال طلب عرض السعر</button><button type="button" class="ghost gold-touch" onclick="cpView.acctOpen=false;portalRender()">إلغاء</button></div></div>';
 }
 function cpAcctDoneHtml(d){
@@ -30116,12 +30234,23 @@ function cpAcctSlotHtml(d){
 }
 async function cpAcctSubmit(){
   if (portalPreview) return;
-  var product = String(val("cp-quote-product") || "").trim();
-  if (!product){ cpView.acctErr = "اكتب اسم المنتج أو الخدمة اللي عايز لها عرض سعر الأول."; portalRender(); return; }
-  var qty = String(val("cp-quote-qty") || "").trim();
-  var note = String(val("cp-acct-note") || "").trim();
+  var sel = cpView.quoteSel || {};
+  var byKey = {};
+  ((portalView.data && portalView.data.products) || []).forEach(function(p, i){ byKey[cpQuoteKey(p, i)] = p; });
+  var lines = [];
+  Object.keys(sel).forEach(function(k){
+    var pr = byKey[k]; if (!pr || !sel[k]) return;
+    var q = String(sel[k].qty || "").trim();
+    lines.push("📦 " + pr.name + (pr.category ? " (" + pr.category + ")" : "") + (q ? " — الكمية: " + q : ""));
+  });
+  var free = String(val("cp-quote-free") || cpView.quoteFree || "").trim();
+  if (!lines.length && !free){ cpView.acctErr = "اختار منتج واحد على الأقل من القائمة فوق، أو اكتب المنتج أو الخدمة اللي عايزها في خانة «مش في القائمة»."; portalRender(); return; }
+  var note = String(val("cp-acct-note") || cpView.quoteNote || "").trim();
   var subject = "طلب عرض سعر";
-  var message = "طلب عرض سعر من صفحة العملاء.\n📦 المنتج: " + product + (qty ? "\n🔢 الكمية: " + qty : "") + (note ? "\n📝 " + note : "");
+  var message = "طلب عرض سعر من صفحة العملاء." +
+    (lines.length ? "\nالمنتجات المطلوبة:\n" + lines.join("\n") : "") +
+    (free ? "\n📦 منتج/خدمة مش في الكتالوج: " + free : "") +
+    (note ? "\n📝 " + note : "");
   var c = portalView.cust || {};
   var code = portalView.code;
   try {
@@ -30149,7 +30278,7 @@ async function cpAcctSubmit(){
     }
     var txt = "أهلًا، أنا " + (c.name || "") + (c.custCompany ? " من " + c.custCompany : "") + " — بعت " + subject + " من صفحة عملاء " + portalView.data.company.name + ":\n" + message + "\nرقمي: " + (c.phone || "");
     cpView.acctWa = waNum ? "https://wa.me/" + waNum.replace(/[^0-9]/g, "") + "?text=" + encodeURIComponent(txt) : "";
-    cpView.acctOpen = false; cpView.acctDone = true; cpView.acctErr = ""; cpView.myReqs = null; portalRender();
+    cpView.acctOpen = false; cpView.acctDone = true; cpView.acctErr = ""; cpView.myReqs = null; cpView.quoteSel = {}; cpView.quoteFree = ""; cpView.quoteNote = ""; portalRender();
   } catch(e){ cpView.acctErr = portalFriendlyErr(e); portalRender(); }
 }
 /* تصميم ٤ — الزائر: تسجيل دخول، أرقام دوس-للاتصال، طلبات مقفولة، وعن الشركة */
@@ -30349,7 +30478,7 @@ function cpCatalogHtml(d){
 function cpNavHtml(){
   var tab = cpView.tab || "home";
   function it(id, icon, label){ return '<button type="button" class="cpd-nav-it' + (tab === id ? " on" : "") + '" onclick="cpTabSet(\'' + id + '\')" aria-label="' + label + '"><span class="cpd-nav-ic" aria-hidden="true">' + icon + '</span>' + label + '</button>'; }
-  /* الصفحة دي صفحة عملاء ومبيعات: التنقّل منتجات وطلبات ودعم وعن الشركة — مفيش اعتمادات ولا كشوف حساب هنا */
+  /* الصفحة دي صفحة عملاء ومبيعات: التنقّل منتجات وطلبات ودعم وعن الشركة بس */
   return '<nav class="cpd-nav" aria-label="تنقّل صفحة العميل">' + it("home", "🏠", "الرئيسية") + it("products", "📦", "المنتجات") + it("requests", "📋", "طلباتي") + it("support", "💬", "الدعم") + it("about", "🏢", "عن الشركة") + '</nav>';
 }
 function cpRenderInto(app){
