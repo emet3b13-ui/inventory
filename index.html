@@ -6197,12 +6197,16 @@ function renderGate(msg){
   maybeShowPasteHint();
   syncTopPad();
 }
-/* كارت إعلانات الغلاف: إعلان واحد في المرة وبيتقلّب كل ٦ ثوانٍ لو فيه أكتر من إعلان مفعّل — ولو مفيش إعلانات مفعّلة الكارت مش بيظهر خالص */
+/* كارت إعلانات الغلاف: إعلان واحد في المرة وبيتقلّب تلقائيًا لو فيه أكتر من إعلان مفعّل (الصورة بعد ٦ ثوانٍ، والفيديو بعد ما يخلص أو ١٥ ثانية بالكتير) — ولو مفيش إعلانات مفعّلة الكارت مش بيظهر خالص. إعلان الفيديو (media_type=video) بيشتغل صامت وبيتكرر، وصورته هي غلافه وبديله لو فشل أو اتأخر تحميله */
 var gateAds = [];
 var gateAdIdx = 0;
 var gateAdTimer = null;
+var gateAdVideoReady = false;
+var gateAdVideoSlowTimer = null;
+function gateAdIsVideo(ad){ return !!ad && ad.media_type === "video" && !!ad.video_blob_key; }
 function renderGateAd(){
   var a = $("gate-ads"); if (!a) return;
+  if (gateAdVideoSlowTimer) { clearTimeout(gateAdVideoSlowTimer); gateAdVideoSlowTimer = null; }
   if (!gateAds.length) { a.innerHTML = ""; return; }
   /* فهرس آمن: نفس الرقم بيحكم الإعلان الظاهر والنقطة المفعّلة — فالنقطة دايمًا مطابقة للإعلان اللي باين حتى لو قايمة الإعلانات اتغيرت */
   gateAdIdx = ((gateAdIdx % gateAds.length) + gateAds.length) % gateAds.length;
@@ -6211,22 +6215,63 @@ function renderGateAd(){
   if (gateAds.length > 1){
     dots = '<div class="gad-dots" role="group" aria-label="اختيار الإعلان">' + gateAds.map(function(x, i){ return '<button type="button" aria-label="عرض الإعلان ' + (i + 1) + ': ' + esc(x.title) + '"' + (i === gateAdIdx ? ' class="on" aria-current="true"' : '') + ' onclick="gateAdGo(' + i + ')"></button>'; }).join("") + '</div>';
   }
-  var adImg = ad.image_blob_key ? '<img src="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '" alt="" loading="lazy" style="width:100%;height:132px;object-fit:cover;border-radius:14px;display:block;margin-bottom:8px" />' : "";
-  a.innerHTML = adImg + '<section class="gad" aria-label="إعلان"><span class="ic" aria-hidden="true">📣</span><div style="flex:1;min-width:0"><b>' + esc(ad.title) + '</b> <span class="tag">إعلان</span>' +
+  var media = "";
+  if (gateAdIsVideo(ad)) {
+    gateAdVideoReady = false;
+    var vUrl = esc(pubUrl("company-logos", ad.video_blob_key));
+    var poster = ad.image_blob_key ? esc(pubUrl("company-logos", ad.image_blob_key)) : "";
+    var vid = '<video id="gate-ad-video" src="' + vUrl + '"' + (poster ? ' poster="' + poster + '"' : "") + ' autoplay muted loop playsinline preload="auto" oncanplay="gateAdVideoOk()" onerror="gateAdVideoFallback()" onended="gateAdAdvance()" style="width:100%;height:132px;object-fit:cover;border-radius:14px;display:block" aria-label="' + esc(ad.title) + '"></video>';
+    var fbImg = ad.image_blob_key ? '<img id="gate-ad-fbimg" src="' + poster + '" alt="" loading="lazy" style="display:none;width:100%;height:132px;object-fit:cover;border-radius:14px" />' : "";
+    media = '<div style="margin-bottom:8px">' + (ad.link_url ? '<a href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer" style="display:block">' + vid + '</a>' : vid) + fbImg + '</div>';
+    /* تحميل بطيء: لو الفيديو مبدأش خلال ٥ ثوانٍ بنعرض صورة البديل بدل ما يفضل مكان الوسائط فاضي */
+    gateAdVideoSlowTimer = setTimeout(function(){ if (!gateAdVideoReady) gateAdVideoFallback(); }, 5000);
+  } else if (ad.image_blob_key) {
+    media = '<img src="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '" alt="" loading="lazy" style="width:100%;height:132px;object-fit:cover;border-radius:14px;display:block;margin-bottom:8px" />';
+  }
+  a.innerHTML = media + '<section class="gad" aria-label="إعلان"><span class="ic" aria-hidden="true">📣</span><div style="flex:1;min-width:0"><b>' + esc(ad.title) + '</b> <span class="tag">إعلان</span>' +
     (ad.body ? '<div class="small mut" style="margin-top:2px">' + esc(ad.body) + '</div>' : "") +
     (ad.link_url ? '<div style="margin-top:2px"><a href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer" style="color:var(--accent);font-weight:700;font-size:14px">اعرف أكثر ←</a></div>' : "") +
     '</div></section>' + dots;
 }
+function gateAdVideoOk(){ gateAdVideoReady = true; if (gateAdVideoSlowTimer) { clearTimeout(gateAdVideoSlowTimer); gateAdVideoSlowTimer = null; } }
+/* فشل الفيديو أو بطء تحميله: بنشيله ونعرض صورة الإعلان كبديل (نفس صورتها اللي كانت غلافه) */
+function gateAdVideoFallback(){
+  if (gateAdVideoSlowTimer) { clearTimeout(gateAdVideoSlowTimer); gateAdVideoSlowTimer = null; }
+  var v = document.getElementById("gate-ad-video");
+  var img = document.getElementById("gate-ad-fbimg");
+  if (v) v.remove();
+  if (img) img.style.display = "block";
+}
+function gateAdAdvance(){
+  if (gateAds.length < 2) return;
+  gateAdIdx = (gateAdIdx + 1) % gateAds.length;
+  renderGateAd();
+  gateAdRestart();
+}
 function gateAdGo(i){ gateAdIdx = i; renderGateAd(); gateAdRestart(); }
+function gateAdDelay(){ return gateAdIsVideo(gateAds[gateAdIdx]) ? 15000 : 6000; }
 function gateAdRestart(){
-  if (gateAdTimer) { clearInterval(gateAdTimer); gateAdTimer = null; }
+  if (gateAdTimer) { clearTimeout(gateAdTimer); gateAdTimer = null; }
   if (gateAds.length < 2 || gateReduceMotion) return;
-  gateAdTimer = setInterval(function(){
-    if (!document.getElementById("gate-ads")) { clearInterval(gateAdTimer); gateAdTimer = null; return; }
+  gateAdTimer = setTimeout(function(){
+    gateAdTimer = null;
+    if (!document.getElementById("gate-ads")) return;
     gateAdIdx = (gateAdIdx + 1) % gateAds.length;
     renderGateAd();
-  }, 6000);
+    gateAdRestart();
+  }, gateAdDelay());
 }
+/* إيقاف فيديو الإعلان لما التبويب يختفي (توفير بطارية ونت) واستئنافه هو وعدّاد التبديل لما التبويب يرجع يظهر */
+document.addEventListener("visibilitychange", function(){
+  var v = document.getElementById("gate-ad-video");
+  if (document.hidden) {
+    if (v) { try { v.pause(); } catch(e){} }
+    if (gateAdTimer) { clearTimeout(gateAdTimer); gateAdTimer = null; }
+  } else {
+    if (v) { var p = v.play(); if (p && p.catch) p.catch(function(){}); }
+    gateAdRestart();
+  }
+});
 /* لوجو شركة في شريط/قسم «الشركات المسجلة معانا»: بيظهر بنسب أبعاده الطبيعية (ارتفاع ثابت وعرض تلقائي بسقف) — مش مربع ثابت يضغط اللوجوهات الطويلة (زي لوجو سيجما 130×226) لشريحة رفيعة ما تبانش. ولو الصورة فشلت في التحميل لأي سبب، gateLogoFallback بيبدّلها ببلاطة الحرف الأول — فالشركة عمرها ما تظهر كنص عاري */
 function gateLogoFallback(img){
   var s = document.createElement("span");
@@ -23019,10 +23064,11 @@ function ownerPaintPanel(){
     /* إعلانات الغلاف */
     h += '<div class="card" id="owner-ads-card">' + ownerSecHead("📣 إعلانات غلاف الدخول", "ads") + (ownerSecOpen("ads") ? (ads.length ? ads.map(function(ad){
       return '<div style="border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px"><div class="grid g3"><div><label class="lbl" for="ow-ad-t-' + ad.id + '">العنوان</label><input id="ow-ad-t-' + ad.id + '" class="inp" maxlength="120" value="' + esc(ad.title) + '" /></div><div><label class="lbl" for="ow-ad-l-' + ad.id + '">رابط (اختياري)</label><input id="ow-ad-l-' + ad.id + '" class="inp" dir="ltr" maxlength="500" value="' + esc(ad.link_url) + '" /></div><div><label class="lbl" for="ow-ad-b-' + ad.id + '">النص</label><input id="ow-ad-b-' + ad.id + '" class="inp" maxlength="300" value="' + esc(ad.body) + '" /></div></div>' +
-        (ad.image_blob_key ? '<div style="margin-top:8px"><img src="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '" alt="" style="width:100%;height:110px;object-fit:cover;border-radius:12px" /></div>' : "") + '<div style="margin-top:8px"><label class="lbl" for="ow-ad-img-' + ad.id + '">صورة الإعلان (اختياري)</label><input type="file" id="ow-ad-img-' + ad.id + '" class="inp" accept="image/jpeg,image/png,image/webp" />' + (ad.image_blob_key ? '<label class="switchrow" style="border:0;margin-top:4px"><input type="checkbox" class="big" id="ow-ad-rmimg-' + ad.id + '" /> إزالة الصورة الحالية</label>' : "") + '</div>' +
+        (gateAdIsVideo(ad) ? '<div style="margin-top:8px"><video src="' + esc(pubUrl("company-logos", ad.video_blob_key)) + '"' + (ad.image_blob_key ? ' poster="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '"' : "") + ' muted loop playsinline autoplay controls style="width:100%;height:110px;object-fit:cover;border-radius:12px"></video><div class="small" style="margin-top:4px"><span class="tag">🎬 إعلان فيديو</span></div></div>' : (ad.image_blob_key ? '<div style="margin-top:8px"><img src="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '" alt="" style="width:100%;height:110px;object-fit:cover;border-radius:12px" /></div>' : "")) + '<div style="margin-top:8px"><label class="lbl" for="ow-ad-img-' + ad.id + '">صورة الإعلان (اختياري)</label><input type="file" id="ow-ad-img-' + ad.id + '" class="inp" accept="image/jpeg,image/png,image/webp" />' + (ad.image_blob_key ? '<label class="switchrow" style="border:0;margin-top:4px"><input type="checkbox" class="big" id="ow-ad-rmimg-' + ad.id + '" /> إزالة الصورة الحالية</label>' : "") + '</div>' +
+        '<div style="margin-top:8px"><label class="lbl" for="ow-ad-vid-' + ad.id + '">فيديو الإعلان (اختياري)</label><input type="file" id="ow-ad-vid-' + ad.id + '" class="inp" accept="video/mp4,video/webm" /><p class="small mut" style="margin:4px 0 0">فيديو MP4 أو WebM لحد ١٥ ميجابايت — الأفضل يكون قصير (١٠–١٥ ثانية) عشان يفتح بسرعة. بيشتغل صامت وبيتكرر على الغلاف، والصورة بتظهر كغلاف له وبديل لو الفيديو فشل أو النت بطيء.</p>' + (gateAdIsVideo(ad) ? '<label class="switchrow" style="border:0;margin-top:4px"><input type="checkbox" class="big" id="ow-ad-rmvid-' + ad.id + '" /> إزالة الفيديو الحالي (الإعلان يرجع إعلان صورة)</label>' : "") + '</div>' +
         '<div class="rowflex" style="margin-top:8px"><label class="switchrow" style="border:0"><input type="checkbox" class="big" id="ow-ad-a-' + ad.id + '"' + (Number(ad.active) === 1 ? " checked" : "") + ' /> مفعّل ويظهر على الغلاف</label><span class="spacer"></span><button type="button" class="btn" onclick="ownerSaveAd(' + ad.id + ')">حفظ</button><button type="button" class="danger-btn" onclick="ownerDelAd(' + ad.id + ')">حذف</button></div></div>';
     }).join("") : '<p class="mut">مفيش إعلانات لسه.</p>') +
-      '<div style="border-top:1px dashed var(--border);padding-top:10px"><b>➕ إعلان جديد</b><div class="grid g3" style="margin-top:6px"><div><label class="lbl" for="ow-nad-t">العنوان *</label><input id="ow-nad-t" class="inp" maxlength="120" /></div><div><label class="lbl" for="ow-nad-l">رابط (اختياري)</label><input id="ow-nad-l" class="inp" dir="ltr" maxlength="500" /></div><div><label class="lbl" for="ow-nad-b">النص</label><input id="ow-nad-b" class="inp" maxlength="300" /></div><div><label class="lbl" for="ow-nad-img">صورة الإعلان (اختياري)</label><input type="file" id="ow-nad-img" class="inp" accept="image/jpeg,image/png,image/webp" /></div></div><div style="margin-top:8px"><button type="button" class="btn" onclick="ownerAddAd(' + ads.length + ')">إضافة الإعلان</button></div></div>' : '<p class="mut">' + (ads.length === 0 ? '<span>مفيش إعلانات لسه — دوس «المزيد» تضيف أول إعلان</span>' : num(ads.length) + ' إعلان — ' + num(ads.filter(function(a){ return Number(a.active) === 1; }).length) + ' مفعّل ظاهر على الغلاف') + '</p>') + '</div>';
+      '<div style="border-top:1px dashed var(--border);padding-top:10px"><b>➕ إعلان جديد</b><div class="grid g3" style="margin-top:6px"><div><label class="lbl" for="ow-nad-t">العنوان *</label><input id="ow-nad-t" class="inp" maxlength="120" /></div><div><label class="lbl" for="ow-nad-l">رابط (اختياري)</label><input id="ow-nad-l" class="inp" dir="ltr" maxlength="500" /></div><div><label class="lbl" for="ow-nad-b">النص</label><input id="ow-nad-b" class="inp" maxlength="300" /></div><div><label class="lbl" for="ow-nad-img">صورة الإعلان (اختياري)</label><input type="file" id="ow-nad-img" class="inp" accept="image/jpeg,image/png,image/webp" /></div><div><label class="lbl" for="ow-nad-vid">فيديو الإعلان (اختياري)</label><input type="file" id="ow-nad-vid" class="inp" accept="video/mp4,video/webm" /><p class="small mut" style="margin:4px 0 0">MP4 أو WebM لحد ١٥ ميجابايت — الأفضل يكون قصير (١٠–١٥ ثانية)، وبيشتغل صامت على الغلاف والصورة غلافه وبديله.</p></div></div><div style="margin-top:8px"><button type="button" class="btn" onclick="ownerAddAd(' + ads.length + ')">إضافة الإعلان</button></div></div>' : '<p class="mut">' + (ads.length === 0 ? '<span>مفيش إعلانات لسه — دوس «المزيد» تضيف أول إعلان</span>' : num(ads.length) + ' إعلان — ' + num(ads.filter(function(a){ return Number(a.active) === 1; }).length) + ' مفعّل ظاهر على الغلاف') + '</p>') + '</div>';
     /* صندوق الدعم (V21): العرض داخل الصفحة استُبدل بصندوق منبثق «💬 رسائل الدعم» — العرض الداخلي كان يعيد رسم اللوحة كلها ويضيع موضع التمرير فبدا كأن الزرار لا يفتح شيئاً */
     h += '<div class="card" id="owner-support-card">' + ownerSecHead("💬 محادثات الدعم المحوّلة لموظف (" + ownerConvs.length + ")", "support");
     if (!ownerSecOpen("support")) {
@@ -25459,6 +25505,14 @@ async function ownerDoDeleteCompany(cid){
     await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذفت شركة «" + esc(c.name) + "» (كود " + esc(c.code) + ") نهائيًا مع كل بياناتها: " + num(n.w) + " مخزن، " + num(n.i) + " صنف، " + num(n.m) + " عضو، " + num(n.cr) + " سجل عدّ، " + num(n.sg) + " تقرير موقّع، " + num(n.a) + " أصل — وكودها بطل يصلح للدخول، واتسجل الحذف في سجل التدقيق"));
   } catch(e){ setMsg(errMsg(new Error("متحذفتش الشركة — غالبًا ترحيل حذف الشركة لسه متشغّلش: شغّل ملف supabase-migration-owner-company-delete.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
+/* تحقق فيديو إعلان الغلاف قبل الرفع: MP4/WebM بس، وبحد أقصى ١٥ ميجابايت — بيرجع رسالة خطأ عربية واضحة أو نص فاضي لو الفيديو سليم */
+var GATE_AD_VIDEO_MAX = 15 * 1024 * 1024;
+function gateAdVideoCheck(f){
+  if (!f) return "";
+  if (["video/mp4", "video/webm"].indexOf(f.type) < 0) return "صيغة الفيديو غير مدعومة — اختر فيديو MP4 أو WebM";
+  if (f.size > GATE_AD_VIDEO_MAX) return "حجم الفيديو أكبر من الحد الأقصى (١٥ ميجابايت) — اختر فيديو أقصر (١٠–١٥ ثانية) أو اضغطه الأول";
+  return "";
+}
 async function ownerSaveAd(id){
   var link = val("ow-ad-l-" + id).trim();
   if (link && !/^https?:\/\//i.test(link)) { setMsg(errMsg(new Error("رابط الإعلان لازم يبدأ بـ http:// أو https://"))); return; }
@@ -25475,6 +25529,18 @@ async function ownerSaveAd(id){
     } else {
       var rm = $("ow-ad-rmimg-" + id);
       if (rm && rm.checked) patch.image_blob_key = null;
+    }
+    var vidInp = $("ow-ad-vid-" + id);
+    var vidFile = vidInp && vidInp.files && vidInp.files[0];
+    if (vidFile) {
+      var vErr = gateAdVideoCheck(vidFile);
+      if (vErr) { setMsg(errMsg(new Error(vErr))); return; }
+      var vExt = vidFile.type === "video/webm" ? "webm" : "mp4";
+      patch.video_blob_key = await sbUpload("company-logos", "gate-ads/" + Date.now() + "-" + Math.floor(Math.random() * 1e6) + "." + vExt, vidFile);
+      patch.media_type = "video";
+    } else {
+      var rmv = $("ow-ad-rmvid-" + id);
+      if (rmv && rmv.checked) { patch.video_blob_key = null; patch.media_type = "image"; }
     }
     await obUpdate("gate_ads", { id: "eq." + id }, patch);
     await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظ الإعلان"));
@@ -25493,6 +25559,15 @@ async function ownerAddAd(count){
       if (["image/jpeg", "image/png", "image/webp"].indexOf(nFile.type) < 0) { setMsg(errMsg(new Error("صيغة الصورة غير مدعومة — اختر صورة عادية (JPG أو PNG أو WebP)"))); return; }
       var nExt = nFile.type === "image/png" ? "png" : (nFile.type === "image/webp" ? "webp" : "jpg");
       row.image_blob_key = await sbUpload("company-logos", "gate-ads/" + Date.now() + "-" + Math.floor(Math.random() * 1e6) + "." + nExt, nFile);
+    }
+    var nVid = $("ow-nad-vid");
+    var nVidFile = nVid && nVid.files && nVid.files[0];
+    if (nVidFile) {
+      var nvErr = gateAdVideoCheck(nVidFile);
+      if (nvErr) { setMsg(errMsg(new Error(nvErr))); return; }
+      var nvExt = nVidFile.type === "video/webm" ? "webm" : "mp4";
+      row.video_blob_key = await sbUpload("company-logos", "gate-ads/" + Date.now() + "-" + Math.floor(Math.random() * 1e6) + "." + nvExt, nVidFile);
+      row.media_type = "video";
     }
     await obInsert("gate_ads", [row]);
     await renderOwnerPanel(true); setMsg(okMsg("✅ اتضاف الإعلان وهيظهر على غلاف الدخول"));
