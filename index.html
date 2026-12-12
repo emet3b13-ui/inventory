@@ -5130,6 +5130,14 @@ function featureOpenS(key, c){
   }
   if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) return true;
   if (typeof adminMode !== "undefined" && adminMode) return true;
+  /* طبقة شاشات الشركة فوق الباقة: إخفاء صاحب التطبيق يقفل الميزة عن الشركة كلها (حتى محفوظة الحقوق)، وفتح الاستثناء يفتحها رغم القفل — والشاشات المرتبطة بالميزة (fin/goldfin…) بتاخد نفس الحكم */
+  var compOv = c || (typeof S !== "undefined" && S ? S.company : null);
+  var ovS = compOv ? companyScreensS(compOv) : null;
+  if (ovS) {
+    var mappedS = FEATURE_SCREEN_IDS_S[key] || [];
+    if (ovS.hide.indexOf(key) >= 0 || mappedS.some(function(x){ return ovS.hide.indexOf(x) >= 0; })) return false;
+    if (ovS.open.indexOf(key) >= 0 || mappedS.some(function(x){ return ovS.open.indexOf(x) >= 0; })) return true;
+  }
   var comp = c || (typeof S !== "undefined" && S ? S.company : null);
   if (!comp) return true;
   if (companyGrandfatheredS(comp)) return true;
@@ -6204,6 +6212,36 @@ var gateAdTimer = null;
 var gateAdVideoReady = false;
 var gateAdVideoSlowTimer = null;
 function gateAdIsVideo(ad){ return !!ad && ad.media_type === "video" && !!ad.video_blob_key; }
+/* جمهور إعلان الغلاف (gate_ads.audience): null/{"mode":"all"} = للكل (الافتراضي — كل
+   الإعلانات الحالية)، {"mode":"types","types":[...]} = لأنشطة معينة،
+   {"mode":"companies","companyIds":[...]} = لشركات بعينها. الغلاف بيعرض للزائر اللي
+   يناسب الشركة المعروفة على جهازه (آخر كود شركة كتبه/دخله) ونشاطها — وقبل ما أي
+   شركة تتعرف بيعرض «الكل» بس */
+function adAudienceS(ad){
+  var v = ad ? ad.audience : null;
+  if (v == null) return { mode: "all", types: [], companyIds: [] };
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch(e){ return { mode: "all", types: [], companyIds: [] }; } }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { mode: "all", types: [], companyIds: [] };
+  var types = Array.isArray(v.types) ? v.types.map(String) : [];
+  var ids = Array.isArray(v.companyIds) ? v.companyIds.map(Number).filter(function(x){ return x > 0; }) : [];
+  if (v.mode === "types" && types.length) return { mode: "types", types: types, companyIds: [] };
+  if (v.mode === "companies" && ids.length) return { mode: "companies", types: [], companyIds: ids };
+  return { mode: "all", types: [], companyIds: [] };
+}
+function adVisibleForS(ad, company){
+  var a = adAudienceS(ad);
+  if (a.mode === "all") return true;
+  if (!company) return false;
+  if (a.mode === "types") return a.types.indexOf(company.business_type) >= 0;
+  return a.companyIds.indexOf(Number(company.id)) >= 0;
+}
+function adAudienceLabelS(ad){
+  var a = adAudienceS(ad);
+  if (a.mode === "all") return "🌍 للكل";
+  if (a.mode === "types") return "🎯 أنشطة: " + a.types.map(function(k){ return bizLabel(k); }).join("، ");
+  var all = (typeof ownerCache !== "undefined" && ownerCache && ownerCache.companies) || [];
+  return "🎯 شركات: " + a.companyIds.map(function(id){ var c = all.find(function(x){ return Number(x.id) === id; }); return c ? c.name : ("#" + id); }).join("، ");
+}
 function renderGateAd(){
   var a = $("gate-ads"); if (!a) return;
   if (gateAdVideoSlowTimer) { clearTimeout(gateAdVideoSlowTimer); gateAdVideoSlowTimer = null; }
@@ -6323,7 +6361,13 @@ async function loadGateExtras(){
   } catch(e){}
   try {
     var ads = await sbSelect("gate_ads", { select: "*", active: "eq.1", order: "sort_order.asc,id.asc" });
-    gateAds = ads || [];
+    /* استهداف الإعلانات: الشركة المعروفة على الجهاز ده (كودها محفوظ من آخر دخول) بتتحدد
+       ونشاطها، والإعلانات المستهدفة بتتفلتر عليها — والديمو/غياب الكود = «الكل» بس */
+    var knownCo = null;
+    if (companyCode && companyCode !== "DEMO") {
+      try { var kcs = await sbSelect("companies", { select: "id,business_type,code", code: "eq." + companyCode, limit: "1" }); if (kcs && kcs[0]) knownCo = kcs[0]; } catch(e){}
+    }
+    gateAds = (ads || []).filter(function(a){ return adVisibleForS(a, knownCo); });
     gateAdIdx = 0;
     renderGateAd();
     gateAdRestart();
@@ -8665,8 +8709,34 @@ function memberScreenList(m){
   if (typeof v === "object") return Object.keys(v).filter(function(k){ return v[k]; });
   return null;
 }
+/* ---------- شاشات الشركة: تجاوزات صاحب التطبيق لكل شركة فوق باقتها
+   (companies.screen_visibility — {"hide":[...],"open":[...]} أو null = افتراضي الباقة).
+   الترتيب: الباقة ← شاشات الشركة ← شاشات العضو — الإخفاء الأضيق يكسب دايمًا، وفتح
+   الاستثناء (open) يتجاوز قفل الباقة بس: مش صلاحيات الدور ولا قائمة شاشات العضو.
+   الديمو والدخول المباشر من صاحب التطبيق مش بيتأثروا بالإخفاء (زي شاشات العضو) ---------- */
+var FEATURE_SCREEN_IDS_S = { finstatements: ["fin", "goldfin"], recommendations: ["advice", "goldadvice"], analytics: ["analytics", "goldanalytics"] };
+function companyScreensS(c){
+  var v = c ? c.screen_visibility : null;
+  if (v == null) return null;
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch(e){ return null; } }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  var hide = Array.isArray(v.hide) ? v.hide.map(String) : [];
+  var open = (Array.isArray(v.open) ? v.open.map(String) : []).filter(function(x){ return hide.indexOf(x) < 0; });
+  if (!hide.length && !open.length) return null;
+  return { hide: hide, open: open };
+}
+function companyScreenHiddenS(id){
+  if (adminMode || LOCAL_DEMO || !S || !S.company) return false;
+  var ov = companyScreensS(S.company);
+  if (!ov) return false;
+  if (ov.hide.indexOf(id) >= 0) return true;
+  var f = TAB_FEATURE_S[id] || GOLD_VIEW_FEATURE_S[id];
+  if (f && ov.hide.indexOf(f) >= 0) return true;
+  return false;
+}
 function screenAllowedS(id){
   if (adminMode || LOCAL_DEMO || !me) return true;
+  if (companyScreenHiddenS(id)) return false;
   var list = memberScreenList(me);
   if (!list) return true;
   if (list.indexOf(id) >= 0) return true;
@@ -23048,11 +23118,11 @@ function ownerPaintPanel(){
     /* الشركات */
     h += '<div class="card" id="owner-companies-card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بأي دور تختاره (مشرف، محاسب، مدير مالي، رئيس مجلس إدارة، أمين مخزن، عدّاد، مدير مخازن القطاع) — ولو الدور ليه أكتر من عضو تقدر تختار العضو كمان أو تدخل بالدور العام، وبتشوف شاشته وصلاحياته بالظبط. بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة (الشركة + الدور + الوقت). الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
       var inf = planInfo(c); var cc = counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
-      return '<tr id="owner-company-row-' + c.id + '"><td><b>' + esc(c.name) + '</b>' + (Number(c.founders) === 1 ? ' <span class="chip">🏆 عرض تأسيسي — ١٨٠ يوم</span>' : '') + (companyGrandfatheredS(c) ? ' <span class="chip">🏆 محفوظة الحقوق — كل المزايا مفتوحة</span>' : '') + '<div style="margin-top:4px"><button type="button" class="ghost" onclick="ownerToggleGrandfather(' + c.id + ')">' + (Number(c.plan_grandfathered) === 1 ? 'إلغاء الحقوق المحفوظة (تخضع لخريطة الباقات)' : '🏆 حفظ الحقوق — كل المزايا مفتوحة مهما كانت الباقة') + '</button></div>' + (Number(c.waitlisted) === 1 ? ' <span class="chip warn">⏳ قائمة انتظار</span>' : '') + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + ((c.contact_phone || c.contact_email) ? '<div class="small mut" style="margin-top:3px">📞 تواصل: ' + (c.contact_phone ? '<b dir="ltr">' + esc(c.contact_phone) + '</b>' : '') + (c.contact_phone && c.contact_email ? ' · ' : '') + (c.contact_email ? '✉️ <b dir="ltr">' + esc(c.contact_email) + '</b>' : '') + '</div>' : '') + goldModuleTogglesHtml(c) + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
+      return '<tr id="owner-company-row-' + c.id + '"><td><b>' + esc(c.name) + '</b>' + (Number(c.founders) === 1 ? ' <span class="chip">🏆 عرض تأسيسي — ١٨٠ يوم</span>' : '') + (companyGrandfatheredS(c) ? ' <span class="chip">🏆 محفوظة الحقوق — كل المزايا مفتوحة</span>' : '') + '<div style="margin-top:4px"><button type="button" class="ghost" onclick="ownerToggleGrandfather(' + c.id + ')">' + (Number(c.plan_grandfathered) === 1 ? 'إلغاء الحقوق المحفوظة (تخضع لخريطة الباقات)' : '🏆 حفظ الحقوق — كل المزايا مفتوحة مهما كانت الباقة') + '</button></div>' + (Number(c.waitlisted) === 1 ? ' <span class="chip warn">⏳ قائمة انتظار</span>' : '') + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + ((c.contact_phone || c.contact_email) ? '<div class="small mut" style="margin-top:3px">📞 تواصل: ' + (c.contact_phone ? '<b dir="ltr">' + esc(c.contact_phone) + '</b>' : '') + (c.contact_phone && c.contact_email ? ' · ' : '') + (c.contact_email ? '✉️ <b dir="ltr">' + esc(c.contact_email) + '</b>' : '') + '</div>' : '') + goldModuleTogglesHtml(c) + (function(){ var ov = companyScreensS(c); return ov ? '<div style="margin-top:4px"><span class="chip">🖥️ شاشات مخصصة: ' + num(ov.hide.length) + ' مخفية · ' + num(ov.open.length) + ' استثناء ⭐</span></div>' : ''; })() + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span>' + (function(){ var ds = applicableDiscountsS(c.id, inf.plan); return ds.length ? '<div style="margin-top:4px">' + ds.map(function(d){ return '<span class="chip ok">🏷️ خصم سارٍ: ' + (d.kind === "percent" ? num(d.value) + "٪" : num(d.value) + " ج ثابت") + (d.scope === "plan" ? " (على الباقة)" : " (خاص بالشركة)") + '</span>'; }).join(" ") + '</div>' : ""; })() + '</td>' +
         '<td class="small">' + (inf.trialEndsAt ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
-        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button> ' + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) لا يمكن حذفها — هي مساحة التجربة المشتركة لكل الزوار">🗑️ حذف الشركة</button>' : '<button type="button" class="danger-btn" style="margin-top:4px" onclick="ownerDeleteCompanyPrompt(' + c.id + ')">🗑️ حذف الشركة</button>') + '</td></tr>';
+        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button> ' + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) شاشتها ثابتة ومش بتتأثر بتحكم الشاشات">🖥️ شاشات المحل</button> ' : '<button type="button" class="btn" style="margin-top:4px" onclick="ownerCompanyScreensPrompt(' + c.id + ')">🖥️ شاشات المحل</button> ') + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) لا يمكن حذفها — هي مساحة التجربة المشتركة لكل الزوار">🗑️ حذف الشركة</button>' : '<button type="button" class="danger-btn" style="margin-top:4px" onclick="ownerDeleteCompanyPrompt(' + c.id + ')">🗑️ حذف الشركة</button>') + '</td></tr>';
     }).join("") + '</tbody></table></div><p class="coqr-msg small" role="status" style="font-weight:700;margin:8px 0 0;min-height:16px"></p>' : '<p class="mut">مفيش شركات مسجلة لسه.</p>') : '<p class="mut">' + num(companies.length) + ' شركة مسجلة — ' + num(companies.filter(function(c){ return Number(c.active) === 1; }).length) + ' مفعّلة' + (companies.some(function(c){ return Number(c.active) !== 1; }) ? ' · ' + num(companies.filter(function(c){ return Number(c.active) !== 1; }).length) + ' موقوفة' : '') + ' — <span>دوس «المزيد» فوق لعرض القائمة وتعديل الباقات والإيقاف.</span></p>') + '</div>';
     /* الباقات المخصصة والخصومات */
     h += ownerBillingHtml();
@@ -23065,10 +23135,10 @@ function ownerPaintPanel(){
     h += '<div class="card" id="owner-ads-card">' + ownerSecHead("📣 إعلانات غلاف الدخول", "ads") + (ownerSecOpen("ads") ? (ads.length ? ads.map(function(ad){
       return '<div style="border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px"><div class="grid g3"><div><label class="lbl" for="ow-ad-t-' + ad.id + '">العنوان</label><input id="ow-ad-t-' + ad.id + '" class="inp" maxlength="120" value="' + esc(ad.title) + '" /></div><div><label class="lbl" for="ow-ad-l-' + ad.id + '">رابط (اختياري)</label><input id="ow-ad-l-' + ad.id + '" class="inp" dir="ltr" maxlength="500" value="' + esc(ad.link_url) + '" /></div><div><label class="lbl" for="ow-ad-b-' + ad.id + '">النص</label><input id="ow-ad-b-' + ad.id + '" class="inp" maxlength="300" value="' + esc(ad.body) + '" /></div></div>' +
         (gateAdIsVideo(ad) ? '<div style="margin-top:8px"><video src="' + esc(pubUrl("company-logos", ad.video_blob_key)) + '"' + (ad.image_blob_key ? ' poster="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '"' : "") + ' muted loop playsinline autoplay controls style="width:100%;height:110px;object-fit:cover;border-radius:12px"></video><div class="small" style="margin-top:4px"><span class="tag">🎬 إعلان فيديو</span></div></div>' : (ad.image_blob_key ? '<div style="margin-top:8px"><img src="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '" alt="" style="width:100%;height:110px;object-fit:cover;border-radius:12px" /></div>' : "")) + '<div style="margin-top:8px"><label class="lbl" for="ow-ad-img-' + ad.id + '">صورة الإعلان (اختياري)</label><input type="file" id="ow-ad-img-' + ad.id + '" class="inp" accept="image/jpeg,image/png,image/webp" />' + (ad.image_blob_key ? '<label class="switchrow" style="border:0;margin-top:4px"><input type="checkbox" class="big" id="ow-ad-rmimg-' + ad.id + '" /> إزالة الصورة الحالية</label>' : "") + '</div>' +
-        '<div style="margin-top:8px"><label class="lbl" for="ow-ad-vid-' + ad.id + '">فيديو الإعلان (اختياري)</label><input type="file" id="ow-ad-vid-' + ad.id + '" class="inp" accept="video/mp4,video/webm" /><p class="small mut" style="margin:4px 0 0">فيديو MP4 أو WebM لحد ١٥ ميجابايت — الأفضل يكون قصير (١٠–١٥ ثانية) عشان يفتح بسرعة. بيشتغل صامت وبيتكرر على الغلاف، والصورة بتظهر كغلاف له وبديل لو الفيديو فشل أو النت بطيء.</p>' + (gateAdIsVideo(ad) ? '<label class="switchrow" style="border:0;margin-top:4px"><input type="checkbox" class="big" id="ow-ad-rmvid-' + ad.id + '" /> إزالة الفيديو الحالي (الإعلان يرجع إعلان صورة)</label>' : "") + '</div>' +
+        '<div style="margin-top:8px"><label class="lbl" for="ow-ad-vid-' + ad.id + '">فيديو الإعلان (اختياري)</label><input type="file" id="ow-ad-vid-' + ad.id + '" class="inp" accept="video/mp4,video/webm" /><p class="small mut" style="margin:4px 0 0">فيديو MP4 أو WebM لحد ١٥ ميجابايت — الأفضل يكون قصير (١٠–١٥ ثانية) عشان يفتح بسرعة. بيشتغل صامت وبيتكرر على الغلاف، والصورة بتظهر كغلاف له وبديل لو الفيديو فشل أو النت بطيء.</p>' + (gateAdIsVideo(ad) ? '<label class="switchrow" style="border:0;margin-top:4px"><input type="checkbox" class="big" id="ow-ad-rmvid-' + ad.id + '" /> إزالة الفيديو الحالي (الإعلان يرجع إعلان صورة)</label>' : "") + '</div>' + ownerAdAudienceHtml(ad, companies) +
         '<div class="rowflex" style="margin-top:8px"><label class="switchrow" style="border:0"><input type="checkbox" class="big" id="ow-ad-a-' + ad.id + '"' + (Number(ad.active) === 1 ? " checked" : "") + ' /> مفعّل ويظهر على الغلاف</label><span class="spacer"></span><button type="button" class="btn" onclick="ownerSaveAd(' + ad.id + ')">حفظ</button><button type="button" class="danger-btn" onclick="ownerDelAd(' + ad.id + ')">حذف</button></div></div>';
     }).join("") : '<p class="mut">مفيش إعلانات لسه.</p>') +
-      '<div style="border-top:1px dashed var(--border);padding-top:10px"><b>➕ إعلان جديد</b><div class="grid g3" style="margin-top:6px"><div><label class="lbl" for="ow-nad-t">العنوان *</label><input id="ow-nad-t" class="inp" maxlength="120" /></div><div><label class="lbl" for="ow-nad-l">رابط (اختياري)</label><input id="ow-nad-l" class="inp" dir="ltr" maxlength="500" /></div><div><label class="lbl" for="ow-nad-b">النص</label><input id="ow-nad-b" class="inp" maxlength="300" /></div><div><label class="lbl" for="ow-nad-img">صورة الإعلان (اختياري)</label><input type="file" id="ow-nad-img" class="inp" accept="image/jpeg,image/png,image/webp" /></div><div><label class="lbl" for="ow-nad-vid">فيديو الإعلان (اختياري)</label><input type="file" id="ow-nad-vid" class="inp" accept="video/mp4,video/webm" /><p class="small mut" style="margin:4px 0 0">MP4 أو WebM لحد ١٥ ميجابايت — الأفضل يكون قصير (١٠–١٥ ثانية)، وبيشتغل صامت على الغلاف والصورة غلافه وبديله.</p></div></div><div style="margin-top:8px"><button type="button" class="btn" onclick="ownerAddAd(' + ads.length + ')">إضافة الإعلان</button></div></div>' : '<p class="mut">' + (ads.length === 0 ? '<span>مفيش إعلانات لسه — دوس «المزيد» تضيف أول إعلان</span>' : num(ads.length) + ' إعلان — ' + num(ads.filter(function(a){ return Number(a.active) === 1; }).length) + ' مفعّل ظاهر على الغلاف') + '</p>') + '</div>';
+      '<div style="border-top:1px dashed var(--border);padding-top:10px"><b>➕ إعلان جديد</b><div class="grid g3" style="margin-top:6px"><div><label class="lbl" for="ow-nad-t">العنوان *</label><input id="ow-nad-t" class="inp" maxlength="120" /></div><div><label class="lbl" for="ow-nad-l">رابط (اختياري)</label><input id="ow-nad-l" class="inp" dir="ltr" maxlength="500" /></div><div><label class="lbl" for="ow-nad-b">النص</label><input id="ow-nad-b" class="inp" maxlength="300" /></div><div><label class="lbl" for="ow-nad-img">صورة الإعلان (اختياري)</label><input type="file" id="ow-nad-img" class="inp" accept="image/jpeg,image/png,image/webp" /></div><div><label class="lbl" for="ow-nad-vid">فيديو الإعلان (اختياري)</label><input type="file" id="ow-nad-vid" class="inp" accept="video/mp4,video/webm" /><p class="small mut" style="margin:4px 0 0">MP4 أو WebM لحد ١٥ ميجابايت — الأفضل يكون قصير (١٠–١٥ ثانية)، وبيشتغل صامت على الغلاف والصورة غلافه وبديله.</p></div></div>' + ownerAdAudienceHtml({ id: "n", audience: null }, companies) + '<div style="margin-top:8px"><button type="button" class="btn" onclick="ownerAddAd(' + ads.length + ')">إضافة الإعلان</button></div></div>' : '<p class="mut">' + (ads.length === 0 ? '<span>مفيش إعلانات لسه — دوس «المزيد» تضيف أول إعلان</span>' : num(ads.length) + ' إعلان — ' + num(ads.filter(function(a){ return Number(a.active) === 1; }).length) + ' مفعّل ظاهر على الغلاف') + '</p>') + '</div>';
     /* صندوق الدعم (V21): العرض داخل الصفحة استُبدل بصندوق منبثق «💬 رسائل الدعم» — العرض الداخلي كان يعيد رسم اللوحة كلها ويضيع موضع التمرير فبدا كأن الزرار لا يفتح شيئاً */
     h += '<div class="card" id="owner-support-card">' + ownerSecHead("💬 محادثات الدعم المحوّلة لموظف (" + ownerConvs.length + ")", "support");
     if (!ownerSecOpen("support")) {
@@ -23116,6 +23186,7 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-storage.sql\', OWNER_STORAGE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل سياسات تخزين صاحب التطبيق (رفع صور إعلانات الغلاف ودليل الاستخدام وشعار الهوية من اللوحة) — يتنفذ مرة واحدة لو عايز رفع صور الإعلانات والدليل من لوحة المالك يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-screens.sql\', MEMBER_SCREENS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل شاشات العضو (اختيار الشاشات اللي كل عضو يشوفها من لوحة المالك) — يتنفذ مرة واحدة لو عايز زرار «الشاشات» جنب كل عضو يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-package-features.sql\', PACKAGE_FEATURES_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔒 ترحيل قفل الشاشات حسب الباقة (القفل من السيرفر: دالة فتح الميزة + تريجرات رفض الكتابات المقفولة + تعليم الشركات الموجودة محفوظة الحقوق) — يتنفذ مرة واحدة قبل رفع index.html الجديد عشان أقفال الباقات تشتغل على السيرفر</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-company-screens.sql\', COMPANY_SCREENS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🖥️ ترحيل شاشات المحل واستهداف الإعلانات (شاشات كل شركة فوق باقتها من «🖥️ شاشات المحل» + جمهور كل إعلان: الكل/أنشطة/شركات — ودالة قفل الباقة بتحترم الإخفاء والاستثناء على السيرفر) — يتنفذ مرة واحدة بعد ترحيل قفل الباقات وقبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-collection-accounts.sql\', COLLECTION_ACCOUNTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل حسابات التحصيل (انستاباي/محفظة/بنك + صاحب كل حساب: شخص أو الشركة أو صاحب المحل) — يتنفذ مرة واحدة عشان «حسابات التحصيل» في الإعدادات وموديول الدهب تشتغل وتتختار وقت التحصيل والبيع</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-integrations.sql\', INTEGRATIONS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔌 ترحيل الربط مع البرامج الأخرى (مفاتيح API + سجل ربط + اتصال Odoo مشفر) — يتنفذ مرة واحدة عشان «الربط مع البرامج الأخرى» في الإعدادات يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'integration-api-index.ts\', INTEGRATION_API_FUNCTION_TS, \'text/plain;charset=utf-8\')">⬇️ 🔌 دالة بوابة الربط integration-api (بتتنشر على Supabase Edge Functions — وسر تشفير Odoo بيتحط عليها بس)</button>' +
@@ -24159,6 +24230,109 @@ var MEMBER_SCREENS_MIGRATION_SQL = `-- =========================================
 alter table public.members add column if not exists screen_visibility jsonb;
 grant select (screen_visibility) on public.members to anon, authenticated;
 grant update (screen_visibility) on public.members to anon, authenticated;
+`;
+var COMPANY_SCREENS_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل: شاشات المحل/الشركة + استهداف إعلانات الغلاف — Inventory
+-- شغّله مرة واحدة في SQL Editor بعد ترحيل قفل الباقات
+-- (supabase-migration-package-features.sql). آمن للتشغيل المتكرر.
+-- ----------------------------------------------------------------------------
+-- (١) شاشات كل محل/شركة (companies.screen_visibility — JSONB):
+--     صاحب التطبيق يتحكم من لوحته («🖥️ شاشات المحل» جنب كل شركة) في الشاشات
+--     اللي تظهر للشركة دي بالذات، فوق قفل الباقات، بصيغة:
+--       {"hide": ["report", ...], "open": ["finstatements", ...]}
+--       null        = مفيش أي تجاوز — الشركة على افتراضي باقتها بالظبط.
+--       hide        = شاشات مخفية عن الشركة كلها حتى لو باقتها تسمح بيها
+--                     (بتتطبق فوق الباقة، وشاشات العضو بتضيّق فوقها كمان —
+--                     الإخفاء الأضيق هو اللي يكسب دايمًا).
+--       open        = فتح استثنائي: مزايا/شاشات مفتوحة للشركة دي رغم إن
+--                     باقتها قافلاها (بتتلّم في اللوحة بعلامة «⭐ استثناء»).
+--                     الاستثناء بيتجاوز قفل الباقة بس — مش صلاحيات الدور
+--                     ولا تقييد شاشات العضو.
+--     الترتيب: الباقة ← شاشات الشركة ← شاشات العضو.
+--     قوالب الأنشطة الجاهزة (سوبر ماركت/صيدلية/دهب/شركة) بتتطبق من اللوحة
+--     نفسها وبتتحفظ هنا بنفس الصيغة — مفيش جداول إضافية لها.
+-- (٢) استهداف إعلانات الغلاف (gate_ads.audience — JSONB):
+--       null أو {"mode":"all"}                       = الإعلان للكل (الافتراضي
+--                                                      — كل الإعلانات الحالية).
+--       {"mode":"types","types":["supermarket",...]} = لأنشطة معينة بس.
+--       {"mode":"companies","companyIds":[12,...]}   = لشركات بعينها بس.
+--     الغلاف بيعرض للزائر الإعلانات اللي تناسب الشركة المعروفة على جهازه
+--     (آخر شركة دخلها أو كتب كودها) ونشاطها؛ وقبل ما أي شركة تتعرف بيعرض
+--     إعلانات «الكل» بس.
+-- (٣) دالة company_feature_open بتتحدث بنفس الطبقة: إخفاء الشركة يقفل
+--     الميزة حتى على الشركات محفوظة الحقوق، واستثناء الفتح يفتحها رغم
+--     الباقة — فتريجرات قفل الباقات (مفاتيح الربط، شاشات العضو، الأدوار
+--     المخصصة، حسابات التحصيل، حركات الخزينة اليدوية) بتحترم التجاوزات
+--     دي على السيرفر زي الواجهة بالظبط.
+-- من غير الترحيل ده التطبيق بيشتغل عادي: غياب العمودين = مفيش تجاوزات
+-- شاشات لأي شركة وكل الإعلانات للكل.
+-- ============================================================================
+
+-- ١) عمود شاشات الشركة + صلاحياته (نفس نمط ترحيل شاشات العضو)
+alter table public.companies add column if not exists screen_visibility jsonb;
+grant select (screen_visibility) on public.companies to anon, authenticated;
+grant update (screen_visibility) on public.companies to anon, authenticated;
+
+-- ٢) عمود جمهور الإعلان (جدول gate_ads صلاحياته على مستوى الجدول أصلًا)
+alter table public.gate_ads add column if not exists audience jsonb;
+
+-- ٣) تحديث دالة فتح الميزة: طبقة تجاوزات الشركة فوق حساب الباقة
+create or replace function public.company_feature_open(p_company_id bigint, p_feature text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  c public.companies%rowtype;
+  cfg jsonb := '{}'::jsonb;
+  min_plan text;
+  min_rank int := 3;
+  rank int := 1;
+  custom_price numeric;
+begin
+  select * into c from public.companies where id = p_company_id;
+  if not found then return false; end if;
+  /* إخفاء الشركة يقفل الميزة عن أي حد — حتى محفوظة الحقوق (الإخفاء يكسب) */
+  if c.screen_visibility is not null
+     and coalesce(c.screen_visibility->'hide', '[]'::jsonb) ? p_feature then
+    return false;
+  end if;
+  if coalesce(c.founders, 0) = 1 or coalesce(c.plan_grandfathered, 0) = 1 then return true; end if;
+  /* فتح استثنائي من صاحب التطبيق للشركة دي: يتجاوز قفل الباقة */
+  if c.screen_visibility is not null
+     and coalesce(c.screen_visibility->'open', '[]'::jsonb) ? p_feature then
+    return true;
+  end if;
+  begin
+    select coalesce(value::jsonb, '{}'::jsonb) into cfg from public.app_meta where key = 'app_settings';
+    if cfg is null then cfg := '{}'::jsonb; end if;
+  exception when others then cfg := '{}'::jsonb; end;
+  min_plan := coalesce(nullif(cfg->'planFeatures'->>p_feature, ''), case p_feature
+    when 'finstatements' then 'pro'
+    when 'recommendations' then 'pro'
+    when 'analytics' then 'pro'
+    when 'branding' then 'pro'
+    when 'collections' then 'pro'
+    when 'treasury' then 'pro'
+    else 'business' end);
+  min_rank := case min_plan when 'basic' then 1 when 'pro' then 2 else 3 end;
+  if c.plan = 'trial' then return true; end if;
+  if c.plan like 'custom:%' then
+    begin
+      select price_monthly into custom_price from public.plans where id = substring(c.plan from 8)::bigint;
+    exception when others then custom_price := null; end;
+    if custom_price is null or custom_price = 0 then return true; end if;
+    if custom_price >= coalesce(nullif(cfg->'defaultPlans'->'business'->>'priceMonthly', '')::numeric, 1500) then rank := 3;
+    elsif custom_price >= coalesce(nullif(cfg->'defaultPlans'->'pro'->>'priceMonthly', '')::numeric, 700) then rank := 2;
+    else rank := 1; end if;
+  else
+    rank := case c.plan when 'business' then 3 when 'pro' then 2 else 1 end;
+  end if;
+  return rank >= min_rank;
+end $$;
+grant execute on function public.company_feature_open(bigint, text) to anon, authenticated;
 `;
 var PACKAGE_FEATURES_MIGRATION_SQL = `-- ============================================================================
 -- ترحيل: قفل الشاشات والمزايا حسب الباقة (القفل من السيرفر) — Inventory
@@ -25505,6 +25679,48 @@ async function ownerDoDeleteCompany(cid){
     await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذفت شركة «" + esc(c.name) + "» (كود " + esc(c.code) + ") نهائيًا مع كل بياناتها: " + num(n.w) + " مخزن، " + num(n.i) + " صنف، " + num(n.m) + " عضو، " + num(n.cr) + " سجل عدّ، " + num(n.sg) + " تقرير موقّع، " + num(n.a) + " أصل — وكودها بطل يصلح للدخول، واتسجل الحذف في سجل التدقيق"));
   } catch(e){ setMsg(errMsg(new Error("متحذفتش الشركة — غالبًا ترحيل حذف الشركة لسه متشغّلش: شغّل ملف supabase-migration-owner-company-delete.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
+/* جمهور الإعلان في لوحة المالك: اختيار «للكل/أنشطة معينة/شركات بعينها» لكل إعلان —
+   بيتحفظ في gate_ads.audience وبيتفلتر على غلاف الدخول حسب الشركة المعروفة ونشاطها */
+function ownerAdAudienceHtml(ad, companies){
+  var id = ad.id;
+  var a = adAudienceS(ad);
+  var types = BUSINESS_TYPES.map(function(bt){
+    return '<label class="switchrow" style="border:0;padding:4px 8px"><input type="checkbox" class="big" data-adau-type="' + id + '" value="' + bt[0] + '"' + (a.types.indexOf(bt[0]) >= 0 ? " checked" : "") + ' /> ' + esc(bt[1]) + '</label>';
+  }).join("");
+  var comps = (companies || []).map(function(c){
+    return '<label class="switchrow" style="border:0;padding:4px 8px"><input type="checkbox" class="big" data-adau-comp="' + id + '" value="' + c.id + '"' + (a.companyIds.indexOf(Number(c.id)) >= 0 ? " checked" : "") + ' /> ' + esc(c.name) + '</label>';
+  }).join("");
+  return '<div style="margin-top:8px"><label class="lbl" for="ow-ad-au-' + id + '">🎯 جمهور الإعلان — مين يشوفه على الغلاف؟</label>' +
+    '<select id="ow-ad-au-' + id + '" class="inp" style="width:auto" onchange="adAudToggle(\'' + id + '\')">' +
+    '<option value="all"' + (a.mode === "all" ? " selected" : "") + '>🌍 للكل</option>' +
+    '<option value="types"' + (a.mode === "types" ? " selected" : "") + '>🏷️ أنشطة معينة</option>' +
+    '<option value="companies"' + (a.mode === "companies" ? " selected" : "") + '>🏢 شركات بعينها</option></select>' +
+    '<span class="tag" style="margin-inline-start:6px">' + esc(adAudienceLabelS(ad)) + '</span>' +
+    '<div id="ow-ad-aut-' + id + '" style="display:' + (a.mode === "types" ? "block" : "none") + ';margin-top:6px"><div class="rowflex">' + types + '</div></div>' +
+    '<div id="ow-ad-auc-' + id + '" style="display:' + (a.mode === "companies" ? "block" : "none") + ';margin-top:6px"><div class="rowflex">' + comps + '</div></div>' +
+    '<p class="small mut" style="margin:4px 0 0">الغلاف بيعرض للزائر الإعلانات اللي تناسب الشركة المعروفة على جهازه ونشاطها — وقبل ما أي شركة تتعرف بيعرض «للكل» بس. الإعلانات الحالية كلها «للكل» وبتفضل زي ما هي.</p></div>';
+}
+function adAudToggle(id){
+  var sel = $("ow-ad-au-" + id); if (!sel) return;
+  var t = $("ow-ad-aut-" + id), c = $("ow-ad-auc-" + id);
+  if (t) t.style.display = sel.value === "types" ? "block" : "none";
+  if (c) c.style.display = sel.value === "companies" ? "block" : "none";
+}
+function ownerAdAudienceRead(id){
+  var sel = $("ow-ad-au-" + id);
+  var mode = sel ? sel.value : "all";
+  if (mode === "types") {
+    var types = Array.prototype.slice.call(document.querySelectorAll("[data-adau-type='" + id + "']")).filter(function(b){ return b.checked; }).map(function(b){ return b.value; });
+    if (!types.length) return { error: "اختر نشاطًا واحدًا على الأقل لجمهور الإعلان — أو خليه «للكل»" };
+    return { value: { mode: "types", types: types, companyIds: [] } };
+  }
+  if (mode === "companies") {
+    var ids = Array.prototype.slice.call(document.querySelectorAll("[data-adau-comp='" + id + "']")).filter(function(b){ return b.checked; }).map(function(b){ return Number(b.value); });
+    if (!ids.length) return { error: "اختر شركة واحدة على الأقل لجمهور الإعلان — أو خليه «للكل»" };
+    return { value: { mode: "companies", types: [], companyIds: ids } };
+  }
+  return { value: null };
+}
 /* تحقق فيديو إعلان الغلاف قبل الرفع: MP4/WebM بس، وبحد أقصى ١٥ ميجابايت — بيرجع رسالة خطأ عربية واضحة أو نص فاضي لو الفيديو سليم */
 var GATE_AD_VIDEO_MAX = 15 * 1024 * 1024;
 function gateAdVideoCheck(f){
@@ -25542,6 +25758,9 @@ async function ownerSaveAd(id){
       var rmv = $("ow-ad-rmvid-" + id);
       if (rmv && rmv.checked) { patch.video_blob_key = null; patch.media_type = "image"; }
     }
+    var audR = ownerAdAudienceRead(id);
+    if (audR.error) { setMsg(errMsg(new Error(audR.error))); return; }
+    patch.audience = audR.value;
     await obUpdate("gate_ads", { id: "eq." + id }, patch);
     await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظ الإعلان"));
   } catch(e){ setMsg(errMsg(e)); }
@@ -25569,6 +25788,9 @@ async function ownerAddAd(count){
       row.video_blob_key = await sbUpload("company-logos", "gate-ads/" + Date.now() + "-" + Math.floor(Math.random() * 1e6) + "." + nvExt, nVidFile);
       row.media_type = "video";
     }
+    var audRn = ownerAdAudienceRead("n");
+    if (audRn.error) { setMsg(errMsg(new Error(audRn.error))); return; }
+    row.audience = audRn.value;
     await obInsert("gate_ads", [row]);
     await renderOwnerPanel(true); setMsg(okMsg("✅ اتضاف الإعلان وهيظهر على غلاف الدخول"));
   } catch(e){ setMsg(errMsg(e)); }
@@ -25888,6 +26110,91 @@ async function ownerSaveMemberScreens(cid, mid, clear){
     setMsg(okMsg(value ? "✅ اتحفظت شاشات العضو — هيشوف الشاشات المحددة بس من أول تحديث عنده" : "✅ اتلغى تقييد الشاشات — العضو هيشوف كل شاشات دوره"));
   } catch(e){
     if (msg) msg.textContent = "متحفظتش — غالبًا ترحيل شاشات العضو لسه متشغّلش: شغّل ملف supabase-migration-member-screens.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")";
+  }
+}
+/* شاشات الشركة: صاحب التطبيق يتحكم في شاشات كل محل/شركة فوق باقتها — إخفاء عن
+   الشركة كلها أو فتح استثناء ⭐ رغم قفل الباقة، مع قوالب جاهزة حسب النشاط.
+   الترتيب: الباقة ← شاشات الشركة ← شاشات العضو. الكل «حسب الباقة» = بلا تجاوز (null) */
+function ownerCompanyScreenCatalogS(){
+  var groups = ownerScreenCatalogS().slice();
+  groups.push({ title: "🔒 مزايا مقفولة بالباقة — فتح استثناء أو إخفاء", screens: PLAN_FEATURES_S.map(function(d){ return { id: d.key, label: d.icon + " " + d.label }; }) });
+  return groups;
+}
+var COMPANY_SCREEN_TEMPLATES_S = [
+  { key: "supermarket", label: "🛒 سوبر ماركت", hide: ["goldmodule", "goldpos", "goldbuy", "goldrates", "goldtag", "goldledger", "goldclose", "goldanalytics", "goldsave", "goldfin", "goldadvice", "market", "zakat", "assets"] },
+  { key: "pharmacy", label: "💊 صيدلية", hide: ["goldmodule", "goldpos", "goldbuy", "goldrates", "goldtag", "goldledger", "goldclose", "goldanalytics", "goldsave", "goldfin", "goldadvice", "market", "zakat", "assets"] },
+  { key: "gold", label: "💎 محل دهب", hide: ["shopsale", "shopbuy", "shopaccounts", "shopclose", "products"] },
+  { key: "company", label: "🏢 شركة / مصنع", hide: ["shop", "shopsale", "shopbuy", "shopaccounts", "shopclose", "products", "goldmodule", "goldpos", "goldbuy", "goldrates", "goldtag", "goldledger", "goldclose", "goldanalytics", "goldsave", "goldfin", "goldadvice", "market", "zakat"] }
+];
+function ownerCompanyScreensTemplate(key){
+  var tpl = null;
+  COMPANY_SCREEN_TEMPLATES_S.forEach(function(t){ if (t.key === key) tpl = t; });
+  if (!tpl) return;
+  document.querySelectorAll("[data-ocscreen]").forEach(function(sel){ sel.value = tpl.hide.indexOf(sel.getAttribute("data-ocscreen")) >= 0 ? "hide" : "default"; });
+  var msg = $("ow-cscreens-msg");
+  if (msg) msg.textContent = "اتطبق قالب «" + tpl.label + "» كنقطة بداية — عدّل أي شاشة وبعدين دوس «حفظ شاشات الشركة».";
+}
+function companyScreenFeatureOfS(id){
+  for (var i = 0; i < PLAN_FEATURES_S.length; i++) if (PLAN_FEATURES_S[i].key === id) return id;
+  return TAB_FEATURE_S[id] || GOLD_VIEW_FEATURE_S[id] || null;
+}
+function ownerCompanyScreensPrompt(cid){
+  var d = ownerCache;
+  var comp = d ? d.companies.find(function(x){ return Number(x.id) === Number(cid); }) : null;
+  if (!comp) return;
+  var ov = companyScreensS(comp);
+  var groups = ownerCompanyScreenCatalogS();
+  var h = '<h3 style="margin-top:0">🖥️ شاشات المحل — «' + esc(comp.name) + '»</h3>' +
+    '<p class="small mut">تحكم في الشاشات اللي تظهر للشركة دي بالذات فوق باقتها (' + esc(planInfo(comp).def.label) + '): «حسب الباقة» = الافتراضي، «إخفاء» = الشاشة تختفي عن كل أعضاء الشركة حتى لو الباقة تسمح بيها، و«⭐ فتح استثناء» = ميزة مقفولة بالباقة تتفتح للشركة دي بس وبتتلّم بعلامة الاستثناء. الترتيب: الباقة ← شاشات الشركة ← شاشات العضو (الإخفاء الأضيق يكسب، والاستثناء يتجاوز قفل الباقة بس — مش صلاحيات الدور ولا شاشات العضو).</p>' +
+    '<div class="rowflex" style="margin-bottom:4px"><span class="small" style="font-weight:700">قوالب جاهزة حسب النشاط:</span>' +
+    COMPANY_SCREEN_TEMPLATES_S.map(function(t){ return '<button type="button" class="ghost" onclick="ownerCompanyScreensTemplate(\'' + t.key + '\')">' + esc(t.label) + '</button>'; }).join("") +
+    '<span class="small mut">القالب نقطة بداية — عدّل براحتك قبل الحفظ</span></div>';
+  groups.forEach(function(g){
+    h += '<p class="small" style="font-weight:700;margin:12px 0 4px">' + esc(g.title) + '</p>' + g.screens.map(function(sc){
+      var st = ov ? (ov.hide.indexOf(sc.id) >= 0 ? "hide" : (ov.open.indexOf(sc.id) >= 0 ? "open" : "default")) : "default";
+      var f = companyScreenFeatureOfS(sc.id);
+      var badge = "";
+      if (f) {
+        var lockedByPlan = !companyGrandfatheredS(comp) && planRankOfCompanyS(comp) < (PLAN_RANK_S[planFeatureMinS(f)] || 3);
+        if (st === "open") badge = ' <span class="chip warn">⭐ استثناء — مفتوحة رغم الباقة</span>';
+        else if (lockedByPlan) badge = ' <span class="chip danger">🔒 مقفولة في الباقة</span>';
+        else badge = ' <span class="chip ok">مفتوحة في الباقة</span>';
+      }
+      return '<div class="rowflex" style="border-top:1px solid var(--border);padding:6px 0"><span style="flex:1;min-width:170px" class="small">' + esc(sc.label) + badge + '</span>' +
+        '<select class="inp" style="width:auto;padding:4px 8px" data-ocscreen="' + sc.id + '" aria-label="حالة شاشة ' + esc(sc.label) + '">' +
+        '<option value="default"' + (st === "default" ? " selected" : "") + '>حسب الباقة</option>' +
+        '<option value="hide"' + (st === "hide" ? " selected" : "") + '>إخفاء</option>' +
+        '<option value="open"' + (st === "open" ? " selected" : "") + ((!f && st !== "open") ? ' disabled title="الفتح الاستثنائي للمزايا المقفولة بالباقة بس"' : "") + '>⭐ فتح استثناء</option></select></div>';
+    }).join("");
+  });
+  h += '<p class="small mut" id="ow-cscreens-msg"></p>' +
+    '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="ownerSaveCompanyScreens(' + cid + ')">💾 حفظ شاشات الشركة</button>' +
+    '<button type="button" class="ghost" onclick="ownerSaveCompanyScreens(' + cid + ',true)">↩️ إعادة لافتراضي الباقة</button>' +
+    '<button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>';
+  openModal(h);
+}
+async function ownerSaveCompanyScreens(cid, reset){
+  var value = null;
+  if (!reset) {
+    var hide = [], open = [];
+    document.querySelectorAll("[data-ocscreen]").forEach(function(sel){
+      var id = sel.getAttribute("data-ocscreen");
+      if (sel.value === "hide") hide.push(id); else if (sel.value === "open") open.push(id);
+    });
+    if (hide.length || open.length) value = { hide: hide, open: open };
+  }
+  var msg = $("ow-cscreens-msg");
+  try {
+    await obUpdate("companies", { id: "eq." + cid }, { screen_visibility: value });
+    await obAudit(cid, "تعديل شاشات الشركة (صاحب التطبيق) 🖥️", value ? ("مخفي: " + (value.hide.join("، ") || "—") + " · استثناء مفتوح رغم الباقة: " + (value.open.join("، ") || "—")) : "رجعت لافتراضي باقتها (اتشالت كل التجاوزات)");
+    var d = ownerCache;
+    var comp = d ? d.companies.find(function(x){ return Number(x.id) === Number(cid); }) : null;
+    if (comp) comp.screen_visibility = value;
+    closeModal();
+    await renderOwnerPanel(true);
+    setMsg(okMsg(value ? "✅ اتحفظت شاشات الشركة واتطبقت فورًا على كل أعضائها" : "✅ رجعت الشركة لافتراضي باقتها — اتشالت كل إخفاءات واستثناءات الشاشات"));
+  } catch(e){
+    if (msg) msg.textContent = "متحفظتش — غالبًا ترحيل شاشات المحل لسه متشغّلش: شغّل ملف supabase-migration-company-screens.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")";
   }
 }
 /* الأدوار المخصصة في لوحة المالك (V39): صاحب التطبيق يفتح أي دور مخصص لأي شركة ويقلّب صلاحياته أو يحذفه — نفس تعديل صفحة الصلاحيات جوه الشركة وبيتطبق فورًا */
@@ -26384,6 +26691,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-owner-storage.sql", data: enc.encode(OWNER_STORAGE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-member-screens.sql", data: enc.encode(MEMBER_SCREENS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-package-features.sql", data: enc.encode(PACKAGE_FEATURES_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-company-screens.sql", data: enc.encode(COMPANY_SCREENS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-collection-accounts.sql", data: enc.encode(COLLECTION_ACCOUNTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-gold-treasury.sql", data: enc.encode(GOLD_TREASURY_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-push.sql", data: enc.encode(PUSH_MIGRATION_SQL) });
