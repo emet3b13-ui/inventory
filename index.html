@@ -4644,13 +4644,23 @@ async function sbUpload(bucket, key, file){
   return key;
 }
 function pubUrl(bucket, key){ if (LOCAL_DEMO) { var lu = ldbBlobUrl(key); if (lu) return lu; } return key ? STORE_PUBLIC + bucket + "/" + key : null; }
+/* تطبيع رابط التخزين الموقّع: بوابة Supabase بترجع signedURL من غير بادئة «/storage/v1» (بييجي «/object/sign/…» على طول)، ولزقه على رابط المشروع زي ما هو كان بيطلع رابط 404 — فصورة العضو كانت بتظهر مكسورة رغم إنها مرفوعة ومتحفظة صح (متحقق منه حيًا: الصيغة القديمة 404 والصيغة دي 200). الدالة دي بتتعامل مع كل الصيغ: رابط كامل جاهز، أو بادئة كاملة، أو من غير بادئة */
+function sbSignedFullUrl(su){
+  var s = String(su || "");
+  if (!s) return "";
+  if (/^https?:\/\//i.test(s)) return s;
+  if (s.indexOf("/storage/v1/") === 0) return SB_URL + s;
+  return SB_URL + "/storage/v1" + (s.charAt(0) === "/" ? s : "/" + s);
+}
 /* الصورة الشخصية الاختيارية للعضو: مفتاحها في حاوية التخزين الخاصة «member-photos» (مش عامة أبدًا) وبيبدأ برقم الشركة كمجلد أول، وبتتقرأ برابط موقّع قصير العمر بيتحسب في loadState بعد ما سياسة التخزين تتحقق إن المفتاح بتاع شركة كود الدخول — فالصورة بتظهر جوه شركتها بس ومفيش لها رابط عام. بتظهر جنب الاسم في «أنت مين؟» وتبويب الفريق وسجل العدّ والحضور، واللي معندوش صورة بيظهر أول حرف من اسمه في دايرة */
 function memberByName(name){ return S ? (S.members.find(function(m){ return m.name === name; }) || null) : null; }
 function avatarHtml(m, size){
   size = size || 36;
-  if (m && m.photo && m.photoUrl) return '<img src="' + esc(m.photoUrl) + '" alt="صورة ' + esc(m.name) + '" style="width:' + size + 'px;height:' + size + 'px;border-radius:50%;object-fit:cover;vertical-align:middle;border:1px solid var(--border);flex:none" loading="lazy" />';
   var nm = m ? String(m.name || "") : "";
-  return '<span class="mavatar" aria-hidden="true" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.max(10, Math.round(size * 0.45)) + 'px">' + esc(nm.trim().charAt(0) || "؟") + '</span>';
+  var initialHtml = '<span class="mavatar" aria-hidden="true" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.max(10, Math.round(size * 0.45)) + 'px">' + esc(nm.trim().charAt(0) || "؟") + '</span>';
+  /* الصورة بتتحط فوق دايرة الحرف الأول: لو الرابط الموقّع انتهت صلاحيته أو تحميل الصورة فشل لأي سبب، الـ onerror بيشيل الصورة فتظهر دايرة الحرف اللي تحتها — ممنوع تظهر أيقونة صورة مكسورة أبدًا */
+  if (m && m.photo && m.photoUrl) return '<span style="position:relative;display:inline-block;width:' + size + 'px;height:' + size + 'px;flex:none;vertical-align:middle">' + initialHtml + '<img src="' + esc(m.photoUrl) + '" alt="صورة ' + esc(m.name) + '" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:' + size + 'px;height:' + size + 'px;border-radius:50%;object-fit:cover;border:1px solid var(--border)" /></span>';
+  return initialHtml;
 }
 function avatarHtmlByName(name, size){
   var first = String(name || "").split(" + ")[0];
@@ -4750,6 +4760,11 @@ async function pickMemberPhoto(id, input){
   try {
     var key = await uploadMemberPhoto(f);
     await sbUpdate("members", { id: "eq." + id, company_id: "eq." + S.company.id }, { photo: key });
+    /* تحقق إن مفتاح الصورة اتحفظ فعلًا في صف العضو: تحديث members بيتم بـ return=minimal فممكن يعدّي ظاهريًا من غير ما يلمس أي صف (عمود photo لسه مش موجود قبل تشغيل ترحيل الصورة، أو صلاحية التحديث عليه ناقصة) — بنقرا قيمة العمود راجعة وبنقارنها بالمفتاح، وأي اختلاف بيترمي كخطأ فيظهر للمستخدم تلميح الترحيل بدل رسالة نجاح وهمية والصورة ضايعة */
+    if (!LOCAL_DEMO) {
+      var chkRows = await sbSelect("members", { select: "id,photo", id: "eq." + id });
+      if (!chkRows || !chkRows[0] || chkRows[0].photo !== key) throw new Error("photo-not-persisted");
+    }
     logAudit("📷 صورة شخصية لعضو", (S.members.find(function(x){ return x.id === id; }) || {}).name || "");
     await refresh(true); setMsg(okMsg("📷 اتحفظت الصورة الشخصية"));
   } catch(e){ setMsg(errMsg(new Error("تعذّر حفظ الصورة — لو قاعدة البيانات لسه مترحّلتش، شغّل ملف supabase-migration-member-photo.sql مرة واحدة في Supabase SQL Editor وبعدين جرّب تاني"))); }
@@ -5676,7 +5691,8 @@ var stateCacheSavedAt = 0;
 function saveStateCacheS(){
   try {
     if (!S || !S.company || LOCAL_DEMO || adminMode) return;
-    var snap = { savedAt: Date.now(), company: S.company, warehouses: S.warehouses, members: S.members, items: S.items, assets: S.assets, issues: S.issues, baselines: S.baselines, attendance: S.attendance, signatures: S.signatures, identifyRequests: S.identifyRequests, countRecords: S.countRecords, notices: S.notices, helpRequests: S.helpRequests, permissions: S.permissions, customRoles: S.customRoles, paused: S.paused, pauseReason: S.pauseReason, pausedAt: S.pausedAt, helpRecipients: S.helpRecipients, divisions: S.divisions, invoices: S.invoices, auditLog: S.auditLog };
+    /* أعضاء الكاش بيتحفظوا من غير روابط الصور الموقّعة (عمرها ساعة وبتنتهي قبل الفتح اللي بعده فكانت بتظهر صورة مكسورة) — مفتاح الصورة نفسه بيتحفظ، والرابط بيتوقّع من جديد في loadState */
+    var snap = { savedAt: Date.now(), company: S.company, warehouses: S.warehouses, members: S.members.map(function(m){ var c = {}; for (var k in m) c[k] = m[k]; c.photoUrl = ""; return c; }), items: S.items, assets: S.assets, issues: S.issues, baselines: S.baselines, attendance: S.attendance, signatures: S.signatures, identifyRequests: S.identifyRequests, countRecords: S.countRecords, notices: S.notices, helpRequests: S.helpRequests, permissions: S.permissions, customRoles: S.customRoles, paused: S.paused, pauseReason: S.pauseReason, pausedAt: S.pausedAt, helpRecipients: S.helpRecipients, divisions: S.divisions, invoices: S.invoices, auditLog: S.auditLog };
     localStorage.setItem("inv-state-cache-" + S.company.id, JSON.stringify(snap));
     localStorage.setItem("inv-state-cache-code-" + String(S.company.code || "").toUpperCase(), String(S.company.id));
   } catch(e){}
@@ -5700,7 +5716,8 @@ function applyStateCacheS(p){
   S.helpRequests = p.helpRequests || []; S.permissions = p.permissions || {}; S.customRoles = p.customRoles || []; S.paused = !!p.paused;
   S.pauseReason = p.pauseReason || ""; S.pausedAt = p.pausedAt || null; S.helpRecipients = p.helpRecipients || [];
   S.divisions = p.divisions || []; S.invoices = p.invoices || []; S.auditLog = p.auditLog || [];
-  S.members.forEach(function(m){ if (m.photoUrl == null) m.photoUrl = ""; });
+  /* روابط صور الأعضاء الموقّعة عمرها ساعة واحدة بس: أي رابط محفوظ في الكاش بيبقى منتهي عند الفتح اللي بعده وكان بيظهر كصورة مكسورة في «أنت مين؟» — بنصفّره دايمًا، و loadState بيوقّع روابط جديدة بعد ما يخلّص */
+  S.members.forEach(function(m){ m.photoUrl = ""; });
   S.signatures.forEach(function(s){ if (s.sigUrl == null) s.sigUrl = ""; });
   stateFromCache = true; stateCacheSavedAt = p.savedAt || 0;
   me = null;
@@ -5795,7 +5812,7 @@ async function loadState(){
       var signRes = await fetch(SB_URL + "/storage/v1/object/sign/member-photos", { method: "POST", headers: baseHeaders(), body: JSON.stringify({ expiresIn: 3600, paths: photoKeys }) });
       if (signRes.ok) {
         var signedRows = await signRes.json();
-        var signedMap = {}; (signedRows || []).forEach(function(r){ if (r && r.path && r.signedURL) signedMap[r.path] = SB_URL + r.signedURL; });
+        var signedMap = {}; (signedRows || []).forEach(function(r){ if (r && r.path && r.signedURL) signedMap[r.path] = sbSignedFullUrl(r.signedURL); });
         S.members.forEach(function(m){ if (m.photo) m.photoUrl = signedMap[m.photo] || ""; });
       }
     }
@@ -5810,7 +5827,7 @@ async function loadState(){
       var sigRes = await fetch(SB_URL + "/storage/v1/object/sign/signatures", { method: "POST", headers: baseHeaders(), body: JSON.stringify({ expiresIn: 3600, paths: sigKeys }) });
       if (sigRes.ok) {
         var sigRows = await sigRes.json();
-        var sigMap = {}; (sigRows || []).forEach(function(r){ if (r && r.path && r.signedURL) sigMap[r.path] = SB_URL + r.signedURL; });
+        var sigMap = {}; (sigRows || []).forEach(function(r){ if (r && r.path && r.signedURL) sigMap[r.path] = sbSignedFullUrl(r.signedURL); });
         S.signatures.forEach(function(s){ if (s.blob_key) s.sigUrl = sigMap[s.blob_key] || ""; });
       }
     }
@@ -14029,9 +14046,9 @@ function companyHtml(){
     '<p dir="ltr" class="small mut" style="word-break:break-all;margin:6px 0">' + esc(appEntryUrl(c.code)) + '</p>' +
     '<div class="rowflex" style="justify-content:center"><button type="button" class="ghost" onclick="copyQrLink(\'team\')">📋 نسخ الرابط</button><button type="button" class="ghost" onclick="printQrPoster(\'team\')">🖨️ طباعة البوستر</button><button type="button" class="ghost" onclick="shareQrLink(\'team\')">↗️ مشاركة</button></div>' +
     '<p class="small" style="margin:8px 0 0">أو اكتب الكود يدويًا: <b dir="ltr" style="font-size:16px;letter-spacing:1px">' + esc(c.code) + '</b> <button type="button" class="ghost" onclick="copyCode()">📋 نسخ الكود</button> <span id="copy-msg" class="small" style="color:var(--ok);font-weight:700"></span></p></div>' +
-    '<div style="border:1px solid var(--border);border-radius:16px;padding:14px;text-align:center"><b style="font-size:16px">🌐 صفحة العملاء</b><p class="small mut" style="margin:6px 0">باركود صفحة عملاء شركتك — منتجاتكم وكل وسائل تواصلكم ودعمكم الفني: اطبعه على الفاترينة أو الكاونتر أو ابعته لعملائكم.' + (portalOnQr ? '' : ' <b style="color:var(--warn)">موديول صفحة العملاء مقفول لشركتكم دلوقتي: الباركود هيودي العميل لرسالة إن الشركة لسه مفعّلتش صفحتها، لحد ما صاحب التطبيق يفعّل الموديول من لوحته.</b>') + '</p>' +
+    '<div style="border:1px solid var(--border);border-radius:16px;padding:14px;text-align:center"><b style="font-size:16px">🌐 صفحة العملاء</b><p class="small mut" style="margin:6px 0">باركود صفحة عملاء شركتك — بيفتح للعميل نموذج تسجيل بياناته على طول (وضع العميل) وبعدين صفحته بمنتجاتكم وتواصلكم ودعمكم: اطبعه على الفاترينة أو الكاونتر أو ابعته لعملائكم.' + (portalOnQr ? '' : ' <b style="color:var(--warn)">موديول صفحة العملاء مقفول لشركتكم دلوقتي: الباركود هيودي العميل لرسالة إن الشركة لسه مفعّلتش صفحتها، لحد ما صاحب التطبيق يفعّل الموديول من لوحته.</b>') + '</p>' +
     '<div id="co-qr-cust" class="gate-qrbox" role="img" aria-label="باركود صفحة عملاء شركتك" style="width:180px;margin:8px auto 0"></div>' +
-    '<p dir="ltr" class="small mut" style="word-break:break-all;margin:6px 0">' + esc(portalUrlFor(c.code)) + '</p>' +
+    '<p dir="ltr" class="small mut" style="word-break:break-all;margin:6px 0">' + esc(portalJoinUrlFor(c.code)) + '</p>' +
     '<div class="rowflex" style="justify-content:center"><button type="button" class="ghost" onclick="copyQrLink(\'cust\')">📋 نسخ الرابط</button><button type="button" class="ghost" onclick="printQrPoster(\'cust\')">🖨️ طباعة البوستر</button><button type="button" class="ghost" onclick="shareQrLink(\'cust\')">↗️ مشاركة</button></div></div>' +
     '</div></div>';
   /* نسخ ومشاركة لينك التطبيق بكود الشركة الحالية — اللي يفتحه يدخل على الشركة دي على طول */
@@ -14058,7 +14075,7 @@ function companyHtml(){
 }
 /* رابط أي باركود من باركودات الشركة: team = انضمام الموظفين (رابط دخول
    الشركة بكودها)، cust = صفحة العملاء (رابط البوابة) */
-function qrLinkFor(kind){ return kind === "cust" ? portalUrlFor(S.company.code) : appEntryUrl(S.company.code); }
+function qrLinkFor(kind){ return kind === "cust" ? portalJoinUrlFor(S.company.code) : appEntryUrl(S.company.code); }
 function copyQrLink(kind){
   var url = qrLinkFor(kind);
   var done = function(){ setMsg(okMsg("📋 اتنسخ الرابط: " + url)); };
@@ -15058,7 +15075,7 @@ function afterRender(){
   if (tab === "distribute") renderDistList();
   if (tab === "reports"){ bindSigPads(); }
   if (tab === "home" && me) maybeMarkReminderSeen();
-  if (tab === "company"){ loadSupportAdmin(); drawQrInto($("co-qr"), appEntryUrl(S.company.code)); drawQrInto($("co-qr-cust"), portalUrlFor(S.company.code)); }
+  if (tab === "company"){ loadSupportAdmin(); drawQrInto($("co-qr"), appEntryUrl(S.company.code)); drawQrInto($("co-qr-cust"), portalJoinUrlFor(S.company.code)); }
   if (tab === "coportal") coPortalAfterRender();
   if (tab === "compare"){ var bf = $("bl-file"); if (bf) bf.addEventListener("change", function(){ if (bf.files[0]) onBaselineFile(bf.files[0]); }); }
 }
@@ -20600,10 +20617,10 @@ function coPortalHtml(){
   if (coPortal.mig) return '<div class="card"><h2 style="margin-top:0">🌐 صفحة العملاء</h2><p class="err">شاشة صفحة العملاء محتاجة ترحيل قاعدة البيانات: شغّل ملف supabase-migration-company-portal.sql مرة واحدة في SQL Editor في Supabase، وانشر دالة company-portal، وبعدين حدّث الصفحة. باقي التطبيق شغال زي ما هو.</p><div class="rowflex"><button type="button" class="btn" onclick="coPortal.loaded=false;coPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost" onclick="download(\'supabase-migration-company-portal.sql\', COMPANY_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
   if (!coPortal.loaded) return '<div class="card"><div class="skel" style="height:22px;width:45%"></div><div class="skel" style="height:44px;margin-top:14px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل إعدادات صفحة العملاء…</p></div>';
   var st = coPortal.settings || cpSettingsDefault();
-  var url = portalUrlFor(S.company.code);
+  var url = portalJoinUrlFor(S.company.code);
   var newReqs = coPortal.requests.filter(function(r){ return r.status === "new"; }).length;
   var h = '<div class="card"><h3 style="margin-top:0">🌐 صفحة عملاء ' + esc(S.company.name) + '</h3>' +
-    '<p class="small mut">دي صفحة شركتكم العامة للعملاء — منتجاتكم وكل وسائل تواصلكم ودعمكم الفني، بهوية شركتكم الغالبة. العميل بيوصلها من باركود «صفحة العملاء» في تبويب «الشركة» أو من الرابط ده:</p>' +
+    '<p class="small mut">دي صفحة شركتكم العامة للعملاء — منتجاتكم وعروض الأسعار وطلبات العملاء ودعمكم الفني، بهوية شركتكم الغالبة. ابعتوا الرابط ده لعملائكم (أو باركود «صفحة العملاء» في تبويب «الشركة»): بيفتح للعميل نموذج تسجيل بياناته على طول في وضع العميل، وبعد التسجيل بتفتح له صفحته:</p>' +
     '<p dir="ltr" style="word-break:break-all"><b>' + esc(url) + '</b></p>' +
     '<div class="rowflex"><button type="button" class="btn" onclick="portalPreviewStart(\'' + jsq(S.company.code) + '\',\'shop\')">👁️ شوفها كعميل</button><button type="button" class="ghost" onclick="copyQrLink(\'cust\')">📋 نسخ الرابط</button><button type="button" class="ghost" onclick="printQrPoster(\'cust\')">🖨️ طباعة بوستر الباركود</button></div>' +
     '<label class="switchrow" style="margin-top:12px"><input type="checkbox" id="cp-enabled" class="big"' + (Number(st.portal_enabled) !== 0 ? " checked" : "") + ' /> صفحة العملاء شغالة ومتاحة للزوار (بتتحفظ مع زرار حفظ المحتوى اللي تحت)</label></div>';
@@ -20611,8 +20628,8 @@ function coPortalHtml(){
   h += '<div class="card"><h3 style="margin-top:0">🎨 محتوى الصفحة وهوية الشركة</h3>' +
     cpFld("cp-slogan", "شعار تسويقي (سطر تحت اسم الشركة)", st.slogan) +
     '<div style="margin-top:10px"><label class="lbl" for="cp-design">تصميم صفحة العميل — أول شاشة العميل المسجّل ما يفتح</label><select id="cp-design" class="inp">' +
-    [["account", "١ — الحساب أولًا: الرصيد المستحق + مستحق خلال ٣٠ يوم + آخر الحركات"], ["services", "٢ — الخدمات: «تحتاج تعمل إيه النهاردة؟» + اختصارات كل حاجة"], ["tracking", "٣ — المتابعة: حالة الاعتمادات مرحلة مرحلة + المستحقات القريبة"]].map(function(o){ return '<option value="' + o[0] + '"' + (String(st.page_design || "services") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") +
-    '</select><p class="small mut" style="margin:6px 0 0;line-height:1.8">الزائر اللي لسه مسجّلش بيشوف دايمًا تصميم الزائر (أرقام التواصل + تسجيل الدخول + كشف حساب مقفول). جرّب التصميمات الأربعة وقارن بينها من «👁️ شوفها كعميل» فوق — مفتاح التصميمات هناك للتجربة بس، واللي بيتحفظ هنا هو اللي العميل بيشوفه فعلًا.</p></div>' +
+    [["account", "١ — الطلبات أولًا: أحدث طلب وحالته + أزرار سريعة (منتجات/عرض سعر/دعم)"], ["services", "٢ — الخدمات: «تحتاج تعمل إيه النهاردة؟» + اختصارات المنتجات وعرض السعر والطلبات والدعم"], ["tracking", "٣ — المتابعة: حالة طلباتك مرحلة مرحلة + سجل طلباتك"]].map(function(o){ return '<option value="' + o[0] + '"' + (String(st.page_design || "services") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") +
+    '</select><p class="small mut" style="margin:6px 0 0;line-height:1.8">الزائر اللي لسه مسجّلش بيشوف دايمًا تصميم الزائر (المنتجات وأرقام التواصل + تسجيل الدخول + طلبات مقفولة). جرّب التصميمات الأربعة وقارن بينها من «👁️ شوفها كعميل» فوق — مفتاح التصميمات هناك للتجربة بس، واللي بيتحفظ هنا هو اللي العميل بيشوفه فعلًا.</p></div>' +
     '<div style="margin-top:10px"><label class="lbl" for="cp-about">نبذة عن الشركة</label><textarea id="cp-about" class="inp" rows="3">' + esc(st.about || "") + '</textarea></div>' +
     '<div class="grid g2" style="margin-top:10px">' + cpFld("cp-hero", "رابط صورة الغلاف الرئيسية (Hero)", st.hero_image_url, "url") + cpFld("cp-herocredit", "اعتماد الصورة (يظهر صغيرًا تحتها)", st.hero_credit) + '</div>' +
     '<h4 style="margin:16px 0 6px">📞 أرقام التواصل وكل قنواته</h4><div class="grid g2">' +
@@ -20763,6 +20780,8 @@ function cpDemoPayload(company, d){
 }
 function portalFnBase(){ return String(SB_URL || "").replace(/\/$/, "") + "/functions/v1/gold-portal"; }
 function portalUrlFor(code){ return APP_LIVE_URL + "?portal=" + encodeURIComponent(String(code || "").trim().toUpperCase()); }
+/* رابط العميل المباشر: ده اللي الشركة تبعته لعميلها (رابط/باركود) — بيفتح الصفحة في وضع العميل على نموذج تسجيل بياناته على طول (اسم وموبايل وشركته)، وبعد التسجيل بتفتح له صفحته. رابط البوابة العادي (portalUrlFor) بيفتح الصفحة للتصفح كزائر زي ما هو */
+function portalJoinUrlFor(code){ return APP_LIVE_URL + "?portal=" + encodeURIComponent(String(code || "").trim().toUpperCase()) + "&join=1"; }
 function portalSettingsDefault(){ return { pricing_mode: "manual", margin_pct: 1, threshold_pct: 2, stale_minutes: 120, stale_behavior: "mark", reservation_pct: 20, portal_enabled: 1, whatsapp: "", welcome_msg: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_website: "", social_location: "", slogan: "", price_source: "goldapi", telegram_chat_id: "", telegram_last_update_id: 0, goldapi_paid: 0, goldapi_hide_attr: 0, goldapi_last_fetch_at: 0, gated_sections: ["dash", "analytics", "reco", "alerts", "calc", "invoices", "reserve"] }; }
 var PORTAL_SECTION_IDS = ["dash", "analytics", "reco", "alerts", "calc", "invoices", "reserve"];
 function portalGatedList(settings){
@@ -29060,6 +29079,8 @@ var PORTAL_LOCKED_SECTIONS = [
   { id: "reserve", icon: "📌", label: "حجز قطعة بعربون", desc: "احجز قطعة وثبّت سعرها لمدة محددة" }
 ];
 var portalView = { code: "", data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null };
+/* نية التسجيل المباشر: رابط العميل اللي الشركة بتبعته (?portal=CODE&join=1) بيفتح نموذج تسجيل بيانات العميل على طول أول ما الصفحة تجهز — لصفحات الشركات بس، وبوابات الدهب بتفضل بنافذتها الموقوتة زي ما هي */
+var portalJoinIntent = false;
 /* معاينة الأدمن/المشرف لشاشة العميل: null = مش في معاينة. المعاينة عرض
    بس — مفيش تسجيل عميل بيتنشأ ومفيش أي بيانات بتتغير فيها أبدًا */
 var portalPreview = null;
@@ -29264,6 +29285,7 @@ async function portalFetch(silent){
     if (!silent) portalView.err = portalFriendlyErr(e);
   }
   if (screenName === "portal") portalRender();
+  maybePortalJoinOpen();
 }
 async function portalCheckCust(){
   if (portalPreview) return; /* المعاينة: مفيش قراءة رمز عميل ولا نافذة تسجيل */
@@ -29290,6 +29312,7 @@ async function portalCheckCust(){
     } catch(e){ portalView.cust = { name: saved.name || "", phone: saved.phone || "", email: "", verified: false, offline: true }; }
   }
   if (screenName === "portal") portalRender();
+  maybePortalJoinOpen();
 }
 /* رجوع العميل لواجهة التطبيق: زرار واضح في هيدر البوابة (زائر ومسجّل،
    دهب وشركات) — بيخرج من وضع البوابة لواجهة التطبيق (شاشة الدخول) من
@@ -29316,7 +29339,9 @@ function renderPortal(code){
   if (app) app.innerHTML = '<div class="portal-wrap">' + portalBackBtnHtml() + '<div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>';
   portalFetch(false);
   portalCheckCust();
-  setInterval(function(){ if (screenName === "portal") { portalView.adIdx++; portalFetch(true); } }, 10000);
+  /* التحديث الخلفي كل ١٠ ثوانٍ بيقف طول ما نافذة التسجيل مفتوحة: إعادة
+     الرسم وهي مفتوحة كانت بتمسح اللي العميل بيكتبه في نموذج التسجيل */
+  setInterval(function(){ if (screenName === "portal" && !portalView.regOpen) { portalView.adIdx++; portalFetch(true); } }, 10000);
 }
 /* ---------- معاينة الأدمن/المشرف: «شوفها كعميل» ----------
    بتفتح البوابة زي ما العميل شايفها بالظبط (بيانات القراءة العامة بس)،
@@ -29349,7 +29374,7 @@ function portalPreviewBarSync(){
   var dgBtn = function(key, label){ return '<button type="button" class="' + (dg === key ? "on" : "") + '" onclick="portalPreviewSetDesign(\'' + key + '\')">' + label + '</button>'; };
   bar.innerHTML = '<span class="ppb-title">👁️ معاينة أدمن — دي شاشة العميل</span>' +
     '<span class="ppb-toggle"><button type="button" class="' + (!portalPreview.asRegistered ? "on" : "") + '" onclick="portalPreviewSetView(false)">زائر</button><button type="button" class="' + (portalPreview.asRegistered ? "on" : "") + '" onclick="portalPreviewSetView(true)">عميل مسجّل</button></span>' +
-    (portalPreview.asRegistered ? '<span class="ppb-toggle" role="group" aria-label="تصميم الصفحة">' + dgBtn("account", "الحساب أولًا") + dgBtn("services", "الخدمات") + dgBtn("tracking", "المتابعة") + '</span>' : "") +
+    (portalPreview.asRegistered ? '<span class="ppb-toggle" role="group" aria-label="تصميم الصفحة">' + dgBtn("account", "الطلبات أولًا") + dgBtn("services", "الخدمات") + dgBtn("tracking", "المتابعة") + '</span>' : "") +
     '<button type="button" class="ppb-exit" onclick="portalPreviewExit()">✕ إنهاء المعاينة</button>';
 }
 function portalPreviewSetDesign(dg){
@@ -29742,7 +29767,7 @@ async function cpSvcSubmit(){
 }
 
 /* ---------- متابعة طلبات العميل: «طلباتي» ----------
-   كل طلب بعته العميل (خدمة عملاء / كشف حساب / اعتماد جديد) بيظهر هنا
+   كل طلب بعته العميل (عرض سعر / خدمة عملاء) بيظهر هنا
    برقم تذكرته وحالته وآخر تحديث والخطوة الجاية — العميل مش بيبعت الطلب
    ويختفي، بيرجع يلاقي حالته هنا */
 function cpReqStatusMeta(st){
@@ -29776,15 +29801,25 @@ async function cpLoadMyRequests(){
   } catch(e){ rows = []; }
   cpView.myReqs = rows;
   cpView.myReqsLoading = false;
-  if (screenName === "portal" && portalView.data && portalView.data.kind === "company" && cpView.tab === "support") portalRender();
+  if (screenName === "portal" && portalView.data && portalView.data.kind === "company" && (cpView.tab === "requests" || cpView.tab === "support")) portalRender();
+}
+/* تبويب «طلباتي»: طلب عرض سعر جديد + سجل كل طلبات العميل بتذاكرها وحالتها —
+   الزائر بيشوفها مقفولة لحد التسجيل */
+function cpRequestsTabHtml(d){
+  if (!portalView.cust) return cpLockedHtml("طلباتي");
+  var h = '<h2 class="cpd-big">طلباتي</h2>';
+  h += cpAcctSlotHtml(d);
+  if (!cpView.acctOpen && !cpView.acctDone) h += '<button type="button" class="btn gold-touch" style="width:100%;margin-bottom:4px" onclick="cpQuoteOpen()">💰 اطلب عرض سعر جديد</button>';
+  h += cpMyRequestsHtml(d);
+  return h;
 }
 function cpMyRequestsHtml(d){
-  var h = '<div style="margin-top:14px"><b>📋 طلباتي</b>';
+  var h = '<div style="margin-top:14px"><b>📋 سجل طلباتك</b>';
   if (cpView.myReqs == null){
     cpLoadMyRequests();
     return h + '<p class="small mut" style="margin:6px 0">⏳ بنحمّل طلباتك…</p></div>';
   }
-  if (!cpView.myReqs.length) return h + '<p class="small mut" style="margin:6px 0;line-height:1.8">لسه معندكش طلبات — أي طلب خدمة عملاء أو كشف حساب أو اعتماد جديد هتبعته هيظهر هنا برقم تذكرته وحالته.</p></div>';
+  if (!cpView.myReqs.length) return h + '<p class="small mut" style="margin:6px 0;line-height:1.8">لسه معندكش طلبات — أي طلب عرض سعر أو خدمة عملاء هتبعته هيظهر هنا برقم تذكرته وحالته.</p></div>';
   return h + cpView.myReqs.map(function(r){
     var m = cpReqStatusMeta(r.status);
     var upd = Number(r.handledAt || 0) || Number(r.createdAt || 0);
@@ -29809,39 +29844,32 @@ function cpSupportHtml(d){
     '</div>';
   if (cpView.chatOpen && sup.aiEnabled) h += cpChatHtml();
   if (cpView.svcOpen) h += cpSvcHtml(d);
-  if (portalView.cust) h += cpMyRequestsHtml(d);
   return h + '</div>';
 }
 /* ---------- صفحة العميل أولًا: أربع تصميمات قابلة للاختيار ----------
    التصميم بييجي من إعدادات الصفحة (page_design) أو من مفتاح معاينة الأدمن.
-   أرقام الحساب والاعتمادات جوه التصميمات «أرقام تجريبية» ومكتوب عليها كده
-   صراحة لحد ما تتربط بحسابات العميل الحقيقية — أما الطلبات نفسها (كشف
-   حساب / اعتماد جديد / خدمة عملاء) فحقيقية وبتتحفظ وبتوصل فريق الشركة */
+   أرقام وشكل متابعة الطلب جوه التصميمات «أرقام تجريبية» ومكتوب عليها
+   كده صراحة — أما الطلبات نفسها (عرض سعر / خدمة عملاء) فحقيقية
+   وبتتحفظ وبتوصل فريق الشركة وبتظهر في تبويب «طلباتي» */
+/* بيانات عرض تجريبية لشكل متابعة الطلبات جوه التصميمات — معلّمة دايمًا
+   بشارة «أرقام تجريبية»، وطلبات العميل الحقيقية بتظهر في تبويب «طلباتي» */
 var CP_DEMO = {
   custNo: "10245",
-  balance: "482,650.00",
-  due30: "125,000",
-  openLcValue: "1,250,000",
-  openLcCount: 3,
   lastUpdate: "10 ديسمبر",
+  order: { no: "طلب #1042", product: "مثبت جهد سيرفو — Turbo Series", qty: "قطعتان", stage: 1 },
   moves: [
-    { t: "سداد دفعة اعتماد 1000979", s: "8 ديسمبر · تحويل بنكي", a: "-85,000", neg: true },
-    { t: "مصاريف شحن — LC 1000984", s: "2 ديسمبر · قيد تكلفة", a: "+12,300", neg: false },
-    { t: "سداد جزئي — LC 1000979", s: "27 نوفمبر · شيك", a: "-40,000", neg: true }
-  ],
-  lc: { no: "LC 1000979", stage: 2, value: "1,250,000", paid: "767,350", rest: "482,650" },
-  dues: [
-    { d: "15", m: "ديسمبر", t: "دفعة اعتماد 1000979", s: "تحويل بنكي · باقي 3 أيام", a: "125,000" },
-    { d: "22", m: "ديسمبر", t: "أتعاب تخليص — LC 1000984", s: "باقي 10 أيام", a: "18,400" }
+    { t: "طلب عرض سعر — مثبت جهد Turbo Series", s: "النهاردة · من صفحة العملاء", a: "قيد المراجعة", tone: "warn" },
+    { t: "طلب عرض سعر — شواحن بطاريات Sigmatronic MR", s: "أمس · من صفحة العملاء", a: "اترد عليك", tone: "ok" },
+    { t: "طلب خدمة عملاء — معاينة صيانة دورية", s: "8 ديسمبر · واتساب", a: "تم", tone: "ok" }
   ]
 };
 function cpDemoChip(){ return '<span class="cpd-chip">أرقام تجريبية</span>'; }
 /* الزائر حالة مش تصميم: اللي مش مسجّل دايمًا «زائر» مهما كان التصميم
    المختار، والتصميمات التلاتة (حساب/خدمات/متابعة) للمسجّلين بس.
-   الافتراضي «الخدمات» — والعميل المسجّل اللي عنده طلب/اعتماد مفتوح
+   الافتراضي «الخدمات» — والعميل المسجّل اللي عنده طلب مفتوح
    بيبدأ من «المتابعة» عشان يشوف حالة طلبه الأول */
 function cpCustHasOpenRequest(){
-  return Number(CP_DEMO.openLcCount || 0) > 0;
+  return !!(cpView.myReqs && cpView.myReqs.some(function(r){ return r.status !== "done"; }));
 }
 function cpDesignOf(d){
   if (portalPreview && portalPreview.design) return portalPreview.design;
@@ -29851,7 +29879,11 @@ function cpDesignOf(d){
   if (cpCustHasOpenRequest()) return "tracking";
   return "services";
 }
-function cpTabSet(tab){ cpView.tab = tab; cpView.acctOpen = false; portalRender(); try { window.scrollTo(0, 0); } catch(e){} }
+function cpTabSet(tab){
+  /* تبويبات قديمة من قبل الهيكلة (كشف حساب/اعتمادات) بتتحوّل لـ «طلباتي» عشان أي حالة محفوظة أو رابط قديم ما يكسرش الصفحة */
+  if (tab === "statement" || tab === "lcs") tab = "requests";
+  cpView.tab = tab; cpView.acctOpen = false; portalRender(); try { window.scrollTo(0, 0); } catch(e){}
+}
 function cpNavy(d){
   var col = String((d.company && d.company.color) || "");
   return /^#[0-9a-fA-F]{6}$/.test(col) ? col : "#0A305E";
@@ -30036,45 +30068,45 @@ function cpAboutRowHtml(d){
 }
 function cpMovesHtml(){
   return '<div class="card cpd-moves">' + CP_DEMO.moves.map(function(m){
-    return '<div class="cpd-move"><span class="cpd-move-ic" aria-hidden="true">' + (m.neg ? "↓" : "↑") + '</span><span class="cpd-move-tx"><b>' + esc(m.t) + '</b><span class="small mut">' + esc(m.s) + '</span></span><b dir="ltr" class="' + (m.neg ? "cpd-neg" : "cpd-pos") + '">' + m.a + '</b></div>';
+    return '<div class="cpd-move"><span class="cpd-move-ic" aria-hidden="true">📋</span><span class="cpd-move-tx"><b>' + esc(m.t) + '</b><span class="small mut">' + esc(m.s) + '</span></span><span class="chip ' + (m.tone === "ok" ? "ok" : "warn") + '">' + esc(m.a) + '</span></div>';
   }).join("") + '</div>';
 }
-function cpLcCardHtml(){
-  var stages = ["فتح الاعتماد", "مستندات الشحن", "التخليص الجمركي", "الإقفال والتكلفة"];
-  var st = CP_DEMO.lc.stage;
+/* كارت متابعة طلب تجريبي: مراحل طلب عرض السعر/الشراء من الإرسال للتنفيذ */
+function cpOrderCardHtml(){
+  var stages = ["اتبعت الطلب", "قيد المراجعة", "الرد جاهز", "تم التنفيذ"];
+  var st = CP_DEMO.order.stage;
   var tl = stages.map(function(s, i){
     var cls = i < st ? "done" : (i === st ? "cur" : "todo");
     return '<div class="cpd-stage ' + cls + '"><span class="cpd-dot">' + (i < st ? "✓" : "") + '</span><span class="cpd-stage-lb">' + s + '</span></div>';
   }).join('<span class="cpd-line" aria-hidden="true"></span>');
-  return '<div class="card cpd-lc"><div class="cpd-lc-h"><b dir="ltr">' + CP_DEMO.lc.no + '</b><span class="cpd-open">مفتوح</span>' + cpDemoChip() + '</div>' +
+  return '<div class="card cpd-lc"><div class="cpd-lc-h"><b>' + esc(CP_DEMO.order.no) + '</b><span class="cpd-open">قيد التنفيذ</span>' + cpDemoChip() + '</div>' +
     '<div class="cpd-timeline">' + tl + '</div>' +
-    '<div class="cpd-lc-grid"><div><b dir="ltr">' + CP_DEMO.lc.value + '</b><span>قيمة الاعتماد</span></div><div><b dir="ltr">' + CP_DEMO.lc.paid + '</b><span>المسدد</span></div><div><b dir="ltr" style="color:var(--accent)">' + CP_DEMO.lc.rest + '</b><span>المتبقي</span></div></div></div>';
+    '<div class="cpd-lc-grid"><div><b>' + esc(CP_DEMO.order.product) + '</b><span>المنتج</span></div><div><b>' + esc(CP_DEMO.order.qty) + '</b><span>الكمية</span></div></div></div>';
 }
-function cpDuesHtml(){
-  return '<div class="card cpd-moves">' + CP_DEMO.dues.map(function(x){
-    return '<div class="cpd-move"><span class="cpd-date"><b>' + x.d + '</b><span>' + x.m + '</span></span><span class="cpd-move-tx"><b>' + esc(x.t) + '</b><span class="small mut">' + esc(x.s) + '</span></span><b dir="ltr">' + x.a + '</b></div>';
-  }).join("") + '</div>';
-}
-function cpAcctOpen(kind){
+/* طلب عرض السعر هو إجراء الصفحة الأساسي بعد الهيكلة: العميل بيكتب المنتج
+   والكمية وملاحظاته، والطلب بيتحفظ كطلب عميل وبيوصل فريق الشركة جوه
+   التطبيق برقم تذكرة يقدر يتابعه من «طلباتي» */
+function cpQuoteOpen(){
   if (!portalPreview && !portalView.cust){
-    portalRegOpen(kind === "lc" ? "سجّل كعميل الأول (اسم وموبايل وشركتك) وبعدين اطلب فتح اعتماد جديد — طلبك هيوصل فريق الشركة باسمك." : "سجّل كعميل الأول (اسم وموبايل وشركتك) وبعدين اطلب كشف حسابك — طلبك هيوصل فريق الشركة باسمك.");
+    portalRegOpen("سجّل كعميل الأول (اسم وموبايل وشركتك) وبعدين اطلب عرض سعر — طلبك هيوصل فريق المبيعات باسمك.");
     return;
   }
-  cpView.acctKind = kind; cpView.acctOpen = true; cpView.acctDone = false; cpView.acctErr = ""; portalRender();
+  cpView.acctOpen = true; cpView.acctDone = false; cpView.acctErr = ""; portalRender();
 }
 function cpAcctFormHtml(d){
-  var isLc = cpView.acctKind === "lc";
   var c = portalView.cust || {};
-  return '<div class="card cpd-acct"><b>' + (isLc ? "＋ طلب فتح اعتماد جديد (LC)" : "🧾 طلب كشف حساب رسمي") + '</b>' +
+  return '<div class="card cpd-acct"><b>💰 طلب عرض سعر</b>' +
     (cpView.acctErr ? '<p class="err">' + esc(cpView.acctErr) + '</p>' : "") +
-    '<p class="small mut" style="margin:6px 0;line-height:1.8">هيتبعت باسم: <b>' + esc(c.name || "") + '</b> · <span dir="ltr">' + esc(c.phone || "") + '</span>' + (c.custCompany ? ' · ' + esc(c.custCompany) : "") + ' — الطلب بيتحفظ عند الشركة وبيوصل فريقها جوه التطبيق، وتقدر تكمله على واتساب خدمة العملاء.</p>' +
-    '<div><label class="lbl" for="cp-acct-note">' + (isLc ? "تفاصيل الاعتماد المطلوب (اختياري)" : "ملحوظة للشركة (اختياري)") + '</label><textarea id="cp-acct-note" class="inp gold-touch" rows="3" placeholder="' + (isLc ? "مثال: اعتماد استيراد بقيمة تقريبية… وبلد المنشأ…" : "مثال: كشف حساب عن آخر ٣ شهور…") + '"></textarea></div>' +
-    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="cpAcctSubmit()">📨 إرسال الطلب للشركة</button><button type="button" class="ghost gold-touch" onclick="cpView.acctOpen=false;portalRender()">إلغاء</button></div></div>';
+    '<p class="small mut" style="margin:6px 0;line-height:1.8">هيتبعت باسم: <b>' + esc(c.name || "") + '</b> · <span dir="ltr">' + esc(c.phone || "") + '</span>' + (c.custCompany ? ' · ' + esc(c.custCompany) : "") + ' — الطلب بيتحفظ عند الشركة وبيوصل فريق المبيعات جوه التطبيق، وتقدر تكمله على واتساب خدمة العملاء.</p>' +
+    '<div><label class="lbl" for="cp-quote-product">المنتج أو الخدمة المطلوبة *</label><input id="cp-quote-product" class="inp gold-touch" placeholder="اكتب اسم المنتج من الكتالوج أو الخدمة اللي عايز لها عرض سعر" /></div>' +
+    '<div style="margin-top:8px"><label class="lbl" for="cp-quote-qty">الكمية (اختياري)</label><input id="cp-quote-qty" class="inp gold-touch" placeholder="مثال: 2" /></div>' +
+    '<div style="margin-top:8px"><label class="lbl" for="cp-acct-note">تفاصيل إضافية (اختياري)</label><textarea id="cp-acct-note" class="inp gold-touch" rows="3" placeholder="أي مواصفات أو ملاحظات تساعد فريق المبيعات يجهّز لك العرض…"></textarea></div>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="cpAcctSubmit()">📨 إرسال طلب عرض السعر</button><button type="button" class="ghost gold-touch" onclick="cpView.acctOpen=false;portalRender()">إلغاء</button></div></div>';
 }
 function cpAcctDoneHtml(d){
   return '<div class="card cpd-acct" style="border-color:var(--ok)"><b>✅ اتبعت طلبك لفريق ' + esc(d.company.name) + '</b>' +
     (cpView.acctTicket ? '<p class="small" style="margin:8px 0 0">🎟️ رقم التذكرة: <b dir="ltr">#' + cpView.acctTicket + '</b> · الحالة: <b>قيد المراجعة</b></p>' : "") +
-    '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك اتسجل عند الشركة ووصل لفريقها جوه التطبيق — هيرد عليك فريق ' + esc(d.company.name) + ' على رقم موبايلك، وتقدر تتابع حالته من «📋 طلباتي» في تبويب الدعم.</p>' +
+    '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك اتسجل عند الشركة ووصل لفريقها جوه التطبيق — هيرد عليك فريق ' + esc(d.company.name) + ' على رقم موبايلك، وتقدر تتابع حالته من تبويب «📋 طلباتي».</p>' +
     (cpView.acctWa ? '<a class="btn gold-touch" style="text-decoration:none" href="' + esc(cpView.acctWa) + '" target="_blank" rel="noreferrer">💬 كمّل الطلب على واتساب خدمة العملاء</a>' : "") + '</div>';
 }
 function cpAcctSlotHtml(d){
@@ -30084,10 +30116,12 @@ function cpAcctSlotHtml(d){
 }
 async function cpAcctSubmit(){
   if (portalPreview) return;
+  var product = String(val("cp-quote-product") || "").trim();
+  if (!product){ cpView.acctErr = "اكتب اسم المنتج أو الخدمة اللي عايز لها عرض سعر الأول."; portalRender(); return; }
+  var qty = String(val("cp-quote-qty") || "").trim();
   var note = String(val("cp-acct-note") || "").trim();
-  var isLc = cpView.acctKind === "lc";
-  var subject = isLc ? "طلب اعتماد جديد (LC)" : "طلب كشف حساب";
-  var message = note || (isLc ? "طلب فتح اعتماد مستندي جديد من صفحة العملاء." : "طلب كشف حساب رسمي من صفحة العملاء.");
+  var subject = "طلب عرض سعر";
+  var message = "طلب عرض سعر من صفحة العملاء.\n📦 المنتج: " + product + (qty ? "\n🔢 الكمية: " + qty : "") + (note ? "\n📝 " + note : "");
   var c = portalView.cust || {};
   var code = portalView.code;
   try {
@@ -30102,7 +30136,7 @@ async function cpAcctSubmit(){
       cpView.acctTicket = insAcct && insAcct[0] ? insAcct[0].id : null;
       var mgrs = (d.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved" && m.role === "manager"; });
       if (!mgrs.length) mgrs = (d.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved"; });
-      for (var mi = 0; mi < mgrs.length; mi++) await sbInsert("notices", [{ company_id: comp.id, target_name: mgrs[mi].name, icon: isLc ? "💼" : "🧾", text: subject + " جديد من صفحة عملاء الشركة: " + (c.name || "عميل") + (c.custCompany ? " (" + c.custCompany + ")" : "") + ". التفاصيل في شاشة «صفحة العملاء ← طلبات خدمة العملاء».", tone: "info", created_at: Date.now() }]);
+      for (var mi = 0; mi < mgrs.length; mi++) await sbInsert("notices", [{ company_id: comp.id, target_name: mgrs[mi].name, icon: "💰", text: subject + " جديد من صفحة عملاء الشركة: " + (c.name || "عميل") + (c.custCompany ? " (" + c.custCompany + ")" : "") + ". التفاصيل في شاشة «صفحة العملاء ← طلبات خدمة العملاء».", tone: "info", created_at: Date.now() }]);
       ldbSave();
       waNum = String((portalView.data.contacts || {}).supportWhatsapp || "");
     } else {
@@ -30118,32 +30152,29 @@ async function cpAcctSubmit(){
     cpView.acctOpen = false; cpView.acctDone = true; cpView.acctErr = ""; cpView.myReqs = null; portalRender();
   } catch(e){ cpView.acctErr = portalFriendlyErr(e); portalRender(); }
 }
-/* تصميم ٤ — الزائر: تسجيل دخول، أرقام دوس-للاتصال، كشف حساب مقفول، وعن الشركة */
+/* تصميم ٤ — الزائر: تسجيل دخول، أرقام دوس-للاتصال، طلبات مقفولة، وعن الشركة */
 function cpVisitorHtml(d){
-  var h = '<div class="card cpd-login"><h3 style="margin-top:0">سجّل الدخول تشوف حسابك</h3>' +
-    '<p class="mut" style="line-height:1.8;margin:0">كشف الحساب والاعتمادات والمستندات بتظهر بعد تسجيل الدخول.</p>' +
+  var h = '<div class="card cpd-login"><h3 style="margin-top:0">سجّل الدخول تشوف طلباتك</h3>' +
+    '<p class="mut" style="line-height:1.8;margin:0">طلبات عروض الأسعار وحالة كل طلب ومتابعته بتظهر بعد تسجيل الدخول — والمنتجات والتواصل مفتوحين للتصفح على طول.</p>' +
     '<div class="cpd-login-btns"><button type="button" class="btn cpd-navy gold-touch" onclick="portalRegOpen(\'\')">↪ تسجيل الدخول</button>' +
-    '<button type="button" class="btn gold-touch" onclick="cpAcctOpen(\'lc\')">＋ اعتماد جديد</button></div></div>';
+    '<button type="button" class="btn gold-touch" onclick="cpQuoteOpen()">💰 اطلب عرض سعر</button></div></div>';
   h += cpCallRowsHtml(d, "تواصل معنا");
-  h += '<div class="cpd-sec-h"><h3>كشف حسابك</h3><span class="small mut">مقفول</span></div>' +
-    '<div class="card cpd-locked"><div class="cpd-locked-h"><span>🔒 حركات الحساب والرصيد</span>' + cpDemoChip() + '</div>' +
+  h += '<div class="cpd-sec-h"><h3>طلباتك</h3><span class="small mut">مقفول</span></div>' +
+    '<div class="card cpd-locked"><div class="cpd-locked-h"><span>🔒 طلباتك وحالة كل طلب</span>' + cpDemoChip() + '</div>' +
     '<div class="cpd-blur" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
-    '<p class="small mut" style="text-align:center;margin:10px 0 0">🔒 بياناتك محمية — بتظهر بعد تسجيل الدخول</p></div>';
+    '<p class="small mut" style="text-align:center;margin:10px 0 0">🔒 طلباتك محمية — بتظهر بعد تسجيل الدخول</p></div>';
   h += cpAboutBannerHtml(d);
   return h;
 }
-/* تصميم ١ — الحساب أولًا: الرصيد المستحق، ٣ أزرار، آخر الحركات، وعن الشركة سطر */
+/* تصميم ١ — الطلبات أولًا: أحدث طلب وحالته، ٣ أزرار سريعة، آخر الطلبات، وعن الشركة سطر */
 function cpAccountHtml(d){
-  var h = '<div class="card cpd-balance"><div class="cpd-bal-h"><span class="mut">الرصيد المستحق عليك</span>' + cpDemoChip() + '</div>' +
-    '<div class="cpd-bal-v" dir="ltr">' + CP_DEMO.balance + ' <small>ج.م</small></div>' +
-    '<div class="cpd-bal-meta"><span class="cpd-ok">● الحساب منتظم</span><span class="small mut">آخر تحديث ' + CP_DEMO.lastUpdate + ' · ' + num(CP_DEMO.openLcCount) + ' اعتمادات مفتوحة</span></div>' +
-    '<div class="cpd-bal-grid"><div><b dir="ltr" style="color:var(--accent)">' + CP_DEMO.due30 + '</b><span>مستحق خلال 30 يوم</span></div><div><b dir="ltr">' + CP_DEMO.openLcValue + '</b><span>قيمة الاعتمادات المفتوحة</span></div></div></div>';
-  h += cpAcctSlotHtml(d);
+  var h = cpAcctSlotHtml(d);
+  h += '<div class="cpd-sec-h"><h3>أحدث طلب ليك</h3>' + cpDemoChip() + '</div>' + cpOrderCardHtml();
   h += '<div class="cpd-actions">' +
-    '<button type="button" class="cpd-act navy" onclick="cpTabSet(\'statement\')"><span class="cpd-act-ic" aria-hidden="true">🧾</span>كشف حساب</button>' +
-    '<button type="button" class="cpd-act orange" onclick="cpAcctOpen(\'lc\')"><span class="cpd-act-ic" aria-hidden="true">＋</span>اعتماد جديد</button>' +
-    '<button type="button" class="cpd-act white" onclick="cpTabSet(\'support\')"><span class="cpd-act-ic" aria-hidden="true">💬</span>تواصل</button></div>';
-  h += '<div class="cpd-sec-h"><h3>آخر الحركات</h3><button type="button" class="cpd-link" onclick="cpTabSet(\'statement\')">الكل</button></div>' + cpMovesHtml();
+    '<button type="button" class="cpd-act navy" onclick="cpTabSet(\'products\')"><span class="cpd-act-ic" aria-hidden="true">📦</span>المنتجات</button>' +
+    '<button type="button" class="cpd-act orange" onclick="cpQuoteOpen()"><span class="cpd-act-ic" aria-hidden="true">💰</span>اطلب عرض سعر</button>' +
+    '<button type="button" class="cpd-act white" onclick="cpTabSet(\'support\')"><span class="cpd-act-ic" aria-hidden="true">💬</span>الدعم</button></div>';
+  h += '<div class="cpd-sec-h"><h3>آخر طلباتك</h3>' + cpDemoChip() + '<button type="button" class="cpd-link" onclick="cpTabSet(\'requests\')">الكل</button></div>' + cpMovesHtml();
   h += cpAboutRowHtml(d);
   return h;
 }
@@ -30154,24 +30185,25 @@ function cpServicesHtml(d){
   var h = '<h2 class="cpd-big">أهلًا، ' + esc(first) + '</h2><p class="mut" style="margin:0 0 12px">تحتاج تعمل إيه النهاردة؟</p>';
   h += cpAcctSlotHtml(d);
   h += '<div class="cpd-tiles">' +
-    '<button type="button" class="cpd-tile navy" onclick="cpTabSet(\'statement\')"><span class="cpd-tile-ic" aria-hidden="true">🧾</span><b>كشف حساب</b><span>رصيدك وحركاتك</span></button>' +
-    '<button type="button" class="cpd-tile white" onclick="cpAcctOpen(\'lc\')"><span class="cpd-tile-ic or" aria-hidden="true">＋</span><b style="color:var(--accent)">اعتماد جديد</b><span>اطلب فتح اعتماد</span></button>' +
-    '<button type="button" class="cpd-tile white" onclick="cpTabSet(\'lcs\')"><span class="cpd-tile-ic" aria-hidden="true">💼</span><b>مستنداتي</b><span>شهادات وفواتير</span></button>' +
+    '<button type="button" class="cpd-tile navy" onclick="cpTabSet(\'products\')"><span class="cpd-tile-ic" aria-hidden="true">📦</span><b>كتالوج المنتجات</b><span>تصفح منتجاتنا ومواصفاتها</span></button>' +
+    '<button type="button" class="cpd-tile white" onclick="cpQuoteOpen()"><span class="cpd-tile-ic or" aria-hidden="true">💰</span><b style="color:var(--accent)">اطلب عرض سعر</b><span>ابعت طلبك والمبيعات ترد عليك</span></button>' +
+    '<button type="button" class="cpd-tile white" onclick="cpTabSet(\'requests\')"><span class="cpd-tile-ic" aria-hidden="true">📋</span><b>طلباتي</b><span>حالة طلباتك وتذاكرك</span></button>' +
     '<button type="button" class="cpd-tile peach" onclick="cpTabSet(\'support\')"><span class="cpd-tile-ic or" aria-hidden="true">💬</span><b style="color:var(--accent)">الدعم الفني</b><span>اتكلم مع فريقنا</span></button></div>';
   h += cpCallRowsHtml(d, "تواصل مباشر");
   h += cpAboutBannerHtml(d);
   return h;
 }
-/* تصميم ٣ — المتابعة: حالة الاعتماد في ٤ مراحل + مستحقات قريبة + روابط سريعة */
+/* تصميم ٣ — المتابعة: حالة أحدث طلب في ٤ مراحل + سجل طلباتك الحقيقي + روابط سريعة */
 function cpTrackingHtml(d){
   var first = String((portalView.cust || {}).name || "").split(" ")[0];
-  var h = '<h2 class="cpd-big">اعتمادك فين دلوقتي؟</h2><p class="mut" style="margin:0 0 12px">أهلًا ' + esc(first) + ' — ' + num(CP_DEMO.openLcCount) + ' اعتمادات مفتوحة، واحد محتاج إجراء منك</p>';
-  h += cpLcCardHtml();
-  h += '<div class="cpd-sec-h"><h3>مستحقات قريبة</h3><span class="small mut">أقرب دفعة بعد 3 أيام</span></div>' + cpDuesHtml();
+  var h = '<h2 class="cpd-big">طلباتك وصلت لفين؟</h2><p class="mut" style="margin:0 0 12px">أهلًا ' + esc(first) + ' — دي حالة أحدث طلب ليك، وسجل طلباتك كله تحت</p>';
+  h += cpAcctSlotHtml(d);
+  h += cpOrderCardHtml();
+  h += cpMyRequestsHtml(d);
   h += '<div class="cpd-sec-h"><h3>روابط سريعة</h3></div><div class="cpd-quick">' +
-    '<button type="button" onclick="cpTabSet(\'statement\')"><span aria-hidden="true">🧾</span>كشف حساب</button>' +
-    '<button type="button" onclick="cpTabSet(\'lcs\')"><span aria-hidden="true">💼</span>المستندات</button>' +
-    '<button type="button" onclick="cpTabSet(\'about\')"><span aria-hidden="true">📞</span>اتصل بينا</button></div>';
+    '<button type="button" onclick="cpTabSet(\'products\')"><span aria-hidden="true">📦</span>المنتجات</button>' +
+    '<button type="button" onclick="cpQuoteOpen()"><span aria-hidden="true">💰</span>عرض سعر</button>' +
+    '<button type="button" onclick="cpTabSet(\'support\')"><span aria-hidden="true">💬</span>الدعم</button></div>';
   h += cpAboutRowHtml(d);
   return h;
 }
@@ -30180,44 +30212,6 @@ function cpLockedHtml(title){
     '<div class="cpd-blur" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>' +
     '<p class="small mut" style="text-align:center;margin:10px 0">سجّل الدخول الأول وبياناتك هتظهر هنا.</p>' +
     '<button type="button" class="btn gold-touch" style="width:100%" onclick="portalRegOpen(\'\')">↪ تسجيل الدخول</button></div>';
-}
-/* بيانات الحساب الخاصة (كشف حساب / اعتمادات) مش بتتفتح بالتسجيل لوحده:
-   التسجيل اسم وموبايل من غير إثبات ملكية الرقم، فالبيانات دي بتفضل
-   مقفولة لحد ما تأكيد ملكية الموبايل (OTP) يتفعّل — والطلب الرسمي
-   مفتوح دايمًا لأن فريق الشركة بيتحقق من هوية العميل بنفسه قبل الرد */
-function cpVerifyGateHtml(d, kind){
-  var isStmt = kind === "statement";
-  var h = '<h2 class="cpd-big">' + (isStmt ? "كشف الحساب" : "اعتماداتي") + '</h2>' +
-    '<div class="card cpd-locked"><div class="cpd-locked-h"><span>🔐 ' + (isStmt ? "كشف الحساب" : "بيانات الاعتمادات") + ' محمية بتأكيد ملكية الموبايل</span></div>' +
-    '<p class="small mut" style="line-height:1.9;margin:10px 0 0">انت مسجّل عندنا، بس التسجيل لوحده مش كفاية عشان نعرض بيانات حسابك الخاصة — البيانات دي بتظهر بس بعد ما نتأكد إن رقم الموبايل ده بتاعك فعلًا برسالة تأكيد (OTP)، والتحقق بالموبايل هيتفعّل قريبًا. لحد ما يفتح، تقدر تطلب ' + (isStmt ? "كشف حساب رسمي" : "فتح اعتماد جديد") + ' من الزرار اللي تحت وفريق الشركة هيتواصل معاك ويتحقق من هويتك بنفسه قبل أي بيانات.</p></div>';
-  if (cpView.acctOpen) h += cpAcctFormHtml(d);
-  else if (cpView.acctDone) h += cpAcctDoneHtml(d);
-  else h += '<button type="button" class="btn gold-touch" style="width:100%;margin-bottom:12px" onclick="cpAcctOpen(\'' + kind + '\')">' + (isStmt ? "🧾 اطلب كشف حساب رسمي" : "＋ اطلب اعتماد جديد") + '</button>';
-  return h;
-}
-function cpStatementHtml(d){
-  if (!portalView.cust) return cpLockedHtml("كشف الحساب");
-  if (!portalView.cust.verified) return cpVerifyGateHtml(d, "statement");
-  var h = '<h2 class="cpd-big">كشف حساب</h2>' +
-    '<div class="card cpd-balance"><div class="cpd-bal-h"><span class="mut">الرصيد المستحق عليك</span>' + cpDemoChip() + '</div>' +
-    '<div class="cpd-bal-v" dir="ltr">' + CP_DEMO.balance + ' <small>ج.م</small></div>' +
-    '<p class="small mut" style="margin:6px 0 0">الأرقام دي تجريبية للعرض — كشف الحساب الرسمي بيوصلك من الشركة بعد طلبك من الزرار اللي تحت.</p></div>';
-  if (cpView.acctOpen) h += cpAcctFormHtml(d);
-  else if (cpView.acctDone) h += cpAcctDoneHtml(d);
-  else h += '<button type="button" class="btn gold-touch" style="width:100%;margin-bottom:12px" onclick="cpAcctOpen(\'statement\')">🧾 اطلب كشف حساب رسمي</button>';
-  h += '<div class="cpd-sec-h"><h3>الحركات</h3></div>' + cpMovesHtml();
-  return h;
-}
-function cpLcsHtml(d){
-  if (!portalView.cust) return cpLockedHtml("الاعتمادات");
-  if (!portalView.cust.verified) return cpVerifyGateHtml(d, "lc");
-  var h = '<h2 class="cpd-big">اعتماداتي</h2>';
-  if (cpView.acctOpen) h += cpAcctFormHtml(d);
-  else if (cpView.acctDone) h += cpAcctDoneHtml(d);
-  else h += '<button type="button" class="btn gold-touch" style="width:100%;margin-bottom:12px" onclick="cpAcctOpen(\'lc\')">＋ اطلب اعتماد جديد</button>';
-  h += cpLcCardHtml();
-  h += '<div class="cpd-sec-h"><h3>مستحقات قريبة</h3></div>' + cpDuesHtml();
-  return h;
 }
 function cpAboutHtml(d){
   var co = d.company || {};
@@ -30243,7 +30237,7 @@ function cpProductsHtml(d){
     '<input class="inp gold-touch" type="search" placeholder="دوّر باسم المنتج أو التصنيف…" value="' + esc(portalView.q || "") + '" oninput="portalView.q=this.value;portalRender()" aria-label="بحث في المنتجات" />' +
     (cats.length ? '<div class="gold-chiprow" style="margin-top:10px"><button type="button" class="gold-karat-chip' + (!portalView.cat ? " on" : "") + '" onclick="portalView.cat=\'\';portalRender()">الكل</button>' + cats.map(function(c){ return '<button type="button" class="gold-karat-chip' + (portalView.cat === c ? " on" : "") + '" onclick="portalSetCat(this)" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join("") + '</div>' : "") +
     (shown.length ? '<div class="portal-grid" style="margin-top:12px">' + shown.map(cpProductCard).join("") + '</div>' : '<p class="mut" style="margin-top:10px">مفيش منتجات مطابقة دلوقتي — اسألنا واتساب وهنساعدك.</p>') +
-    '<p class="small mut" style="margin:10px 0 0">التوفر بيتحدث من مخزون الشركة — للسعر النهائي وعرض سعر رسمي اطلب خدمة العملاء.</p></div>';
+    '<p class="small mut" style="margin:10px 0 0">التوفر بيتحدث من مخزون الشركة — للسعر النهائي دوس «💰 اطلب عرض سعر» من الرئيسية أو تبويب «طلباتي».</p></div>';
 }
 /* ---------- شاشة كتالوج العميل (تبويب «المنتجات») ----------
    نفس الشاشة المرجعية بالحرف: هيدر 60px (لوجو الشركة 32px من غير أي تغيير +
@@ -30355,7 +30349,8 @@ function cpCatalogHtml(d){
 function cpNavHtml(){
   var tab = cpView.tab || "home";
   function it(id, icon, label){ return '<button type="button" class="cpd-nav-it' + (tab === id ? " on" : "") + '" onclick="cpTabSet(\'' + id + '\')" aria-label="' + label + '"><span class="cpd-nav-ic" aria-hidden="true">' + icon + '</span>' + label + '</button>'; }
-  return '<nav class="cpd-nav" aria-label="تنقّل صفحة العميل">' + it("home", "🏠", "الرئيسية") + it("products", "📦", "المنتجات") + it("statement", "🧾", "كشف حساب") + it("lcs", "💼", "اعتمادات") + it("support", "💬", "الدعم") + '</nav>';
+  /* الصفحة دي صفحة عملاء ومبيعات: التنقّل منتجات وطلبات ودعم وعن الشركة — مفيش اعتمادات ولا كشوف حساب هنا */
+  return '<nav class="cpd-nav" aria-label="تنقّل صفحة العميل">' + it("home", "🏠", "الرئيسية") + it("products", "📦", "المنتجات") + it("requests", "📋", "طلباتي") + it("support", "💬", "الدعم") + it("about", "🏢", "عن الشركة") + '</nav>';
 }
 function cpRenderInto(app){
   var d = portalView.data;
@@ -30378,8 +30373,7 @@ function cpRenderInto(app){
   else {
     h += cpHeaderHtml(d, design);
     if (tab === "about") h += cpAboutHtml(d);
-    else if (tab === "statement") h += cpStatementHtml(d);
-    else if (tab === "lcs") h += cpLcsHtml(d);
+    else if (tab === "requests") h += cpRequestsTabHtml(d);
     else if (tab === "support") h += cpSupportHtml(d);
     else {
       if (design === "visitor") h += cpVisitorHtml(d);
@@ -30609,6 +30603,20 @@ function portalRegPromptArm(){
   document.addEventListener("pointerdown", onTap, true);
 }
 function portalRegOpen(reason){ if (portalPreview) return; portalView.regOpen = true; portalView.regReason = reason || ""; portalView.regErr = ""; portalRenderModal(); }
+/* تنفيذ نية التسجيل المباشر بعد ما بيانات الصفحة تجهز: صفحات الشركات بس،
+   ولو العميل مسجّل أصلًا على الجهاز ده النية بتتلغي وبتفتح له صفحته على
+   طول — ولو اختار «تصفح كزائر» قبل كده في نفس الجهاز، رابط الشركة
+   المباشر بيقدّم التسجيل برضه لأنه جاي بدعوة صريحة من الشركة */
+function maybePortalJoinOpen(){
+  if (!portalJoinIntent || portalPreview || screenName !== "portal") return;
+  var d = portalView.data;
+  if (!d || d.kind !== "company" || d.unavailable || d.closed) return;
+  if (portalView.cust){ portalJoinIntent = false; if (portalView.regOpen && portalView.joinRegOpened){ portalView.regOpen = false; portalView.joinRegOpened = false; portalRenderModal(); } return; }
+  portalJoinIntent = false;
+  portalView.guest = false;
+  portalView.joinRegOpened = true;
+  portalRegOpen("");
+}
 function portalRegClose(){ portalView.regOpen = false; portalRenderModal(); }
 function portalBrowseGuest(){
   portalView.guest = true; portalView.regOpen = false;
@@ -30618,7 +30626,17 @@ function portalBrowseGuest(){
 function portalRenderModal(){
   portalPreviewBarSync();
   var m = $("portal-modal"); if (!m) return;
-  if (!portalView.regOpen){ m.innerHTML = ""; return; }
+  if (!portalView.regOpen){ m.innerHTML = ""; portalView.regDraft = null; return; }
+  /* مسودة نموذج التسجيل: البوابة بتتحدّث في الخلفية وبتعيد رسم النافذة،
+     فكانت بتمسح الاسم والرقم والعميل لسه بيكتب (شكوى محمود من بوابة GV:
+     «كل ما اكتب الاسم والرقم يختفوا لوحدهم») — بنحفظ اللي اتكتب في
+     الحقول قبل أي إعادة رسم ونرجّعه بعدها مع إعادة التركيز لنفس الحقل
+     ومؤشر الكتابة لآخر النص، فالكتابة عمرها ما تضيع */
+  var regPrevFocus = "";
+  try { if (document.activeElement && document.activeElement.id) regPrevFocus = document.activeElement.id; } catch(e){}
+  var regDraft = portalView.regDraft || {};
+  ["pc-name", "pc-phone", "pc-company", "pc-email"].forEach(function(fid){ var fel = $(fid); if (fel) regDraft[fid] = fel.value; });
+  portalView.regDraft = regDraft;
   /* نافذة تسجيل صفحة الشركات: نفس فكرة بوابة الدهب + خانة شركة العميل */
   if (cpPayloadIsCompany()){
     var coName = (portalView.data && portalView.data.company && portalView.data.company.name) || "الشركة";
@@ -30626,7 +30644,7 @@ function portalRenderModal(){
       '<h3 style="margin-top:0">👤 سجّل كعميل لـ' + esc(coName) + '</h3>' +
       (portalView.regReason ? '<p class="err">' + esc(portalView.regReason) + '</p>' : '<p class="small mut">أول مرة تفتح صفحة الشركة — سجّل باسمك وموبايلك وشركتك والجهاز هيفتكرك: كل مرة بعد كده هتفتح لك الصفحة بتفاصيلك على طول. مفيش كلمة سر.</p>') +
       (portalView.regErr ? '<p class="err">' + esc(portalView.regErr) + '</p>' : "") +
-      '<div><label class="lbl" for="pc-name">الاسم</label><input id="pc-name" class="inp gold-touch" autocomplete="name" placeholder="اسمك الكريم" /></div>' +
+      '<div><label class="lbl" for="pc-name">الاسم</label><input id="pc-name" class="inp gold-touch" autocomplete="name" placeholder="الاسم بالكامل" /></div>' +
       '<div><label class="lbl" for="pc-phone">رقم الموبايل</label><input id="pc-phone" class="inp gold-touch" type="tel" dir="ltr" autocomplete="tel" placeholder="01xxxxxxxxx" /></div>' +
       '<div><label class="lbl" for="pc-company">شركتك / جهة عملك <span style="color:var(--danger)">*</span></label><input id="pc-company" class="inp gold-touch" autocomplete="organization" placeholder="اسم الشركة اللي بتشتغل فيها (مطلوب)" /></div>' +
       '<div><label class="lbl" for="pc-email">الإيميل (اختياري)</label><input id="pc-email" class="inp gold-touch" type="email" dir="ltr" autocomplete="email" placeholder="name@mail.com" /></div>' +
@@ -30634,14 +30652,14 @@ function portalRenderModal(){
       '<button type="button" class="ghost gold-touch" onclick="portalBrowseGuest()">تصفح كزائر</button></div>' +
       '<p class="small mut">التصفح كزائر بيفتح المنتجات والتواصل والفروع بس — طلب خدمة العملاء محتاج تسجيل عشان الشركة تعرف تتواصل معاك.</p>' +
       '</div></div>';
-    var nm2 = $("pc-name"); if (nm2) nm2.focus();
+    portalRegRestoreFocus(regPrevFocus);
     return;
   }
   m.innerHTML = '<div class="portal-modal-bg" onclick="if(event.target===this)portalRegClose()"><div class="portal-modal" role="dialog" aria-modal="true" aria-label="تسجيل عميل المحل">' +
     '<h3 style="margin-top:0">👤 سجّل كعميل للمحل</h3>' +
     (portalView.regReason ? '<p class="err">' + esc(portalView.regReason) + '</p>' : '<p class="small mut">أول مرة تفتح بوابة المحل — سجّل باسمك وموبايلك (وإيميل اختياري) والجهاز هيفتكرك: كل مرة بعد كده هتفتح لك شاشة العميل على طول بتفاصيلك. مفيش كلمة سر.</p>') +
     (portalView.regErr ? '<p class="err">' + esc(portalView.regErr) + '</p>' : "") +
-    '<div><label class="lbl" for="pc-name">الاسم</label><input id="pc-name" class="inp gold-touch" autocomplete="name" placeholder="اسمك الكريم" /></div>' +
+    '<div><label class="lbl" for="pc-name">الاسم</label><input id="pc-name" class="inp gold-touch" autocomplete="name" placeholder="الاسم بالكامل" /></div>' +
     '<div><label class="lbl" for="pc-phone">رقم الموبايل</label><input id="pc-phone" class="inp gold-touch" type="tel" dir="ltr" autocomplete="tel" placeholder="01xxxxxxxxx" /></div>' +
     '<div><label class="lbl" for="pc-company">شركتك / جهة عملك (اختياري)</label><input id="pc-company" class="inp gold-touch" autocomplete="organization" placeholder="اسم الشركة اللي بتشتغل فيها" /></div>' +
     '<div><label class="lbl" for="pc-email">الإيميل (اختياري)</label><input id="pc-email" class="inp gold-touch" type="email" dir="ltr" autocomplete="email" placeholder="name@mail.com" /></div>' +
@@ -30649,7 +30667,15 @@ function portalRenderModal(){
     '<button type="button" class="ghost gold-touch" onclick="portalBrowseGuest()">تصفح كزائر</button></div>' +
     '<p class="small mut">التصفح كزائر بيفتح الأسعار والكتالوج والصور بس — الأقسام التانية (تنبيهات الأسعار، الحاسبة، فواتيري، الحجز) للمسجلين. بياناتك بتتطلب تحقق برقم الموبايل لما الخدمات دي تفتح.</p>' +
     '</div></div>';
-  var nm = $("pc-name"); if (nm) nm.focus();
+  portalRegRestoreFocus(regPrevFocus);
+}
+/* إعادة قيم مسودة التسجيل للحقول بعد إعادة رسم النافذة + إعادة التركيز
+   للحقل اللي العميل كان بيكتب فيه (أو حقل الاسم عند أول فتح) */
+function portalRegRestoreFocus(prevFocus){
+  var draft = portalView.regDraft || {};
+  ["pc-name", "pc-phone", "pc-company", "pc-email"].forEach(function(fid){ var fel = $(fid); if (fel && draft[fid]) fel.value = draft[fid]; });
+  var target = (prevFocus && $(prevFocus)) ? $(prevFocus) : $("pc-name");
+  if (target){ try { target.focus(); if (prevFocus && target.setSelectionRange){ var ln = target.value.length; target.setSelectionRange(ln, ln); } } catch(e){} }
 }
 async function portalRegisterSubmit(){
   if (portalPreview) return; /* المعاينة عرض بس — مفيش تسجيل بيتنشأ منها */
@@ -30696,8 +30722,9 @@ async function boot(){
   /* بوابة عملاء الدهب: رابط QR المحل (?portal=<كود الشركة>) بيفتح شاشة العميل
      العامة على طول — قبل أي منطق دخول شركات، ومن غير ما يلمس جلسة التطبيق */
   try {
-    var portalParam = new URLSearchParams(location.search).get("portal");
-    if (portalParam) { renderPortal(normalizeGateCode(portalParam)); return; }
+    var portalParams = new URLSearchParams(location.search);
+    var portalParam = portalParams.get("portal");
+    if (portalParam) { portalJoinIntent = portalParams.get("join") === "1"; renderPortal(normalizeGateCode(portalParam)); return; }
   } catch(e){}
   if (configMissing()){ renderGate(""); return; }
   /* إشعارات الدفع: هدف التنقل من إشعار مضغوط (?push=<tab>) بيتحفظ لحد ما الدخول يخلص وبعدين يتطبق، وإعداد الـ App ID بيتجلب في الخلفية */
