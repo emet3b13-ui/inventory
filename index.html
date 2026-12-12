@@ -423,6 +423,10 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
    مفيش خطوط زخرفة حوالين الشعار: ألوان الشركة بس (الكحلي + لون الهوية) */
 .cpd-wrap{padding-bottom:110px}
 .cpd-head{margin:-12px -12px 14px;padding:20px 18px 22px;border-radius:0 0 24px 24px;color:#fff}
+/* خلفية الغلاف المتحركة: كانفس مشهد الطاقة ورا محتوى الغلاف */
+.cpd-head{position:relative;overflow:hidden}
+.cpd-head-fx{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cpd-head>*:not(.cpd-head-fx){position:relative;z-index:1}
 .cpd-head-c{text-align:center}
 .cpd-logo{width:76px;height:76px;border-radius:20px;object-fit:contain;background:#fff;padding:5px;display:inline-block}
 .cpd-logo-fb{font-size:38px;line-height:66px;text-align:center}
@@ -516,6 +520,18 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
 .cpd-quick button{border:1px solid var(--border);background:var(--surface);border-radius:16px;padding:12px 4px;font-family:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--text)}
 .cpd-quick button span{font-size:21px}
 .cpd-about-img{width:100%;height:200px;object-fit:cover;border-radius:18px;margin-bottom:12px}
+/* سلايدشو صور الشركة (غلاف «عن الشركة»): نفس مساحة الصورة الحالية بالظبط — تنقّل تلقائي ونقط وسحب، وبيقف مع اللمس وبيحترم تقليل الحركة */
+.cp-slides{position:relative;overflow:hidden}
+.cpd-about-banner .cp-slides{position:absolute;inset:0}
+.cp-slide{opacity:0;transition:opacity .7s ease}
+.cp-slide.on{opacity:1}
+.cp-about-slides{width:100%;height:200px;border-radius:18px;margin-bottom:12px;background:#0A305E}
+.cp-about-slides .cp-slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cp-slides-dots{position:absolute;bottom:8px;inset-inline-start:10px;display:flex;gap:5px;z-index:3}
+.cp-slides-dots .cp-dot{width:8px;height:8px;min-height:0;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.55);cursor:pointer;flex:none}
+.cp-slides-dots span.cp-dot{cursor:default}
+.cp-slides-dots .cp-dot.on{background:#fff;transform:scale(1.3)}
+@media (prefers-reduced-motion: reduce){.cp-slide{transition:none}}
 .cpd-about-slogan{font-weight:800;color:#0A305E;margin:0 0 10px;font-size:16px}
 .cpd-acct{border-color:var(--accent)}
 .cpd-nav{position:fixed;bottom:0;inset-inline:0;z-index:65;display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border-top:1px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(29,39,51,.07)}
@@ -669,6 +685,17 @@ body.cp-on .support-panel{bottom:168px}
 .gold-break-total{font-size:19px;font-weight:900}
 /* بوابة عملاء الدهب (المرحلة الأولى): شاشة العميل العامة + بطاقات الكتالوج + الأقسام المقفولة */
 .portal-wrap{max-width:760px;margin:0 auto;padding:12px 12px 40px}
+.portal-back-bar{display:flex;align-items:center;margin:0 0 10px}
+.portal-back-btn{display:inline-flex;align-items:center;gap:6px;background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;cursor:pointer;min-height:40px;font-family:inherit}
+.portal-back-btn:hover{border-color:var(--accent);color:var(--accent)}
+.portal-back-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* دعم العميل جوه البوابة بتاع الشركة صاحبة الصفحة بس: زرار/لوحة دعم التطبيق العام بيختفوا في وضع البوابة، ودعم الشركة بهويتها هو الظاهر */
+body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-backdrop{display:none!important}
+.cp-sup-head{display:flex;align-items:center;gap:10px;color:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.cp-sup-head img{width:38px;height:38px;border-radius:10px;object-fit:contain;background:#fff;padding:2px;flex:none}
+.cp-sup-logo-fb{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:20px;flex:none}
+.cp-sup-head b{font-size:16px}
+.cp-sup-head .small{color:rgba(255,255,255,.85)}
 .portal-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .portal-price-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px}
 .portal-price-card b{font-size:22px}
@@ -29235,12 +29262,29 @@ async function portalCheckCust(){
   }
   if (screenName === "portal") portalRender();
 }
+/* رجوع العميل لواجهة التطبيق: زرار واضح في هيدر البوابة (زائر ومسجّل،
+   دهب وشركات) — بيخرج من وضع البوابة لواجهة التطبيق (شاشة الدخول) من
+   غير ما يمسّ تسجيل العميل المحفوظ على الجهاز (localStorage زي ما هو) */
+function portalBackBtnHtml(){
+  return '<div class="portal-back-bar"><button type="button" class="portal-back-btn" onclick="portalExitToApp()" aria-label="رجوع لواجهة التطبيق">⬅️ رجوع للتطبيق</button></div>';
+}
+function portalExitToApp(){
+  if (portalPreview){ portalPreviewExit(); return; }
+  try {
+    var u = new URL(location.href);
+    u.searchParams.delete("portal");
+    location.href = u.toString();
+  } catch(e){
+    try { location.href = location.pathname; } catch(e2){}
+  }
+}
 function renderPortal(code){
   screenName = "portal";
+  document.body.classList.add("portal-on");
   portalView = { code: String(code || "").toUpperCase(), data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null };
   cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "" };
   var app = $("app");
-  if (app) app.innerHTML = '<div class="portal-wrap"><div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>';
+  if (app) app.innerHTML = '<div class="portal-wrap">' + portalBackBtnHtml() + '<div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>';
   portalFetch(false);
   portalCheckCust();
   setInterval(function(){ if (screenName === "portal") { portalView.adIdx++; portalFetch(true); } }, 10000);
@@ -29305,6 +29349,7 @@ function portalPreviewExit(){
   portalView.regOpen = false;
   cpView.tab = "home"; cpView.acctOpen = false; cpView.acctDone = false;
   document.body.classList.remove("cp-on");
+  document.body.classList.remove("portal-on");
   portalPreviewBarSync();
   if (back === "owner") renderOwnerPanel(false);
   else { screenName = "app"; render(); }
@@ -29573,13 +29618,18 @@ function cpChatToggle(){
   portalRender();
 }
 function cpChatHtml(){
-  return '<div style="margin-top:12px;border:1px solid var(--border);border-radius:14px;padding:10px">' +
+  var d = portalView.data || {};
+  var co = d.company || {};
+  var navy = cpNavy(d);
+  var logo = co.logoUrl ? '<img src="' + esc(co.logoUrl) + '" alt="شعار ' + esc(co.name) + '" />' : '<span class="cp-sup-logo-fb" aria-hidden="true">🤖</span>';
+  return '<div style="margin-top:12px;border:1px solid ' + navy + ';border-radius:14px;padding:10px">' +
+    '<div class="cp-sup-head" style="background:' + navy + '">' + logo + '<div style="flex:1;min-width:0"><b>الدعم الفني — ' + esc(co.name) + '</b><div class="small">بيجاوب من بيانات ' + esc(co.name) + ' المنشورة هنا بس</div></div></div>' +
     '<div id="cp-chat-msgs" style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px">' +
     (cpView.chatMsgs.length ? cpView.chatMsgs.map(function(m){
       return '<div style="align-self:' + (m.sender === "user" ? "flex-start" : "flex-end") + ';max-width:88%;background:' + (m.sender === "user" ? "var(--accent-soft)" : "var(--surface)") + ';border:1px solid var(--border);border-radius:14px;padding:8px 12px;line-height:1.8;white-space:pre-wrap">' + esc(m.text) + '</div>';
     }).join("") : '<p class="small mut" style="margin:4px">اسأل عن أي منتج أو مواصفة أو طريقة تواصل…</p>') +
     '</div>' +
-    '<div class="rowflex" style="margin-top:10px"><input id="cp-chat-inp" class="inp gold-touch" style="flex:1;min-width:140px" placeholder="اكتب سؤالك هنا…" onkeydown="if(event.key===\'Enter\')cpChatSend()" aria-label="رسالتك للدعم الفني" /><button type="button" class="btn gold-touch" onclick="cpChatSend()">' + (cpView.chatBusy ? "⏳ بيجاوب…" : "إرسال") + '</button></div>' +
+    '<div class="rowflex" style="margin-top:10px"><input id="cp-chat-inp" class="inp gold-touch" style="flex:1;min-width:140px" placeholder="اكتب سؤالك هنا…" onkeydown="if(event.key===\'Enter\')cpChatSend()" aria-label="رسالتك للدعم الفني" /><button type="button" class="btn gold-touch" style="background:' + navy + ';border-color:' + navy + '" onclick="cpChatSend()">' + (cpView.chatBusy ? "⏳ بيجاوب…" : "إرسال") + '</button></div>' +
     '<p class="small mut" style="margin:8px 0 0">الدعم الذكي بيجاوب من بيانات الشركة المنشورة في الصفحة دي — للأسعار النهائية وعروض الأسعار اطلب خدمة العملاء.</p></div>';
 }
 async function cpChatSend(){
@@ -29614,7 +29664,7 @@ function cpSvcHtml(d){
   if (cpView.svcDone){
     return '<div style="margin-top:12px;border:1px solid var(--ok);border-radius:14px;padding:12px"><b>✅ اتبعت طلبك لفريق ' + esc(d.company.name) + '</b>' +
       '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك اتسجل عند الشركة ووصل لفريقها جوه التطبيق — هيتواصلوا معاك على رقمك. ولو مستعجل، كمّل الطلب على واتساب خدمة العملاء:</p>' +
-      (cpView.svcWa ? '<a class="btn gold-touch" style="text-decoration:none" href="' + esc(cpView.svcWa) + '" target="_blank" rel="noreferrer">💬 افتح واتساب خدمة العملاء</a>' : "") + '</div>';
+      (cpView.svcWa ? '<a class="btn gold-touch" style="text-decoration:none;background:' + cpNavy(d) + ';border-color:' + cpNavy(d) + '" href="' + esc(cpView.svcWa) + '" target="_blank" rel="noreferrer">💬 افتح واتساب خدمة العملاء</a>' : "") + '</div>';
   }
   var c = portalView.cust || {};
   return '<div style="margin-top:12px;border:1px solid var(--border);border-radius:14px;padding:12px">' +
@@ -29623,7 +29673,7 @@ function cpSvcHtml(d){
     '<p class="small mut" style="margin:6px 0">هيتبعت باسم: <b>' + esc(c.name || "") + '</b> · <span dir="ltr">' + esc(c.phone || "") + '</span>' + (c.custCompany ? ' · ' + esc(c.custCompany) : "") + '</p>' +
     '<div><label class="lbl" for="cp-svc-subject">موضوع الطلب</label><input id="cp-svc-subject" class="inp gold-touch" placeholder="مثال: عرض سعر لمثبت جهد لمصنع" /></div>' +
     '<div style="margin-top:8px"><label class="lbl" for="cp-svc-msg">تفاصيل الطلب</label><textarea id="cp-svc-msg" class="inp gold-touch" rows="3" placeholder="اكتب تفاصيل طلبك أو سؤالك…"></textarea></div>' +
-    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="cpSvcSubmit()">📨 إرسال الطلب للشركة</button><button type="button" class="ghost gold-touch" onclick="cpView.svcOpen=false;portalRender()">إلغاء</button></div></div>';
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" style="background:' + cpNavy(d) + ';border-color:' + cpNavy(d) + '" onclick="cpSvcSubmit()">📨 إرسال الطلب للشركة</button><button type="button" class="ghost gold-touch" onclick="cpView.svcOpen=false;portalRender()">إلغاء</button></div></div>';
 }
 async function cpSvcSubmit(){
   if (portalPreview) return;
@@ -29660,10 +29710,14 @@ async function cpSvcSubmit(){
 }
 function cpSupportHtml(d){
   var sup = d.support || {};
-  var h = '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">🛠️ الدعم الفني وخدمة العملاء</h3>' +
+  var co = d.company || {};
+  var navy = cpNavy(d);
+  var logo = co.logoUrl ? '<img src="' + esc(co.logoUrl) + '" alt="شعار ' + esc(co.name) + '" />' : '<span class="cp-sup-logo-fb" aria-hidden="true">🛠️</span>';
+  var h = '<div class="card" style="margin-top:14px">' +
+    '<div class="cp-sup-head" style="background:' + navy + '">' + logo + '<div style="flex:1;min-width:0"><b>دعم ' + esc(co.name) + '</b><div class="small">الدعم الفني وخدمة عملاء ' + esc(co.name) + ' — فريق الشركة بيخدمك هنا</div></div></div>' +
     '<p class="small mut" style="line-height:1.8">اسأل الدعم الفني الذكي عن منتجاتنا ومواصفاتها وطرق التواصل — أو اطلب خدمة العملاء: طلبك بيتحفظ عند الشركة وبيوصل فريقها جوه التطبيق، وتقدر تكمله على واتساب خدمة العملاء.</p>' +
     '<div class="rowflex">' +
-    (sup.aiEnabled ? '<button type="button" class="btn gold-touch" onclick="cpChatToggle()">🤖 ' + (cpView.chatOpen ? "اقفل الدعم الفني" : "اسأل الدعم الفني") + '</button>' : "") +
+    (sup.aiEnabled ? '<button type="button" class="btn gold-touch" style="background:' + navy + ';border-color:' + navy + '" onclick="cpChatToggle()">🤖 ' + (cpView.chatOpen ? "اقفل الدعم الفني" : "اسأل الدعم الفني") + '</button>' : "") +
     '<button type="button" class="ghost gold-touch" onclick="cpSvcOpen()">🛎️ اطلب خدمة العملاء</button>' +
     (cpWaUrl("") ? '<a class="ghost gold-touch" style="text-decoration:none" href="' + esc(cpWaUrl("أهلًا، محتاج مساعدة من خدمة عملاء " + d.company.name)) + '" target="_blank" rel="noreferrer">💬 واتساب مباشر</a>' : "") +
     '</div>';
@@ -29710,13 +29764,13 @@ function cpHeaderHtml(d, design){
   var co = d.company || {};
   var logo = co.logoUrl ? '<img src="' + esc(co.logoUrl) + '" alt="شعار ' + esc(co.name) + '" class="cpd-logo" />' : '<span class="cpd-logo cpd-logo-fb" aria-hidden="true">🏭</span>';
   if (design === "visitor"){
-    return '<div class="cpd-head" style="background:' + cpNavy(d) + '"><div class="cpd-head-c">' + logo +
+    return '<div class="cpd-head" style="background:' + cpNavy(d) + '"><canvas class="cpd-head-fx" aria-hidden="true"></canvas><div class="cpd-head-c">' + logo +
       '<h1>' + esc(co.name) + '</h1>' +
       (d.slogan ? '<p class="cpd-slogan">' + esc(d.slogan) + '</p>' : "") +
       '<span class="cpd-visitor-chip">🔒 أنت داخل كزائر</span></div></div>';
   }
   var c = portalView.cust || {};
-  return '<div class="cpd-head" style="background:' + cpNavy(d) + '"><div class="cpd-head-row">' + logo +
+  return '<div class="cpd-head" style="background:' + cpNavy(d) + '"><canvas class="cpd-head-fx" aria-hidden="true"></canvas><div class="cpd-head-row">' + logo +
     '<div style="flex:1;min-width:0"><div class="cpd-co-name">' + esc(co.name) + '</div><div class="cpd-co-sub">بوابة العميل</div></div>' +
     '<span class="cpd-bell" aria-hidden="true">🔔</span></div>' +
     '<h2 class="cpd-hello">أهلًا، ' + esc(c.name || "") + '</h2>' +
@@ -29733,10 +29787,147 @@ function cpCallRowsHtml(d, title){
   if (!rows.length) return "";
   return '<div class="cpd-sec-h"><h3>' + esc(title || "تواصل معنا") + '</h3><span class="small mut">دوس على الرقم</span></div><div class="card cpd-calls">' + rows.join("") + '</div>';
 }
+/* ---------- خلفية غلاف صفحة العميل المتحركة ----------
+   مشهد طاقة هادئ فوق الغلاف الكحلي: مسارات دوائر إلكترونية بنقط لحام
+   برتقالية، وموجتا طاقة، ونبضة جهد ماشية على أول مسار — بألوان هوية
+   الشركة (الكحلي والبرتقالي). الأداء آمن: كانفس واحد وDPR محدود و٣٠
+   إطار/ثانية وبيقف لو الصفحة مخفية أو الغلاف خرج من الشاشة، وتقليل
+   الحركة بيرسم مشهدًا ثابتًا من غير حركة */
+var cpHeadFxCanvas = null;
+function cpHeadFxScene(cv, t, still){
+  var ctx = cv.getContext("2d"); if (!ctx) return;
+  var W = cv.width, H = cv.height; if (!W || !H) return;
+  ctx.clearRect(0, 0, W, H);
+  var traces = [[0.06,0.30,0.34,0.30,0.34,0.62,0.58,0.62],[0.0,0.78,0.26,0.78,0.26,0.52,0.46,0.52],[0.66,0.16,0.86,0.16,0.86,0.44,1.0,0.44],[0.52,0.88,0.74,0.88,0.74,0.66,0.94,0.66]];
+  ctx.lineWidth = Math.max(1, W / 340);
+  for (var i = 0; i < traces.length; i++){
+    var tr = traces[i];
+    ctx.strokeStyle = "rgba(147,197,253,0.20)";
+    ctx.beginPath();
+    for (var k = 0; k < tr.length; k += 2){ var x = tr[k] * W, y = tr[k + 1] * H; if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    ctx.stroke();
+    ctx.fillStyle = "rgba(249,115,22,0.5)";
+    for (var n = 0; n < tr.length; n += 2){ ctx.beginPath(); ctx.arc(tr[n] * W, tr[n + 1] * H, Math.max(1.6, W / 220), 0, 6.2832); ctx.fill(); }
+  }
+  function wave(amp, len, sp, yBase, col, lw){
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+    for (var x = 0; x <= W; x += 6){
+      var y = yBase + Math.sin((x / len) * 6.2832 + t * sp) * amp + Math.sin((x / (len * 0.37)) * 6.2832 - t * sp * 1.6) * amp * 0.35;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  wave(H * 0.05, W * 0.9, 0.00045, H * 0.36, "rgba(249,115,22,0.34)", Math.max(1.2, W / 300));
+  wave(H * 0.035, W * 0.65, -0.00032, H * 0.58, "rgba(147,197,253,0.26)", Math.max(1, W / 360));
+  if (!still){
+    var tr0 = traces[0]; var segs = []; var total = 0;
+    for (var s2 = 0; s2 < tr0.length - 2; s2 += 2){ var L = Math.abs((tr0[s2 + 2] - tr0[s2]) * W) + Math.abs((tr0[s2 + 3] - tr0[s2 + 1]) * H); segs.push(L); total += L; }
+    var pos = total ? ((t * 0.055) % total + total) % total : 0;
+    var px = tr0[0] * W, py = tr0[1] * H;
+    for (var s3 = 0; s3 < segs.length; s3++){
+      var sx = tr0[s3 * 2] * W, sy = tr0[s3 * 2 + 1] * H, ex = tr0[s3 * 2 + 2] * W, ey = tr0[s3 * 2 + 3] * H;
+      if (pos <= segs[s3]){ var f = segs[s3] ? pos / segs[s3] : 0; px = sx + (ex - sx) * f; py = sy + (ey - sy) * f; break; }
+      pos -= segs[s3]; px = ex; py = ey;
+    }
+    var g = ctx.createRadialGradient(px, py, 0, px, py, W * 0.045);
+    g.addColorStop(0, "rgba(255,186,92,0.95)"); g.addColorStop(0.35, "rgba(249,115,22,0.55)"); g.addColorStop(1, "rgba(249,115,22,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, W * 0.045, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = "#ffd9a8"; ctx.beginPath(); ctx.arc(px, py, Math.max(1.8, W / 200), 0, 6.2832); ctx.fill();
+  }
+}
+function cpHeadFxStart(){
+  var cv = document.querySelector("canvas.cpd-head-fx");
+  if (!cv){ cpHeadFxCanvas = null; return; }
+  var head = cv.parentElement; if (!head) return;
+  var dpr = Math.min((window.devicePixelRatio || 1), 1.5);
+  cv.width = Math.round((head.clientWidth || 360) * dpr);
+  cv.height = Math.round((head.clientHeight || 170) * dpr);
+  var reduced = false;
+  try { reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch(e){}
+  if (reduced){ cpHeadFxCanvas = null; cpHeadFxScene(cv, 1200, true); return; }
+  cpHeadFxCanvas = cv;
+  var last = 0;
+  function frame(ts){
+    if (cpHeadFxCanvas !== cv || !cv.isConnected) return;
+    if (!document.hidden && ts - last >= 33){ last = ts; cpHeadFxScene(cv, ts, false); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+/* ---------- سلايدشو صور الشركة ----------
+   الصور من بيانات الصفحة نفسها: صورة الغلاف أولًا وبعدها صور منتجات
+   الشركة (لموقع SIGMA دي صور الموقع الرسمي legacy-02 وباقي صور الموقع).
+   تنقّل تلقائي كل ٤ ثوانٍ + نقط + سحب — اللمس بيوقّف التنقّل مؤقتًا،
+   وتقليل الحركة (prefers-reduced-motion) بيوقف التنقّل التلقائي خالص */
+var cpSlideIdx = 0, cpSlideTimer = null, cpSlideTouchX = null, cpSlideSuppress = false;
+function cpSlideUrls(d){
+  var urls = [];
+  function add(u){ u = String(u || ""); if (u && urls.indexOf(u) < 0) urls.push(u); }
+  add(d.heroImageUrl);
+  (d.products || []).forEach(function(p){ add(p.photoUrl); });
+  return urls;
+}
+function cpSlidesMarkup(d, cls, interactive){
+  var urls = cpSlideUrls(d);
+  var idx = ((cpSlideIdx % urls.length) + urls.length) % urls.length;
+  var h = '<div class="cp-slides ' + cls + '" data-cp-slides ontouchstart="cpSlideTouchStart(event)" ontouchend="cpSlideTouchEnd(event)">';
+  h += urls.map(function(u, i){ return '<img class="cp-slide' + (i === idx ? " on" : "") + '" src="' + esc(u) + '" alt="" loading="lazy" />'; }).join("");
+  if (interactive){
+    h += '<span class="cp-slides-dots">' + urls.map(function(u, i){ return '<button type="button" class="cp-dot' + (i === idx ? " on" : "") + '" onclick="cpSlideGo(event,' + i + ')" aria-label="عرض الصورة ' + (i + 1) + '"></button>'; }).join("") + '</span>';
+  } else {
+    h += '<span class="cp-slides-dots" aria-hidden="true">' + urls.map(function(u, i){ return '<span class="cp-dot' + (i === idx ? " on" : "") + '"></span>'; }).join("") + '</span>';
+  }
+  h += '</div>';
+  return h;
+}
+function cpSlideApply(){
+  var wraps = document.querySelectorAll("[data-cp-slides]");
+  for (var w = 0; w < wraps.length; w++){
+    var slides = wraps[w].querySelectorAll(".cp-slide");
+    if (!slides.length) continue;
+    var idx = ((cpSlideIdx % slides.length) + slides.length) % slides.length;
+    for (var i = 0; i < slides.length; i++) slides[i].classList.toggle("on", i === idx);
+    var dots = wraps[w].querySelectorAll(".cp-dot");
+    for (var j = 0; j < dots.length; j++) dots[j].classList.toggle("on", j === idx);
+  }
+}
+function cpSlideTimerStop(){ if (cpSlideTimer){ clearInterval(cpSlideTimer); cpSlideTimer = null; } }
+function cpSlideTimerStart(){
+  cpSlideTimerStop();
+  try { if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch(e){}
+  if (!document.querySelector("[data-cp-slides]")) return;
+  cpSlideTimer = setInterval(function(){
+    if (screenName !== "portal" || !document.querySelector("[data-cp-slides]")){ cpSlideTimerStop(); return; }
+    cpSlideIdx++; cpSlideApply();
+  }, 4000);
+}
+function cpSlideGo(ev, i){ if (ev) ev.stopPropagation(); cpSlideIdx = i; cpSlideApply(); cpSlideTimerStart(); }
+function cpSlideTouchStart(ev){
+  cpSlideTimerStop();
+  try { cpSlideTouchX = ev.changedTouches[0].clientX; } catch(e){ cpSlideTouchX = null; }
+}
+function cpSlideTouchEnd(ev){
+  var x0 = cpSlideTouchX; cpSlideTouchX = null;
+  if (x0 != null){
+    try {
+      var dx = ev.changedTouches[0].clientX - x0;
+      if (Math.abs(dx) >= 40){
+        cpSlideIdx += dx < 0 ? 1 : -1;
+        cpSlideApply();
+        cpSlideSuppress = true;
+        setTimeout(function(){ cpSlideSuppress = false; }, 350);
+      }
+    } catch(e){}
+  }
+  cpSlideTimerStart();
+}
+function cpBannerTap(){ if (cpSlideSuppress) return; cpTabSet('about'); }
 function cpAboutBannerHtml(d){
   var co = d.company || {};
-  return '<button type="button" class="cpd-about-banner" onclick="cpTabSet(\'about\')">' +
-    (d.heroImageUrl ? '<img src="' + esc(d.heroImageUrl) + '" alt="" loading="lazy" />' : "") +
+  var cpUrls = cpSlideUrls(d);
+  var cpMedia = cpUrls.length > 1 ? cpSlidesMarkup(d, "", false) : (cpUrls.length === 1 ? '<img src="' + esc(cpUrls[0]) + '" alt="" loading="lazy" />' : "");
+  return '<button type="button" class="cpd-about-banner" onclick="cpBannerTap()">' +
+    cpMedia +
     '<span class="cpd-about-shade"></span>' +
     '<span class="cpd-about-tx"><b>عن ' + esc(co.name) + '</b><span>' + esc(d.slogan || "") + '</span>' +
     (co.website ? '<span class="small" dir="ltr">' + esc(String(co.website).replace(/^https?:\/\//, "")) + '</span>' : "") + '</span></button>';
@@ -29916,7 +30107,8 @@ function cpLcsHtml(d){
 function cpAboutHtml(d){
   var co = d.company || {};
   var h = '<h2 class="cpd-big">عن ' + esc(co.name) + '</h2>';
-  if (d.heroImageUrl) h += '<img class="cpd-about-img" src="' + esc(d.heroImageUrl) + '" alt="من ' + esc(co.name) + '" loading="lazy" />';
+  if (cpSlideUrls(d).length > 1) h += cpSlidesMarkup(d, "cp-about-slides", true);
+  else if (d.heroImageUrl) h += '<img class="cpd-about-img" src="' + esc(d.heroImageUrl) + '" alt="من ' + esc(co.name) + '" loading="lazy" />';
   if (d.slogan) h += '<p class="cpd-about-slogan">' + esc(d.slogan) + '</p>';
   if (d.about) h += '<div class="card"><p style="margin:0;line-height:1.9">' + esc(d.about) + '</p>' + (d.heroCredit ? '<p class="small mut" style="margin:8px 0 0">' + esc(d.heroCredit) + '</p>' : "") + '</div>';
   h += '<div style="margin-top:14px">' + cpContactHtml(d) + '</div>';
@@ -30053,6 +30245,7 @@ function cpNavHtml(){
 function cpRenderInto(app){
   var d = portalView.data;
   var h = '<div class="portal-wrap cpd-wrap">';
+  h += portalBackBtnHtml();
   if (d.closed){
     document.body.classList.remove("cp-on");
     h += '<div class="card"><h2 style="margin-top:0">' + esc(d.company.name) + '</h2><p class="mut">صفحة العملاء مقفولة من الشركة دلوقتي — تواصلوا معنا تليفونيًا أو على واتساب، أو زوروا موقعنا.</p>' +
@@ -30091,12 +30284,15 @@ function cpRenderInto(app){
   if (fab) fab.style.bottom = "calc(96px + env(safe-area-inset-bottom))";
   var sup = document.querySelector(".support-panel");
   if (sup) sup.style.bottom = "168px";
+  cpSlideTimerStart();
+  cpHeadFxStart();
 }
 function portalRender(){
   var app = $("app"); if (!app) return;
   var d = portalView.data;
   if (!d || d.kind !== "company") document.body.classList.remove("cp-on");
   var h = '<div class="portal-wrap">';
+  h += portalBackBtnHtml();
   if (portalView.err && !d){
     h += '<div class="card"><h2 style="margin-top:0">🌐 بوابة العملاء</h2><p class="err">' + esc(portalView.err) + '</p><button type="button" class="btn gold-touch" onclick="portalFetch(false)">🔄 إعادة المحاولة</button></div></div>';
     app.innerHTML = h; portalRenderModal(); return;
