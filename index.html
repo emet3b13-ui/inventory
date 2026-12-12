@@ -20640,7 +20640,7 @@ function goldRatesHtml(){
    بتوع الفاتورة من (الوزن الصافي × سعر جرام عيارها) + المصنعية + الدمغة + الضريبة —
    مفيش سعر قطعة بيتكتب يدوي أبدًا، وتغيير سعر الجرام بيسعّر كل القطع لوحده.
    العميل بيشوف التوفر بس (متوفرة) — الكميات والتكلفة والموردين عمرهم ما بيطلعوا. */
-var goldPortal = { loaded: false, loading: false, mig: false, settings: null, log: [], pending: [], customers: [], recos: [], recoDraft: null, recoConfirmId: 0, ads: [], adDraft: null, adConfirmId: 0, branches: [], branchDraft: null, branchConfirmId: 0, transfers: [], playlists: [], episodes: [], plDraft: null, epDraft: null, plConfirmId: 0, epConfirmId: 0, keyHas: false, tgHas: false, pasteParsed: null, visQ: "" };
+var goldPortal = { loaded: false, loading: false, mig: false, settings: null, log: [], pending: [], customers: [], recos: [], recoDraft: null, recoConfirmId: 0, ads: [], adDraft: null, adConfirmId: 0, branches: [], branchDraft: null, branchConfirmId: 0, transfers: [], playlists: [], episodes: [], plDraft: null, epDraft: null, plConfirmId: 0, epConfirmId: 0, keyHas: false, tgHas: false, pasteParsed: null, visQ: "", products: [], prodDraft: null, prodConfirmId: 0, requests: [], reqDrafts: {} };
 /* ================= صفحة عملاء الشركات (بوابة الشركات) =================
    تعميم صفحة العميل بره الدهب: أي شركة فعّل صاحب التطبيق موديول صفحة
    العملاء لها (module_portal) بيبقى لها صفحة عميل بهويتها من ?portal=CODE
@@ -20916,8 +20916,10 @@ async function goldPortalLoad(force){
     var tr = await sbSelectAll("gold_branch_transfers", { select: "*", company_id: "eq." + cid, order: "id.desc" }).catch(function(){ return []; });
     var pl = await sbSelectAll("gold_portal_playlists", { select: "*", company_id: "eq." + cid, order: "sort_order.asc" }).catch(function(){ return []; });
     var ep = await sbSelectAll("gold_portal_episodes", { select: "*", company_id: "eq." + cid, order: "sort_order.asc" }).catch(function(){ return []; });
+    var gp = await sbSelectAll("gold_portal_products", { select: "*", company_id: "eq." + cid, order: "sort_order.asc" }).catch(function(){ return []; });
+    var gr = await sbSelectAll("gold_portal_requests", { select: "*", company_id: "eq." + cid, order: "id.desc" }).catch(function(){ return []; });
     goldPortal.settings = st[0] ? Object.assign(portalSettingsDefault(), st[0]) : portalSettingsDefault();
-    goldPortal.log = lg || []; goldPortal.pending = pd || []; goldPortal.customers = cu || []; goldPortal.recos = rc || []; goldPortal.ads = ad || []; goldPortal.branches = br || []; goldPortal.transfers = tr || []; goldPortal.playlists = pl || []; goldPortal.episodes = ep || [];
+    goldPortal.log = lg || []; goldPortal.pending = pd || []; goldPortal.customers = cu || []; goldPortal.recos = rc || []; goldPortal.ads = ad || []; goldPortal.branches = br || []; goldPortal.transfers = tr || []; goldPortal.playlists = pl || []; goldPortal.episodes = ep || []; goldPortal.products = gp || []; goldPortal.requests = gr || [];
     goldPortal.mig = false; goldPortal.loaded = true;
     if (!LOCAL_DEMO){
       try {
@@ -21230,6 +21232,46 @@ function goldPortalHtml(){
       goldPortal.customers.slice(0, 100).map(function(c){
         return '<tr><td><b>' + esc(c.name) + '</b></td><td dir="ltr">' + esc(c.phone) + '</td><td dir="ltr">' + esc(c.email || "—") + '</td><td>' + esc(fmtDT(c.created_at)) + '</td><td>' + esc(fmtDT(c.last_seen_at)) + '</td><td>' + (Number(c.verified) === 1 ? "✅ موثّق" : "لسه — بيتم مع المرحلة التانية") + '</td></tr>';
       }).join("") + '</tbody></table></div>' : '<p class="mut">لسه مفيش عملاء سجّلوا من البوابة — التسجيل بيظهر للعميل في نافذة أول ما يفتح البوابة من الـ QR.</p>') + '</div>';
+  /* كتالوج منتجات البوابة (من غير سعر) */
+  var pd2 = goldPortal.prodDraft;
+  var newReqs = goldPortal.requests.filter(function(r){ return r.status === "new"; }).length;
+  h += '<div class="card"><h3 style="margin-top:0">🛍️ كتالوج منتجات البوابة (' + num(goldPortal.products.length) + ')</h3>' +
+    '<p class="small mut" style="line-height:1.8">منتجات بصورة واسم وتصنيف ووصف بتظهر في بوابة العملاء زي ما هي — من غير وزن ولا سعر محسوب. كل منتج عليه زرار «اطلب عرض سعر» عند العميل، وطلبه بيوصلك هنا في الكارت اللي تحت.</p>' +
+    '<button type="button" class="btn gold-touch" onclick="goldPortal.prodDraft={id:0,name:\'\',category:\'\',description:\'\',image_key:\'\',image_url:\'\',sort_order:goldPortal.products.length,active:1};render()">➕ منتج جديد</button>' +
+    (pd2 ? '<div style="border:1px solid var(--accent);border-radius:14px;padding:12px;margin-top:12px"><b>' + (pd2.id ? "✏️ تعديل المنتج" : "➕ منتج جديد") + '</b><div class="gold-form-grid" style="margin-top:8px">' +
+      '<div><label class="lbl" for="gpp-name">اسم المنتج *</label><input id="gpp-name" class="inp gold-touch" value="' + esc(pd2.name || "") + '" placeholder="مثال: خواتم ألماس" /></div>' +
+      '<div><label class="lbl" for="gpp-cat">التصنيف</label><input id="gpp-cat" class="inp gold-touch" value="' + esc(pd2.category || "") + '" placeholder="خواتم، أساور، غوايش…" /></div>' +
+      '<div style="grid-column:1/-1"><label class="lbl" for="gpp-desc">الوصف (اختياري)</label><textarea id="gpp-desc" class="inp gold-touch" rows="2">' + esc(pd2.description || "") + '</textarea></div>' +
+      '<div><label class="lbl" for="gpp-imageurl">رابط صورة (اختياري)</label><input id="gpp-imageurl" class="inp" dir="ltr" value="' + esc(pd2.image_url || "") + '" placeholder="https://…" /></div>' +
+      '<div><label class="lbl" for="gpp-imagefile">أو ارفع صورة</label><input id="gpp-imagefile" class="inp" type="file" accept="image/*" />' + (pd2.image_key ? '<span class="small mut">فيه صورة محفوظة — سيبها فاضية لو مش هتغيّرها</span>' : '') + '</div>' +
+      '<div><label class="lbl" for="gpp-order">الترتيب</label><input id="gpp-order" class="inp gold-touch" type="number" step="1" value="' + esc(pd2.sort_order || 0) + '" /></div>' +
+      '<div><label class="lbl" for="gpp-active">الحالة</label><select id="gpp-active" class="inp gold-touch"><option value="1"' + (Number(pd2.active == null ? 1 : pd2.active) !== 0 ? " selected" : "") + '>منشور</option><option value="0"' + (Number(pd2.active) === 0 ? " selected" : "") + '>موقوف</option></select></div>' +
+      '</div><div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="goldPortalProdSave()">💾 حفظ المنتج</button>' +
+      '<button type="button" class="ghost gold-touch" onclick="goldPortal.prodDraft=null;render()">إلغاء</button></div></div>' : "") +
+    (goldPortal.products.length ? '<div style="margin-top:10px">' + goldPortal.products.map(function(p){
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' +
+        (p.image_key ? '<img src="' + esc(pubUrl("photos", p.image_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : '<span style="font-size:24px">💍</span>')) +
+        '<div style="flex:1;min-width:150px"><b>' + esc(p.name) + '</b> <span class="small mut">' + esc(p.category || "") + ' · ترتيب ' + num(p.sort_order || 0) + (Number(p.active) === 0 ? ' · <b style="color:var(--danger)">موقوف</b>' : '') + '</span><div class="small mut">' + esc(String(p.description || "").slice(0, 90)) + '</div></div>' +
+        '<label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" style="width:22px;height:22px" ' + (Number(p.active == null ? 1 : p.active) !== 0 ? "checked" : "") + ' onchange="goldPortalProdToggle(' + p.id + ',this.checked)" aria-label="نشر ' + esc(p.name) + '" /> منشور</label>' +
+        '<button type="button" class="ghost gold-touch" onclick="goldPortalProdEdit(' + p.id + ')">✏️ تعديل</button>' +
+        '<button type="button" class="ghost gold-touch" onclick="goldPortalProdDelete(' + p.id + ')">' + (goldPortal.prodConfirmId === p.id ? "⚠️ متأكد؟ دوس تاني" : "🗑️ حذف") + '</button></div>';
+    }).join("") + '</div>' : '<p class="mut" style="margin-top:8px">لسه مفيش منتجات في الكتالوج — ضيف أول منتج من الزرار اللي فوق.</p>') + '</div>';
+  /* طلبات عروض الأسعار من البوابة */
+  h += '<div class="card"><h3 style="margin-top:0">💰 طلبات عروض الأسعار (' + num(goldPortal.requests.length) + ')' + (newReqs ? ' — <span class="chip warn">' + num(newReqs) + ' جديد</span>' : '') + '</h3>' +
+    (goldPortal.requests.length ? goldPortal.requests.slice(0, 100).map(function(r){
+      var stChip = r.status === "replied" ? '<span class="chip ok">💬 اترد عليه</span>' : r.status === "done" ? '<span class="chip ok">✅ تم</span>' : '<span class="chip warn">🆕 جديد</span>';
+      var draft = goldPortal.reqDrafts[r.id] != null ? goldPortal.reqDrafts[r.id] : (r.reply || "");
+      return '<div style="border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-top:8px"><div class="rowflex"><b>' + esc(r.name || "عميل") + '</b>' + (r.cust_company ? '<span class="small mut">' + esc(r.cust_company) + '</span>' : '') + '<span class="small mut" dir="ltr">' + esc(r.phone || "") + '</span>' + stChip + '<span class="spacer"></span><span class="small mut">#' + num(r.id) + ' · ' + esc(portalTimeStr(r.created_at)) + '</span></div>' +
+        (r.product_name ? '<div style="margin-top:4px"><b>📦 ' + esc(r.product_name) + '</b>' + (r.qty ? ' <span class="small mut">— الكمية: ' + esc(r.qty) + '</span>' : '') + '</div>' : '') +
+        (r.details ? '<p class="small" style="margin:4px 0;line-height:1.8">📝 ' + esc(r.details) + '</p>' : '') +
+        (r.reply ? '<p class="small" style="margin:4px 0;line-height:1.8;background:var(--accent-soft);border-radius:10px;padding:8px 10px">💬 <b>ردك:</b> ' + esc(r.reply) + (r.handled_by ? ' <span class="mut">— ' + esc(r.handled_by) + '</span>' : '') + '</p>' : '') +
+        '<div style="margin-top:6px"><label class="lbl" for="gpr-reply-' + r.id + '">' + (r.reply ? 'تعديل الرد' : 'ردك على العميل (هيظهر له في «لوحتي» في البوابة)') + '</label><textarea id="gpr-reply-' + r.id + '" class="inp gold-touch" rows="2" placeholder="اكتب السعر والعرض هنا…" oninput="goldPortal.reqDrafts[' + r.id + ']=this.value">' + esc(draft) + '</textarea></div>' +
+        '<div class="rowflex" style="margin-top:6px">' +
+        '<button type="button" class="btn gold-touch" onclick="goldPortalReqReply(' + r.id + ')">📩 إرسال الرد</button>' +
+        (r.phone ? '<a class="ghost gold-touch" style="text-decoration:none" href="https://wa.me/' + esc(String(r.phone).replace(/[^0-9]/g, "")) + '?text=' + encodeURIComponent("أهلًا " + (r.name || "") + "، بخصوص طلب عرض السعر" + (r.product_name ? " على «" + r.product_name + "»" : "") + " من بوابة العملاء: ") + '" target="_blank" rel="noreferrer">💬 واتساب العميل</a>' : '') +
+        (r.status === "done" ? '<button type="button" class="ghost gold-touch" onclick="goldPortalReqStatus(' + r.id + ',\'new\')">إعادة فتح</button>' : '<button type="button" class="ghost gold-touch" onclick="goldPortalReqStatus(' + r.id + ',\'done\')">✅ تم التعامل</button>') +
+        '</div></div>';
+    }).join("") : '<p class="mut">لسه مفيش طلبات — أول طلب عرض سعر من البوابة هيظهر هنا، وهيوصلك إشعار جوه التطبيق في نفس اللحظة.</p>') + '</div>';
   /* سجل الأسعار */
   h += '<div class="card"><h3 style="margin-top:0">🕘 سجل تغييرات أسعار البوابة</h3>' +
     (goldPortal.log.length ? '<div class="tblwrap"><table><thead><tr><th>الوقت</th><th>العيار</th><th>بيع/شراء</th><th>من</th><th>إلى</th><th>المصدر</th><th>بواسطة</th></tr></thead><tbody>' +
@@ -21543,6 +21585,73 @@ async function goldPortalRecoSave(){
     setMsg(okMsg("✅ اتحفظت بطاقة التوصية — هتظهر في البوابة حسب جمهورها وحالتها."));
     render();
   } catch(e){ setMsg(errMsg(new Error("تعذّر حفظ البطاقة — غالبًا ترحيل البوابة لسه متشغّلش. (" + (e && e.message ? e.message : e) + ")"))); }
+}
+/* ---------- كتالوج منتجات البوابة وطلبات عروض الأسعار (المحل) ---------- */
+function goldPortalProdEdit(id){
+  var p = goldPortal.products.filter(function(x){ return Number(x.id) === Number(id); })[0];
+  if (!p) return;
+  goldPortal.prodDraft = { id: p.id, name: p.name || "", category: p.category || "", description: p.description || "", image_key: p.image_key || "", image_url: p.image_url || "", sort_order: p.sort_order || 0, active: p.active == null ? 1 : p.active, created_at: p.created_at || Date.now() };
+  render();
+  var el = $("gpp-name"); if (el) el.focus();
+}
+async function goldPortalProdSave(){
+  var pd = goldPortal.prodDraft; if (!pd) return;
+  var name = String(val("gpp-name") || "").trim();
+  if (name.length < 2){ setMsg(errMsg(new Error("اكتب اسم المنتج الأول."))); return; }
+  var row = {
+    company_id: S.company.id, name: name.slice(0, 120),
+    category: String(val("gpp-cat") || "").trim().slice(0, 60),
+    description: String(val("gpp-desc") || "").trim().slice(0, 600),
+    image_url: String(val("gpp-imageurl") || "").trim().slice(0, 400), image_key: pd.image_key || "",
+    sort_order: Math.round(Number(val("gpp-order")) || 0), active: val("gpp-active") === "0" ? 0 : 1,
+    created_by: goldActorName(), created_at: pd.id ? (pd.created_at || Date.now()) : Date.now()
+  };
+  try {
+    var fileEl = $("gpp-imagefile");
+    if (fileEl && fileEl.files && fileEl.files[0]){
+      var key = S.company.id + "/portal-products/" + Date.now() + ".jpg";
+      await sbUpload("photos", key, fileEl.files[0]);
+      row.image_key = key;
+    }
+    if (pd.id) await sbUpdate("gold_portal_products", { id: "eq." + pd.id, company_id: "eq." + S.company.id }, row);
+    else await sbInsert("gold_portal_products", [row]);
+    goldPortal.prodDraft = null;
+    goldPortalLoad(true);
+    setMsg(okMsg("✅ اتحفظ المنتج — هيظهر في كتالوج منتجات البوابة حسب حالته وترتيبه."));
+    render();
+  } catch(e){ setMsg(errMsg(new Error("تعذّر حفظ المنتج — غالبًا ترحيل البوابة (جدول منتجات الكتالوج) لسه متشغّلش. (" + (e && e.message ? e.message : e) + ")"))); }
+}
+async function goldPortalProdToggle(id, on){
+  try { await sbUpdate("gold_portal_products", { id: "eq." + id, company_id: "eq." + S.company.id }, { active: on ? 1 : 0 }); goldPortalLoad(true); }
+  catch(e){ setMsg(errMsg(e)); render(); }
+}
+async function goldPortalProdDelete(id){
+  if (goldPortal.prodConfirmId !== id){ goldPortal.prodConfirmId = id; setMsg(errMsg(new Error("دوس «حذف» مرة كمان على نفس المنتج عشان تأكيد الحذف النهائي."))); render(); return; }
+  goldPortal.prodConfirmId = 0;
+  try {
+    await sbDelete("gold_portal_products", { id: "eq." + id, company_id: "eq." + S.company.id });
+    goldPortalLoad(true);
+    setMsg(okMsg("🗑️ اتحذف المنتج من كتالوج البوابة."));
+    render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function goldPortalReqReply(id){
+  var reply = String(goldPortal.reqDrafts[id] != null ? goldPortal.reqDrafts[id] : (val("gpr-reply-" + id) || "")).trim();
+  if (!reply){ setMsg(errMsg(new Error("اكتب ردك الأول — السعر أو العرض اللي العميل هيشوفه في «لوحتي»."))); return; }
+  try {
+    await sbUpdate("gold_portal_requests", { id: "eq." + id, company_id: "eq." + S.company.id }, { reply: reply.slice(0, 2000), status: "replied", handled_by: goldActorName(), handled_at: Date.now() });
+    delete goldPortal.reqDrafts[id];
+    goldPortalLoad(true);
+    setMsg(okMsg("📩 اتبعت الرد — العميل هيشوفه في «لوحتي» في البوابة على طول."));
+    render();
+  } catch(e){ setMsg(errMsg(new Error("تعذّر إرسال الرد — غالبًا ترحيل البوابة (جدول طلبات عروض الأسعار) لسه متشغّلش. (" + (e && e.message ? e.message : e) + ")"))); }
+}
+async function goldPortalReqStatus(id, status){
+  try {
+    await sbUpdate("gold_portal_requests", { id: "eq." + id, company_id: "eq." + S.company.id }, { status: status, handled_by: goldActorName(), handled_at: Date.now() });
+    goldPortalLoad(true);
+    render();
+  } catch(e){ setMsg(errMsg(e)); }
 }
 async function goldPortalRecoToggle(id, on){
   try { await sbUpdate("gold_portal_recos", { id: "eq." + id, company_id: "eq." + S.company.id }, { active: on ? 1 : 0 }); goldPortalLoad(true); }
@@ -29205,7 +29314,7 @@ function portalDemoPayload(code){
   var cid = company.id;
   var setRow = (d.tables.gold_portal_settings || []).filter(function(r){ return Number(r.company_id) === Number(cid); })[0];
   var settings = Object.assign(portalSettingsDefault(), setRow || {});
-  if (Number(settings.portal_enabled) === 0) return { closed: true, shop: { name: company.name, logoUrl: null, whatsapp: company.contact_phone || "", color: String(company.invoice_color || company.accent_color || ""), welcome: "", slogan: "" }, social: {}, ads: [], playlists: [], branches: [], recos: [], gated: portalGatedList(settings) };
+  if (Number(settings.portal_enabled) === 0) return { closed: true, shop: { name: company.name, logoUrl: null, whatsapp: company.contact_phone || "", color: String(company.invoice_color || company.accent_color || ""), welcome: "", slogan: "" }, social: {}, ads: [], playlists: [], branches: [], recos: [], products: [], gated: portalGatedList(settings) };
   var rates = (d.tables.gold_rates || []).filter(function(r){ return Number(r.company_id) === Number(cid); }).slice().sort(function(a, b){ return String(b.day).localeCompare(String(a.day)); });
   var st = rates[0] ? goldSettingsFromRow(rates[0], rates[0].day) : goldSettingsFromRow(null, todayCairo());
   if (rates[0]) { st.updatedAt = Number(rates[0].updated_at || rates[0].created_at || 0); st.source = rates[0].source || "manual"; }
@@ -29248,6 +29357,7 @@ function portalDemoPayload(code){
       return { id: it.id, _wh: it.warehouse_id != null ? Number(it.warehouse_id) : null, name: it.name || "", photoUrl: it.photo_blob_key ? pubUrl("photos", it.photo_blob_key) : null, karat: it.karat || "", category: it.item_kind || it.category || "", weight: calc.net, unit: isDiamond ? "قيراط" : "جم", price: stale ? null : { gold: calc.goldValue, making: calc.making, stamp: calc.stamp, vat: calc.vat, vatRate: calc.vatRate, total: calc.total } };
     }).filter(function(x){ return x.price == null || x.price.total > 0; });
   }
+  var products = (d.tables.gold_portal_products || []).filter(function(p){ return Number(p.company_id) === Number(cid) && Number(p.active == null ? 1 : p.active) !== 0; }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(p){ return { id: p.id, name: p.name || "", category: p.category || "", description: p.description || "", photoUrl: p.image_key ? pubUrl("photos", p.image_key) : (p.image_url || null) }; }).filter(function(p){ return p.name; });
   var social = {};
   if (settings.social_facebook) social.facebook = settings.social_facebook;
   if (settings.social_instagram) social.instagram = settings.social_instagram;
@@ -29300,7 +29410,7 @@ function portalDemoPayload(code){
   return {
     shop: { name: demoName, logoUrl: company.logo_blob_key ? pubUrl("company-logos", company.logo_blob_key) : null, whatsapp: settings.whatsapp || company.contact_phone || "", color: String(company.invoice_color || company.accent_color || ""), welcome: settings.welcome_msg || "", slogan: demoSlogan },
     social: social, ads: ads, playlists: playlists, branches: branches, recos: recos, gated: portalGatedList(settings),
-    prices: prices, prevPrices: prevPrices, sourcePrice24: st.price24 > 0 ? st.price24 : null, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", attribution: attribution, items: items
+    prices: prices, prevPrices: prevPrices, sourcePrice24: st.price24 > 0 ? st.price24 : null, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", attribution: attribution, items: items, products: products
   };
 }
 /* أخطاء البوابة اللي العميل بيشوفها: أي خطأ تقني خام (db 400، JSON،
@@ -29391,7 +29501,7 @@ function portalExitToApp(){
 function renderPortal(code){
   screenName = "portal";
   document.body.classList.add("portal-on");
-  portalView = { code: String(code || "").toUpperCase(), data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null };
+  portalView = { code: String(code || "").toUpperCase(), data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null, pcat: "", quoteOpen: false, quotePid: 0, quoteQty: "", quoteDetails: "", quoteErr: "", quoteDone: false, quoteTicket: null, quoteWa: "", quotePending: 0, myReqs: null, myReqsLoading: false };
   cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", svcTicket: null, tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "", acctTicket: null, myReqs: null, myReqsLoading: false, quoteSel: {}, quoteFree: "", quoteNote: "" };
   var app = $("app");
   if (app) app.innerHTML = '<div class="portal-wrap">' + portalBackBtnHtml() + '<div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>';
@@ -29399,7 +29509,7 @@ function renderPortal(code){
   portalCheckCust();
   /* التحديث الخلفي كل ١٠ ثوانٍ بيقف طول ما نافذة التسجيل مفتوحة: إعادة
      الرسم وهي مفتوحة كانت بتمسح اللي العميل بيكتبه في نموذج التسجيل */
-  setInterval(function(){ if (screenName === "portal" && !portalView.regOpen) { portalView.adIdx++; portalFetch(true); } }, 10000);
+  setInterval(function(){ if (screenName === "portal" && !portalView.regOpen && !portalView.quoteOpen) { portalView.adIdx++; portalFetch(true); } }, 10000);
 }
 /* ---------- معاينة الأدمن/المشرف: «شوفها كعميل» ----------
    بتفتح البوابة زي ما العميل شايفها بالظبط (بيانات القراءة العامة بس)،
@@ -29527,6 +29637,149 @@ function portalRecoCardHtml(r, d){
         (ask ? '<a class="ghost gold-touch" style="text-decoration:none" href="' + esc(ask) + '" target="_blank" rel="noreferrer">💬 اسأل</a>' : "") + '</div>';
     }).join("") + '</div>' : "") +
     '</div></div>';
+}
+/* كتالوج منتجات البوابة: منتجات منشورة بصورها من غير سعر محدد (من
+   gold_portal_products) — كل منتج عليه «اطلب عرض سعر»، والطلب بيتحفظ
+   عند المحل وبيوصله جوه التطبيق، ورده بيظهر للعميل في «لوحتي» */
+function portalProductsHtml(d){
+  var prods = d.products || [];
+  if (!prods.length) return "";
+  var cats = [];
+  prods.forEach(function(p){ if (p.category && cats.indexOf(p.category) < 0) cats.push(p.category); });
+  var shown = prods.filter(function(p){ return !portalView.pcat || p.category === portalView.pcat; });
+  var h = '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">🛍️ كتالوج المنتجات</h3>' +
+    '<p class="small mut" style="margin:0;line-height:1.8">منتجات منشورة بصورها من غير سعر محدد — دوس «💰 اطلب عرض سعر» على أي منتج واكتب الكمية والتفاصيل اللي عايزها، وطلبك هيوصل المحل وهيرد عليك هنا في «لوحتي»، وتقدر تكمله واتساب كمان.</p>' +
+    (cats.length > 1 ? '<div class="gold-chiprow" style="margin-top:8px"><button type="button" class="gold-karat-chip' + (!portalView.pcat ? " on" : "") + '" onclick="portalView.pcat=\'\';portalRender()">الكل</button>' + cats.map(function(c){ return '<button type="button" class="gold-karat-chip' + (portalView.pcat === c ? " on" : "") + '" onclick="portalSetPcat(this)" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join("") + '</div>' : "") +
+    (shown.length ? '<div class="portal-grid" style="margin-top:10px">' + shown.map(function(p){
+      return '<div class="portal-item">' +
+        (p.photoUrl ? '<img src="' + esc(p.photoUrl) + '" alt="' + esc(p.name) + '" loading="lazy" />' : '<div class="portal-noimg">💍</div>') +
+        '<div style="padding:10px"><b>' + esc(p.name) + '</b>' +
+        (p.category ? '<div class="small" style="color:var(--accent);font-weight:700;margin-top:2px">' + esc(p.category) + '</div>' : "") +
+        (p.description ? '<p class="small mut" style="margin:6px 0;line-height:1.8">' + esc(p.description) + '</p>' : "") +
+        '<button type="button" class="btn gold-touch" style="display:flex;justify-content:center;width:100%;margin-top:8px" onclick="portalQuoteOpen(' + Number(p.id) + ')">💰 اطلب عرض سعر</button>' +
+        '</div></div>';
+    }).join("") + '</div>' : '<p class="mut" style="margin-top:10px">مفيش منتجات في التصنيف ده دلوقتي.</p>') +
+    portalQuoteSlotHtml(d) +
+    '</div>';
+  return h;
+}
+function portalSetPcat(btn){ portalView.pcat = btn.getAttribute("data-cat") || ""; portalRender(); }
+function portalQuoteSlotHtml(d){
+  if (portalView.quoteDone){
+    return '<div id="portal-quote" style="border:1.5px solid var(--accent);border-radius:14px;padding:12px;margin-top:12px"><b>✅ اتبعت طلب عرض السعر' + (portalView.quoteTicket ? ' — تذكرة #' + esc(portalView.quoteTicket) : "") + '</b>' +
+      '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك وصل المحل وهيرد عليك هنا في البوابة — تابع الرد من قسم «لوحتي» (طلبات عروض الأسعار بتاعتي).</p>' +
+      '<div class="rowflex">' +
+      (portalView.quoteWa ? '<a class="btn gold-touch" style="text-decoration:none" href="' + esc(portalView.quoteWa) + '" target="_blank" rel="noreferrer">💬 أكمل على واتساب المحل</a>' : "") +
+      '<button type="button" class="ghost gold-touch" onclick="portalQuoteAgain()">💰 طلب عرض سعر تاني</button>' +
+      '<button type="button" class="ghost gold-touch" onclick="portalView.section=\'dash\';portalRender();window.scrollTo({top:0,behavior:\'smooth\'})">👤 شوف طلباتي في لوحتي</button>' +
+      '</div></div>';
+  }
+  if (!portalView.quoteOpen) return "";
+  var prods = d.products || [];
+  var sel = prods.filter(function(p){ return Number(p.id) === Number(portalView.quotePid); })[0] || null;
+  return '<div id="portal-quote" style="border:1.5px solid var(--accent);border-radius:14px;padding:12px;margin-top:12px"><b>💰 طلب عرض سعر</b>' +
+    '<p class="small mut" style="margin:6px 0;line-height:1.8">هيتبعت باسم: <b>' + esc((portalView.cust && portalView.cust.name) || "") + '</b> · <span dir="ltr">' + esc((portalView.cust && portalView.cust.phone) || "") + '</span> — الطلب بيتحفظ عند المحل وبيوصله جوه التطبيق، وهيرد عليك هنا وتقدر تكمله واتساب.</p>' +
+    (portalView.quoteErr ? '<p class="err" role="alert">' + esc(portalView.quoteErr) + '</p>' : "") +
+    '<div><label class="lbl" for="pq-product">المنتج المطلوب *</label><select id="pq-product" class="inp gold-touch" onchange="portalView.quotePid=Number(this.value)">' +
+    '<option value="0"' + (!sel ? " selected" : "") + '>منتج تاني / مش في القائمة</option>' +
+    prods.map(function(p){ return '<option value="' + Number(p.id) + '"' + (sel && Number(sel.id) === Number(p.id) ? " selected" : "") + '>' + esc(p.name) + (p.category ? " — " + esc(p.category) : "") + '</option>'; }).join("") + '</select></div>' +
+    '<div style="margin-top:8px"><label class="lbl" for="pq-qty">الكمية (اختياري)</label><input id="pq-qty" class="inp gold-touch" placeholder="مثال: 1" value="' + esc(portalView.quoteQty || "") + '" oninput="portalView.quoteQty=this.value" /></div>' +
+    '<div style="margin-top:8px"><label class="lbl" for="pq-details">تفاصيل إضافية (اختياري)</label><textarea id="pq-details" class="inp gold-touch" rows="3" placeholder="أي مواصفات أو ملاحظات تساعد المحل يجهّز لك العرض…" oninput="portalView.quoteDetails=this.value">' + esc(portalView.quoteDetails || "") + '</textarea></div>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="portalQuoteSubmit()">📩 إرسال طلب عرض السعر</button><button type="button" class="ghost gold-touch" onclick="portalView.quoteOpen=false;portalRender()">إلغاء</button></div></div>';
+}
+function portalQuoteOpen(pid){
+  if (portalPreview) return;
+  portalView.quoteErr = ""; portalView.quoteDone = false; portalView.quoteTicket = null; portalView.quoteWa = "";
+  if (!portalView.cust){ portalView.quotePending = Number(pid) || 0; portalRegOpen("سجّل كعميل الأول (اسم وموبايل) وبعدين اطلب عرض سعر — طلبك هيوصل المحل باسمك وهيرد عليك هنا."); return; }
+  portalView.quoteOpen = true; portalView.quotePid = Number(pid) || 0; portalView.quoteQty = ""; portalView.quoteDetails = "";
+  portalRender();
+  var el = document.getElementById("portal-quote");
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function portalQuoteAgain(){
+  portalView.quoteDone = false; portalView.quoteTicket = null; portalView.quoteWa = ""; portalView.quoteErr = "";
+  portalView.quoteOpen = true; portalView.quoteQty = ""; portalView.quoteDetails = "";
+  portalRender();
+  var el = document.getElementById("portal-quote");
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+async function portalQuoteSubmit(){
+  if (portalPreview) return;
+  var d = portalView.data || {};
+  var prod = (d.products || []).filter(function(p){ return Number(p.id) === Number(portalView.quotePid); })[0] || null;
+  var qty = String(portalView.quoteQty || "").trim();
+  var details = String(portalView.quoteDetails || "").trim();
+  if (!prod && !details){ portalView.quoteErr = "اختار منتج من القائمة أو اكتب تفاصيل اللي عايز له عرض سعر."; portalRender(); return; }
+  var c = portalView.cust || {};
+  var code = portalView.code;
+  try {
+    var ticket = null, waNum = "";
+    if (portalIsDemoCode(code)){
+      LOCAL_DEMO = true;
+      var dd = ldbLoad();
+      var comp = portalDemoCompany(code);
+      if (!comp) throw new Error("الصفحة دي مش مربوطة بشركة شغالة");
+      var custRow = (dd.tables.gold_portal_customers || []).filter(function(x){ return Number(x.company_id) === Number(comp.id) && x.phone === c.phone; })[0];
+      var ins = await sbInsert("gold_portal_requests", [{ company_id: comp.id, customer_id: custRow ? custRow.id : null, product_id: prod ? prod.id : null, product_name: prod ? prod.name : "", name: c.name || "", phone: c.phone || "", cust_company: c.custCompany || "", qty: qty, details: details, status: "new", reply: "", created_at: Date.now(), handled_by: "", handled_at: 0 }]);
+      ticket = ins && ins[0] ? ins[0].id : null;
+      var mgrs = (dd.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved" && m.role === "manager"; });
+      if (!mgrs.length) mgrs = (dd.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved"; });
+      for (var mi = 0; mi < mgrs.length; mi++) await sbInsert("notices", [{ company_id: comp.id, target_name: mgrs[mi].name, icon: "💰", text: "طلب عرض سعر جديد من بوابة العملاء: " + (c.name || "عميل") + (prod ? " — " + prod.name : "") + (c.phone ? " · موبايل: " + c.phone : "") + ". التفاصيل والرد في شاشة «بوابة العملاء ← طلبات عروض الأسعار».", tone: "info", created_at: Date.now() }]);
+      ldbSave();
+      waNum = String((d.shop && d.shop.whatsapp) || "");
+    } else {
+      var saved = portalCustLoad(code);
+      var res = await fetch(portalFnBase() + "/public/quote-request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, token: saved ? saved.token : "", productId: prod ? prod.id : 0, productName: prod ? prod.name : "", qty: qty, details: details }) });
+      var j = await res.json().catch(function(){ return {}; });
+      if (!res.ok || !j.ok) throw new Error(j.error || "تعذّر إرسال الطلب دلوقتي");
+      ticket = j.ticket != null ? j.ticket : null;
+      waNum = String(j.supportWhatsapp || "");
+    }
+    portalView.quoteTicket = ticket;
+    portalView.quoteWa = waNum ? "https://wa.me/" + waNum.replace(/[^0-9]/g, "") + "?text=" + encodeURIComponent("أهلًا، أنا " + (c.name || "") + " — بعت طلب عرض سعر من بوابة العملاء" + (prod ? " على «" + prod.name + "»" : "") + (ticket ? " (تذكرة #" + ticket + ")" : "") + ". رقمي: " + (c.phone || "")) : "";
+    portalView.quoteOpen = false; portalView.quoteDone = true; portalView.quoteErr = ""; portalView.myReqs = null;
+    portalRender();
+  } catch(e){ portalView.quoteErr = portalFriendlyErr(e); portalRender(); }
+}
+/* طلبات عروض أسعار العميل في «لوحتي»: الحالة ورد المحل على كل طلب */
+function portalMyReqsHtml(){
+  var reqs = portalView.myReqs;
+  var head = '<h4 style="margin:16px 0 4px">💰 طلبات عروض الأسعار بتاعتي</h4>';
+  if (reqs === null){ portalLoadMyReqs(); return head + '<p class="small mut">⏳ جارٍ تحميل طلباتك…</p>'; }
+  if (!reqs.length) return head + '<p class="small mut" style="line-height:1.8">لسه مبعتش طلبات عرض سعر — من «كتالوج المنتجات» دوس «اطلب عرض سعر» على أي منتج، وطلبك هيظهر هنا بحالته ورد المحل.</p>';
+  return head + reqs.map(function(r){
+    var st = r.status === "replied" ? '<span class="chip ok">💬 المحل رد عليك</span>' : r.status === "done" ? '<span class="chip ok">✅ تم</span>' : '<span class="chip warn">🆕 عند المحل — بيجهّز الرد</span>';
+    return '<div style="border-top:1px solid var(--border);padding:8px 0"><div class="rowflex"><b>' + esc(r.productName || "طلب عرض سعر") + '</b>' + st + '<span class="spacer"></span><span class="small mut">#' + esc(r.id) + ' · ' + esc(portalTimeStr(r.createdAt)) + '</span></div>' +
+      (r.qty ? '<div class="small mut">الكمية: ' + esc(r.qty) + '</div>' : "") +
+      (r.details ? '<div class="small">📝 ' + esc(r.details) + '</div>' : "") +
+      (r.reply ? '<div class="small" style="margin-top:4px;background:var(--accent-soft);border-radius:10px;padding:8px 10px;line-height:1.8">💬 <b>رد المحل:</b> ' + esc(r.reply) + '</div>' : "") + '</div>';
+  }).join("");
+}
+async function portalLoadMyReqs(){
+  if (portalView.myReqsLoading) return;
+  if (portalPreview){ portalView.myReqs = []; return; }
+  portalView.myReqsLoading = true;
+  var code = portalView.code;
+  try {
+    var reqs = [];
+    if (portalIsDemoCode(code)){
+      LOCAL_DEMO = true;
+      var dd = ldbLoad();
+      var comp = portalDemoCompany(code);
+      var phone = (portalView.cust && portalView.cust.phone) || "";
+      if (comp) reqs = (dd.tables.gold_portal_requests || []).filter(function(r){ return Number(r.company_id) === Number(comp.id) && r.phone === phone; }).slice().sort(function(a, b){ return Number(b.id) - Number(a.id); }).map(function(r){ return { id: r.id, productName: r.product_name || "", qty: r.qty || "", details: r.details || "", status: r.status || "new", reply: r.reply || "", createdAt: Number(r.created_at || 0) }; });
+    } else {
+      var saved = portalCustLoad(code);
+      if (saved){
+        var res = await fetch(portalFnBase() + "/public/my-requests?code=" + encodeURIComponent(code) + "&token=" + encodeURIComponent(saved.token));
+        var j = await res.json().catch(function(){ return {}; });
+        if (res.ok && Array.isArray(j.requests)) reqs = j.requests;
+      }
+    }
+    portalView.myReqs = reqs;
+  } catch(e){ portalView.myReqs = []; }
+  portalView.myReqsLoading = false;
+  if (screenName === "portal" && portalView.section === "dash") portalRender();
 }
 function portalYtId(url){
   var m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
@@ -30629,6 +30882,7 @@ function portalRender(){
         '</div></div>';
     }).join("") + '</div>' : '<p class="mut" style="margin-top:10px">مفيش قطع مطابقة دلوقتي — القطع المعروضة هنا هي اللي المحل اختار يعرضها بس.</p>') +
     '</div>';
+  h += portalProductsHtml(d);
   h += portalBranchesHtml(d);
   h += portalVideosHtml(d);
   /* الأقسام المقفولة */
@@ -30673,7 +30927,8 @@ function portalSectionHtml(){
       '<div class="rowflex" style="margin-top:12px"><button type="button" class="ghost gold-touch" onclick="portalLockedTap(\'analytics\')">📈 تحليلات الأسعار</button>' +
       '<button type="button" class="ghost gold-touch" onclick="portalLockedTap(\'reco\')">💡 توصيات ليك</button>' +
       '<button type="button" class="ghost gold-touch" onclick="portalLockedTap(\'invoices\')">🧾 فواتيري</button></div>' +
-      '<p class="small mut">دي نسخة المرحلة الأولى من لوحتك — فواتيرك وتنبيهات الأسعار والحجز هتظهر هنا أول ما مراحلها تفتح، وحسابك جاهز لها من غير تسجيل تاني.</p></div>';
+      '<p class="small mut">دي نسخة المرحلة الأولى من لوحتك — فواتيرك وتنبيهات الأسعار والحجز هتظهر هنا أول ما مراحلها تفتح، وحسابك جاهز لها من غير تسجيل تاني.</p>' +
+      portalMyReqsHtml() + '</div>';
   }
   if (id === "analytics"){
     if (!p) return head + '<p class="mut">الأسعار مش ظاهرة دلوقتي (المحل مخفيها لحد التحديث أو لسه مفيش سعر منشور).</p></div>';
@@ -30843,7 +31098,10 @@ async function portalRegisterSubmit(){
     try { localStorage.setItem("inv-portal-kind-" + code, isCoReg ? "company" : "gold"); } catch(e){}
     portalView.cust = { name: name, phone: phone, email: email, custCompany: custCompany, verified: false };
     portalView.regOpen = false; portalView.guest = false;
+    /* نية طلب عرض سعر كانت مستنية التسجيل: افتح نموذج الطلب على طول */
+    if (portalView.quotePending){ var qp = portalView.quotePending; portalView.quotePending = 0; portalView.quoteOpen = true; portalView.quotePid = qp; portalView.quoteQty = ""; portalView.quoteDetails = ""; portalView.quoteDone = false; portalView.quoteErr = ""; }
     portalRender();
+    if (portalView.quoteOpen){ var qel = document.getElementById("portal-quote"); if (qel) qel.scrollIntoView({ behavior: "smooth", block: "center" }); }
   } catch(e){ portalView.regErr = portalFriendlyErr(e); portalRenderModal(); }
 }
 
