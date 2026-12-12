@@ -20561,7 +20561,7 @@ var goldPortal = { loaded: false, loading: false, mig: false, settings: null, lo
    المشرف بيدير المحتوى من تبويب «صفحة العملاء»، والبيانات العامة بتعدي
    على دالة company-portal (حقول مسموحة بس — لا تكلفة ولا كميات أبدًا). */
 function cpFnBase(){ return String(SB_URL || "").replace(/\/$/, "") + "/functions/v1/company-portal"; }
-function cpSettingsDefault(){ return { portal_enabled: 1, page_design: "account", about: "", slogan: "", hero_image_url: "", hero_credit: "", phone: "", mobile: "", fax: "", email: "", whatsapp: "", support_whatsapp: "", website: "", address: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_linkedin: "", social_location: "", ai_enabled: 1, ai_welcome: "", updated_by: "", updated_at: 0, created_at: 0 }; }
+function cpSettingsDefault(){ return { portal_enabled: 1, page_design: "services", about: "", slogan: "", hero_image_url: "", hero_credit: "", phone: "", mobile: "", fax: "", email: "", whatsapp: "", support_whatsapp: "", website: "", address: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_linkedin: "", social_location: "", ai_enabled: 1, ai_welcome: "", updated_by: "", updated_at: 0, created_at: 0 }; }
 var coPortal = { loaded: false, loading: false, mig: false, settings: null, products: [], branches: [], customers: [], requests: [], prodDraft: null, branchDraft: null };
 async function coPortalLoad(force){
   if (!S || coPortal.loading) return;
@@ -20599,7 +20599,7 @@ function coPortalHtml(){
   h += '<div class="card"><h3 style="margin-top:0">🎨 محتوى الصفحة وهوية الشركة</h3>' +
     cpFld("cp-slogan", "شعار تسويقي (سطر تحت اسم الشركة)", st.slogan) +
     '<div style="margin-top:10px"><label class="lbl" for="cp-design">تصميم صفحة العميل — أول شاشة العميل المسجّل ما يفتح</label><select id="cp-design" class="inp">' +
-    [["account", "١ — الحساب أولًا: الرصيد المستحق + مستحق خلال ٣٠ يوم + آخر الحركات"], ["services", "٢ — الخدمات: «تحتاج تعمل إيه النهاردة؟» + اختصارات كل حاجة"], ["tracking", "٣ — المتابعة: حالة الاعتمادات مرحلة مرحلة + المستحقات القريبة"]].map(function(o){ return '<option value="' + o[0] + '"' + (String(st.page_design || "account") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") +
+    [["account", "١ — الحساب أولًا: الرصيد المستحق + مستحق خلال ٣٠ يوم + آخر الحركات"], ["services", "٢ — الخدمات: «تحتاج تعمل إيه النهاردة؟» + اختصارات كل حاجة"], ["tracking", "٣ — المتابعة: حالة الاعتمادات مرحلة مرحلة + المستحقات القريبة"]].map(function(o){ return '<option value="' + o[0] + '"' + (String(st.page_design || "services") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") +
     '</select><p class="small mut" style="margin:6px 0 0;line-height:1.8">الزائر اللي لسه مسجّلش بيشوف دايمًا تصميم الزائر (أرقام التواصل + تسجيل الدخول + كشف حساب مقفول). جرّب التصميمات الأربعة وقارن بينها من «👁️ شوفها كعميل» فوق — مفتاح التصميمات هناك للتجربة بس، واللي بيتحفظ هنا هو اللي العميل بيشوفه فعلًا.</p></div>' +
     '<div style="margin-top:10px"><label class="lbl" for="cp-about">نبذة عن الشركة</label><textarea id="cp-about" class="inp" rows="3">' + esc(st.about || "") + '</textarea></div>' +
     '<div class="grid g2" style="margin-top:10px">' + cpFld("cp-hero", "رابط صورة الغلاف الرئيسية (Hero)", st.hero_image_url, "url") + cpFld("cp-herocredit", "اعتماد الصورة (يظهر صغيرًا تحتها)", st.hero_credit) + '</div>' +
@@ -20669,7 +20669,7 @@ async function coPortalSaveSettings(){
   try {
     var row = { company_id: S.company.id,
       portal_enabled: $("cp-enabled") && $("cp-enabled").checked ? 1 : 0,
-      page_design: ["account", "services", "tracking"].indexOf(String(val("cp-design") || "")) >= 0 ? String(val("cp-design")) : "account",
+      page_design: ["account", "services", "tracking"].indexOf(String(val("cp-design") || "")) >= 0 ? String(val("cp-design")) : "services",
       slogan: String(val("cp-slogan") || "").trim(), about: String(val("cp-about") || "").trim(),
       hero_image_url: String(val("cp-hero") || "").trim(), hero_credit: String(val("cp-herocredit") || "").trim(),
       phone: String(val("cp-phone") || "").trim(), mobile: String(val("cp-mobile") || "").trim(), fax: String(val("cp-fax") || "").trim(), email: String(val("cp-email") || "").trim(),
@@ -20726,39 +20726,9 @@ async function coPortalBranchDelete(id){
 async function coPortalReqStatus(id, status){
   try { await sbUpdate("company_portal_requests", { id: "eq." + id, company_id: "eq." + S.company.id }, { status: status, handled_by: goldActorName(), handled_at: Date.now() }); coPortal.loaded = false; await coPortalLoad(true); setMsg(okMsg(status === "done" ? "✅ اتعلّم الطلب كمُنجز" : "اتفتح الطلب من جديد")); } catch(e){ setMsg(errMsg(e)); }
 }
-/* مثال SIGMA الجاهز للديمو المحلي: نفس محتوى الزرع في ترحيل بوابة الشركات
-   (من موقع الشركة الرسمي sigma-engineer.com) — بيظهر لما شركة الديمو تكون
-   شركة/مصنع ولسه مفيش إعدادات صفحة محفوظة لها */
-var CP_SIGMA_EXAMPLE = {
-  kind: "company",
-  design: "account",
-  company: { name: "SIGMA", logoUrl: null, color: "#123a7d", website: "https://sigma-engineer.com/#home", businessType: "company" },
-  about: "سيجما للهندسة (Sigma Engineering) — شركة مصرية متخصصة في إلكترونيات القوى منذ عام 1988، ومصنعها في مدينة العبور منذ عام 2003. نصمم ونصنع في مصر حلول تنظيم الجهد، والطاقة المستمرة الصناعية، والقياس الكهربائي، وشحن السيارات الكهربائية الذكي.",
-  slogan: "هندسة مصرية منذ 1988",
-  heroImageUrl: "https://sigma-engineer.com/uploads/media/legacy-02.jpg",
-  heroCredit: "الصور من موقع الشركة الرسمي sigma-engineer.com",
-  contacts: { phone: "+20 2 4489 1645", mobile: "+20 105 022 0075", fax: "+20 2 4489 1673", email: "info@sigma-engineer.com", whatsapp: "201050220075", supportWhatsapp: "201050220075", website: "https://sigma-engineer.com/#home", address: "مدينة العبور، القاهرة، مصر", facebook: "", instagram: "", tiktok: "", linkedin: "", location: "" },
-  support: { aiEnabled: true, aiWelcome: "أهلًا بيك في الدعم الفني لسيجما للهندسة — اسألني عن أي منتج أو مواصفة أو طريقة تواصل، وهجاوبك من بيانات الشركة." },
-  products: [
-    { id: "sig-1", name: "IR Series", category: "أنظمة الطاقة المستمرة الصناعية", description: "مقومات ومحطات DC صناعية بتقنية الثايرستور للمحطات والمصانع وشركات البترول والاتصالات.", specs: "48 / 110 / 220 VDC — من 15 إلى 250 أمبير — حماية IP54", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-03.jpg", available: true, source: "catalog" },
-    { id: "sig-2", name: "Turbo Series", category: "مثبتات جهد سيرفو", description: "مثبتات جهد بتقنية السيرفو لتنظيم دقيق ومستقر للجهد في المنشآت الصناعية والتجارية.", specs: "من 10kVA إلى 2MVA — دقة تنظيم ±1%", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-04.jpg", available: true, price: 78500, source: "catalog" },
-    { id: "sig-3", name: "Synergy Series", category: "مثبتات جهد هجينة", description: "مثبتات هجينة تجمع سرعة الاستجابة وكفاءة عالية لتشغيل اقتصادي موثوق.", specs: "من 3 إلى 100kVA — كفاءة تصل إلى 98%", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-05.jpg", available: true, price: 46900, source: "catalog" },
-    { id: "sig-4", name: "Matrix Series", category: "مثبتات جهد ستاتيكية", description: "مثبتات ستاتيكية إلكترونية بالكامل من غير أجزاء متحركة — استجابة فورية وصيانة أقل.", specs: "حتى 300kVA — دقة تنظيم ±2%", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-07.jpg", available: true, source: "catalog" },
-    { id: "sig-5", name: "Sigmatronic LINK", category: "أنظمة DC معيارية", description: "أنظمة طاقة مستمرة معيارية بوحدات قابلة للتبديل الساخن وتكرار N+1 لاستمرارية التشغيل.", specs: "24 / 48 VDC — تبديل ساخن Hot-swap — تكرار N+1", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-08.jpg", available: true, source: "catalog" },
-    { id: "sig-6", name: "Sigmatronic MR", category: "شواحن بطاريات", description: "شواحن بطاريات صناعية موثوقة لأنظمة الطوارئ والطاقة الاحتياطية.", specs: "من 10 إلى 40 أمبير — 12 / 24 VDC", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-09.jpg", available: false, price: 12400, source: "catalog" },
-    { id: "sig-7", name: "Digital Panel Meters", category: "عدادات لوحات رقمية", description: "عدادات قياس رقمية للجهد والتيار للوحات التحكم والتوزيع، ببروتوكول اتصال Modbus.", specs: "AM-08 / VM-08 / AM-DC / VM-DC / DPM-09 / DPM-13 — RS-485 Modbus", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-11.jpg", available: true, source: "catalog" },
-    { id: "sig-8", name: "Energy Meters", category: "عدادات طاقة", description: "عدادات طاقة لقياس ومراقبة استهلاك الكهرباء في المنشآت الصناعية والتجارية.", specs: "قياس ومراقبة الاستهلاك — تركيب لوحات", photoUrl: "https://sigma-engineer.com/uploads/media/legacy-13.jpg", available: true, source: "catalog" },
-    { id: "sig-9", name: "Industrial Inverters", category: "إنفرترات صناعية", description: "إنفرترات DC/AC صناعية لتحويل الطاقة المستمرة إلى مترددة للأحمال الحرجة.", specs: "دخل 24 / 48 / 110 VDC", photoUrl: null, available: true, source: "catalog" },
-    { id: "sig-10", name: "Smart EV Charging", category: "شحن سيارات كهربائية ذكي", description: "حلول شحن ذكية للمواقف المشتركة بإدارة أحمال وتوزيع عادل بين السيارات — تقنية مصرية مسجلة.", specs: "براءات اختراع EG/P/2026/148 وPCT/EG2026/050005", photoUrl: null, available: true, source: "catalog" }
-  ],
-  branches: [
-    { id: "sig-b1", name: "المقر الرئيسي والمصنع", address: "مدينة العبور، القاهرة، مصر", phone: "+20 2 4489 1645", whatsapp: "201050220075", hours: "", mapUrl: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("مدينة العبور، القاهرة، مصر"), lat: null, lng: null }
-  ]
-};
 function cpDemoPayload(company, d){
   var cid = company.id;
   var setRow = (d.tables.company_portal_settings || []).filter(function(r){ return Number(r.company_id) === Number(cid); })[0];
-  if (!setRow && String(company.code || "").toUpperCase() === "DEMO") return CP_SIGMA_EXAMPLE;
   var s = Object.assign(cpSettingsDefault(), setRow || {});
   var compOut = { name: company.name, logoUrl: company.logo_blob_key ? pubUrl("company-logos", company.logo_blob_key) : null, color: String(company.invoice_color || company.accent_color || ""), website: String(s.website || company.website || ""), businessType: company.business_type || "" };
   if (Number(s.portal_enabled) === 0) return { closed: true, kind: "company", company: compOut };
@@ -20774,7 +20744,7 @@ function cpDemoPayload(company, d){
     else if (!mapUrl && b.address) mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(String(b.address));
     return { id: b.id, name: b.name || "", address: b.address || "", phone: String(b.phone || ""), whatsapp: String(b.whatsapp || "").replace(/[^0-9]/g, ""), hours: b.hours || "", mapUrl: mapUrl, lat: b.lat != null ? Number(b.lat) : null, lng: b.lng != null ? Number(b.lng) : null };
   });
-  return { kind: "company", design: String(s.page_design || "account"), company: compOut, about: String(s.about || ""), slogan: String(s.slogan || ""), heroImageUrl: String(s.hero_image_url || ""), heroCredit: String(s.hero_credit || ""),
+  return { kind: "company", design: String(s.page_design || "services"), company: compOut, about: String(s.about || ""), slogan: String(s.slogan || ""), heroImageUrl: String(s.hero_image_url || ""), heroCredit: String(s.hero_credit || ""),
     contacts: { phone: String(s.phone || company.contact_phone || ""), mobile: String(s.mobile || ""), fax: String(s.fax || ""), email: String(s.email || company.contact_email || ""), whatsapp: String(s.whatsapp || s.mobile || company.contact_phone || "").replace(/[^0-9]/g, ""), supportWhatsapp: String(s.support_whatsapp || s.whatsapp || s.mobile || company.contact_phone || "").replace(/[^0-9]/g, ""), website: compOut.website, address: String(s.address || ""), facebook: String(s.social_facebook || ""), instagram: String(s.social_instagram || ""), tiktok: String(s.social_tiktok || ""), linkedin: String(s.social_linkedin || ""), location: String(s.social_location || "") },
     support: { aiEnabled: Number(s.ai_enabled ?? 1) === 1, aiWelcome: String(s.ai_welcome || "") },
     products: products, branches: branches };
@@ -29095,21 +29065,52 @@ function portalTimeStr(ms){
     return (day === today ? "النهاردة " : day + " ") + time;
   } catch(e){ return fmtDT(ms); }
 }
+/* عمر السعر بصيغة بشرية — السعر القديم لازم يبان عمره، مش بس وقته */
+function portalAgeStr(ms){
+  if (!ms) return "وقت غير معروف";
+  var diff = Date.now() - Number(ms);
+  if (diff < 0) diff = 0;
+  var mins = Math.floor(diff / 60000);
+  if (mins < 1) return "دلوقتي";
+  if (mins < 60) return "من " + num(mins) + (mins === 1 ? " دقيقة" : " دقيقة");
+  var hrs = Math.floor(mins / 60);
+  if (hrs < 24) return "من " + num(hrs) + (hrs === 1 ? " ساعة" : " ساعة");
+  var days = Math.floor(hrs / 24);
+  return "من " + num(days) + (days === 1 ? " يوم" : " يوم");
+}
+function portalSourceName(src){
+  if (src === "goldapi") return "GoldAPI.dev";
+  if (src === "telegram") return "تيليجرام";
+  if (src === "paste") return "رسالة أسعار";
+  return "إدخال المحل";
+}
+/* تغيّر سعر البيع عن آخر يوم تسعير قبله — بيظهر بس لما بيانات المصدر تسمح */
+function portalChangeHtml(cur, prev){
+  if (!(Number(prev) > 0) || !(Number(cur) > 0) || Number(cur) === Number(prev)) return "";
+  var diff = goldR2(Number(cur) - Number(prev));
+  var pct = Math.abs(diff) / Number(prev) * 100;
+  var up = diff > 0;
+  return '<div class="small" style="color:' + (up ? "var(--danger)" : "var(--gold-pos)") + ';font-weight:700">' + (up ? "▲" : "▼") + ' ' + money(Math.abs(diff)) + ' (' + num(Math.round(pct * 10) / 10) + '٪) عن أمس</div>';
+}
+/* راوتينج البوابة صارم: كود البوابة بيفتح الشركة صاحبة الكود ده بس —
+   بنفس الكود بالحرف. أي كود مش معروف أو شركة صفحتها مش مفعّلة بترجع
+   «غير متاح» المحايدة، وممنوع منعًا باتًا هوية أو منتجات أو بيانات تواصل
+   أي شركة تانية تظهر مكانها */
+function portalDemoCompany(code){
+  var d = ldbLoad();
+  var want = String(code || "").toUpperCase();
+  var companies = d.tables.companies || [];
+  for (var i = 0; i < companies.length; i++){ if (String(companies[i].code || "").toUpperCase() === want) return companies[i]; }
+  return null;
+}
 function portalDemoPayload(code){
   var d = ldbLoad();
-  /* الديمو المحلي: لو شركة الديمو مش محل دهب، صفحتها صفحة شركات (نفس قاعدة
-     الإنتاج: الدهب لبوابة الدهب، وغيره لبوابة الشركات) */
-  var companies0 = d.tables.companies || [];
-  var hasGold0 = companies0.some(function(c){ return c.business_type === "gold"; });
-  if (!hasGold0){
-    var comp0 = companies0.filter(function(c){ return c.business_type !== "gold"; })[0];
-    if (comp0) return cpDemoPayload(comp0, d);
-  }
-  var companies = d.tables.companies || [];
-  var company = null;
-  for (var i = 0; i < companies.length; i++){ if (companies[i].business_type === "gold") { company = companies[i]; break; } }
-  if (!company) company = companies[0];
-  if (!company) return null;
+  var company = portalDemoCompany(code);
+  if (!company) return { unavailable: true };
+  if (!modulePortalEnabled(company)) return { unavailable: true };
+  /* شركة الديمو مش محل دهب: صفحتها صفحة شركات (نفس قاعدة الإنتاج:
+     الدهب لبوابة الدهب، وغيره لبوابة الشركات) — وببياناتها هي بس */
+  if (company.business_type !== "gold") return cpDemoPayload(company, d);
   var cid = company.id;
   var setRow = (d.tables.gold_portal_settings || []).filter(function(r){ return Number(r.company_id) === Number(cid); })[0];
   var settings = Object.assign(portalSettingsDefault(), setRow || {});
@@ -29120,13 +29121,25 @@ function portalDemoPayload(code){
   var staleMinutes = Math.max(1, Number(settings.stale_minutes || 120));
   var stale = !(st.updatedAt > 0) || (Date.now() - st.updatedAt > staleMinutes * 60000);
   var hidePrices = stale && settings.stale_behavior === "hide";
-  var prices = hidePrices ? null : {
+  /* صفر مش سعر: من غير تسعير ناجح واحد على الأقل (سعر مصدر لعيار ٢٤
+     أكبر من صفر) الأسعار كلها null والبوابة بتقول «السعر غير متاح» —
+     والسعر القديم بيظهر بس لو كان أكبر من صفر ومعلّم «قديم»، وإجماليات
+     القطع بتتقفل طول ما السعر مش محدّث */
+  var prices = (hidePrices || !(st.price24 > 0)) ? null : {
     sell24: goldSellRate("ذهب", "24", st), buy24: goldBuyRate("ذهب", "24", st),
     sell21: goldSellRate("ذهب", "21", st), buy21: goldBuyRate("ذهب", "21", st),
     sell18: goldSellRate("ذهب", "18", st), buy18: goldBuyRate("ذهب", "18", st),
     coinSell: goldR2(goldSellRate("ذهب", "21", st) * 8), coinBuy: goldR2(goldBuyRate("ذهب", "21", st) * 8),
     coinWeight: 8, coinKarat: "21"
   };
+  var prevPrices = null;
+  if (rates[1] && Number(rates[1].price24) > 0){
+    var pst = goldSettingsFromRow(rates[1], rates[1].day);
+    prevPrices = {
+      sell24: goldSellRate("ذهب", "24", pst), sell21: goldSellRate("ذهب", "21", pst), sell18: goldSellRate("ذهب", "18", pst),
+      coinSell: goldR2(goldSellRate("ذهب", "21", pst) * 8)
+    };
+  }
   var items = [];
   if (!hidePrices && st.price24 > 0){
     items = (d.tables.items || []).filter(function(it){ return Number(it.company_id) === Number(cid) && Number(it.portal_visible || 0) === 1 && Number(it.book_qty || 0) > 0; }).map(function(it){
@@ -29141,8 +29154,8 @@ function portalDemoPayload(code){
         stampMode: "per_g", stampValue: st.stampPerG,
         taxableBase: st.taxableBase, vatRate: st.vatRate, noVat: false, discount: 0
       });
-      return { id: it.id, _wh: it.warehouse_id != null ? Number(it.warehouse_id) : null, name: it.name || "", photoUrl: it.photo_blob_key ? pubUrl("photos", it.photo_blob_key) : null, karat: it.karat || "", category: it.item_kind || it.category || "", weight: calc.net, unit: isDiamond ? "قيراط" : "جم", price: { gold: calc.goldValue, making: calc.making, stamp: calc.stamp, vat: calc.vat, vatRate: calc.vatRate, total: calc.total } };
-    }).filter(function(x){ return x.price.total > 0; });
+      return { id: it.id, _wh: it.warehouse_id != null ? Number(it.warehouse_id) : null, name: it.name || "", photoUrl: it.photo_blob_key ? pubUrl("photos", it.photo_blob_key) : null, karat: it.karat || "", category: it.item_kind || it.category || "", weight: calc.net, unit: isDiamond ? "قيراط" : "جم", price: stale ? null : { gold: calc.goldValue, making: calc.making, stamp: calc.stamp, vat: calc.vat, vatRate: calc.vatRate, total: calc.total } };
+    }).filter(function(x){ return x.price == null || x.price.total > 0; });
   }
   var social = {};
   if (settings.social_facebook) social.facebook = settings.social_facebook;
@@ -29196,7 +29209,7 @@ function portalDemoPayload(code){
   return {
     shop: { name: demoName, logoUrl: company.logo_blob_key ? pubUrl("company-logos", company.logo_blob_key) : null, whatsapp: settings.whatsapp || company.contact_phone || "", color: String(company.invoice_color || company.accent_color || ""), welcome: settings.welcome_msg || "", slogan: demoSlogan },
     social: social, ads: ads, playlists: playlists, branches: branches, recos: recos, gated: portalGatedList(settings),
-    prices: prices, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", attribution: attribution, items: items
+    prices: prices, prevPrices: prevPrices, sourcePrice24: st.price24 > 0 ? st.price24 : null, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", attribution: attribution, items: items
   };
 }
 /* أخطاء البوابة اللي العميل بيشوفها: أي خطأ تقني خام (db 400، JSON،
@@ -29224,9 +29237,13 @@ async function portalFetch(silent){
         else if (j && j.error === "not_gold"){
           var res2 = await fetch(cpFnBase() + "/public?code=" + encodeURIComponent(code));
           var j2 = await res2.json().catch(function(){ return {}; });
-          if (!res2.ok) throw new Error(j2.error || "صفحة العملاء لسه بتتجهز عند الشركة — جرّب كمان شوية");
-          payload = j2;
+          if (res2.ok) payload = j2;
+          /* كود مش معروف أو صفحة مش مفعّلة: شاشة «غير متاح» المحايدة —
+             ممنوع أي هوية شركة تانية تظهر مكانها */
+          else if (res2.status === 404 || res2.status === 403) payload = { unavailable: true };
+          else throw new Error(j2.error || "صفحة العملاء لسه بتتجهز عند الشركة — جرّب كمان شوية");
         }
+        else if (res.status === 404 || res.status === 403) payload = { unavailable: true };
         else throw new Error(j.error || "بوابة العملاء لسه بتتجهز عند المحل — جرّب كمان شوية");
       } finally { if (silent) appLoadSilent--; }
     }
@@ -29282,7 +29299,7 @@ function renderPortal(code){
   screenName = "portal";
   document.body.classList.add("portal-on");
   portalView = { code: String(code || "").toUpperCase(), data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null };
-  cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "" };
+  cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", svcTicket: null, tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "", acctTicket: null, myReqs: null, myReqsLoading: false };
   var app = $("app");
   if (app) app.innerHTML = '<div class="portal-wrap">' + portalBackBtnHtml() + '<div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>';
   portalFetch(false);
@@ -29316,17 +29333,17 @@ function portalPreviewBarSync(){
     bar.id = "portal-preview-bar";
     document.body.appendChild(bar);
   }
-  var dg = portalPreview.design || (portalPreview.asRegistered ? String((portalView.data && portalView.data.design) || "account") : "visitor");
+  var dg = portalPreview.design || (portalPreview.asRegistered ? cpDesignOf(portalView.data || {}) : "");
   var dgBtn = function(key, label){ return '<button type="button" class="' + (dg === key ? "on" : "") + '" onclick="portalPreviewSetDesign(\'' + key + '\')">' + label + '</button>'; };
   bar.innerHTML = '<span class="ppb-title">👁️ معاينة أدمن — دي شاشة العميل</span>' +
     '<span class="ppb-toggle"><button type="button" class="' + (!portalPreview.asRegistered ? "on" : "") + '" onclick="portalPreviewSetView(false)">زائر</button><button type="button" class="' + (portalPreview.asRegistered ? "on" : "") + '" onclick="portalPreviewSetView(true)">عميل مسجّل</button></span>' +
-    '<span class="ppb-toggle" role="group" aria-label="تصميم الصفحة">' + dgBtn("account", "الحساب أولًا") + dgBtn("services", "الخدمات") + dgBtn("tracking", "المتابعة") + dgBtn("visitor", "الزائر") + '</span>' +
+    (portalPreview.asRegistered ? '<span class="ppb-toggle" role="group" aria-label="تصميم الصفحة">' + dgBtn("account", "الحساب أولًا") + dgBtn("services", "الخدمات") + dgBtn("tracking", "المتابعة") + '</span>' : "") +
     '<button type="button" class="ppb-exit" onclick="portalPreviewExit()">✕ إنهاء المعاينة</button>';
 }
 function portalPreviewSetDesign(dg){
   if (!portalPreview) return;
   portalPreview.design = dg;
-  if (dg !== "visitor" && !portalPreview.asRegistered) portalPreviewSetView(true);
+  if (!portalPreview.asRegistered) portalPreviewSetView(true);
   cpView.tab = "home"; cpView.acctOpen = false; cpView.acctDone = false;
   portalPreviewBarSync();
   portalRender();
@@ -29362,7 +29379,7 @@ function portalAskUrl(it){
   var txt = "أهلًا، أنا مهتم بالقطعة دي من بوابة العملاء:\n" +
     "💍 " + it.name + (it.karat ? " — عيار " + it.karat : "") + "\n" +
     "⚖️ الوزن: " + num(it.weight) + " " + it.unit + "\n" +
-    "💰 السعر المعروض: " + money(p.total) + "\n" +
+    (p.total != null && Number(p.total) > 0 ? "💰 السعر المعروض: " + money(p.total) + "\n" : "") +
     "ممكن تفاصيل أكتر عنها؟";
   return "https://wa.me/" + phone + "?text=" + encodeURIComponent(txt);
 }
@@ -29663,7 +29680,8 @@ function cpSvcOpen(){
 function cpSvcHtml(d){
   if (cpView.svcDone){
     return '<div style="margin-top:12px;border:1px solid var(--ok);border-radius:14px;padding:12px"><b>✅ اتبعت طلبك لفريق ' + esc(d.company.name) + '</b>' +
-      '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك اتسجل عند الشركة ووصل لفريقها جوه التطبيق — هيتواصلوا معاك على رقمك. ولو مستعجل، كمّل الطلب على واتساب خدمة العملاء:</p>' +
+      (cpView.svcTicket ? '<p class="small" style="margin:8px 0 0">🎟️ رقم التذكرة: <b dir="ltr">#' + cpView.svcTicket + '</b> · الحالة: <b>قيد المراجعة</b></p>' : "") +
+      '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك اتسجل عند الشركة ووصل لفريقها جوه التطبيق — هيرد عليك فريق خدمة عملاء ' + esc(d.company.name) + ' على رقم موبايلك، وتقدر تتابع حالته من «📋 طلباتي» اللي تحت في التبويب ده. ولو مستعجل، كمّل الطلب على واتساب خدمة العملاء:</p>' +
       (cpView.svcWa ? '<a class="btn gold-touch" style="text-decoration:none;background:' + cpNavy(d) + ';border-color:' + cpNavy(d) + '" href="' + esc(cpView.svcWa) + '" target="_blank" rel="noreferrer">💬 افتح واتساب خدمة العملاء</a>' : "") + '</div>';
   }
   var c = portalView.cust || {};
@@ -29687,10 +29705,11 @@ async function cpSvcSubmit(){
     if (portalIsDemoCode(code)){
       LOCAL_DEMO = true;
       var d = ldbLoad();
-      var comp = (d.tables.companies || []).filter(function(x){ return x.business_type !== "gold"; })[0] || (d.tables.companies || [])[0];
-      if (!comp) throw new Error("الديمو المحلي لسه فاضي");
+      var comp = portalDemoCompany(code);
+      if (!comp) throw new Error("الصفحة دي مش مربوطة بشركة شغالة");
       var custRow = (d.tables.company_portal_customers || []).filter(function(x){ return Number(x.company_id) === Number(comp.id) && x.phone === c.phone; })[0];
-      await sbInsert("company_portal_requests", [{ company_id: comp.id, customer_id: custRow ? custRow.id : null, name: c.name || "", phone: c.phone || "", cust_company: c.custCompany || "", subject: subject, message: message, status: "new", created_at: Date.now(), handled_by: "", handled_at: 0 }]);
+      var insSvc = await sbInsert("company_portal_requests", [{ company_id: comp.id, customer_id: custRow ? custRow.id : null, name: c.name || "", phone: c.phone || "", cust_company: c.custCompany || "", subject: subject, message: message, status: "new", created_at: Date.now(), handled_by: "", handled_at: 0 }]);
+      cpView.svcTicket = insSvc && insSvc[0] ? insSvc[0].id : null;
       var mgrs = (d.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved" && m.role === "manager"; });
       if (!mgrs.length) mgrs = (d.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved"; });
       for (var mi = 0; mi < mgrs.length; mi++) await sbInsert("notices", [{ company_id: comp.id, target_name: mgrs[mi].name, icon: "🛎️", text: "طلب خدمة عملاء جديد من صفحة عملاء الشركة: " + (c.name || "عميل") + (c.custCompany ? " (" + c.custCompany + ")" : "") + (subject ? " — " + subject : "") + ". التفاصيل في شاشة «صفحة العملاء ← طلبات خدمة العملاء».", tone: "info", created_at: Date.now() }]);
@@ -29701,12 +29720,67 @@ async function cpSvcSubmit(){
       var res = await fetch(cpFnBase() + "/public/service-request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, token: saved ? saved.token : "", subject: subject, message: message }) });
       var j = await res.json().catch(function(){ return {}; });
       if (!res.ok || !j.ok) throw new Error(j.error || "تعذّر إرسال الطلب دلوقتي");
+      cpView.svcTicket = j.ticket != null ? j.ticket : null;
       waNum = String(j.supportWhatsapp || "");
     }
     var txt = "أهلًا، أنا " + (c.name || "") + (c.custCompany ? " من " + c.custCompany : "") + " — بعت طلب خدمة عملاء من صفحة عملاء " + portalView.data.company.name + ":\n" + (subject ? "📌 الموضوع: " + subject + "\n" : "") + (message ? message + "\n" : "") + "رقمي: " + (c.phone || "");
     cpView.svcWa = waNum ? "https://wa.me/" + waNum.replace(/[^0-9]/g, "") + "?text=" + encodeURIComponent(txt) : "";
-    cpView.svcDone = true; cpView.svcErr = ""; portalRender();
+    cpView.svcDone = true; cpView.svcErr = ""; cpView.myReqs = null; portalRender();
   } catch(e){ cpView.svcErr = portalFriendlyErr(e); portalRender(); }
+}
+
+/* ---------- متابعة طلبات العميل: «طلباتي» ----------
+   كل طلب بعته العميل (خدمة عملاء / كشف حساب / اعتماد جديد) بيظهر هنا
+   برقم تذكرته وحالته وآخر تحديث والخطوة الجاية — العميل مش بيبعت الطلب
+   ويختفي، بيرجع يلاقي حالته هنا */
+function cpReqStatusMeta(st){
+  if (st === "done") return { chip: "✅ تم التعامل معاه", cls: "ok", next: "طلبك اتقفل من فريق الشركة — لو محتاج حاجة تانية افتح طلب جديد من الزرار اللي فوق." };
+  return { chip: "🆕 قيد المراجعة", cls: "warn", next: "فريق الشركة هيرد عليك على رقم موبايلك — ولو مستعجل، كمّل على واتساب خدمة العملاء من تبويب الدعم." };
+}
+async function cpLoadMyRequests(){
+  if (cpView.myReqsLoading) return;
+  cpView.myReqsLoading = true;
+  var code = portalView.code;
+  var c = portalView.cust || {};
+  var rows = [];
+  try {
+    if (portalIsDemoCode(code)){
+      LOCAL_DEMO = true;
+      var d = ldbLoad();
+      var comp = portalDemoCompany(code);
+      if (comp){
+        rows = (d.tables.company_portal_requests || []).filter(function(r){ return Number(r.company_id) === Number(comp.id) && String(r.phone || "") === String(c.phone || ""); }).slice().sort(function(a, b){ return (b.id || 0) - (a.id || 0); }).slice(0, 20).map(function(r){
+          return { id: r.id, subject: r.subject || "", status: r.status || "new", createdAt: Number(r.created_at || 0), handledAt: Number(r.handled_at || 0), handledBy: r.handled_by || "" };
+        });
+      }
+    } else {
+      var saved = portalCustLoad(code);
+      if (saved){
+        var res = await fetch(cpFnBase() + "/public/my-requests?code=" + encodeURIComponent(code) + "&token=" + encodeURIComponent(saved.token));
+        var j = await res.json().catch(function(){ return {}; });
+        if (res.ok && Array.isArray(j.requests)) rows = j.requests;
+      }
+    }
+  } catch(e){ rows = []; }
+  cpView.myReqs = rows;
+  cpView.myReqsLoading = false;
+  if (screenName === "portal" && portalView.data && portalView.data.kind === "company" && cpView.tab === "support") portalRender();
+}
+function cpMyRequestsHtml(d){
+  var h = '<div style="margin-top:14px"><b>📋 طلباتي</b>';
+  if (cpView.myReqs == null){
+    cpLoadMyRequests();
+    return h + '<p class="small mut" style="margin:6px 0">⏳ بنحمّل طلباتك…</p></div>';
+  }
+  if (!cpView.myReqs.length) return h + '<p class="small mut" style="margin:6px 0;line-height:1.8">لسه معندكش طلبات — أي طلب خدمة عملاء أو كشف حساب أو اعتماد جديد هتبعته هيظهر هنا برقم تذكرته وحالته.</p></div>';
+  return h + cpView.myReqs.map(function(r){
+    var m = cpReqStatusMeta(r.status);
+    var upd = Number(r.handledAt || 0) || Number(r.createdAt || 0);
+    return '<div style="border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-top:8px">' +
+      '<div class="rowflex"><b dir="ltr">#' + r.id + '</b><b style="flex:1;min-width:120px">' + esc(r.subject || "طلب خدمة عملاء") + '</b><span class="chip ' + m.cls + '">' + m.chip + '</span></div>' +
+      '<p class="small mut" style="margin:6px 0 0">آخر تحديث: ' + esc(portalTimeStr(upd)) + (r.handledBy ? ' · اتعامل معاه ' + esc(r.handledBy) : '') + '</p>' +
+      '<p class="small" style="margin:4px 0 0;line-height:1.8"><b>الخطوة الجاية:</b> ' + m.next + '</p></div>';
+  }).join("") + '</div>';
 }
 function cpSupportHtml(d){
   var sup = d.support || {};
@@ -29723,6 +29797,7 @@ function cpSupportHtml(d){
     '</div>';
   if (cpView.chatOpen && sup.aiEnabled) h += cpChatHtml();
   if (cpView.svcOpen) h += cpSvcHtml(d);
+  if (portalView.cust) h += cpMyRequestsHtml(d);
   return h + '</div>';
 }
 /* ---------- صفحة العميل أولًا: أربع تصميمات قابلة للاختيار ----------
@@ -29749,11 +29824,20 @@ var CP_DEMO = {
   ]
 };
 function cpDemoChip(){ return '<span class="cpd-chip">أرقام تجريبية</span>'; }
+/* الزائر حالة مش تصميم: اللي مش مسجّل دايمًا «زائر» مهما كان التصميم
+   المختار، والتصميمات التلاتة (حساب/خدمات/متابعة) للمسجّلين بس.
+   الافتراضي «الخدمات» — والعميل المسجّل اللي عنده طلب/اعتماد مفتوح
+   بيبدأ من «المتابعة» عشان يشوف حالة طلبه الأول */
+function cpCustHasOpenRequest(){
+  return Number(CP_DEMO.openLcCount || 0) > 0;
+}
 function cpDesignOf(d){
   if (portalPreview && portalPreview.design) return portalPreview.design;
   if (!portalView.cust) return "visitor";
-  var dg = String((d && d.design) || "account");
-  return ["account", "services", "tracking"].indexOf(dg) >= 0 ? dg : "account";
+  var dg = String((d && d.design) || "");
+  if (dg === "account" || dg === "tracking") return dg;
+  if (cpCustHasOpenRequest()) return "tracking";
+  return "services";
 }
 function cpTabSet(tab){ cpView.tab = tab; cpView.acctOpen = false; portalRender(); try { window.scrollTo(0, 0); } catch(e){} }
 function cpNavy(d){
@@ -29977,7 +30061,8 @@ function cpAcctFormHtml(d){
 }
 function cpAcctDoneHtml(d){
   return '<div class="card cpd-acct" style="border-color:var(--ok)"><b>✅ اتبعت طلبك لفريق ' + esc(d.company.name) + '</b>' +
-    '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك اتسجل عند الشركة ووصل لفريقها جوه التطبيق — هيتواصلوا معاك على رقمك.</p>' +
+    (cpView.acctTicket ? '<p class="small" style="margin:8px 0 0">🎟️ رقم التذكرة: <b dir="ltr">#' + cpView.acctTicket + '</b> · الحالة: <b>قيد المراجعة</b></p>' : "") +
+    '<p class="small mut" style="margin:6px 0;line-height:1.8">طلبك اتسجل عند الشركة ووصل لفريقها جوه التطبيق — هيرد عليك فريق ' + esc(d.company.name) + ' على رقم موبايلك، وتقدر تتابع حالته من «📋 طلباتي» في تبويب الدعم.</p>' +
     (cpView.acctWa ? '<a class="btn gold-touch" style="text-decoration:none" href="' + esc(cpView.acctWa) + '" target="_blank" rel="noreferrer">💬 كمّل الطلب على واتساب خدمة العملاء</a>' : "") + '</div>';
 }
 function cpAcctSlotHtml(d){
@@ -29998,10 +30083,11 @@ async function cpAcctSubmit(){
     if (portalIsDemoCode(code)){
       LOCAL_DEMO = true;
       var d = ldbLoad();
-      var comp = (d.tables.companies || []).filter(function(x){ return x.business_type !== "gold"; })[0] || (d.tables.companies || [])[0];
-      if (!comp) throw new Error("الديمو المحلي لسه فاضي");
+      var comp = portalDemoCompany(code);
+      if (!comp) throw new Error("الصفحة دي مش مربوطة بشركة شغالة");
       var custRow = (d.tables.company_portal_customers || []).filter(function(x){ return Number(x.company_id) === Number(comp.id) && x.phone === c.phone; })[0];
-      await sbInsert("company_portal_requests", [{ company_id: comp.id, customer_id: custRow ? custRow.id : null, name: c.name || "", phone: c.phone || "", cust_company: c.custCompany || "", subject: subject, message: message, status: "new", created_at: Date.now(), handled_by: "", handled_at: 0 }]);
+      var insAcct = await sbInsert("company_portal_requests", [{ company_id: comp.id, customer_id: custRow ? custRow.id : null, name: c.name || "", phone: c.phone || "", cust_company: c.custCompany || "", subject: subject, message: message, status: "new", created_at: Date.now(), handled_by: "", handled_at: 0 }]);
+      cpView.acctTicket = insAcct && insAcct[0] ? insAcct[0].id : null;
       var mgrs = (d.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved" && m.role === "manager"; });
       if (!mgrs.length) mgrs = (d.tables.members || []).filter(function(m){ return Number(m.company_id) === Number(comp.id) && m.status === "approved"; });
       for (var mi = 0; mi < mgrs.length; mi++) await sbInsert("notices", [{ company_id: comp.id, target_name: mgrs[mi].name, icon: isLc ? "💼" : "🧾", text: subject + " جديد من صفحة عملاء الشركة: " + (c.name || "عميل") + (c.custCompany ? " (" + c.custCompany + ")" : "") + ". التفاصيل في شاشة «صفحة العملاء ← طلبات خدمة العملاء».", tone: "info", created_at: Date.now() }]);
@@ -30012,11 +30098,12 @@ async function cpAcctSubmit(){
       var res = await fetch(cpFnBase() + "/public/service-request", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, token: saved ? saved.token : "", subject: subject, message: message }) });
       var j = await res.json().catch(function(){ return {}; });
       if (!res.ok || !j.ok) throw new Error(j.error || "تعذّر إرسال الطلب دلوقتي");
+      cpView.acctTicket = j.ticket != null ? j.ticket : null;
       waNum = String(j.supportWhatsapp || "");
     }
     var txt = "أهلًا، أنا " + (c.name || "") + (c.custCompany ? " من " + c.custCompany : "") + " — بعت " + subject + " من صفحة عملاء " + portalView.data.company.name + ":\n" + message + "\nرقمي: " + (c.phone || "");
     cpView.acctWa = waNum ? "https://wa.me/" + waNum.replace(/[^0-9]/g, "") + "?text=" + encodeURIComponent(txt) : "";
-    cpView.acctOpen = false; cpView.acctDone = true; cpView.acctErr = ""; portalRender();
+    cpView.acctOpen = false; cpView.acctDone = true; cpView.acctErr = ""; cpView.myReqs = null; portalRender();
   } catch(e){ cpView.acctErr = portalFriendlyErr(e); portalRender(); }
 }
 /* تصميم ٤ — الزائر: تسجيل دخول، أرقام دوس-للاتصال، كشف حساب مقفول، وعن الشركة */
@@ -30082,8 +30169,23 @@ function cpLockedHtml(title){
     '<p class="small mut" style="text-align:center;margin:10px 0">سجّل الدخول الأول وبياناتك هتظهر هنا.</p>' +
     '<button type="button" class="btn gold-touch" style="width:100%" onclick="portalRegOpen(\'\')">↪ تسجيل الدخول</button></div>';
 }
+/* بيانات الحساب الخاصة (كشف حساب / اعتمادات) مش بتتفتح بالتسجيل لوحده:
+   التسجيل اسم وموبايل من غير إثبات ملكية الرقم، فالبيانات دي بتفضل
+   مقفولة لحد ما تأكيد ملكية الموبايل (OTP) يتفعّل — والطلب الرسمي
+   مفتوح دايمًا لأن فريق الشركة بيتحقق من هوية العميل بنفسه قبل الرد */
+function cpVerifyGateHtml(d, kind){
+  var isStmt = kind === "statement";
+  var h = '<h2 class="cpd-big">' + (isStmt ? "كشف الحساب" : "اعتماداتي") + '</h2>' +
+    '<div class="card cpd-locked"><div class="cpd-locked-h"><span>🔐 ' + (isStmt ? "كشف الحساب" : "بيانات الاعتمادات") + ' محمية بتأكيد ملكية الموبايل</span></div>' +
+    '<p class="small mut" style="line-height:1.9;margin:10px 0 0">انت مسجّل عندنا، بس التسجيل لوحده مش كفاية عشان نعرض بيانات حسابك الخاصة — البيانات دي بتظهر بس بعد ما نتأكد إن رقم الموبايل ده بتاعك فعلًا برسالة تأكيد (OTP)، والتحقق بالموبايل هيتفعّل قريبًا. لحد ما يفتح، تقدر تطلب ' + (isStmt ? "كشف حساب رسمي" : "فتح اعتماد جديد") + ' من الزرار اللي تحت وفريق الشركة هيتواصل معاك ويتحقق من هويتك بنفسه قبل أي بيانات.</p></div>';
+  if (cpView.acctOpen) h += cpAcctFormHtml(d);
+  else if (cpView.acctDone) h += cpAcctDoneHtml(d);
+  else h += '<button type="button" class="btn gold-touch" style="width:100%;margin-bottom:12px" onclick="cpAcctOpen(\'' + kind + '\')">' + (isStmt ? "🧾 اطلب كشف حساب رسمي" : "＋ اطلب اعتماد جديد") + '</button>';
+  return h;
+}
 function cpStatementHtml(d){
   if (!portalView.cust) return cpLockedHtml("كشف الحساب");
+  if (!portalView.cust.verified) return cpVerifyGateHtml(d, "statement");
   var h = '<h2 class="cpd-big">كشف حساب</h2>' +
     '<div class="card cpd-balance"><div class="cpd-bal-h"><span class="mut">الرصيد المستحق عليك</span>' + cpDemoChip() + '</div>' +
     '<div class="cpd-bal-v" dir="ltr">' + CP_DEMO.balance + ' <small>ج.م</small></div>' +
@@ -30096,6 +30198,7 @@ function cpStatementHtml(d){
 }
 function cpLcsHtml(d){
   if (!portalView.cust) return cpLockedHtml("الاعتمادات");
+  if (!portalView.cust.verified) return cpVerifyGateHtml(d, "lc");
   var h = '<h2 class="cpd-big">اعتماداتي</h2>';
   if (cpView.acctOpen) h += cpAcctFormHtml(d);
   else if (cpView.acctDone) h += cpAcctDoneHtml(d);
@@ -30276,7 +30379,7 @@ function cpRenderInto(app){
   }
   h += '<p class="small mut" style="text-align:center;margin-top:16px">مدعوم بـ Inventory</p>';
   h += cpNavHtml();
-  h += '</div>';
+  h += '</div><div id="portal-modal"></div>';
   app.innerHTML = h;
   /* زرار الدعم العائم بتاع التطبيق بيترفع فوق شريط التنقّل السفلي بمسافة
      أمان — عمره ما يغطي كارت ولا رقم موبايل على شاشة العميل */
@@ -30298,6 +30401,16 @@ function portalRender(){
     app.innerHTML = h; portalRenderModal(); return;
   }
   if (!d){ h += '<div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><div class="skel" style="height:170px;margin-top:12px"></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>'; app.innerHTML = h; portalRenderModal(); return; }
+  /* كود مش معروف أو صفحة مش مفعّلة: شاشة محايدة تمامًا — من غير اسم أو
+     لوجو أو منتجات أو أرقام أي شركة، عشان العميل عمره ما يلاقي نفسه في
+     صفحة شركة تانية غير اللي قصده */
+  if (d.unavailable){
+    document.body.classList.remove("cp-on");
+    h += '<div class="card"><h2 style="margin-top:0">🚫 صفحة العملاء غير متاحة</h2>' +
+      '<p class="mut" style="line-height:1.9">الرابط ده مش مربوط بصفحة عملاء شغالة — يمكن الشركة لسه مفعّلتش صفحتها للعملاء، أو الرابط قديم أو ناقص.</p>' +
+      '<p class="small mut" style="line-height:1.9">امسح باركود الشركة من مصدره الرسمي (ملصق الشركة أو فاتورتها) عشان توصل لصفحتها الصح، أو ارجع لواجهة التطبيق من الزرار اللي فوق.</p></div></div>';
+    app.innerHTML = h; portalRenderModal(); return;
+  }
   /* صفحة الشركات ليها عرضها الخاص بهوية الشركة — بوابة الدهب تحت زي ما هي */
   if (d.kind === "company"){ cpRenderInto(app); portalRenderModal(); return; }
   if (d.closed){ h += '<div class="card"><h2 style="margin-top:0">' + esc(d.shop.name) + '</h2><p class="mut">بوابة العملاء مقفولة من المحل دلوقتي — زورونا في المحل أو كلمونا واتساب.</p></div></div>'; app.innerHTML = h; portalRenderModal(); return; }
@@ -30311,7 +30424,7 @@ function portalRender(){
     (d.shop.logoUrl ? '<img src="' + esc(d.shop.logoUrl) + '" alt="شعار ' + esc(d.shop.name) + '" />' : '<div style="font-size:52px">💎</div>') +
     '<h1>' + esc(d.shop.name) + '</h1>' +
     (d.shop.slogan ? '<div class="portal-slogan"><span dir="auto">' + esc(d.shop.slogan) + '</span></div>' : "") +
-    '<p>أسعار الدهب الحية وكتالوج المحل — بتتحدث لحظيًا</p>' +
+    '<p>' + (d.prices ? (d.stale ? "كتالوج المحل وآخر أسعار معروفة منه" : "أسعار الدهب الحية وكتالوج المحل — بتتحدث لحظيًا") : "كتالوج المحل وقطعه المعروضة") + '</p>' +
     (d.shop.welcome ? '<p style="margin-top:8px;color:var(--accent);font-weight:700">' + esc(d.shop.welcome) + '</p>' : "") + '</div>' +
     portalSocialHtml(d) +
     '<div class="rowflex" style="margin-bottom:12px">' +
@@ -30326,16 +30439,18 @@ function portalRender(){
     h += '<div class="card" style="border-color:var(--warn)"><h3 style="margin-top:0">⏳ الأسعار بتتحدّث دلوقتي</h3><p class="mut">آخر سعر عندنا بقى قديم، فأخفيناه بدل ما نوريك سعر مش حالي. اسأل المحل عن سعر اللحظة أو جرّب كمان شوية.</p></div>';
   } else if (d.prices){
     var p = d.prices;
-    var cards = [["24", p.sell24, p.buy24], ["21", p.sell21, p.buy21], ["18", p.sell18, p.buy18]];
-    h += '<div class="portal-prices">' + cards.map(function(c){
-      return '<div class="portal-price-card"><div class="small mut">ذهب عيار ' + c[0] + ' — الجرام</div><div>بيع <b>' + money(c[1]) + '</b></div><div class="small mut">شراء ' + money(c[2]) + '</div></div>';
+    var pv = d.prevPrices || {};
+    var cards = [["24", p.sell24, p.buy24, pv.sell24], ["21", p.sell21, p.buy21, pv.sell21], ["18", p.sell18, p.buy18, pv.sell18]];
+    h += '<h3 style="margin:14px 0 8px">💰 أسعار البيع والشراء المعتمدة من المحل</h3><div class="portal-prices">' + cards.map(function(c){
+      return '<div class="portal-price-card"><div class="small mut">ذهب عيار ' + c[0] + ' — الجرام</div><div>بيع <b>' + money(c[1]) + '</b></div>' + portalChangeHtml(c[1], c[3]) + '<div class="small mut">شراء ' + money(c[2]) + '</div></div>';
     }).join("") +
-    '<div class="portal-price-card" style="border-color:var(--accent)"><div class="small mut">🪙 الجنيه الدهب (' + num(p.coinWeight) + ' جم × عيار ' + esc(p.coinKarat) + ')</div><div>بيع <b>' + money(p.coinSell) + '</b></div><div class="small mut">شراء ' + money(p.coinBuy) + '</div></div></div>';
-    h += '<p class="small" style="margin:10px 0 0">' + (d.stale ? '<span class="chip warn">⚠️ سعر قديم — آخر تحديث ' + esc(portalTimeStr(d.updatedAt)) + '، وممكن يكون اتغيّر</span>' : '<span class="chip">🕐 آخر تحديث: ' + esc(portalTimeStr(d.updatedAt)) + '</span>') +
+    '<div class="portal-price-card" style="border-color:var(--accent)"><div class="small mut">🪙 الجنيه الدهب (' + num(p.coinWeight) + ' جم × عيار ' + esc(p.coinKarat) + ')</div><div>بيع <b>' + money(p.coinSell) + '</b></div>' + portalChangeHtml(p.coinSell, pv.coinSell) + '<div class="small mut">شراء ' + money(p.coinBuy) + '</div></div></div>';
+    h += '<p class="small" style="margin:10px 0 0">' + (d.stale ? '<span class="chip warn">⚠️ سعر قديم — آخر تحديث ناجح ' + esc(portalTimeStr(d.updatedAt)) + ' (' + esc(portalAgeStr(d.updatedAt)) + ')، وممكن يكون اتغيّر — إجماليات القطع والحجز مقفولين لحد التحديث</span>' : '<span class="chip">🕐 آخر تحديث: ' + esc(portalTimeStr(d.updatedAt)) + '</span>') +
+      (d.sourcePrice24 ? ' <span class="small mut">سعر المصدر لجرام عيار ٢٤: <b>' + money(d.sourcePrice24) + '</b> · المصدر: ' + esc(portalSourceName(d.source)) + ' — البيع والشراء اللي فوق هما المعتمدين من المحل بعد هامشه وعلاوته.</span>' : '') +
       ' <span class="small mut">السعر تقديري ويتأكد في المحل — السعر النهائي وقت الفاتورة.</span>' +
       (d.attribution ? ' <a href="https://goldapi.dev" target="_blank" rel="noreferrer">الأسعار من goldapi.dev</a>' : '') + '</p>';
   } else {
-    h += '<div class="card"><p class="mut">لسه مفيش أسعار منشورة من المحل.</p></div>';
+    h += '<div class="card" style="border-color:var(--warn)"><h3 style="margin-top:0">⏳ السعر غير متاح</h3><p class="mut">المحل لسه معندوش تسعير ناجح منشور، فمفيش سعر هيتعرض هنا لحد ما المحل يفعّل مصدر سعر أو يعتمد سعر بنفسه. اسأل المحل عن سعر اللحظة واتساب أو في الفرع.</p></div>';
   }
   h += portalAdsHtml(d);
   h += portalRecosStripHtml(d);
@@ -30365,14 +30480,16 @@ function portalRender(){
           var isNear = near && (it.branchIds || []).indexOf(near.branch.id) >= 0;
           return '<div class="small" style="margin-top:3px">📍 في: ' + esc(names.join("، ")) + (isNear ? ' · <b style="color:var(--accent)">الأقرب ليك</b>' : "") + '</div>';
         })() +
-        '<div style="font-size:21px;font-weight:900;margin-top:4px">' + money(pr.total) + '</div>' +
-        '<details><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:700">تفصيل السعر</summary>' +
-        '<div class="gold-breakdown" style="margin-top:8px">' +
-        '<div class="gold-break-row"><span>قيمة الذهب</span><b>' + money(pr.gold) + '</b></div>' +
-        '<div class="gold-break-row"><span>المصنعية</span><b>' + money(pr.making) + '</b></div>' +
-        '<div class="gold-break-row"><span>الدمغة</span><b>' + money(pr.stamp) + '</b></div>' +
-        '<div class="gold-break-row"><span>ضريبة القيمة المضافة (' + num(pr.vatRate) + '٪)</span><b>' + money(pr.vat) + '</b></div>' +
-        '<div class="gold-break-row"><span><b>الإجمالي</b></span><b>' + money(pr.total) + '</b></div></div></details>' +
+        (pr.total != null
+          ? '<div style="font-size:21px;font-weight:900;margin-top:4px">' + money(pr.total) + '</div>' +
+            '<details><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:700">تفصيل السعر</summary>' +
+            '<div class="gold-breakdown" style="margin-top:8px">' +
+            '<div class="gold-break-row"><span>قيمة الذهب</span><b>' + money(pr.gold) + '</b></div>' +
+            '<div class="gold-break-row"><span>المصنعية</span><b>' + money(pr.making) + '</b></div>' +
+            '<div class="gold-break-row"><span>الدمغة</span><b>' + money(pr.stamp) + '</b></div>' +
+            '<div class="gold-break-row"><span>ضريبة القيمة المضافة (' + num(pr.vatRate) + '٪)</span><b>' + money(pr.vat) + '</b></div>' +
+            '<div class="gold-break-row"><span><b>الإجمالي</b></span><b>' + money(pr.total) + '</b></div></div></details>'
+          : '<div class="small" style="margin-top:6px;color:var(--warn);font-weight:700">⏳ إجمالي القطعة مقفول لحد ما السعر يتحدّث — اسأل المحل عن سعرها دلوقتي</div>') +
         (ask ? '<a class="btn gold-touch" style="display:flex;justify-content:center;margin-top:10px;text-decoration:none" href="' + esc(ask) + '" target="_blank" rel="noreferrer">💬 اسأل عن القطعة واتساب</a>' : "") +
         '</div></div>';
     }).join("") + '</div>' : '<p class="mut" style="margin-top:10px">مفيش قطع مطابقة دلوقتي — القطع المعروضة هنا هي اللي المحل اختار يعرضها بس.</p>') +
@@ -30438,8 +30555,8 @@ function portalSectionHtml(){
     var pubCards = (d.recos || []).filter(function(r){ return portalView.cust || r.audience !== "registered"; });
     var cardsHtml = pubCards.length ? '<div style="margin-bottom:6px">' + pubCards.map(function(r){ return portalRecoCardHtml(r, d); }).join("") + '</div><h4 style="margin:14px 0 4px">🎯 على قد ميزانيتك</h4>' : "";
     var budget = Number(portalView.budget) || 0;
-    var items = (d.items || []).slice().sort(function(a, b){ return (a.price.total || 0) - (b.price.total || 0); });
-    var fit = budget > 0 ? items.filter(function(it){ return it.price.total <= budget; }) : items.slice(0, 6);
+    var items = (d.items || []).slice().sort(function(a, b){ return ((a.price && a.price.total) || Number.MAX_SAFE_INTEGER) - ((b.price && b.price.total) || Number.MAX_SAFE_INTEGER); });
+    var fit = budget > 0 ? items.filter(function(it){ return it.price && it.price.total <= budget; }) : items.slice(0, 6);
     return head + cardsHtml +
       '<div class="rowflex"><div style="flex:1;min-width:170px"><label class="lbl" for="pc-budget">ميزانيتك التقريبية (ج)</label><input id="pc-budget" class="inp gold-touch" type="number" min="0" step="any" value="' + (budget > 0 ? esc(budget) : "") + '" placeholder="مثال: 30000" onchange="portalView.budget=this.value;portalRender()" /></div></div>' +
       (fit.length ? '<div style="margin-top:10px">' + fit.map(function(it){
@@ -30447,7 +30564,7 @@ function portalSectionHtml(){
         return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' +
           (it.photoUrl ? '<img src="' + esc(it.photoUrl) + '" alt="" style="width:48px;height:48px;border-radius:10px;object-fit:cover" />' : '<span style="font-size:26px">💍</span>') +
           '<div style="flex:1;min-width:140px"><b>' + esc(it.name) + '</b><div class="small mut">' + (it.karat ? 'عيار ' + esc(it.karat) + ' · ' : '') + num(it.weight) + ' ' + esc(it.unit) + '</div></div>' +
-          '<b>' + money(it.price.total) + '</b>' +
+          (it.price ? '<b>' + money(it.price.total) + '</b>' : '<b>السعر غير متاح</b>') +
           (ask ? '<a class="ghost gold-touch" style="text-decoration:none" href="' + esc(ask) + '" target="_blank" rel="noreferrer">💬 اسأل عنها</a>' : "") + '</div>';
       }).join("") + '</div>' : '<p class="mut" style="margin-top:10px">مفيش قطع في حدود الميزانية دي دلوقتي — زوّد الميزانية شوية أو اسأل المحل واتساب عن البدائل.</p>') +
       '<p class="small mut">توصيات المرحلة الأولى: أرخص قطع الكتالوج المناسبة لميزانيتك من اختيارات المحل المعروضة — التوصيات حسب ذوقك وسجل شرائك جاية في المرحلة التانية.</p></div>';
@@ -30462,6 +30579,7 @@ function portalSectionHtml(){
    الأقسام اللي محتاجة تسجيل أصلًا بتفتح النافذة فورًا من portalRegOpen */
 function portalRegPromptArm(){
   if (portalPreview || portalView.cust || portalView.guest || portalView.regArm) return;
+  if (portalView.data && portalView.data.unavailable) return;
   portalView.regArm = true;
   var view = portalView;
   var open = function(){
@@ -30538,10 +30656,8 @@ async function portalRegisterSubmit(){
     if (portalIsDemoCode(code)){
       LOCAL_DEMO = true;
       var d = ldbLoad();
-      var company = isCoReg
-        ? ((d.tables.companies || []).filter(function(c){ return c.business_type !== "gold"; })[0] || (d.tables.companies || [])[0])
-        : ((d.tables.companies || []).filter(function(c){ return c.business_type === "gold"; })[0] || (d.tables.companies || [])[0]);
-      if (!company) throw new Error("الديمو المحلي لسه فاضي");
+      var company = portalDemoCompany(code);
+      if (!company) throw new Error("الصفحة دي مش مربوطة بشركة شغالة");
       token = "demo-" + Date.now() + "-" + Math.floor(Math.random() * 1e9);
       var tbl = isCoReg ? "company_portal_customers" : "gold_portal_customers";
       var ex = (d.tables[tbl] || []).filter(function(c){ return Number(c.company_id) === Number(company.id) && c.phone === phone; })[0];
