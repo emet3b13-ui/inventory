@@ -5032,6 +5032,83 @@ function planInfo(c){
   var daysLeft = trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt - Date.now()) / 86400000)) : null;
   return { plan: plan, def: def, trialEndsAt: trialEndsAt, trialDaysLeft: daysLeft, trialExpired: isTrialLike && daysLeft === 0 };
 }
+/* ---------- قفل الشاشات والمزايا حسب الباقة (القفل من السيرفر) ----------
+   خريطة «ميزة ← أقل باقة تفتحها» بتتخزن على السيرفر في إعدادات التطبيق
+   (app_settings.planFeatures) وبيحررها صاحب التطبيق من لوحته من غير كود،
+   والفرض الحقيقي على السيرفر: دالة company_feature_open وتريجرات قاعدة
+   البيانات (ترحيل supabase-migration-package-features.sql) بترفض أي كتابة
+   خاصة بميزة مقفولة — اللي هنا عرض القفل بس. شاشات الجرد الأساسية (العدّ
+   والتوزيع والمخازن والأصناف والتقرير النهائي وبيع/شراء/حسابات/تقفيل المحل
+   وشاشات موديول الدهب الأساسية) مش في الخريطة أصلًا فعمرها ما بتتقفل.
+   التجربة وأي باقة مخصصة مجانية بتفتح الكل، والشركات محفوظة الحقوق
+   (الموجودة قبل إطلاق القفل + العرض التأسيسي) بتفضل مفتوحة كليًا، والديمو
+   والدخول المباشر من صاحب التطبيق مفتوحين كليًا. */
+var PLAN_FEATURES_S = [
+  { key: "finstatements", icon: "📑", label: "القوائم المالية", benefit: "ميزانية وقائمة دخل وتدفقات نقدية من أرقام محلك نفسها، بمقارنة مع الفترة اللي فاتت — صورة مالية كاملة جاهزة من غير ما تجمع أرقام بنفسك.", def: "pro" },
+  { key: "recommendations", icon: "💡", label: "توصيات صاحب المحل", benefit: "تحليل تلقائي لأرقامك بيطلع لك الأخطاء والمخاطر ونقاط القوة ونصايح عملية: عميل متأخر، صنف راكد، كاش نايم — بدل ما تدوّر بنفسك.", def: "pro" },
+  { key: "analytics", icon: "📈", label: "التحليلات المتقدمة", benefit: "مبيعات وأرباح ومقارنات فترات ورسوم بيانية — تعرف محلك بيكسب منين وبيخسر منين بضغطة واحدة.", def: "pro" },
+  { key: "branding", icon: "🎨", label: "هوية الفاتورة", benefit: "فاتورتك بهيدر وفوتر ولوجو ولون شركتك — شكل احترافي يخلي العميل يفتكرك ويثق فيك.", def: "pro" },
+  { key: "collections", icon: "🏦", label: "حسابات التحصيل", benefit: "انستاباي ومحافظ وحسابات بنكية باسم صاحب كل حساب — كل تحصيلة بتتنسب لحسابها، وكشف كل حساب لوحده.", def: "pro" },
+  { key: "treasury", icon: "🏧", label: "خزينة المحل", benefit: "رصيد كاش المحل الحقيقي: افتتاحي وبيع وشراء كاش وإيداع وسحب — من غير ما يتلخبط مع الفيزا والتحويلات.", def: "pro" },
+  { key: "integrations", icon: "🔌", label: "الربط مع البرامج الأخرى", benefit: "مفاتيح API وربط Odoo وملفات SAP وOracle وDirac — مخزونك وجردك يتحركوا بين برامجك من غير إدخال يدوي.", def: "business" },
+  { key: "memberScreens", icon: "🖥️", label: "شاشات مخصصة لكل عضو", benefit: "كل عضو يشوف الشاشات اللي تخص شغله بس — تحكم أدق في مين يشوف إيه جوه شركتك.", def: "business" },
+  { key: "customRoles", icon: "🔐", label: "الأدوار المخصصة والصلاحيات المتقدمة", benefit: "ابنِ أدوار بصلاحيات على مقاس شركتك بالظبط بدل الأدوار الجاهزة بس.", def: "business" },
+  { key: "prioritySupport", icon: "⭐", label: "دعم ذو أولوية", benefit: "محادثات دعم شركتك بتتعلم أولوية عند فريق الدعم وبتترد أسرع.", def: "business" }
+];
+var PLAN_RANK_S = { basic: 1, pro: 2, business: 3 };
+var TAB_FEATURE_S = { fin: "finstatements", advice: "recommendations", analytics: "analytics" };
+var GOLD_VIEW_FEATURE_S = { goldfin: "finstatements", goldadvice: "recommendations", goldanalytics: "analytics" };
+var UPGRADE_WA_S = "https://wa.me/201141834182";
+function planFeatureDefS(key){ for (var i = 0; i < PLAN_FEATURES_S.length; i++) if (PLAN_FEATURES_S[i].key === key) return PLAN_FEATURES_S[i]; return null; }
+function planFeatureMinS(key){
+  var d = planFeatureDefS(key); if (!d) return "business";
+  var m = (typeof appSettingsS !== "undefined" && appSettingsS && appSettingsS.planFeatures) ? appSettingsS.planFeatures[key] : null;
+  return (m === "basic" || m === "pro" || m === "business") ? m : d.def;
+}
+function sanitizePlanFeaturesS(raw){
+  var out = {};
+  if (!raw || typeof raw !== "object") return out;
+  PLAN_FEATURES_S.forEach(function(d){ var v = raw[d.key]; if (v === "basic" || v === "pro" || v === "business") out[d.key] = v; });
+  return out;
+}
+function planRankOfCompanyS(c){
+  if (!c) return 99;
+  var info = planInfo(c);
+  if (info.plan === "trial") return 99;
+  if (String(info.plan).indexOf("custom:") === 0) {
+    if (!(Number(info.def.priceMonthly) > 0)) return 99;
+    if (Number(info.def.priceMonthly) >= Number(defaultPlanDefS("business").priceMonthly)) return 3;
+    if (Number(info.def.priceMonthly) >= Number(defaultPlanDefS("pro").priceMonthly)) return 2;
+    return 1;
+  }
+  return PLAN_RANK_S[info.plan] || 1;
+}
+function companyGrandfatheredS(c){
+  if (!c) return false;
+  if (Number(c.founders) === 1) return true;
+  /* غياب العمود (قبل ما ترحيل الباقات يتشغّل) = شركة موجودة من قبل القفل = محفوظة الحقوق */
+  if (c.plan_grandfathered == null) return true;
+  return Number(c.plan_grandfathered) === 1;
+}
+function featureOpenS(key, c){
+  if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) return true;
+  if (typeof adminMode !== "undefined" && adminMode) return true;
+  var comp = c || (typeof S !== "undefined" && S ? S.company : null);
+  if (!comp) return true;
+  if (companyGrandfatheredS(comp)) return true;
+  return planRankOfCompanyS(comp) >= (PLAN_RANK_S[planFeatureMinS(key)] || 3);
+}
+function featureLockHtmlS(key){
+  var d = planFeatureDefS(key) || { icon: "🔒", label: key, benefit: "" };
+  var minKey = planFeatureMinS(key);
+  var minLabel = planLabelOfKeyS(minKey);
+  var curLabel = (typeof S !== "undefined" && S && S.company) ? planInfo(S.company).def.label : "";
+  var waText = encodeURIComponent("أهلًا، أنا من شركة «" + ((typeof S !== "undefined" && S && S.company) ? S.company.name : "") + "» وباقتنا الحالية «" + curLabel + "» — عايز أرقّي لباقة «" + minLabel + "» عشان تتفتح لنا ميزة «" + d.label + "».");
+  return '<div class="card"><h2 style="margin-top:0">🔒 ' + d.icon + " " + esc(d.label) + '</h2>' +
+    '<p>' + esc(d.benefit) + '</p>' +
+    '<p class="small mut">الميزة دي متاحة من باقة «<b>' + esc(minLabel) + '</b>» أو أعلى' + (curLabel ? ' — وباقتك الحالية «<b>' + esc(curLabel) + '</b>' : "") + '. الشاشة ظاهرة قدامك عشان تشوف فايدتها قبل ما تقرر، والقفل نفسه من السيرفر مش من الشاشة: أي محاولة استخدام للميزة من برّه التطبيق بتترفض لحد ما الباقة تترقّى، وأول ما تترقّى تتفتح فورًا.</p>' +
+    '<a class="btn" style="display:block;text-align:center;background:#128c4a;text-decoration:none" href="' + UPGRADE_WA_S + "?text=" + waText + '" target="_blank" rel="noreferrer">💬 الترقية على واتساب</a></div>';
+}
 function itemRecords(itemId){ return (S ? S.countRecords : []).filter(function(r){ return r.item_id === itemId && r.status !== "rejected"; }); }
 function itemHasConflict(it){ var rs = itemRecords(it.id); return rs.length > 1 && !rs.every(function(r){ return Number(r.counted_qty) === Number(rs[0].counted_qty); }); }
 function whById(id){ return S ? S.warehouses.find(function(w){ return w.id === id; }) : null; }
@@ -6281,6 +6358,7 @@ async function enterDemo(btype){
     await seedDemo();
     await loadState();
     playLoginChimeS();
+    retryIntroSoundAfterLoginS();
     render();
     setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
   } catch(e){ LOCAL_DEMO = false; companyCode = ""; S = null; renderGate(errMsg(e)); }
@@ -7254,6 +7332,7 @@ async function submitPinReset(token){
     myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
     sessionUserSave(m.name);
     playLoginChimeS();
+    retryIntroSoundAfterLoginS();
     setMsg(okMsg("✅ اتعيّن رقمك السري الجديد — أهلًا بيك يا " + m.name));
     render();
   } catch(e){ fail("تعذّرت إعادة التعيين — جرّب تاني."); }
@@ -7305,6 +7384,7 @@ async function autoEnterWithToken(id, token){
   sessionUserSave(m.name);
   sessionTokenSave();
   playLoginChimeS();
+  retryIntroSoundAfterLoginS();
   applyLastTab();
   render();
 }
@@ -7359,6 +7439,7 @@ async function submitPinGate(id, setup){
   await issueSessionToken(m, v);
   rememberSavePinIfChecked(m, v);
   playLoginChimeS();
+  retryIntroSoundAfterLoginS();
   applyLastTab();
   render();
 }
@@ -7584,14 +7665,65 @@ function playIntroSoundS(fromSec, preview){
    مع التنقل)، مبيأخرش تحميل البيانات — الشاشة اللي وراه بتجهز بالتوازي، وأي
    لمسة بتخطيه فورًا وبتبدأ الصوت من المرحلة الحالية لو لسه مبدأش */
 var introStartedAtS = 0, introSoundStartedS = false, introDoneS = false;
+/* فتح صوت الانترو (سلوك SigmaFlow): محاولة تشغيل تلقائي فور بدء الانترو (استئناف
+   سياق الصوت)، ولو المتصفح حجب الصوت فأول تفاعل حقيقي في أي مكان (لمس/ضغط/كيبورد)
+   بيفتحه — حتى بعد ما الانترو يخلص: لو لسه شغال بيبدأ الصوت من المرحلة الحالية،
+   ولو خلص بيتلعب توقيع الانترو مرة واحدة. وبنعيد المحاولة مع رجوع التبويب أو
+   التركيز وبعد نجاح الدخول — مرة واحدة بس في الجلسة، وبتحترم المفتاح الرئيسي
+   ومفتاح صوت الانترو (مقفول = صمت تام ومفيش محاولات). */
+var introSoundPlayedS = false, introUnlockArmedS = false;
+function introRawCtxS(){
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    var ctx = window._ac; if (!ctx) ctx = window._ac = new AC();
+    return ctx;
+  } catch(e){ return null; }
+}
+function introSoundAllowedS(){ var p = soundPrefsS(); return p.master && p.intro; }
+function tryPlayIntroNowS(){
+  if (introSoundPlayedS) return true;
+  if (!introSoundAllowedS()) { disarmIntroUnlockS(); return false; }
+  var ctx = introRawCtxS(); if (!ctx) return false;
+  if (ctx.state !== "running") return false;
+  var from = !introDoneS && introStartedAtS ? (Date.now() - introStartedAtS) / 1000 : 0;
+  if (playIntroSoundS(from, false)) { introSoundPlayedS = true; introSoundStartedS = true; disarmIntroUnlockS(); return true; }
+  return false;
+}
+function introUnlockTryS(){
+  if (introSoundPlayedS) return;
+  if (!introSoundAllowedS()) { disarmIntroUnlockS(); return; }
+  var ctx = introRawCtxS(); if (!ctx) return;
+  if (ctx.state === "running") { tryPlayIntroNowS(); return; }
+  try { var pr = ctx.resume(); if (pr && pr.then) pr.then(function(){ tryPlayIntroNowS(); }); else tryPlayIntroNowS(); } catch(e){}
+}
+function introVisTryS(){ if (!document.hidden && document.visibilityState === "visible") introUnlockTryS(); }
+function armIntroUnlockS(){
+  if (introUnlockArmedS || introSoundPlayedS) return;
+  introUnlockArmedS = true;
+  window.addEventListener("pointerdown", introUnlockTryS, true);
+  window.addEventListener("touchstart", introUnlockTryS, true);
+  window.addEventListener("keydown", introUnlockTryS, true);
+  window.addEventListener("focus", introUnlockTryS);
+  document.addEventListener("visibilitychange", introVisTryS);
+}
+function disarmIntroUnlockS(){
+  if (!introUnlockArmedS) return;
+  introUnlockArmedS = false;
+  window.removeEventListener("pointerdown", introUnlockTryS, true);
+  window.removeEventListener("touchstart", introUnlockTryS, true);
+  window.removeEventListener("keydown", introUnlockTryS, true);
+  window.removeEventListener("focus", introUnlockTryS);
+  document.removeEventListener("visibilitychange", introVisTryS);
+}
+/* بعد نجاح الدخول: محاولة أخيرة لتشغيل توقيع الانترو لو لسه متلعبش في الجلسة دي */
+function retryIntroSoundAfterLoginS(){ if (!introSoundPlayedS) { armIntroUnlockS(); introUnlockTryS(); } }
 function introSkipS(){
   var el = document.getElementById("intro-splash");
   if (!el || introDoneS) return;
   introDoneS = true;
-  if (!introSoundStartedS) {
-    introSoundStartedS = true;
-    playIntroSoundS(introStartedAtS ? (Date.now() - introStartedAtS) / 1000 : 0, false);
-  }
+  /* اللمسة اللي خطّت الانترو (أو نهايته الطبيعية) محاولة تشغيل: لو السياق لسه
+     محجوب، الفتح المسلّح بيكمل ويلعب التوقيع مرة واحدة مع أول تفاعل جاي */
+  introUnlockTryS();
   el.classList.add("intro-done");
   setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 220);
 }
@@ -7602,6 +7734,10 @@ function initIntroS(){
   try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch(e){}
   introStartedAtS = Date.now();
   el.classList.add("run");
+  /* محاولة التشغيل التلقائي فورًا: لو المتصفح سمح، الصوت بيشتغل مع الحركة زي
+     SigmaFlow — ولو حجب، الفتح متسلّح على أول تفاعل في أي مكان */
+  armIntroUnlockS();
+  introUnlockTryS();
   el.addEventListener("pointerdown", introSkipS);
   el.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " " || e.key === "Escape") introSkipS(); });
   setTimeout(introSkipS, reduced ? 400 : 2200);
@@ -7712,7 +7848,7 @@ function pushBasePathS(){
 }
 function pushDiagKeyS(){ return (S ? S.company.id : 0) + "-" + (me ? me.id : 0); }
 /* ---------- تخصيص التطبيق من لوحة صاحب التطبيق: إعدادات عامة واحدة (app_meta ← app_settings) بتتقرأ عند الإقلاع وبتتطبق فورًا — الاسم واللوجو واللون ونصوص البوابة وشروط التجربة (حارس التسجيل بيقرأها من السيرفر) وحدود العدّ المزدوج ونصوص التذكير والمزايا. أي حقل غايب أو غير صالح بيرجع لافتراضيه هنا، فمن غير تخصيص مفيش أي تغيير ---------- */
-var APP_SETTINGS_DEFAULTS_S = { appName: "Inventory", accentColor: "#c2410c", gateHeadline: "تطبيق جرد المخازن والأصول السنوي", gateSubline: "نظام جرد سنوي متعدد الشركات — كل شركة لها مساحتها وبياناتها وهويتها الخاصة، ولا ترى أي شركة بيانات شركة أخرى", trialMessage: "تجربة مجانية ٣٠ يوم، وأول ١٠ شركات مجانًا ١٨٠ يوم", trialDays: 30, foundersDays: 180, foundersLimit: 10, weeklyCap: 5, doubleEng: 1000000, doubleInd: 50000, doubleOther: 10000, notifReminderTitle: "تذكير جرد", notifReminderBody: "جرد مخزن «{warehouse}» يوم {date} الساعة {time} — جهّز نفسك وافتح التطبيق قبل الموعد.", tourEnabled: true, voiceSearchEnabled: true, logoUrl: "", defaultPlans: {} };
+var APP_SETTINGS_DEFAULTS_S = { appName: "Inventory", accentColor: "#c2410c", gateHeadline: "تطبيق جرد المخازن والأصول السنوي", gateSubline: "نظام جرد سنوي متعدد الشركات — كل شركة لها مساحتها وبياناتها وهويتها الخاصة، ولا ترى أي شركة بيانات شركة أخرى", trialMessage: "تجربة مجانية ٣٠ يوم، وأول ١٠ شركات مجانًا ١٨٠ يوم", trialDays: 30, foundersDays: 180, foundersLimit: 10, weeklyCap: 5, doubleEng: 1000000, doubleInd: 50000, doubleOther: 10000, notifReminderTitle: "تذكير جرد", notifReminderBody: "جرد مخزن «{warehouse}» يوم {date} الساعة {time} — جهّز نفسك وافتح التطبيق قبل الموعد.", tourEnabled: true, voiceSearchEnabled: true, logoUrl: "", defaultPlans: {}, planFeatures: {} };
 var appSettingsS = Object.assign({}, APP_SETTINGS_DEFAULTS_S);
 var guidePdfUrlS = "";
 var guidePdfAtS = 0;
@@ -7726,6 +7862,7 @@ function mergeAppSettingsS(raw){
   if (typeof raw.tourEnabled === "boolean") out.tourEnabled = raw.tourEnabled;
   if (typeof raw.voiceSearchEnabled === "boolean") out.voiceSearchEnabled = raw.voiceSearchEnabled;
   out.defaultPlans = sanitizeDefaultPlansS(raw.defaultPlans);
+  out.planFeatures = sanitizePlanFeaturesS(raw.planFeatures);
   return out;
 }
 /* تعديلات صاحب التطبيق على الباقات الافتراضية الأربع (اسم/سعر شهري وسنوي/حدود):
@@ -8786,6 +8923,9 @@ function countDayHtml(){
 }
 
 function panelHtml(){
+  /* قفل الباقات: التبويب بيانه في التنقل زي ما هو، والمحتوى بيتبدل بكارت القفل */
+  var tabFeature = TAB_FEATURE_S[tab];
+  if (tabFeature && !featureOpenS(tabFeature)) return featureLockHtmlS(tabFeature);
   switch (tab) {
     case "home": return homeHtml();
     case "goldmodule": return goldModuleHtml();
@@ -13809,6 +13949,8 @@ var wizS = null;
 function emptyPermsS(){ var o = {}; PERM_KEYS.forEach(function(k){ o[k] = false; }); return o; }
 function templatePermsS(t){ var o = emptyPermsS(); for (var k in t.perms) o[k] = true; o.viewAudit = false; return o; }
 function openRoleWizard(editKey){
+  /* قفل الباقات: الأدوار المخصصة ميزة باقة أعمال — الباقة الأقل بتشوف القفل بدل المعالج (والسيرفر بيرفض الإنشاء كمان) */
+  if (!featureOpenS("customRoles")) { openModal('<h3 style="margin-top:0">🔒 الأدوار المخصصة مقفولة في باقتك</h3>' + featureLockHtmlS("customRoles") + '<div class="rowflex"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>'); return; }
   var cr = editKey ? customRoleByKey(editKey) : null;
   if (editKey && !cr){ setMsg(errMsg(new Error("الدور المخصص ده مش موجود — حدّث الصفحة وحاول تاني"))); return; }
   wizS = { editingKey: editKey || "", name: cr ? cr.name : "", desc: cr ? (cr.description || "") : "", template: "", perms: cr ? parsePermSetS(cr.perms) : emptyPermsS() };
@@ -14321,8 +14463,17 @@ async function loadSupportAdmin(){
   try {
     var convs = await sbSelect("support_conversations", { select: "*", status: "in.(escalated,answered)", order: "updated_at.desc", limit: "30" });
     if (!convs.length) { box.innerHTML = '<div class="card"><h3>👨‍💼 صندوق الدعم الفني</h3><p class="mut small">مفيش محادثات محوّلة لموظف دلوقتي.</p></div>'; return; }
+    /* تعليم أولوية الدعم: محادثات شركات باقة الأعمال (أو محفوظة الحقوق) بتتعلم ⭐ — أفضل جهد: لو قراءة الشركات مش متاحة للجلسة دي مفيش تعليم وخلاص */
+    var compByIdSup = {};
+    try {
+      var compsSup = await sbSelect("companies", { select: "id,name,plan,founders,plan_grandfathered,created_at,trial_ends_at" });
+      compsSup.forEach(function(cc){ compByIdSup[cc.id] = cc; });
+      if (!CUSTOM_PLANS.length) { try { CUSTOM_PLANS = await sbSelect("plans", { select: "*" }); } catch(e2){} }
+    } catch(e){}
     box.innerHTML = '<div class="card"><h3>👨‍💼 صندوق الدعم الفني — محادثات محوّلة (' + convs.length + ')</h3>' + convs.map(function(cv){
-      return '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px"><div class="rowflex"><b>' + esc(cv.user_name || "زائر") + '</b><span class="chip">' + esc(cv.company_name || "غلاف الدخول") + '</span><span class="chip ' + (cv.status === "escalated" ? "warn" : "ok") + '">' + (cv.status === "escalated" ? "⏳ مستني ردك" : "✅ اترد") + '</span><span class="small mut">' + fmtDT(cv.updated_at) + '</span><span class="spacer"></span><button type="button" class="ghost" onclick="openSupConv(' + cv.id + ')">فتح المحادثة</button></div><div id="sup-adm-' + cv.id + '"></div></div>';
+      var compSup = cv.company_id ? compByIdSup[cv.company_id] : null;
+      var prioSup = compSup && featureOpenS("prioritySupport", compSup);
+      return '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px"><div class="rowflex"><b>' + esc(cv.user_name || "زائر") + '</b><span class="chip">' + esc(cv.company_name || "غلاف الدخول") + '</span>' + (prioSup ? '<span class="chip" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b">⭐ دعم ذو أولوية</span>' : '') + '<span class="chip ' + (cv.status === "escalated" ? "warn" : "ok") + '">' + (cv.status === "escalated" ? "⏳ مستني ردك" : "✅ اترد") + '</span><span class="small mut">' + fmtDT(cv.updated_at) + '</span><span class="spacer"></span><button type="button" class="ghost" onclick="openSupConv(' + cv.id + ')">فتح المحادثة</button></div><div id="sup-adm-' + cv.id + '"></div></div>';
     }).join("") + '</div>';
   } catch(e){ box.innerHTML = ""; }
 }
@@ -17599,10 +17750,11 @@ function settingsHtmlS(){
     h += "</div>";
   });
   if (lastSection) h += "</div>";
-  h += invBrandCardHtmlS();
-  h += goldTreasuryHtml();
-  h += collAccountsHtmlS();
-  h += integrationHtmlS();
+  /* أقسام مقفولة حسب الباقة: بتفضل ظاهرة بكارت القفل بدل ما تختفي */
+  h += featureOpenS("branding") ? invBrandCardHtmlS() : featureLockHtmlS("branding");
+  h += featureOpenS("treasury") ? goldTreasuryHtml() : featureLockHtmlS("treasury");
+  h += featureOpenS("collections") ? collAccountsHtmlS() : featureLockHtmlS("collections");
+  h += featureOpenS("integrations") ? integrationHtmlS() : featureLockHtmlS("integrations");
   return h;
 }
 async function setToggleS(key){
@@ -19563,9 +19715,11 @@ function goldHubHtml(){
   goldEnsureData();
   var st = goldCurrentSettings();
   var cards = GOLD_SCREENS.filter(function(s){ return goldCan(s.id); }).map(function(s){
+    var lockedFeature = GOLD_VIEW_FEATURE_S[s.id];
+    var isLocked = lockedFeature && !featureOpenS(lockedFeature);
     return '<button type="button" class="card gold-hub-card" onclick="goldGo(\'' + s.id + '\')">' +
-      '<span class="gold-hub-icon" aria-hidden="true">' + s.icon + '</span><b>' + esc(s.label) + '</b>' +
-      '<span class="small mut">' + esc(s.desc) + '</span></button>';
+      '<span class="gold-hub-icon" aria-hidden="true">' + s.icon + '</span><b>' + esc(s.label) + (isLocked ? ' 🔒' : '') + '</b>' +
+      '<span class="small mut">' + esc(s.desc) + (isLocked ? ' — مقفولة في باقتك، دوس لعرض فايدتها وطريقة الترقية' : '') + '</span></button>';
   }).join("");
   var h = '<div class="card"><div class="rowflex"><div style="flex:1;min-width:170px"><h2 style="margin:0">💎 موديول الحسابات</h2>' +
     '<p class="small mut" style="margin:4px 0 0">بيع وشراء وأسعار ودفتر جرامات ووردية وتقارير محل الدهب — كله من مكان واحد.</p></div>' +
@@ -19575,16 +19729,23 @@ function goldHubHtml(){
     '</div>' + (goldLoadErr ? '<p class="err" style="margin-top:10px">' + esc(goldLoadErr) + '</p>' : "") + '</div>';
   h += cards ? '<div class="gold-hub-grid">' + cards + '</div>'
     : '<div class="card"><p class="mut">دورك الحالي مالوش صلاحية لأي شاشة في موديول الحسابات. اطلب من صاحب المحل يراجع صلاحيات دورك.</p></div>';
-  h += collAccountsHtmlS();
-  h += integrationHtmlS();
+  /* أقسام مقفولة حسب الباقة: بتفضل ظاهرة بكارت القفل بدل ما تختفي */
+  h += featureOpenS("collections") ? collAccountsHtmlS() : featureLockHtmlS("collections");
+  h += featureOpenS("integrations") ? integrationHtmlS() : featureLockHtmlS("integrations");
   h += thanksSettingCardHtmlS();
-  h += invBrandCardHtmlS();
+  h += featureOpenS("branding") ? invBrandCardHtmlS() : featureLockHtmlS("branding");
   return h;
 }
 function goldModuleHtml(){
   if (!goldAccountsOn()) return '<div class="card"><h2 style="margin-top:0">💎 موديول الحسابات</h2><p class="mut">الموديول ده مقفول للشركة دي أو مش متاح لنشاطها.</p></div>';
   if (goldView === "hub") return goldHubHtml();
   if (!goldCan(goldView)) return goldHubHtml();
+  /* قفل الباقات: شاشات موديول الدهب المقفولة على الباقة بتعرض كارت القفل جوه الموديول */
+  var goldFeature = GOLD_VIEW_FEATURE_S[goldView];
+  if (goldFeature && !featureOpenS(goldFeature)) {
+    var gfd = planFeatureDefS(goldFeature);
+    return goldHeadHtml((gfd ? gfd.icon + " " + gfd.label : goldView), "من مزايا الباقات الأعلى") + featureLockHtmlS(goldFeature);
+  }
   if (goldView === "goldpos") return goldPosHtml();
   if (goldView === "goldbuy") return goldBuyHtml();
   if (goldView === "goldrates") return goldRatesHtml();
@@ -22792,7 +22953,7 @@ function ownerPaintPanel(){
     /* الشركات */
     h += '<div class="card" id="owner-companies-card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بأي دور تختاره (مشرف، محاسب، مدير مالي، رئيس مجلس إدارة، أمين مخزن، عدّاد، مدير مخازن القطاع) — ولو الدور ليه أكتر من عضو تقدر تختار العضو كمان أو تدخل بالدور العام، وبتشوف شاشته وصلاحياته بالظبط. بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة (الشركة + الدور + الوقت). الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
       var inf = planInfo(c); var cc = counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
-      return '<tr id="owner-company-row-' + c.id + '"><td><b>' + esc(c.name) + '</b>' + (Number(c.founders) === 1 ? ' <span class="chip">🏆 عرض تأسيسي — ١٨٠ يوم</span>' : '') + (Number(c.waitlisted) === 1 ? ' <span class="chip warn">⏳ قائمة انتظار</span>' : '') + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + ((c.contact_phone || c.contact_email) ? '<div class="small mut" style="margin-top:3px">📞 تواصل: ' + (c.contact_phone ? '<b dir="ltr">' + esc(c.contact_phone) + '</b>' : '') + (c.contact_phone && c.contact_email ? ' · ' : '') + (c.contact_email ? '✉️ <b dir="ltr">' + esc(c.contact_email) + '</b>' : '') + '</div>' : '') + goldModuleTogglesHtml(c) + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
+      return '<tr id="owner-company-row-' + c.id + '"><td><b>' + esc(c.name) + '</b>' + (Number(c.founders) === 1 ? ' <span class="chip">🏆 عرض تأسيسي — ١٨٠ يوم</span>' : '') + (companyGrandfatheredS(c) ? ' <span class="chip">🏆 محفوظة الحقوق — كل المزايا مفتوحة</span>' : '') + '<div style="margin-top:4px"><button type="button" class="ghost" onclick="ownerToggleGrandfather(' + c.id + ')">' + (Number(c.plan_grandfathered) === 1 ? 'إلغاء الحقوق المحفوظة (تخضع لخريطة الباقات)' : '🏆 حفظ الحقوق — كل المزايا مفتوحة مهما كانت الباقة') + '</button></div>' + (Number(c.waitlisted) === 1 ? ' <span class="chip warn">⏳ قائمة انتظار</span>' : '') + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + ((c.contact_phone || c.contact_email) ? '<div class="small mut" style="margin-top:3px">📞 تواصل: ' + (c.contact_phone ? '<b dir="ltr">' + esc(c.contact_phone) + '</b>' : '') + (c.contact_phone && c.contact_email ? ' · ' : '') + (c.contact_email ? '✉️ <b dir="ltr">' + esc(c.contact_email) + '</b>' : '') + '</div>' : '') + goldModuleTogglesHtml(c) + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span>' + (function(){ var ds = applicableDiscountsS(c.id, inf.plan); return ds.length ? '<div style="margin-top:4px">' + ds.map(function(d){ return '<span class="chip ok">🏷️ خصم سارٍ: ' + (d.kind === "percent" ? num(d.value) + "٪" : num(d.value) + " ج ثابت") + (d.scope === "plan" ? " (على الباقة)" : " (خاص بالشركة)") + '</span>'; }).join(" ") + '</div>' : ""; })() + '</td>' +
         '<td class="small">' + (inf.trialEndsAt ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
@@ -22858,6 +23019,7 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-shop-plus.sql\', SHOP_PLUS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏪 ترحيل طبقة المحلات والشركات المتقدمة (حركات مخزون + إعدادات شركة + متوسط تكلفة + خصم وضريبة واستحقاق وحالة مستند + حد ائتمان ورصيد افتتاحي) — ⚠️ يتنفذ بعد ترحيلي وضع المحل وقبل رفع index.html الجديد</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-storage.sql\', OWNER_STORAGE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل سياسات تخزين صاحب التطبيق (رفع صور إعلانات الغلاف ودليل الاستخدام وشعار الهوية من اللوحة) — يتنفذ مرة واحدة لو عايز رفع صور الإعلانات والدليل من لوحة المالك يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-member-screens.sql\', MEMBER_SCREENS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ترحيل شاشات العضو (اختيار الشاشات اللي كل عضو يشوفها من لوحة المالك) — يتنفذ مرة واحدة لو عايز زرار «الشاشات» جنب كل عضو يشتغل</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-package-features.sql\', PACKAGE_FEATURES_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔒 ترحيل قفل الشاشات حسب الباقة (القفل من السيرفر: دالة فتح الميزة + تريجرات رفض الكتابات المقفولة + تعليم الشركات الموجودة محفوظة الحقوق) — يتنفذ مرة واحدة قبل رفع index.html الجديد عشان أقفال الباقات تشتغل على السيرفر</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-collection-accounts.sql\', COLLECTION_ACCOUNTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏦 ترحيل حسابات التحصيل (انستاباي/محفظة/بنك + صاحب كل حساب: شخص أو الشركة أو صاحب المحل) — يتنفذ مرة واحدة عشان «حسابات التحصيل» في الإعدادات وموديول الدهب تشتغل وتتختار وقت التحصيل والبيع</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-integrations.sql\', INTEGRATIONS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔌 ترحيل الربط مع البرامج الأخرى (مفاتيح API + سجل ربط + اتصال Odoo مشفر) — يتنفذ مرة واحدة عشان «الربط مع البرامج الأخرى» في الإعدادات يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'integration-api-index.ts\', INTEGRATION_API_FUNCTION_TS, \'text/plain;charset=utf-8\')">⬇️ 🔌 دالة بوابة الربط integration-api (بتتنشر على Supabase Edge Functions — وسر تشفير Odoo بيتحط عليها بس)</button>' +
@@ -23902,6 +24064,212 @@ alter table public.members add column if not exists screen_visibility jsonb;
 grant select (screen_visibility) on public.members to anon, authenticated;
 grant update (screen_visibility) on public.members to anon, authenticated;
 `;
+var PACKAGE_FEATURES_MIGRATION_SQL = `-- ============================================================================
+-- ترحيل: قفل الشاشات والمزايا حسب الباقة (القفل من السيرفر) — Inventory
+-- شغّله مرة واحدة في SQL Editor. آمن للتشغيل المتكرر.
+-- ----------------------------------------------------------------------------
+-- الفكرة: الشاشات والمزايا الإضافية بتتفتح حسب باقة الشركة، والقفل الحقيقي
+-- هنا في قاعدة البيانات مش في الواجهة:
+--   • خريطة «ميزة ← أقل باقة» بتتخزن في app_meta (app_settings.planFeatures)
+--     وبيحررها صاحب التطبيق من لوحته (قسم الباقات ← خريطة المزايا) من غير كود.
+--   • الدالة company_feature_open(company_id, feature) بتحسب الفتح من باقة
+--     الشركة والخريطة: التجربة (وأي باقة مخصصة مجانية) بتفتح الكل، والباقات
+--     المخصصة المدفوعة رتبتها بسعرها مقارنة بسعر الاحترافية والأعمال.
+--   • الشركات محفوظة الحقوق (plan_grandfathered = 1) بتفضل مفتوحة كليًا مهما
+--     كانت باقتها: الترحيل ده بيعلّم كل الشركات الموجودة وقت أول تشغيل له
+--     بالعلم ده تلقائيًا (مرة واحدة بس — بعلامة plan_features_v1 في app_meta)،
+--     وشركات العرض التأسيسي (founders = 1) محفوظة بحكم عرضها دايمًا.
+--   • تريجرات بترفض الكتابات الخاصة بمزايا مقفولة حتى لو جت من برّه التطبيق:
+--     إنشاء مفتاح API (الربط)، فرض تقييد شاشات على عضو، إنشاء دور مخصص،
+--     إضافة حساب تحصيل، وحركة خزينة يدوية (افتتاحي/إيداع/سحب — حركات البيع
+--     والشراء التلقائية مش بتتمس عشان التشغيل اليومي ميقفش).
+--   • شاشات الجرد الأساسية (العدّ والتوزيع والمخازن والتقارير الأساسية وبيع
+--     وشراء وحسابات المحل الأساسية) مش في الخريطة أصلًا وعمرها ما بتتقفل.
+--   • القوائم المالية بتتحسب في الواجهة من بيانات الشركة نفسها اللي دور
+--     العضو بيقرأها بصلاحياته أصلًا، ففرضها بيتم بعرض القفل في التطبيق
+--     وبأكشنات السيرفر في نسخة الويب — مفيش جدول منفصل لها هنا يتقفل.
+-- من غير الترحيل ده التطبيق بيشتغل عادي والكل مفتوح (غياب العمود = شركة
+-- موجودة من قبل القفل = محفوظة الحقوق في منطق الواجهة).
+-- ============================================================================
+
+-- ١) علم الحقوق المحفوظة على الشركات
+alter table public.companies add column if not exists plan_grandfathered integer not null default 0;
+grant select (plan_grandfathered) on public.companies to anon, authenticated;
+grant update (plan_grandfathered) on public.companies to anon, authenticated;
+
+-- ٢) تعليم الشركات الموجودة وقت أول تشغيل بس (المرات الجاية بتتخطى بالعلامة)
+do $$
+begin
+  if not exists (select 1 from public.app_meta where key = 'plan_features_v1') then
+    update public.companies set plan_grandfathered = 1 where plan_grandfathered = 0;
+    insert into public.app_meta (key, value) values ('plan_features_v1', 'on')
+      on conflict (key) do nothing;
+  end if;
+end $$;
+
+-- ٣) دالة حساب فتح الميزة لشركة — نفس منطق الواجهة والسيرفر بالظبط
+create or replace function public.company_feature_open(p_company_id bigint, p_feature text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  c public.companies%rowtype;
+  cfg jsonb := '{}'::jsonb;
+  min_plan text;
+  min_rank int := 3;
+  rank int := 1;
+  custom_price numeric;
+begin
+  select * into c from public.companies where id = p_company_id;
+  if not found then return false; end if;
+  if coalesce(c.founders, 0) = 1 or coalesce(c.plan_grandfathered, 0) = 1 then return true; end if;
+  begin
+    select coalesce(value::jsonb, '{}'::jsonb) into cfg from public.app_meta where key = 'app_settings';
+    if cfg is null then cfg := '{}'::jsonb; end if;
+  exception when others then cfg := '{}'::jsonb; end;
+  min_plan := coalesce(nullif(cfg->'planFeatures'->>p_feature, ''), case p_feature
+    when 'finstatements' then 'pro'
+    when 'recommendations' then 'pro'
+    when 'analytics' then 'pro'
+    when 'branding' then 'pro'
+    when 'collections' then 'pro'
+    when 'treasury' then 'pro'
+    else 'business' end);
+  min_rank := case min_plan when 'basic' then 1 when 'pro' then 2 else 3 end;
+  if c.plan = 'trial' then return true; end if;
+  if c.plan like 'custom:%' then
+    begin
+      select price_monthly into custom_price from public.plans where id = substring(c.plan from 8)::bigint;
+    exception when others then custom_price := null; end;
+    if custom_price is null or custom_price = 0 then return true; end if;
+    if custom_price >= coalesce(nullif(cfg->'defaultPlans'->'business'->>'priceMonthly', '')::numeric, 1500) then rank := 3;
+    elsif custom_price >= coalesce(nullif(cfg->'defaultPlans'->'pro'->>'priceMonthly', '')::numeric, 700) then rank := 2;
+    else rank := 1; end if;
+  else
+    rank := case c.plan when 'business' then 3 when 'pro' then 2 else 1 end;
+  end if;
+  return rank >= min_rank;
+end $$;
+grant execute on function public.company_feature_open(bigint, text) to anon, authenticated;
+
+-- ٤) تريجر الربط: إنشاء مفتاح API محتاج ميزة «الربط» مفتوحة لباقة الشركة
+create or replace function public.enforce_plan_feature_api_keys()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.company_feature_open(new.company_id, 'integrations') then
+    raise exception '🔒 الربط مع البرامج الأخرى (مفاتيح API) مش متاح في باقة شركتك الحالية — دي من مزايا باقة الأعمال أو أعلى حسب خريطة المزايا. رقّي الباقة من صاحب التطبيق وهتتفتح فورًا.';
+  end if;
+  return new;
+end $$;
+do $$
+begin
+  if to_regclass('public.api_keys') is not null then
+    drop trigger if exists plan_feature_api_keys on public.api_keys;
+    create trigger plan_feature_api_keys before insert on public.api_keys
+      for each row execute function public.enforce_plan_feature_api_keys();
+  end if;
+end $$;
+
+-- ٥) تريجر شاشات العضو: فرض تقييد شاشات محتاج ميزة «شاشات مخصصة لكل عضو»
+--    (إلغاء التقييد — null — مسموح دايمًا عشان أي تقييد قديم يقدر يتفك)
+create or replace function public.enforce_plan_feature_member_screens()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.screen_visibility is not null and new.screen_visibility is distinct from old.screen_visibility then
+    if not public.company_feature_open(new.company_id, 'memberScreens') then
+      raise exception '🔒 تخصيص شاشات لكل عضو مش متاح في باقة شركتك الحالية — دي من مزايا باقة الأعمال أو أعلى حسب خريطة المزايا. رقّي الباقة من صاحب التطبيق وهتتفتح فورًا.';
+    end if;
+  end if;
+  return new;
+end $$;
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'members' and column_name = 'screen_visibility') then
+    drop trigger if exists plan_feature_member_screens on public.members;
+    create trigger plan_feature_member_screens before update of screen_visibility on public.members
+      for each row execute function public.enforce_plan_feature_member_screens();
+  end if;
+end $$;
+
+-- ٦) تريجر الأدوار المخصصة: إنشاء دور مخصص محتاج ميزة «الأدوار المخصصة»
+create or replace function public.enforce_plan_feature_custom_roles()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.company_feature_open(new.company_id, 'customRoles') then
+    raise exception '🔒 الأدوار المخصصة مش متاحة في باقة شركتك الحالية — دي من مزايا باقة الأعمال أو أعلى حسب خريطة المزايا. رقّي الباقة من صاحب التطبيق وهتتفتح فورًا.';
+  end if;
+  return new;
+end $$;
+do $$
+begin
+  if to_regclass('public.custom_roles') is not null then
+    drop trigger if exists plan_feature_custom_roles on public.custom_roles;
+    create trigger plan_feature_custom_roles before insert on public.custom_roles
+      for each row execute function public.enforce_plan_feature_custom_roles();
+  end if;
+end $$;
+
+-- ٧) تريجر حسابات التحصيل: إضافة حساب تحصيل محتاجة ميزة «حسابات التحصيل»
+create or replace function public.enforce_plan_feature_collection_accounts()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.company_feature_open(new.company_id, 'collections') then
+    raise exception '🔒 حسابات التحصيل مش متاحة في باقة شركتك الحالية — دي من مزايا باقة الاحترافية أو أعلى حسب خريطة المزايا. رقّي الباقة من صاحب التطبيق وهتتفتح فورًا.';
+  end if;
+  return new;
+end $$;
+do $$
+begin
+  if to_regclass('public.collection_accounts') is not null then
+    drop trigger if exists plan_feature_collection_accounts on public.collection_accounts;
+    create trigger plan_feature_collection_accounts before insert on public.collection_accounts
+      for each row execute function public.enforce_plan_feature_collection_accounts();
+  end if;
+end $$;
+
+-- ٨) تريجر خزينة المحل: الحركات اليدوية بس (رصيد افتتاحي/إيداع/سحب) محتاجة
+--    ميزة «خزينة المحل» — حركات البيع والشراء والتحصيل التلقائية مش بتتمس
+create or replace function public.enforce_plan_feature_treasury()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.kind in ('opening', 'deposit', 'withdraw') then
+    if not public.company_feature_open(new.company_id, 'treasury') then
+      raise exception '🔒 خزينة المحل مش متاحة في باقة شركتك الحالية — دي من مزايا باقة الاحترافية أو أعلى حسب خريطة المزايا. رقّي الباقة من صاحب التطبيق وهتتفتح فورًا.';
+    end if;
+  end if;
+  return new;
+end $$;
+do $$
+begin
+  if to_regclass('public.gold_treasury_moves') is not null then
+    drop trigger if exists plan_feature_treasury on public.gold_treasury_moves;
+    create trigger plan_feature_treasury before insert on public.gold_treasury_moves
+      for each row execute function public.enforce_plan_feature_treasury();
+  end if;
+end $$;`;
 
 
 var GOLD_TREASURY_MIGRATION_SQL = `-- ============================================================================
@@ -24612,6 +24980,17 @@ function ownerBillingHtml(){
       '<span class="small mut">' + (p.priceMonthly === 0 ? "مجانًا ٣٠ يوم" : num(p.priceMonthly) + " ج/شهر — سنوي " + num(p.priceYearly) + " ج") + " · " + num(p.warehouses) + " مخزن / " + num(p.members) + " عضو / " + num(p.items) + " صنف · مربوطة بـ " + num(assignedN) + ' شركة</span>' +
       '<span class="spacer"></span><button type="button" class="ghost" aria-label="تعديل ' + esc(p.label) + '" onclick="ownerDefaultPlanEdit(\'' + k + '\')">تعديل</button></div>';
   }).join("") + '</div>';
+  /* خريطة الشاشات والمزايا حسب الباقة: بتتحفظ على السيرفر وبتتفرض منه */
+  h += '<h4 style="margin:18px 0 6px">🔒 خريطة الشاشات والمزايا حسب الباقة</h4>' +
+    '<p class="small mut">كل ميزة بتتفتح من الباقة المختارة وطالع. الشاشة المقفولة بتفضل ظاهرة للشركة بقفل وشرح فايدتها وزرار ترقية واتساب — والقفل الحقيقي من السيرفر: الكتابات الخاصة بميزة مقفولة بتترفض من قاعدة البيانات نفسها. شاشات الجرد الأساسية مش في الخريطة وعمرها ما بتتقفل في أي باقة، والتجربة المجانية بتفتح الكل. التطبيق على الشركات الحالية باختيارك: الشركات «محفوظة الحقوق» (الموجودة قبل إطلاق القفل وشركات العرض التأسيسي) مش بتتأثر بالخريطة — فكّ حماية أي شركة من زرارها في صفها فوق عشان الخريطة تسري عليها، أو احمِ أي شركة عشان تفضل مفتوحة كليًا مهما كانت باقتها.</p>' +
+    PLAN_FEATURES_S.map(function(d){
+      var cur = planFeatureMinS(d.key);
+      return '<div class="rowflex" style="border:1px solid var(--border);border-radius:12px;padding:8px 10px;margin-top:6px"><b>' + d.icon + " " + esc(d.label) + '</b><span class="spacer"></span><label class="small" for="pf-' + d.key + '">تتفتح من باقة</label>' +
+        '<select id="pf-' + d.key + '" class="inp" style="max-width:180px;width:auto">' + ["basic", "pro", "business"].map(function(k){ return '<option value="' + k + '"' + (cur === k ? " selected" : "") + '>' + esc(planLabelOfKeyS(k)) + '</option>'; }).join("") + '</select></div>';
+    }).join("") +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="ownerPlanFeaturesSave()">💾 حفظ خريطة المزايا</button>' +
+    '<button type="button" class="ghost" onclick="ownerGrandfatherAll(true)">🏆 حماية كل الشركات الحالية</button>' +
+    '<button type="button" class="ghost" onclick="ownerGrandfatherAll(false)">تطبيق الخريطة على الكل (فك حماية الكل)</button></div>';
   /* نموذج الباقة */
   h += '<h4 style="margin:14px 0 6px">' + (ownerDefaultPlanEditKey ? "تعديل باقة افتراضية" : ownerPlanEditId ? "تعديل باقة مخصصة" : "➕ باقة مخصصة جديدة") + '</h4>' +
     (ownerDefaultPlanEditKey ? '<p class="small mut">تعديل السعر بيطبق على الفواتير الجاية والتجديدات بس — الفواتير اللي اتصدرت قبل كده بتفضل بمبالغها.' + (ownerDefaultPlanEditKey === "trial" ? " باقة التجربة سعرها مقفول صفر — الاسم والحدود بس اللي بيتعدلوا." : "") + '</p>' : "") +
@@ -24653,6 +25032,41 @@ function ownerBillingHtml(){
     }).join("") + '</div>';
   }
   return h + '</div>';
+}
+async function ownerPlanFeaturesSave(){
+  var features = {};
+  PLAN_FEATURES_S.forEach(function(d){ var el = $("pf-" + d.key); if (el) features[d.key] = el.value; });
+  var settings = Object.assign({}, appSettingsS, { planFeatures: features });
+  try {
+    var ok = await obFetch("/rpc/owner_set_app_settings", { method: "POST", body: { p_settings: settings } });
+    if (ok === false) throw new Error("owner");
+    appSettingsS = mergeAppSettingsS(settings);
+    await renderOwnerPanel(true);
+    setMsg(okMsg("✅ اتحفظت خريطة المزايا واتطبقت فورًا على كل الشركات الخاضعة للباقات — الشركات محفوظة الحقوق زي ما هي"));
+  } catch(e){ setMsg(errMsg(new Error("تعذّر حفظ خريطة المزايا — اتأكد من تنفيذ ترحيل تخصيص التطبيق الأول ومن النت"))); }
+}
+async function ownerToggleGrandfather(cid){
+  var c = ((ownerCache && ownerCache.companies) || []).find(function(x){ return Number(x.id) === Number(cid); });
+  if (!c) return;
+  var target = Number(c.plan_grandfathered) === 1 ? 0 : 1;
+  try {
+    await obUpdate("companies", { id: "eq." + cid }, { plan_grandfathered: target });
+    c.plan_grandfathered = target;
+    await renderOwnerPanel(true);
+    setMsg(okMsg(target ? "✅ «" + c.name + "» بقت محفوظة الحقوق — كل الشاشات والمزايا مفتوحة لها مهما كانت باقتها" : "✅ اتلغت الحقوق المحفوظة عن «" + c.name + "» — بقت خاضعة لخريطة مزايا الباقات فورًا"));
+  } catch(e){ setMsg(errMsg(new Error("متظبطتش — غالبًا ترحيل قفل الباقات (supabase-migration-package-features.sql) لسه متشغّلش: شغّله مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+}
+async function ownerGrandfatherAll(on){
+  var companies = (ownerCache && ownerCache.companies) || [];
+  try {
+    for (var i = 0; i < companies.length; i++) {
+      if (String(companies[i].code) === "DEMO") continue;
+      await obUpdate("companies", { id: "eq." + companies[i].id }, { plan_grandfathered: on ? 1 : 0 });
+      companies[i].plan_grandfathered = on ? 1 : 0;
+    }
+    await renderOwnerPanel(true);
+    setMsg(okMsg(on ? "✅ كل الشركات الحالية بقت محفوظة الحقوق — كل المزايا مفتوحة لها مهما كانت باقاتها" : "✅ اتفكت حماية الكل — كل الشركات بقت خاضعة لخريطة مزايا الباقات فورًا (شركات العرض التأسيسي محفوظة بحكم عرضها)"));
+  } catch(e){ setMsg(errMsg(new Error("متظبطتش على كل الشركات — غالبًا ترحيل قفل الباقات (supabase-migration-package-features.sql) لسه متشغّلش: شغّله مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 function planLabelOfKeyS(key){
   if (PLANS[key]) return defaultPlanDefS(key).label;
@@ -25307,6 +25721,14 @@ function ownerMemberScreensPrompt(cid, mid){
   var d = ownerMembersData;
   var m = d ? d.members.find(function(x){ return Number(x.id) === Number(mid) && Number(x.company_id) === Number(cid); }) : null;
   if (!m) return;
+  /* قفل الباقات: تخصيص شاشات لكل عضو ميزة باقة أعمال — الشركة اللي باقتها أقل بتشوف القفل بدل المحرر (والسيرفر بيرفض الحفظ كمان) */
+  var comp = d && d.companies ? d.companies.find(function(x){ return Number(x.id) === Number(cid); }) : null;
+  if (comp && !featureOpenS("memberScreens", comp)) {
+    var hasRestriction = !!memberScreenList(m);
+    openModal('<h3 style="margin-top:0">🔒 شاشات الأعضاء مقفولة لباقة الشركة دي</h3><p class="mut">«شاشات مخصصة لكل عضو» من مزايا باقة «' + esc(planLabelOfKeyS(planFeatureMinS("memberScreens"))) + '» أو أعلى، وشركة «' + esc(comp.name) + '» باقتها الحالية «' + esc(planInfo(comp).def.label) + '». رقّي باقة الشركة من صفها في لوحة المالك وهتتفتح الميزة فورًا — والقفل مفروض من السيرفر كمان، فحتى الحفظ المباشر بيترفض.</p>' +
+      (hasRestriction ? '<p class="mut">العضو ده عليه تقييد شاشات حالي من قبل القفل — تقدر تلغيه دلوقتي (إلغاء التقييد مسموح دايمًا)، لكن فرض تقييد جديد أو تعديله محتاج ترقية الباقة.</p><div class="rowflex"><button type="button" class="btn" onclick="ownerSaveMemberScreens(' + cid + ',' + mid + ',true)">إلغاء التقييد الحالي</button><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>' : '<div class="rowflex"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>'));
+    return;
+  }
   var list = memberScreenList(m);
   var groups = ownerScreenCatalogS();
   var h = '<h3 style="margin-top:0">🖥️ شاشات «' + esc(m.name) + '»</h3>' +
@@ -25799,7 +26221,7 @@ function makeStoreZip(files){
   return new Blob(chunks.concat(central, [end]), { type: "application/zip" });
 }
 var INTEGRATIONS_MIGRATION_SQL = "-- ============================================================================\n-- ترحيل: الربط مع البرامج الأخرى (Odoo / SAP / Oracle / Dirac)\n-- Inventory (Supabase) — شغّله مرة واحدة في SQL Editor، وبعده انشر Edge\n-- Function باسم integration-api (ملفها في حزمة النشر:\n-- supabase/functions/integration-api/index.ts) واضبط سر التشفير:\n--   supabase secrets set INTEGRATION_SECRET_KEY=<مفتاح عشوائي طويل>\n-- آمن للتشغيل المتكرر (if not exists في كل خطوة، وdrop policy if exists\n-- قبل create policy).\n--\n-- اللي بيضيفه:\n--   • api_keys: مفاتيح ربط لكل شركة — المفتاح نفسه بيظهر مرة واحدة وقت\n--     الإنشاء وبيتخزن هاشه SHA-256 بس (key_hash) مع أول حروف منه للتعريف\n--     (key_prefix) وصلاحياته: قراءة / كتابة / قيم مالية. الإلغاء والتدوير\n--     من «الإعدادات ← الربط مع البرامج الأخرى» (للمدير بس).\n--   • integration_log: سجل كل طلب ربط — مين طلب إيه وإمتى ونتيجته.\n--   • odoo_connections: بيانات اتصال Odoo لكل شركة — السر (كلمة السر أو\n--     API Key) بيتشفر AES-GCM على الخادم بمفتاح INTEGRATION_SECRET_KEY\n--     قبل ما يتخزن (secret_enc) ومبيظهرش تاني أبدًا.\n-- الأمان: نفس نمط باقي جداول التطبيق — سياسة الشركة (company scoped بهيدر\n-- x-company-code) + صلاحيات صاحب التطبيق. بوابة الـAPI نفسها بتشتغل بمفتاح\n-- الخدمة جوه Edge Function وبتتحقق من هاش المفتاح وصلاحياته وشركته قبل أي\n-- قراءة أو كتابة، والقيم المالية مبتطلعش إلا بصلاحية money.\n-- من غير الترحيل ده التطبيق بيفتح عادي وكل الشاشات شغالة، وقسم «الربط مع\n-- البرامج الأخرى» بس بيعرض رسالة إن الترحيل لازم يتشغّل.\n-- ============================================================================\n\n-- ---------- مفاتيح الربط ----------\ncreate table if not exists public.api_keys (\n  id bigint generated always as identity primary key,\n  company_id bigint not null references public.companies(id) on delete cascade,\n  name text not null default '',\n  key_prefix text not null default '',\n  key_hash text not null,\n  scope_read integer not null default 1,\n  scope_write integer not null default 0,\n  scope_money integer not null default 0,\n  active integer not null default 1,\n  created_by text not null default '',\n  created_at bigint not null default 0,\n  last_used_at bigint,\n  revoked_at bigint\n);\ncreate unique index if not exists api_keys_hash_idx on public.api_keys(key_hash);\ncreate index if not exists api_keys_company_idx on public.api_keys(company_id, active);\n\nalter table public.api_keys enable row level security;\ndrop policy if exists \"company scoped\" on public.api_keys;\ncreate policy \"company scoped\" on public.api_keys for all to anon, authenticated\n  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());\ndrop policy if exists \"owner read\" on public.api_keys;\ncreate policy \"owner read\" on public.api_keys for select to anon, authenticated\n  using (public.is_owner());\n\n-- ---------- سجل طلبات الربط ----------\ncreate table if not exists public.integration_log (\n  id bigint generated always as identity primary key,\n  company_id bigint not null references public.companies(id) on delete cascade,\n  api_key_id bigint references public.api_keys(id) on delete set null,\n  actor text not null default '',\n  method text not null default '',\n  endpoint text not null default '',\n  status integer not null default 0,\n  detail text not null default '',\n  created_at bigint not null default 0\n);\ncreate index if not exists integration_log_company_idx\n  on public.integration_log(company_id, id desc);\ncreate index if not exists integration_log_key_time_idx\n  on public.integration_log(api_key_id, created_at);\n\nalter table public.integration_log enable row level security;\ndrop policy if exists \"company scoped\" on public.integration_log;\ncreate policy \"company scoped\" on public.integration_log for all to anon, authenticated\n  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());\ndrop policy if exists \"owner read\" on public.integration_log;\ncreate policy \"owner read\" on public.integration_log for select to anon, authenticated\n  using (public.is_owner());\n\n-- ---------- اتصال Odoo ----------\ncreate table if not exists public.odoo_connections (\n  id bigint generated always as identity primary key,\n  company_id bigint not null unique references public.companies(id) on delete cascade,\n  url text not null default '',\n  db text not null default '',\n  username text not null default '',\n  secret_enc text not null default '',\n  last_test_at bigint,\n  last_sync_at bigint,\n  created_at bigint not null default 0,\n  updated_at bigint not null default 0\n);\n\nalter table public.odoo_connections enable row level security;\ndrop policy if exists \"company scoped\" on public.odoo_connections;\ncreate policy \"company scoped\" on public.odoo_connections for all to anon, authenticated\n  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());\ndrop policy if exists \"owner read\" on public.odoo_connections;\ncreate policy \"owner read\" on public.odoo_connections for select to anon, authenticated\n  using (public.is_owner());\n";
-var INTEGRATION_API_FUNCTION_TS = "// ============================================================================\n// Inventory — بوابة الربط مع البرامج الأخرى (Supabase Edge Function)\n// Odoo / SAP / Oracle / Dirac\n// ----------------------------------------------------------------------------\n// الإعداد (مرة واحدة من صاحب التطبيق):\n//   1) شغّل supabase-migration-integrations.sql في SQL Editor\n//   2) supabase functions deploy integration-api --no-verify-jwt\n//      (التحقق هنا بمفتاح الربط نفسه، مش بجلسة مستخدم Supabase)\n//   3) supabase secrets set INTEGRATION_SECRET_KEY=<مفتاح عشوائي طويل>\n//      (بيشفر سر Odoo AES-GCM قبل تخزينه — من غيره حفظ اتصال Odoo بيترفض)\n//\n// المصادقة: Authorization: Bearer inv_live_... — المفتاح بيتهش SHA-256\n// وبيتقارن بالهاش المتخزن، وبيحدد الشركة والصلاحيات (قراءة/كتابة/قيم\n// مالية) بصرامة: مفيش طلب بيعدي حدود شركته، والقيم المالية مبتطلعش إلا\n// بصلاحية money. حد أساسي ١٢٠ طلب/دقيقة لكل مفتاح، وكل طلب بيتسجل في\n// integration_log.\n//\n// القراءة (scope_read):  GET /items /warehouses /stock /count-results\n//                        /count-summary /invoices /parties\n// الكتابة (scope_write): POST /items            { items: [{sku,name,unit,\n//                          book_qty,price,cost,barcode,category,warehouse}] }\n//                        POST /opening-balances { balances: [{sku,book_qty,\n//                          warehouse}] }\n// Odoo (scope_write):    POST /odoo/save-connection {url,db,username,secret}\n//                        POST /odoo/test | /odoo/pull | /odoo/push-count\n//                        { items: [{sku,qty}] } — تسوية مخزون حقيقية في\n//                        Odoo (stock.quant inventory_quantity +\n//                        action_apply_inventory). محتاج مستخدم Odoo\n//                        بصلاحيات مخزون.\n// ============================================================================\n\n// deno-lint-ignore-file no-explicit-any\ndeclare const Deno: any;\n\nconst corsHeaders = {\n  \"Access-Control-Allow-Origin\": \"*\",\n  \"Access-Control-Allow-Headers\": \"authorization, x-client-info, apikey, content-type\",\n  \"Access-Control-Allow-Methods\": \"GET, POST, OPTIONS\",\n};\n\nfunction json(body: unknown, status = 200): Response {\n  return new Response(JSON.stringify(body), {\n    status,\n    headers: { ...corsHeaders, \"Content-Type\": \"application/json; charset=utf-8\" },\n  });\n}\n\nconst SB_URL = (Deno.env.get(\"SUPABASE_URL\") || \"\").replace(/\\/$/, \"\");\nconst SERVICE_KEY = Deno.env.get(\"SUPABASE_SERVICE_ROLE_KEY\") || \"\";\n\nasync function sb(path: string, init: RequestInit = {}): Promise<any> {\n  const res = await fetch(SB_URL + \"/rest/v1/\" + path, {\n    ...init,\n    headers: {\n      apikey: SERVICE_KEY,\n      Authorization: \"Bearer \" + SERVICE_KEY,\n      \"Content-Type\": \"application/json\",\n      Prefer: \"return=representation\",\n      ...(init.headers || {}),\n    },\n  });\n  const text = await res.text();\n  let data: any = null;\n  try { data = text ? JSON.parse(text) : null; } catch { data = text; }\n  if (!res.ok) throw new Error(\"db \" + res.status + \": \" + String(text).slice(0, 200));\n  return data;\n}\n\nasync function sha256Hex(text: string): Promise<string> {\n  const buf = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(text));\n  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n}\n\n/* تشفير سر Odoo AES-GCM بمفتاح INTEGRATION_SECRET_KEY */\nasync function aesKey(): Promise<CryptoKey> {\n  const secret = Deno.env.get(\"INTEGRATION_SECRET_KEY\") || \"\";\n  if (!secret) throw new Error(\"INTEGRATION_SECRET_KEY مش مضبوط على الخادم — اضبطه بـ supabase secrets set قبل حفظ اتصال Odoo\");\n  const raw = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(secret));\n  return crypto.subtle.importKey(\"raw\", raw, \"AES-GCM\", false, [\"encrypt\", \"decrypt\"]);\n}\nfunction b64(bytes: Uint8Array): string {\n  let s = \"\";\n  bytes.forEach((b) => { s += String.fromCharCode(b); });\n  return btoa(s);\n}\nfunction unb64(s: string): Uint8Array {\n  const bin = atob(s);\n  const out = new Uint8Array(bin.length);\n  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);\n  return out;\n}\nasync function encryptSecret(plain: string): Promise<string> {\n  const key = await aesKey();\n  const iv = crypto.getRandomValues(new Uint8Array(12));\n  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: \"AES-GCM\", iv }, key, new TextEncoder().encode(plain)));\n  return b64(iv) + \".\" + b64(ct);\n}\nasync function decryptSecret(enc: string): Promise<string> {\n  const key = await aesKey();\n  const [ivB, ctB] = enc.split(\".\");\n  const pt = await crypto.subtle.decrypt({ name: \"AES-GCM\", iv: unb64(ivB) }, key, unb64(ctB));\n  return new TextDecoder().decode(pt);\n}\n\ninterface ApiKey {\n  id: number; company_id: number; name: string;\n  scope_read: number; scope_write: number; scope_money: number; active: number;\n}\n\nasync function logRequest(key: ApiKey | null, method: string, endpoint: string, status: number, detail = \"\") {\n  if (!key) return;\n  try {\n    await sb(\"integration_log\", {\n      method: \"POST\",\n      body: JSON.stringify([{\n        company_id: key.company_id, api_key_id: key.id, actor: key.name,\n        method, endpoint, status, detail: detail.slice(0, 200), created_at: Date.now(),\n      }]),\n    });\n  } catch { /* السجل مبيوقفش الطلب */ }\n}\n\nfunction stripMoney(rows: any[], fields: string[]): any[] {\n  return rows.map((r) => {\n    const out = { ...r };\n    fields.forEach((f) => delete out[f]);\n    return out;\n  });\n}\n\nasync function odooRpc(conn: any, secret: string, service: string, method: string, args: any[]): Promise<any> {\n  const res = await fetch(String(conn.url).replace(/\\/$/, \"\") + \"/jsonrpc\", {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({\n      jsonrpc: \"2.0\", method: \"call\",\n      params: { service, method, args },\n      id: Math.floor(Math.random() * 1e9),\n    }),\n  });\n  const j = await res.json().catch(() => null);\n  if (!j || j.error) {\n    const msg = j?.error?.data?.message || j?.error?.message || (\"Odoo HTTP \" + res.status);\n    throw new Error(\"Odoo: \" + msg);\n  }\n  return j.result;\n}\n\nasync function odooSession(conn: any): Promise<{ uid: number; secret: string }> {\n  if (!conn || !conn.url || !conn.db || !conn.username || !conn.secret_enc) {\n    throw new Error(\"بيانات اتصال Odoo لسه محفوظةش — احفظها من شاشة الربط الأول\");\n  }\n  const secret = await decryptSecret(conn.secret_enc);\n  const uid = await odooRpc(conn, secret, \"common\", \"authenticate\", [conn.db, conn.username, secret, {}]);\n  if (!uid) throw new Error(\"Odoo رفض تسجيل الدخول — راجع اسم المستخدم وكلمة السر/API Key وقاعدة البيانات\");\n  return { uid, secret };\n}\n\nasync function odooKw(conn: any, uid: number, secret: string, model: string, method: string, args: any[], kwargs: any = {}): Promise<any> {\n  return odooRpc(conn, secret, \"object\", \"execute_kw\", [conn.db, uid, secret, model, method, args, kwargs]);\n}\n\nDeno.serve(async (req: Request) => {\n  if (req.method === \"OPTIONS\") return new Response(\"ok\", { headers: corsHeaders });\n  const url = new URL(req.url);\n  const path = url.pathname.replace(/^.*\\/integration-api/, \"\") || \"/\";\n  const method = req.method.toUpperCase();\n\n  /* مصادقة المفتاح */\n  const auth = req.headers.get(\"authorization\") || \"\";\n  const plain = auth.replace(/^Bearer\\s+/i, \"\").trim();\n  if (!plain || !plain.startsWith(\"inv_live_\")) return json({ error: \"مفتاح ربط مفقود أو غير صالح\" }, 401);\n  let key: ApiKey | null = null;\n  try {\n    const hash = await sha256Hex(plain);\n    const rows = await sb(\"api_keys?select=*&key_hash=eq.\" + encodeURIComponent(hash) + \"&limit=1\");\n    key = rows && rows[0] ? rows[0] : null;\n  } catch (e: any) {\n    return json({ error: \"تعذّر التحقق من المفتاح: \" + e.message }, 500);\n  }\n  if (!key || Number(key.active) !== 1) return json({ error: \"مفتاح ربط غير صالح أو ملغي\" }, 401);\n  const cid = key.company_id;\n  const canRead = Number(key.scope_read) === 1;\n  const canWrite = Number(key.scope_write) === 1;\n  const canMoney = Number(key.scope_money) === 1;\n\n  /* حد المعدل الأساسي: ١٢٠ طلب/دقيقة لكل مفتاح */\n  try {\n    const since = Date.now() - 60000;\n    const recent = await sb(\"integration_log?select=id&api_key_id=eq.\" + key.id + \"&created_at=gte.\" + since + \"&limit=121\");\n    if (Array.isArray(recent) && recent.length >= 120) {\n      await logRequest(key, method, path, 429, \"rate limit\");\n      return json({ error: \"تجاوزت حد الطلبات (١٢٠/دقيقة) — استنى دقيقة وجرّب تاني\" }, 429);\n    }\n  } catch { /* لو السجل مش متاح منوقفش الشغل */ }\n\n  const done = async (body: unknown, status = 200, detail = \"\") => {\n    await logRequest(key, method, path, status, detail);\n    try {\n      await sb(\"api_keys?id=eq.\" + key!.id, { method: \"PATCH\", body: JSON.stringify({ last_used_at: Date.now() }) });\n    } catch { /* تجاهل */ }\n    return json(body, status);\n  };\n\n  try {\n    /* ---------- قراءة ---------- */\n    if (method === \"GET\") {\n      if (!canRead) return done({ error: \"المفتاح ده مالوش صلاحية قراءة\" }, 403);\n      if (path === \"/items\" || path === \"/stock\") {\n        let rows = await sb(\"items?select=id,warehouse_id,name,sku,unit,book_qty,counted_qty,price,barcode,category,zone&company_id=eq.\" + cid + \"&order=id.asc&limit=5000\");\n        if (!canMoney) rows = stripMoney(rows, [\"price\"]);\n        return done({ items: rows, count: rows.length });\n      }\n      if (path === \"/warehouses\") {\n        const rows = await sb(\"warehouses?select=id,name,location,status,planned_date&company_id=eq.\" + cid + \"&order=id.asc\");\n        return done({ warehouses: rows, count: rows.length });\n      }\n      if (path === \"/count-results\") {\n        let rows = await sb(\"items?select=id,warehouse_id,name,sku,unit,book_qty,counted_qty,price&company_id=eq.\" + cid + \"&counted_qty=not.is.null&order=id.asc&limit=5000\");\n        rows = rows.map((r: any) => ({ ...r, variance: Number(r.counted_qty) - Number(r.book_qty) }));\n        if (!canMoney) rows = stripMoney(rows, [\"price\"]);\n        return done({ results: rows, count: rows.length });\n      }\n      if (path === \"/count-summary\") {\n        const items = await sb(\"items?select=warehouse_id,book_qty,counted_qty,price&company_id=eq.\" + cid + \"&limit=10000\");\n        const whs = await sb(\"warehouses?select=id,name,status&company_id=eq.\" + cid);\n        const summary = whs.map((w: any) => {\n          const mine = items.filter((i: any) => i.warehouse_id === w.id);\n          const counted = mine.filter((i: any) => i.counted_qty != null);\n          const out: any = {\n            warehouse_id: w.id, warehouse: w.name, status: w.status,\n            total_items: mine.length, counted_items: counted.length,\n            variance_qty: counted.reduce((s: number, i: any) => s + (Number(i.counted_qty) - Number(i.book_qty)), 0),\n          };\n          if (canMoney) {\n            out.book_value = mine.reduce((s: number, i: any) => s + Number(i.book_qty) * Number(i.price || 0), 0);\n            out.counted_value = counted.reduce((s: number, i: any) => s + Number(i.counted_qty) * Number(i.price || 0), 0);\n          }\n          return out;\n        });\n        return done({ summary });\n      }\n      if (path === \"/invoices\") {\n        let rows: any[] = [];\n        try {\n          rows = await sb(\"shop_documents?select=id,kind,number,party_id,warehouse_id,payment_type,total,created_by,created_at&company_id=eq.\" + cid + \"&order=id.desc&limit=1000\");\n        } catch { rows = []; }\n        if (!canMoney) rows = stripMoney(rows, [\"total\"]);\n        return done({ invoices: rows, count: rows.length });\n      }\n      if (path === \"/parties\") {\n        let rows: any[] = [];\n        try {\n          rows = await sb(\"shop_parties?select=id,kind,name,phone&company_id=eq.\" + cid + \"&order=id.asc&limit=2000\");\n        } catch { rows = []; }\n        return done({ parties: rows, count: rows.length });\n      }\n      return done({ error: \"مسار غير معروف: \" + path }, 404);\n    }\n\n    /* ---------- كتابة ---------- */\n    if (method === \"POST\") {\n      if (!canWrite) return done({ error: \"المفتاح ده مالوش صلاحية كتابة\" }, 403);\n      const body = await req.json().catch(() => ({}));\n\n      if (path === \"/items\" || path === \"/opening-balances\") {\n        const list = path === \"/items\" ? (body.items || []) : (body.balances || []);\n        if (!Array.isArray(list) || !list.length) return done({ error: \"مفيش صفوف في الطلب\" }, 400);\n        const whs = await sb(\"warehouses?select=id,name&company_id=eq.\" + cid);\n        const existing = await sb(\"items?select=id,warehouse_id,sku,name&company_id=eq.\" + cid + \"&limit=10000\");\n        let created = 0, updated = 0, skipped = 0;\n        for (const p of list.slice(0, 1000)) {\n          const sku = String(p.sku || \"\").trim();\n          const wh = whs.find((w: any) => w.name === p.warehouse) || whs[0];\n          if (!wh || (!sku && !p.name)) { skipped++; continue; }\n          const ex = existing.find((i: any) => i.warehouse_id === wh.id && ((sku && String(i.sku || \"\") === sku) || (!sku && i.name === p.name)));\n          const qty = p.book_qty != null ? Number(p.book_qty) : (p.qty != null ? Number(p.qty) : null);\n          if (ex) {\n            const patch: any = {};\n            if (path === \"/items\" && p.name) patch.name = String(p.name);\n            if (path === \"/items\" && p.unit) patch.unit = String(p.unit);\n            if (qty != null && isFinite(qty)) patch.book_qty = qty;\n            if (path === \"/items\" && canMoney && p.price != null) patch.price = Number(p.price) || 0;\n            if (path === \"/items\" && p.barcode) patch.barcode = String(p.barcode);\n            if (path === \"/items\" && p.category) patch.category = String(p.category);\n            if (Object.keys(patch).length) await sb(\"items?id=eq.\" + ex.id + \"&company_id=eq.\" + cid, { method: \"PATCH\", body: JSON.stringify(patch) });\n            updated++;\n          } else if (path === \"/items\") {\n            await sb(\"items\", {\n              method: \"POST\",\n              body: JSON.stringify([{\n                company_id: cid, warehouse_id: wh.id, name: String(p.name || sku), sku,\n                unit: String(p.unit || \"قطعة\"), book_qty: qty != null && isFinite(qty) ? qty : 0,\n                price: canMoney && p.price != null ? Number(p.price) || 0 : 0,\n                barcode: String(p.barcode || \"\"), category: String(p.category || \"\"),\n              }]),\n            });\n            created++;\n          } else skipped++;\n        }\n        return done({ created, updated, skipped }, 200, created + \" created, \" + updated + \" updated\");\n      }\n\n      /* ---------- Odoo ---------- */\n      if (path.startsWith(\"/odoo/\")) {\n        if (path === \"/odoo/save-connection\") {\n          const urlIn = String(body.url || \"\").trim().replace(/\\/$/, \"\");\n          const dbIn = String(body.db || \"\").trim();\n          const userIn = String(body.username || \"\").trim();\n          if (!/^https?:\\/\\//.test(urlIn) || !dbIn || !userIn) return done({ error: \"رابط Odoo وقاعدة البيانات واسم المستخدم مطلوبين\" }, 400);\n          const prev = await sb(\"odoo_connections?select=*&company_id=eq.\" + cid + \"&limit=1\");\n          let secretEnc = prev && prev[0] ? prev[0].secret_enc : \"\";\n          if (body.secret) secretEnc = await encryptSecret(String(body.secret));\n          if (!secretEnc) return done({ error: \"سر Odoo (كلمة السر أو API Key) مطلوب أول مرة\" }, 400);\n          const row = {\n            company_id: cid, url: urlIn, db: dbIn, username: userIn, secret_enc: secretEnc,\n            updated_at: Date.now(),\n          };\n          if (prev && prev[0]) await sb(\"odoo_connections?id=eq.\" + prev[0].id, { method: \"PATCH\", body: JSON.stringify(row) });\n          else await sb(\"odoo_connections\", { method: \"POST\", body: JSON.stringify([{ ...row, created_at: Date.now() }]) });\n          return done({ ok: true }, 200, \"odoo connection saved\");\n        }\n        const conns = await sb(\"odoo_connections?select=*&company_id=eq.\" + cid + \"&limit=1\");\n        const conn = conns && conns[0] ? conns[0] : null;\n        const { uid, secret } = await odooSession(conn);\n\n        if (path === \"/odoo/test\") {\n          const version = await odooRpc(conn, secret, \"common\", \"version\", []).catch(() => null);\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_test_at: Date.now() }) });\n          return done({ ok: true, user: conn.username, uid, version: version?.server_version || \"\" }, 200, \"odoo test ok\");\n        }\n        if (path === \"/odoo/pull\") {\n          const products = await odooKw(conn, uid, secret, \"product.product\", \"search_read\",\n            [[[\"active\", \"=\", true]]],\n            { fields: [\"default_code\", \"name\", \"barcode\", \"list_price\", \"standard_price\", \"uom_id\", \"categ_id\", \"qty_available\"], limit: 2000 });\n          const items = (products || []).map((p: any) => ({\n            sku: p.default_code || \"\", name: p.name || \"\", barcode: p.barcode || \"\",\n            price: canMoney ? Number(p.list_price || 0) : null,\n            cost: canMoney ? Number(p.standard_price || 0) : null,\n            unit: Array.isArray(p.uom_id) ? p.uom_id[1] : \"\",\n            category: Array.isArray(p.categ_id) ? p.categ_id[1] : \"\",\n            qty: Number(p.qty_available || 0),\n          }));\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_sync_at: Date.now() }) });\n          return done({ items, count: items.length }, 200, \"odoo pull \" + items.length);\n        }\n        if (path === \"/odoo/push-count\") {\n          const list = Array.isArray(body.items) ? body.items : [];\n          if (!list.length) return done({ error: \"مفيش أصناف معدودة للدفع\" }, 400);\n          let applied = 0;\n          const skipped: string[] = [];\n          for (const p of list.slice(0, 500)) {\n            const sku = String(p.sku || \"\").trim();\n            if (!sku) { skipped.push(\"(no sku)\"); continue; }\n            const prods = await odooKw(conn, uid, secret, \"product.product\", \"search_read\",\n              [[[\"default_code\", \"=\", sku]]], { fields: [\"id\", \"name\"], limit: 1 });\n            if (!prods || !prods.length) { skipped.push(sku); continue; }\n            const productId = prods[0].id;\n            let quants = await odooKw(conn, uid, secret, \"stock.quant\", \"search_read\",\n              [[[\"product_id\", \"=\", productId], [\"location_id.usage\", \"=\", \"internal\"]]],\n              { fields: [\"id\", \"location_id\", \"quantity\"], limit: 1 });\n            let quantId: number;\n            if (quants && quants.length) quantId = quants[0].id;\n            else {\n              const locs = await odooKw(conn, uid, secret, \"stock.location\", \"search_read\",\n                [[[\"usage\", \"=\", \"internal\"]]], { fields: [\"id\"], limit: 1 });\n              if (!locs || !locs.length) { skipped.push(sku); continue; }\n              quantId = await odooKw(conn, uid, secret, \"stock.quant\", \"create\",\n                [{ product_id: productId, location_id: locs[0].id, inventory_quantity: Number(p.qty) || 0 }]);\n            }\n            await odooKw(conn, uid, secret, \"stock.quant\", \"write\", [[quantId], { inventory_quantity: Number(p.qty) || 0 }]);\n            await odooKw(conn, uid, secret, \"stock.quant\", \"action_apply_inventory\", [[quantId]]);\n            applied++;\n          }\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_sync_at: Date.now() }) });\n          return done({ applied, skipped }, 200, \"odoo push \" + applied + \" applied, \" + skipped.length + \" skipped\");\n        }\n        return done({ error: \"مسار Odoo غير معروف: \" + path }, 404);\n      }\n      return done({ error: \"مسار غير معروف: \" + path }, 404);\n    }\n    return done({ error: \"طريقة غير مدعومة\" }, 405);\n  } catch (e: any) {\n    await logRequest(key, method, path, 500, e.message);\n    return json({ error: e.message || \"خطأ غير متوقع في خدمة الربط\" }, 500);\n  }\n});\n";
+var INTEGRATION_API_FUNCTION_TS = "// ============================================================================\n// Inventory — بوابة الربط مع البرامج الأخرى (Supabase Edge Function)\n// Odoo / SAP / Oracle / Dirac\n// ----------------------------------------------------------------------------\n// الإعداد (مرة واحدة من صاحب التطبيق):\n//   1) شغّل supabase-migration-integrations.sql في SQL Editor\n//   2) supabase functions deploy integration-api --no-verify-jwt\n//      (التحقق هنا بمفتاح الربط نفسه، مش بجلسة مستخدم Supabase)\n//   3) supabase secrets set INTEGRATION_SECRET_KEY=<مفتاح عشوائي طويل>\n//      (بيشفر سر Odoo AES-GCM قبل تخزينه — من غيره حفظ اتصال Odoo بيترفض)\n//\n// المصادقة: Authorization: Bearer inv_live_... — المفتاح بيتهش SHA-256\n// وبيتقارن بالهاش المتخزن، وبيحدد الشركة والصلاحيات (قراءة/كتابة/قيم\n// مالية) بصرامة: مفيش طلب بيعدي حدود شركته، والقيم المالية مبتطلعش إلا\n// بصلاحية money. حد أساسي ١٢٠ طلب/دقيقة لكل مفتاح، وكل طلب بيتسجل في\n// integration_log.\n//\n// القراءة (scope_read):  GET /items /warehouses /stock /count-results\n//                        /count-summary /invoices /parties\n// الكتابة (scope_write): POST /items            { items: [{sku,name,unit,\n//                          book_qty,price,cost,barcode,category,warehouse}] }\n//                        POST /opening-balances { balances: [{sku,book_qty,\n//                          warehouse}] }\n// Odoo (scope_write):    POST /odoo/save-connection {url,db,username,secret}\n//                        POST /odoo/test | /odoo/pull | /odoo/push-count\n//                        { items: [{sku,qty}] } — تسوية مخزون حقيقية في\n//                        Odoo (stock.quant inventory_quantity +\n//                        action_apply_inventory). محتاج مستخدم Odoo\n//                        بصلاحيات مخزون.\n// ============================================================================\n\n// deno-lint-ignore-file no-explicit-any\ndeclare const Deno: any;\n\nconst corsHeaders = {\n  \"Access-Control-Allow-Origin\": \"*\",\n  \"Access-Control-Allow-Headers\": \"authorization, x-client-info, apikey, content-type\",\n  \"Access-Control-Allow-Methods\": \"GET, POST, OPTIONS\",\n};\n\nfunction json(body: unknown, status = 200): Response {\n  return new Response(JSON.stringify(body), {\n    status,\n    headers: { ...corsHeaders, \"Content-Type\": \"application/json; charset=utf-8\" },\n  });\n}\n\nconst SB_URL = (Deno.env.get(\"SUPABASE_URL\") || \"\").replace(/\\/$/, \"\");\nconst SERVICE_KEY = Deno.env.get(\"SUPABASE_SERVICE_ROLE_KEY\") || \"\";\n\nasync function sb(path: string, init: RequestInit = {}): Promise<any> {\n  const res = await fetch(SB_URL + \"/rest/v1/\" + path, {\n    ...init,\n    headers: {\n      apikey: SERVICE_KEY,\n      Authorization: \"Bearer \" + SERVICE_KEY,\n      \"Content-Type\": \"application/json\",\n      Prefer: \"return=representation\",\n      ...(init.headers || {}),\n    },\n  });\n  const text = await res.text();\n  let data: any = null;\n  try { data = text ? JSON.parse(text) : null; } catch { data = text; }\n  if (!res.ok) throw new Error(\"db \" + res.status + \": \" + String(text).slice(0, 200));\n  return data;\n}\n\nasync function sha256Hex(text: string): Promise<string> {\n  const buf = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(text));\n  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n}\n\n/* تشفير سر Odoo AES-GCM بمفتاح INTEGRATION_SECRET_KEY */\nasync function aesKey(): Promise<CryptoKey> {\n  const secret = Deno.env.get(\"INTEGRATION_SECRET_KEY\") || \"\";\n  if (!secret) throw new Error(\"INTEGRATION_SECRET_KEY مش مضبوط على الخادم — اضبطه بـ supabase secrets set قبل حفظ اتصال Odoo\");\n  const raw = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(secret));\n  return crypto.subtle.importKey(\"raw\", raw, \"AES-GCM\", false, [\"encrypt\", \"decrypt\"]);\n}\nfunction b64(bytes: Uint8Array): string {\n  let s = \"\";\n  bytes.forEach((b) => { s += String.fromCharCode(b); });\n  return btoa(s);\n}\nfunction unb64(s: string): Uint8Array {\n  const bin = atob(s);\n  const out = new Uint8Array(bin.length);\n  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);\n  return out;\n}\nasync function encryptSecret(plain: string): Promise<string> {\n  const key = await aesKey();\n  const iv = crypto.getRandomValues(new Uint8Array(12));\n  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: \"AES-GCM\", iv }, key, new TextEncoder().encode(plain)));\n  return b64(iv) + \".\" + b64(ct);\n}\nasync function decryptSecret(enc: string): Promise<string> {\n  const key = await aesKey();\n  const [ivB, ctB] = enc.split(\".\");\n  const pt = await crypto.subtle.decrypt({ name: \"AES-GCM\", iv: unb64(ivB) }, key, unb64(ctB));\n  return new TextDecoder().decode(pt);\n}\n\ninterface ApiKey {\n  id: number; company_id: number; name: string;\n  scope_read: number; scope_write: number; scope_money: number; active: number;\n}\n\nasync function logRequest(key: ApiKey | null, method: string, endpoint: string, status: number, detail = \"\") {\n  if (!key) return;\n  try {\n    await sb(\"integration_log\", {\n      method: \"POST\",\n      body: JSON.stringify([{\n        company_id: key.company_id, api_key_id: key.id, actor: key.name,\n        method, endpoint, status, detail: detail.slice(0, 200), created_at: Date.now(),\n      }]),\n    });\n  } catch { /* السجل مبيوقفش الطلب */ }\n}\n\nfunction stripMoney(rows: any[], fields: string[]): any[] {\n  return rows.map((r) => {\n    const out = { ...r };\n    fields.forEach((f) => delete out[f]);\n    return out;\n  });\n}\n\nasync function odooRpc(conn: any, secret: string, service: string, method: string, args: any[]): Promise<any> {\n  const res = await fetch(String(conn.url).replace(/\\/$/, \"\") + \"/jsonrpc\", {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({\n      jsonrpc: \"2.0\", method: \"call\",\n      params: { service, method, args },\n      id: Math.floor(Math.random() * 1e9),\n    }),\n  });\n  const j = await res.json().catch(() => null);\n  if (!j || j.error) {\n    const msg = j?.error?.data?.message || j?.error?.message || (\"Odoo HTTP \" + res.status);\n    throw new Error(\"Odoo: \" + msg);\n  }\n  return j.result;\n}\n\nasync function odooSession(conn: any): Promise<{ uid: number; secret: string }> {\n  if (!conn || !conn.url || !conn.db || !conn.username || !conn.secret_enc) {\n    throw new Error(\"بيانات اتصال Odoo لسه محفوظةش — احفظها من شاشة الربط الأول\");\n  }\n  const secret = await decryptSecret(conn.secret_enc);\n  const uid = await odooRpc(conn, secret, \"common\", \"authenticate\", [conn.db, conn.username, secret, {}]);\n  if (!uid) throw new Error(\"Odoo رفض تسجيل الدخول — راجع اسم المستخدم وكلمة السر/API Key وقاعدة البيانات\");\n  return { uid, secret };\n}\n\nasync function odooKw(conn: any, uid: number, secret: string, model: string, method: string, args: any[], kwargs: any = {}): Promise<any> {\n  return odooRpc(conn, secret, \"object\", \"execute_kw\", [conn.db, uid, secret, model, method, args, kwargs]);\n}\n\nDeno.serve(async (req: Request) => {\n  if (req.method === \"OPTIONS\") return new Response(\"ok\", { headers: corsHeaders });\n  const url = new URL(req.url);\n  const path = url.pathname.replace(/^.*\\/integration-api/, \"\") || \"/\";\n  const method = req.method.toUpperCase();\n\n  /* مصادقة المفتاح */\n  const auth = req.headers.get(\"authorization\") || \"\";\n  const plain = auth.replace(/^Bearer\\s+/i, \"\").trim();\n  if (!plain || !plain.startsWith(\"inv_live_\")) return json({ error: \"مفتاح ربط مفقود أو غير صالح\" }, 401);\n  let key: ApiKey | null = null;\n  try {\n    const hash = await sha256Hex(plain);\n    const rows = await sb(\"api_keys?select=*&key_hash=eq.\" + encodeURIComponent(hash) + \"&limit=1\");\n    key = rows && rows[0] ? rows[0] : null;\n  } catch (e: any) {\n    return json({ error: \"تعذّر التحقق من المفتاح: \" + e.message }, 500);\n  }\n  if (!key || Number(key.active) !== 1) return json({ error: \"مفتاح ربط غير صالح أو ملغي\" }, 401);\n  const cid = key.company_id;\n\n  /* قفل الباقات من السيرفر: الربط ميزة باقة أعمال (أو حسب خريطة المزايا) — لو\n     باق�� الشركة أقل، البوابة نفسها بترفض أي طلب مهما كان المفتاح سليمًا. الدالة\n     company_feature_open من ترحيل قفل الباقات؛ ولو الترحيل لسه متشغّلش (الدالة\n     مش موجودة) البوابة بتكمل زي ما هي عشان متكسرش ربط شغال قبل الترحيل. */\n  try {\n    const feat = await sb(\"rpc/company_feature_open\", { method: \"POST\", body: JSON.stringify({ p_company_id: cid, p_feature: \"integrations\" }) });\n    if (feat === false) {\n      await logRequest(key, method, path, 403, \"plan locked\");\n      return json({ error: \"🔒 الربط مع البرامج الأخرى مش متاح في باقة الشركة الحالية — دي من مزايا باقة الأعمال. رقّي الباقة من صاحب التطبيق وهتتفتح البوابة فورًا.\" }, 403);\n    }\n  } catch { /* ترحيل قفل الباقات لسه متشغّلش — البوابة بتكمل من غير قفل */ }\n  const canRead = Number(key.scope_read) === 1;\n  const canWrite = Number(key.scope_write) === 1;\n  const canMoney = Number(key.scope_money) === 1;\n\n  /* حد المعدل الأساسي: ١٢٠ طلب/دقيقة لكل مفتاح */\n  try {\n    const since = Date.now() - 60000;\n    const recent = await sb(\"integration_log?select=id&api_key_id=eq.\" + key.id + \"&created_at=gte.\" + since + \"&limit=121\");\n    if (Array.isArray(recent) && recent.length >= 120) {\n      await logRequest(key, method, path, 429, \"rate limit\");\n      return json({ error: \"تجاوزت حد الطلبات (١٢٠/دقيقة) — استنى دقيقة وجرّب تاني\" }, 429);\n    }\n  } catch { /* لو السجل مش متاح منوقفش الشغل */ }\n\n  const done = async (body: unknown, status = 200, detail = \"\") => {\n    await logRequest(key, method, path, status, detail);\n    try {\n      await sb(\"api_keys?id=eq.\" + key!.id, { method: \"PATCH\", body: JSON.stringify({ last_used_at: Date.now() }) });\n    } catch { /* تجاهل */ }\n    return json(body, status);\n  };\n\n  try {\n    /* ---------- قراءة ---------- */\n    if (method === \"GET\") {\n      if (!canRead) return done({ error: \"المفتاح ده مالوش صلاحية قراءة\" }, 403);\n      if (path === \"/items\" || path === \"/stock\") {\n        let rows = await sb(\"items?select=id,warehouse_id,name,sku,unit,book_qty,counted_qty,price,barcode,category,zone&company_id=eq.\" + cid + \"&order=id.asc&limit=5000\");\n        if (!canMoney) rows = stripMoney(rows, [\"price\"]);\n        return done({ items: rows, count: rows.length });\n      }\n      if (path === \"/warehouses\") {\n        const rows = await sb(\"warehouses?select=id,name,location,status,planned_date&company_id=eq.\" + cid + \"&order=id.asc\");\n        return done({ warehouses: rows, count: rows.length });\n      }\n      if (path === \"/count-results\") {\n        let rows = await sb(\"items?select=id,warehouse_id,name,sku,unit,book_qty,counted_qty,price&company_id=eq.\" + cid + \"&counted_qty=not.is.null&order=id.asc&limit=5000\");\n        rows = rows.map((r: any) => ({ ...r, variance: Number(r.counted_qty) - Number(r.book_qty) }));\n        if (!canMoney) rows = stripMoney(rows, [\"price\"]);\n        return done({ results: rows, count: rows.length });\n      }\n      if (path === \"/count-summary\") {\n        const items = await sb(\"items?select=warehouse_id,book_qty,counted_qty,price&company_id=eq.\" + cid + \"&limit=10000\");\n        const whs = await sb(\"warehouses?select=id,name,status&company_id=eq.\" + cid);\n        const summary = whs.map((w: any) => {\n          const mine = items.filter((i: any) => i.warehouse_id === w.id);\n          const counted = mine.filter((i: any) => i.counted_qty != null);\n          const out: any = {\n            warehouse_id: w.id, warehouse: w.name, status: w.status,\n            total_items: mine.length, counted_items: counted.length,\n            variance_qty: counted.reduce((s: number, i: any) => s + (Number(i.counted_qty) - Number(i.book_qty)), 0),\n          };\n          if (canMoney) {\n            out.book_value = mine.reduce((s: number, i: any) => s + Number(i.book_qty) * Number(i.price || 0), 0);\n            out.counted_value = counted.reduce((s: number, i: any) => s + Number(i.counted_qty) * Number(i.price || 0), 0);\n          }\n          return out;\n        });\n        return done({ summary });\n      }\n      if (path === \"/invoices\") {\n        let rows: any[] = [];\n        try {\n          rows = await sb(\"shop_documents?select=id,kind,number,party_id,warehouse_id,payment_type,total,created_by,created_at&company_id=eq.\" + cid + \"&order=id.desc&limit=1000\");\n        } catch { rows = []; }\n        if (!canMoney) rows = stripMoney(rows, [\"total\"]);\n        return done({ invoices: rows, count: rows.length });\n      }\n      if (path === \"/parties\") {\n        let rows: any[] = [];\n        try {\n          rows = await sb(\"shop_parties?select=id,kind,name,phone&company_id=eq.\" + cid + \"&order=id.asc&limit=2000\");\n        } catch { rows = []; }\n        return done({ parties: rows, count: rows.length });\n      }\n      return done({ error: \"مسار غير معروف: \" + path }, 404);\n    }\n\n    /* ---------- كتابة ---------- */\n    if (method === \"POST\") {\n      if (!canWrite) return done({ error: \"المفتاح ده مالوش صلاحية كتابة\" }, 403);\n      const body = await req.json().catch(() => ({}));\n\n      if (path === \"/items\" || path === \"/opening-balances\") {\n        const list = path === \"/items\" ? (body.items || []) : (body.balances || []);\n        if (!Array.isArray(list) || !list.length) return done({ error: \"مفيش صفوف في الطلب\" }, 400);\n        const whs = await sb(\"warehouses?select=id,name&company_id=eq.\" + cid);\n        const existing = await sb(\"items?select=id,warehouse_id,sku,name&company_id=eq.\" + cid + \"&limit=10000\");\n        let created = 0, updated = 0, skipped = 0;\n        for (const p of list.slice(0, 1000)) {\n          const sku = String(p.sku || \"\").trim();\n          const wh = whs.find((w: any) => w.name === p.warehouse) || whs[0];\n          if (!wh || (!sku && !p.name)) { skipped++; continue; }\n          const ex = existing.find((i: any) => i.warehouse_id === wh.id && ((sku && String(i.sku || \"\") === sku) || (!sku && i.name === p.name)));\n          const qty = p.book_qty != null ? Number(p.book_qty) : (p.qty != null ? Number(p.qty) : null);\n          if (ex) {\n            const patch: any = {};\n            if (path === \"/items\" && p.name) patch.name = String(p.name);\n            if (path === \"/items\" && p.unit) patch.unit = String(p.unit);\n            if (qty != null && isFinite(qty)) patch.book_qty = qty;\n            if (path === \"/items\" && canMoney && p.price != null) patch.price = Number(p.price) || 0;\n            if (path === \"/items\" && p.barcode) patch.barcode = String(p.barcode);\n            if (path === \"/items\" && p.category) patch.category = String(p.category);\n            if (Object.keys(patch).length) await sb(\"items?id=eq.\" + ex.id + \"&company_id=eq.\" + cid, { method: \"PATCH\", body: JSON.stringify(patch) });\n            updated++;\n          } else if (path === \"/items\") {\n            await sb(\"items\", {\n              method: \"POST\",\n              body: JSON.stringify([{\n                company_id: cid, warehouse_id: wh.id, name: String(p.name || sku), sku,\n                unit: String(p.unit || \"قطعة\"), book_qty: qty != null && isFinite(qty) ? qty : 0,\n                price: canMoney && p.price != null ? Number(p.price) || 0 : 0,\n                barcode: String(p.barcode || \"\"), category: String(p.category || \"\"),\n              }]),\n            });\n            created++;\n          } else skipped++;\n        }\n        return done({ created, updated, skipped }, 200, created + \" created, \" + updated + \" updated\");\n      }\n\n      /* ---------- Odoo ---------- */\n      if (path.startsWith(\"/odoo/\")) {\n        if (path === \"/odoo/save-connection\") {\n          const urlIn = String(body.url || \"\").trim().replace(/\\/$/, \"\");\n          const dbIn = String(body.db || \"\").trim();\n          const userIn = String(body.username || \"\").trim();\n          if (!/^https?:\\/\\//.test(urlIn) || !dbIn || !userIn) return done({ error: \"رابط Odoo وقاعدة البيانات واسم المستخدم مطلوبين\" }, 400);\n          const prev = await sb(\"odoo_connections?select=*&company_id=eq.\" + cid + \"&limit=1\");\n          let secretEnc = prev && prev[0] ? prev[0].secret_enc : \"\";\n          if (body.secret) secretEnc = await encryptSecret(String(body.secret));\n          if (!secretEnc) return done({ error: \"سر Odoo (كلمة السر أو API Key) مطلوب أول مرة\" }, 400);\n          const row = {\n            company_id: cid, url: urlIn, db: dbIn, username: userIn, secret_enc: secretEnc,\n            updated_at: Date.now(),\n          };\n          if (prev && prev[0]) await sb(\"odoo_connections?id=eq.\" + prev[0].id, { method: \"PATCH\", body: JSON.stringify(row) });\n          else await sb(\"odoo_connections\", { method: \"POST\", body: JSON.stringify([{ ...row, created_at: Date.now() }]) });\n          return done({ ok: true }, 200, \"odoo connection saved\");\n        }\n        const conns = await sb(\"odoo_connections?select=*&company_id=eq.\" + cid + \"&limit=1\");\n        const conn = conns && conns[0] ? conns[0] : null;\n        const { uid, secret } = await odooSession(conn);\n\n        if (path === \"/odoo/test\") {\n          const version = await odooRpc(conn, secret, \"common\", \"version\", []).catch(() => null);\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_test_at: Date.now() }) });\n          return done({ ok: true, user: conn.username, uid, version: version?.server_version || \"\" }, 200, \"odoo test ok\");\n        }\n        if (path === \"/odoo/pull\") {\n          const products = await odooKw(conn, uid, secret, \"product.product\", \"search_read\",\n            [[[\"active\", \"=\", true]]],\n            { fields: [\"default_code\", \"name\", \"barcode\", \"list_price\", \"standard_price\", \"uom_id\", \"categ_id\", \"qty_available\"], limit: 2000 });\n          const items = (products || []).map((p: any) => ({\n            sku: p.default_code || \"\", name: p.name || \"\", barcode: p.barcode || \"\",\n            price: canMoney ? Number(p.list_price || 0) : null,\n            cost: canMoney ? Number(p.standard_price || 0) : null,\n            unit: Array.isArray(p.uom_id) ? p.uom_id[1] : \"\",\n            category: Array.isArray(p.categ_id) ? p.categ_id[1] : \"\",\n            qty: Number(p.qty_available || 0),\n          }));\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_sync_at: Date.now() }) });\n          return done({ items, count: items.length }, 200, \"odoo pull \" + items.length);\n        }\n        if (path === \"/odoo/push-count\") {\n          const list = Array.isArray(body.items) ? body.items : [];\n          if (!list.length) return done({ error: \"مفيش أصناف معدودة للدفع\" }, 400);\n          let applied = 0;\n          const skipped: string[] = [];\n          for (const p of list.slice(0, 500)) {\n            const sku = String(p.sku || \"\").trim();\n            if (!sku) { skipped.push(\"(no sku)\"); continue; }\n            const prods = await odooKw(conn, uid, secret, \"product.product\", \"search_read\",\n              [[[\"default_code\", \"=\", sku]]], { fields: [\"id\", \"name\"], limit: 1 });\n            if (!prods || !prods.length) { skipped.push(sku); continue; }\n            const productId = prods[0].id;\n            let quants = await odooKw(conn, uid, secret, \"stock.quant\", \"search_read\",\n              [[[\"product_id\", \"=\", productId], [\"location_id.usage\", \"=\", \"internal\"]]],\n              { fields: [\"id\", \"location_id\", \"quantity\"], limit: 1 });\n            let quantId: number;\n            if (quants && quants.length) quantId = quants[0].id;\n            else {\n              const locs = await odooKw(conn, uid, secret, \"stock.location\", \"search_read\",\n                [[[\"usage\", \"=\", \"internal\"]]], { fields: [\"id\"], limit: 1 });\n              if (!locs || !locs.length) { skipped.push(sku); continue; }\n              quantId = await odooKw(conn, uid, secret, \"stock.quant\", \"create\",\n                [{ product_id: productId, location_id: locs[0].id, inventory_quantity: Number(p.qty) || 0 }]);\n            }\n            await odooKw(conn, uid, secret, \"stock.quant\", \"write\", [[quantId], { inventory_quantity: Number(p.qty) || 0 }]);\n            await odooKw(conn, uid, secret, \"stock.quant\", \"action_apply_inventory\", [[quantId]]);\n            applied++;\n          }\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_sync_at: Date.now() }) });\n          return done({ applied, skipped }, 200, \"odoo push \" + applied + \" applied, \" + skipped.length + \" skipped\");\n        }\n        return done({ error: \"مسار Odoo غير معروف: \" + path }, 404);\n      }\n      return done({ error: \"مسار غير معروف: \" + path }, 404);\n    }\n    return done({ error: \"طريقة غير مدعومة\" }, 405);\n  } catch (e: any) {\n    await logRequest(key, method, path, 500, e.message);\n    return json({ error: e.message || \"خطأ غير متوقع في خدمة الربط\" }, 500);\n  }\n});\n";
 async function ownerDownloadZip(){
   var msg = $("ow-zip-msg");
   function note(t){ if (msg) msg.textContent = t; }
@@ -25836,6 +26258,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-shop-plus.sql", data: enc.encode(SHOP_PLUS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-storage.sql", data: enc.encode(OWNER_STORAGE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-member-screens.sql", data: enc.encode(MEMBER_SCREENS_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-package-features.sql", data: enc.encode(PACKAGE_FEATURES_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-collection-accounts.sql", data: enc.encode(COLLECTION_ACCOUNTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-gold-treasury.sql", data: enc.encode(GOLD_TREASURY_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-push.sql", data: enc.encode(PUSH_MIGRATION_SQL) });
