@@ -8023,8 +8023,8 @@ function popAct(act){ runNotifAct(act); showPopups(); }
 var NOTIF_TONES_S = [["desc", "النغمة الحالية — نغمتان نازلتان"], ["asc", "نغمة صاعدة"], ["single", "نغمة مفردة"], ["double", "نغمة مزدوجة"], ["triple", "نغمة ثلاثية سريعة"]];
 function notifToneValidS(t){ for (var i = 0; i < NOTIF_TONES_S.length; i++) if (NOTIF_TONES_S[i][0] === t) return true; return false; }
 function soundPrefsS(){
-  try { var raw = localStorage.getItem("inv-sound-prefs"); if (raw) { var p = JSON.parse(raw); return { master: p.master !== false, login: p.login !== false, notify: p.notify !== false, intro: p.intro !== false, tone: notifToneValidS(p.tone) ? p.tone : "desc" }; } } catch(e){}
-  return { master: true, login: true, notify: true, intro: true, tone: "desc" };
+  try { var raw = localStorage.getItem("inv-sound-prefs"); if (raw) { var p = JSON.parse(raw); return { master: p.master !== false, login: p.login !== false, notify: p.notify !== false, intro: p.intro !== false, scan: p.scan !== false, tone: notifToneValidS(p.tone) ? p.tone : "desc" }; } } catch(e){}
+  return { master: true, login: true, notify: true, intro: true, scan: true, tone: "desc" };
 }
 function saveSoundPrefsS(p){ try { localStorage.setItem("inv-sound-prefs", JSON.stringify(p)); } catch(e){} }
 var lastGestureAtS = 0;
@@ -8054,6 +8054,17 @@ function playLoginChimeS(){
   var p = soundPrefsS(); if (!p.master || !p.login) return;
   var ctx = soundCtxS(); if (!ctx) return;
   try { var t0 = ctx.currentTime; [523.25, 659.25, 783.99].forEach(function(f, i){ toneAtS(ctx, f, t0 + i * 0.17, 0.55, 0.09, "triangle"); }); } catch(e){}
+}
+
+/* صوت نجاح مسح الكاميرا: بيبة سكانر كلاسيكية واحدة قصيرة وحادة (2093 هرتز، ~0.11 ثانية)
+   بتتسمّع فور التقاط أي كود ناجح في كل أوضاع المسح (الغلاف/العدّ/المحل/الدهب/التوثيق/نموذج
+   الصنف)، ومعاها اهتزازة خفيفة اختيارية على الموبايل — وبتتكرر مع كل التقاطة في الوضع
+   المتتابع. بتحترم المفتاح الرئيسي ومفتاح «صوت المسح» المستقل في إعدادات الأصوات */
+function playScanBeepS(){
+  var p = soundPrefsS(); if (!p.master || !p.scan) return;
+  try { if (navigator.vibrate) navigator.vibrate(35); } catch(e){}
+  var ctx = soundCtxS(); if (!ctx) return;
+  try { toneAtS(ctx, 2093, ctx.currentTime, 0.11, 0.16, "square"); } catch(e){}
 }
 
 /* صوت الانترو «العدّ والمسح» (المعتمد): أربع بيبات مسح طالعة 1319/1568/2093/2637 هرتز
@@ -13518,7 +13529,7 @@ function openScanner(mode){
     scanTimer = setInterval(function(){
       if (!scanStream) return;
       detector.detect(video).then(function(codes){
-        if (codes && codes.length && codes[0].rawValue) { var v = codes[0].rawValue; stopScanner(); closeModal(); handleScanResult(v); }
+        if (codes && codes.length && codes[0].rawValue) { var v = codes[0].rawValue; playScanBeepS(); stopScanner(); closeModal(); handleScanResult(v); }
       }).catch(function(){});
     }, 300);
   }).catch(function(){
@@ -13948,7 +13959,8 @@ function soundSettingsHtmlS(){
     '<label class="switchrow"><input type="checkbox" class="big"' + (p.login ? " checked" : "") + (p.master ? "" : " disabled") + ' onchange="setSoundPrefS(\'login\', this.checked)" /> نغمة الدخول — نغمة هادية قصيرة بعد نجاح الدخول بالرقم السري (PIN)</label>' +
     '<label class="switchrow"><input type="checkbox" class="big"' + (p.notify ? " checked" : "") + (p.master ? "" : " disabled") + ' onchange="setSoundPrefS(\'notify\', this.checked)" /> صوت الإشعارات — نمط مميز مختلف عن نغمة الدخول لما يوصل إشعار جديد</label>' +
     '<label class="switchrow"><input type="checkbox" class="big"' + (p.intro ? " checked" : "") + (p.master ? "" : " disabled") + ' onchange="setSoundPrefS(\'intro\', this.checked)" /> 🔊 صوت الانترو — نغمة «العدّ والمسح» مع حركة اللوجو عند فتح التطبيق</label>' +
-    '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="playIntroSoundS(0, true)"' + (p.master ? "" : " disabled") + ' aria-label="سماع صوت الانترو">🔊 سماع</button><button type="button" class="ghost" onclick="playLoginChimeS()"' + (p.master && p.login ? "" : " disabled") + '>🔊 تجربة نغمة الدخول</button><button type="button" class="ghost" onclick="beep()"' + (p.master && p.notify ? "" : " disabled") + '>🔔 تجربة صوت الإشعارات</button></div>' +
+    '<label class="switchrow"><input type="checkbox" class="big"' + (p.scan ? " checked" : "") + (p.master ? "" : " disabled") + ' onchange="setSoundPrefS(\'scan\', this.checked)" /> 📷 صوت المسح — بيبة سكانر قصيرة مع اهتزازة خفيفة عند نجاح مسح الكاميرا لأي كود</label>' +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="playIntroSoundS(0, true)"' + (p.master ? "" : " disabled") + ' aria-label="سماع صوت الانترو">🔊 سماع</button><button type="button" class="ghost" onclick="playLoginChimeS()"' + (p.master && p.login ? "" : " disabled") + '>🔊 تجربة نغمة الدخول</button><button type="button" class="ghost" onclick="beep()"' + (p.master && p.notify ? "" : " disabled") + '>🔔 تجربة صوت الإشعارات</button><button type="button" class="ghost" onclick="playScanBeepS()"' + (p.master && p.scan ? "" : " disabled") + '>📷 تجربة صوت المسح</button></div>' +
     '<div style="margin-top:12px"><b>🎵 نغمة صوت الإشعارات</b>' +
     '<p class="small mut" style="margin-top:2px">اختار النغمة اللي هتتسمّع لما يوصلك إشعار والتطبيق مفتوح — دوس «تشغيل» تسمع أي نغمة قبل ما تختارها، واختيارك بيتحفظ على الجهاز ده.</p>' +
     NOTIF_TONES_S.map(function(tn){ return '<div class="rowflex" style="border:1px solid var(--border);border-radius:12px;padding:6px 10px;margin-top:6px' + (p.tone === tn[0] ? ";background:var(--accent-soft)" : "") + '"><label style="display:flex;align-items:center;gap:8px;flex:1;cursor:pointer"><input type="radio" name="notif-tone" class="big"' + (p.tone === tn[0] ? " checked" : "") + ' onchange="setSoundToneS(\'' + tn[0] + '\')" /> ' + tn[1] + '</label><button type="button" class="ghost" onclick="previewNotifToneS(\'' + tn[0] + '\')" aria-label="تشغيل ' + tn[1] + '">▶ تشغيل</button></div>'; }).join("") +
