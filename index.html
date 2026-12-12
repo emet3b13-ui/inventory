@@ -5090,7 +5090,44 @@ function companyGrandfatheredS(c){
   if (c.plan_grandfathered == null) return true;
   return Number(c.plan_grandfathered) === 1;
 }
+/* ---------- معاينة الباقات (عين صاحب التطبيق): وضع عرض بس بيحاكي خريطة مزايا باقة
+   مختارة — الأقفال بتظهر زي ما عميل الباقة دي شايفها بالظبط، من غير ما باقة أي شركة
+   أو بياناتها تتغير، ومن غير ما يتجاوز قفل السيرفر: المعاينة بتضيّق العرض بس (بتتطبق
+   قبل تجاوز الديمو والدخول المباشر عشان تشتغل جوّاهم)، وأي كتابة لسه بتخضع لباقة
+   الشركة الحقيقية على السيرفر. الحالة بتتحفظ على الجهاز لحد الإنهاء الصريح ---------- */
+var PLAN_PREVIEW_LABEL_S = { trial: "التجريبية", basic: "الأساسية", pro: "الاحترافية", business: "الأعمال" };
+var planPreviewS = (function(){ try { var v = localStorage.getItem("inv-plan-preview"); return (v === "trial" || v === "basic" || v === "pro" || v === "business") ? v : null; } catch(e){ return null; } })();
+function planPreviewRankS(){ return planPreviewS === "trial" ? 99 : (PLAN_RANK_S[planPreviewS] || 1); }
+function setPlanPreviewS(p){
+  planPreviewS = (p === "trial" || p === "basic" || p === "pro" || p === "business") ? p : null;
+  try { if (planPreviewS) localStorage.setItem("inv-plan-preview", planPreviewS); else localStorage.removeItem("inv-plan-preview"); } catch(e){}
+  if (typeof render === "function" && typeof S !== "undefined" && S) render();
+}
+function planPreviewBarHtmlS(){
+  var inDemo = typeof S !== "undefined" && S && S.company && (S.company.code === "DEMO" || (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO));
+  if (!planPreviewS && !inDemo) return "";
+  var btns = ["trial", "basic", "pro", "business"].map(function(p){
+    var on = planPreviewS === p;
+    return '<button type="button" aria-pressed="' + (on ? "true" : "false") + '" style="border:0;border-radius:999px;padding:7px 14px;font-weight:800;' + (on ? "background:#fff;color:#6d28d9" : "background:rgba(255,255,255,.22);color:#fff") + '" onclick="setPlanPreviewS(\'' + p + '\')">' + PLAN_PREVIEW_LABEL_S[p] + '</button>';
+  }).join("");
+  if (planPreviewS) {
+    return '<div role="status" style="background:#6d28d9;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700">👁️ <span style="flex:1;min-width:180px">معاينة كباقة ' + PLAN_PREVIEW_LABEL_S[planPreviewS] + ' — دي مش بيانات عميل حقيقي</span>' + btns + '<button type="button" style="background:#4c1d95;color:#fff;border:1px solid #fff;border-radius:999px;padding:7px 14px;font-weight:800" onclick="setPlanPreviewS(null)">✕ إنهاء المعاينة</button></div>';
+  }
+  return '<div role="status" style="background:#f5f0ff;color:#6d28d9;border:1px solid #ddd0fa;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700"><span>👁️ معاينة كباقة:</span>' + ["trial", "basic", "pro", "business"].map(function(p){ return '<button type="button" style="background:#fff;color:#6d28d9;border:1px solid #ddd0fa;border-radius:999px;padding:7px 14px;font-weight:800" onclick="setPlanPreviewS(\'' + p + '\')">' + PLAN_PREVIEW_LABEL_S[p] + '</button>'; }).join("") + '<span class="small" style="color:var(--dim);font-weight:600">جرّب تشوف الديمو بعين عميل كل باقة — الأقفال هتظهر وتختفي حسب خريطة المزايا.</span></div>';
+}
+/* كارت المعاينة في لوحة صاحب التطبيق: الدوس على باقة بيفعّل المعاينة عليها وبيدخل الوضع التجريبي على طول — والأساسية هي الاختيار السريع الافتراضي */
+function ownerPlanPreviewCardHtmlS(){
+  var btn = function(p, main){
+    return '<button type="button" class="' + (main ? "btn" : "ghost") + '"' + (main ? ' style="background:#6d28d9"' : '') + ' onclick="ownerPreviewAsS(\'' + p + '\')">' + (main ? "👁️ شوفها كعميل أساسية" : "معاينة كباقة " + PLAN_PREVIEW_LABEL_S[p]) + '</button>';
+  };
+  return '<div class="card" style="border:1px solid #ddd0fa;background:#f5f0ff"><h3 style="margin-top:0;color:#6d28d9">👁️ معاينة الباقات — شوف التطبيق بعين العميل</h3><p class="small mut" style="margin:6px 0 10px">ادخل الوضع التجريبي وشوف الأقفال والشاشات زي ما عميل الباقة دي شايفها بالظبط. المعاينة عرض على جهازك بس: باقة أي شركة وبياناتها مش بتتغير، والقفل الحقيقي لسه من السيرفر على باقة كل شركة الفعلية.</p><div class="rowflex">' + btn("basic", true) + btn("trial") + btn("pro") + btn("business") + '</div></div>';
+}
+function ownerPreviewAsS(p){ setPlanPreviewS(p); enterDemo(); }
 function featureOpenS(key, c){
+  /* المعاينة أولًا: طول ما هي شغالة جوّه جلسة شركة، الفتح والقفل بيتحسبوا من باقتها هي — حتى في الديمو والدخول المباشر */
+  if (planPreviewS && typeof S !== "undefined" && S && S.company && !c) {
+    return planPreviewRankS() >= (PLAN_RANK_S[planFeatureMinS(key)] || 3);
+  }
   if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) return true;
   if (typeof adminMode !== "undefined" && adminMode) return true;
   var comp = c || (typeof S !== "undefined" && S ? S.company : null);
@@ -5102,7 +5139,7 @@ function featureLockHtmlS(key){
   var d = planFeatureDefS(key) || { icon: "🔒", label: key, benefit: "" };
   var minKey = planFeatureMinS(key);
   var minLabel = planLabelOfKeyS(minKey);
-  var curLabel = (typeof S !== "undefined" && S && S.company) ? planInfo(S.company).def.label : "";
+  var curLabel = planPreviewS ? PLAN_PREVIEW_LABEL_S[planPreviewS] : ((typeof S !== "undefined" && S && S.company) ? planInfo(S.company).def.label : "");
   var waText = encodeURIComponent("أهلًا، أنا من شركة «" + ((typeof S !== "undefined" && S && S.company) ? S.company.name : "") + "» وباقتنا الحالية «" + curLabel + "» — عايز أرقّي لباقة «" + minLabel + "» عشان تتفتح لنا ميزة «" + d.label + "».");
   return '<div class="card"><h2 style="margin-top:0">🔒 ' + d.icon + " " + esc(d.label) + '</h2>' +
     '<p>' + esc(d.benefit) + '</p>' +
@@ -6308,6 +6345,9 @@ async function enterWithCode(){
   if (!code) { setMsg(errMsg(new Error("اكتب كود الشركة الأول"))); return; }
   var ginp = $("gate-code"); if (ginp && ginp.value !== code) ginp.value = code;
   if (code === "DEMO") { enterDemo(); return; }
+  /* المعاينة محصورة في الوضع التجريبي بس: دخول أي شركة حقيقية بالكود بينهيها تلقائيًا */
+  planPreviewS = null;
+  try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
   companyCode = code;
   try {
     var rows = await sbSelect("companies", { select: "*", code: "eq." + code });
@@ -6857,6 +6897,9 @@ function clearCompanySession(){
 /* الخروج الصريح من أزرار الخروج/تبديل الشركة: بينهي الجلسة وبيرجّع سجل التنقّل لنقطة البداية، فزر الرجوع بعدها بيخرج من التطبيق فعلًا */
 function exitCompany(){
   if (adminMode){ adminExitCompany(); return; }
+  /* الخروج من الشركة بينهي أي معاينة باقات شغالة — العرض الطبيعي بيرجع زي ما كان */
+  planPreviewS = null;
+  try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
   navExitFlag = true;
   clearCompanySession();
 }
@@ -7014,6 +7057,9 @@ async function adminEnterWith(cid, role, memberId, pw, errEl){
     var rows = await obSelect("companies", { select: "*", id: "eq." + cid, limit: "1" });
     var c = rows && rows[0];
     if (!c){ setMsg(errMsg(new Error("الشركة مش موجودة"))); return; }
+    /* الدخول المباشر بيبقى دايمًا لشركة حقيقية — فبينهي أي معاينة باقات شغالة (المعاينة للديمو بس) */
+    planPreviewS = null;
+    try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
     adminMode = true; adminCompanyId = c.id; adminEntryAt = Date.now(); adminRole = role; adminMemberId = memberId; adminSessionSave();
     companyCode = c.code;
     localStorage.setItem("inv-code", c.code);
@@ -7042,6 +7088,8 @@ async function adminEnterWith(cid, role, memberId, pw, errEl){
   } catch(e){ setMsg(errMsg(e)); }
 }
 function adminExitCompany(){
+  planPreviewS = null;
+  try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
   adminSessionClear();
   adminMode = false; adminCompanyId = 0; adminEntryAt = null; adminRole = ""; adminMemberId = 0;
   clearCompanySession();
@@ -7241,7 +7289,7 @@ function joinWaitingHtml(pj){
 function renderPicker(msg){
   screenName = "picker";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
-  var h = '<div class="wrap">' + demoBannerHtml() + gateTopBarHtmlS("exitCompany()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
+  var h = '<div class="wrap">' + demoBannerHtml() + planPreviewBarHtmlS() + gateTopBarHtmlS("exitCompany()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
   if (justReg && S.company.code === justReg){
     h += '<div class="card" style="border-color:var(--ok);text-align:center"><h2 style="margin-top:0">🎉 اتسجلت شركتك بنجاح</h2><p class="mut">ده كود دخول شركتك — احفظه وشاركه مع فريقك (أو انسخه من هنا). أي حد معاه الكود يقدر يطلب الانضمام، والدخول الفعلي باسم وبرقم سري (PIN) وبموافقة المشرف.</p><p style="font-size:30px;font-weight:900;letter-spacing:2px;margin:8px 0" dir="ltr">' + esc(S.company.code) + '</p><div class="rowflex" style="justify-content:center"><button type="button" class="btn" onclick="copyCode()">📋 نسخ الكود</button><span id="copy-msg" class="small" style="color:var(--ok);font-weight:700"></span></div><p class="small mut" style="margin-top:10px">حمولة باركود الشركة (للطباعة والمسح من نسخة Hatch): <b dir="ltr">INVENTORY://company/' + esc(S.company.code) + '</b></p></div>';
     h += appLinkButtonsHtml(S.company.code, false);
@@ -8711,7 +8759,7 @@ function render(){
   var pct = items.length ? Math.round(counted / items.length * 100) : 0;
   var notifs = deriveNotifications();
   var unread = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
-  var h = '<header class="top">' + (adminMode ? adminBannerHtml() : "") + demoBannerHtml() + '<div class="row">' +
+  var h = '<header class="top">' + (adminMode ? adminBannerHtml() : "") + demoBannerHtml() + planPreviewBarHtmlS() + '<div class="row">' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
     '<div class="co-wrap" style="min-width:0;flex:1 1 auto"><b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span><div class="small mut hidesm">Inventory · ' + counted + ' / ' + items.length + ' صنف اتعد (' + pct + '٪)</div></div>' +
@@ -22943,6 +22991,7 @@ function ownerPaintPanel(){
   if (pendingCount) h += '<div class="card" style="border:2px solid var(--warn);background:#fff7e6"><div class="rowflex"><b style="font-size:17px">🆕 في ' + num(pendingCount) + ' شركة جديدة مستنية تفعيلك</b><span class="spacer"></span><button type="button" class="btn" onclick="ownerShowPendingCompanies()">عرض الشركات للتفعيل</button></div><p class="small mut" style="margin:6px 0 0">الشركات دي اتسجلت ولسه متفعّلتش — فريقها مش هيقدر يدخل بالكود لحد ما تفعّلها من قسم الشركات تحت.</p></div>';
   h += '<div class="rowflex" style="margin-bottom:10px"><span class="chip">' + companies.length + ' شركة مسجلة</span><span class="spacer"></span><button type="button" class="ghost" onclick="renderOwnerPanel(true)">🔄 تحديث</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
     h += '<div class="rowflex" style="margin-bottom:10px"><button type="button" class="ghost" onclick="ownerSecSetAll(true)">فتح الكل</button><button type="button" class="ghost" onclick="ownerSecSetAll(false)">طيّ الكل</button></div>';
+    h += ownerPlanPreviewCardHtmlS();
     h += ownerNotifsHtml(notifs, notifReadSet, unreadNotifs);
     /* عدّادات التسعير (V26): العرض التأسيسي لأول ١٠ شركات (١٨٠ يوم مجانًا) + حد قبول ٥ شركات في الأسبوع وقائمة الانتظار — الأرقام من بيانات الشركات نفسها (أعمدة founders/waitlisted بيحسبها السيرفر وقت التسجيل) */
     var fTaken = companies.filter(function(c){ return Number(c.founders) === 1; }).length;
@@ -26357,6 +26406,9 @@ async function boot(){
         var arows = await obSelect("companies", { select: "*", id: "eq." + admCid, limit: "1" });
         var ac = arows && arows[0];
         if (ac && Number(ac.active) === 1) {
+          /* استعادة دخول مباشر لشركة حقيقية — أي معاينة باقات قديمة بتتنهي (المعاينة للديمو بس) */
+          planPreviewS = null;
+          try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
           adminMode = true; adminCompanyId = ac.id; adminEntryAt = Date.now();
           try { var ent = JSON.parse(sessionStorage.getItem("inv-admin-entry") || "null"); if (ent) { adminRole = ent.role || ""; adminMemberId = Number(ent.memberId) || 0; } } catch(e){}
           companyCode = ac.code;
