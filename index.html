@@ -906,6 +906,17 @@ var EN = {
   "تمت المراجعة": "Reviewed",
   "جارٍ تحميل بيانات الجرد…": "Loading count data…",
   "إعادة المحاولة": "Retry",
+  "🌐 صفحة العملاء": "🌐 Customer page",
+  "شركتك / جهة عملك": "Your company / employer",
+  "شركتك / جهة عملك (اختياري)": "Your company / employer (optional)",
+  "اكتب اسم شركتك الأول — طلباتك وخدمة العملاء بتتسجل باسم شركتك.": "Write your company name first — your requests and customer-service tickets are recorded under your company name.",
+  "شغالة للعملاء": "Live for customers",
+  "دي الصفحة العامة اللي العميل بيشوفها لما يمسح باركود شركتكم أو يفتح رابطها — منتجاتكم وتواصلكم ودعمكم بهويتكم.": "This is the public page your customer sees when they scan your company QR code or open its link — your products, contacts and support, in your own identity.",
+  "🌐 افتح صفحة العملاء — شوفها كعميل": "🌐 Open the customer page — see it as a customer",
+  "🌐 صفحة العملاء — دوس للفتح": "🌐 Customer page — tap to open",
+  "🌐 لسه مفيش صفحة عملاء": "🌐 No customer page yet",
+  "🌐 صفحة العملاء (مقفولة)": "🌐 Customer page (off)",
+  "حصلت مشكلة مؤقتة في تحميل الصفحة — دوس «إعادة المحاولة» بعد لحظات، ولو المشكلة فضلت كلّم المحل واتساب.": "A temporary problem occurred while loading the page — tap Retry in a moment, and if it persists, message the shop on WhatsApp.",
   "الخروج لشاشة دخول الشركات": "Exit to the company sign-in screen",
   "اختر اسمك لتفعيل صلاحياتك — بدون اختيار أنت زائر للعرض فقط": "Pick your name to activate your permissions — without picking one you are a view-only guest",
   "كود شركتك:": "Your company code:",
@@ -6429,7 +6440,7 @@ function renderGateLogoStrip(){
   var logo = gateLogoHtml(c, "40px", "104px", "16px", "6px 11px");
   var dots = "";
   if (gateLogoPubs.length > 1) dots = '<span style="display:flex;gap:4px" aria-hidden="true">' + gateLogoPubs.map(function(x, i){ return '<span style="width:6px;height:6px;border-radius:50%;background:' + (i === gateLogoIdx ? "var(--accent)" : "var(--border)") + '"></span>'; }).join("") + "</span>";
-  el.innerHTML = '<button type="button" class="gate-strip-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '">' + logo + '<b style="font-size:14px">' + esc(c.name) + "</b>" + dots + "</button>";
+  el.innerHTML = '<button type="button" class="gate-strip-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '">' + logo + '<b style="font-size:14px">' + esc(c.name) + "</b>" + (modulePortalEnabled(c) ? '<span class="chip" style="background:var(--accent);color:#fff;font-size:12px;padding:3px 10px">🌐 صفحة العملاء — دوس للفتح</span>' : '<span class="small mut" style="font-size:12px">🌐 لسه مفيش صفحة عملاء</span>') + dots + "</button>";
 }
 /* ضغطة العميل على لوجو شريك في شريط/قائمة بوابة الدخول: لو موديول صفحة
    العملاء شغال للشركة دي بتفتح بوابتها على طول، ولو مقفول بتظهر رسالة
@@ -6459,7 +6470,7 @@ async function loadGateExtras(){
     if (w && pubs.length){
       w.innerHTML = '<h3 class="secttl">🤝 شركات مسجلة معانا</h3><div class="grid g3">' + pubs.map(function(c){
         var logo = gateLogoHtml(c, "48px", "120px", "18px", "8px 13px");
-        return '<button type="button" class="gate-wall-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '"><span class="rowflex">' + logo + '<span><b>' + esc(c.name) + '</b><span class="small mut" style="display:block">' + esc(bizLabel(c.business_type)) + '</span></span></span></button>';
+        return '<button type="button" class="gate-wall-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '"><span class="rowflex">' + logo + '<span><b>' + esc(c.name) + '</b><span class="small mut" style="display:block">' + esc(bizLabel(c.business_type)) + '</span><span class="small" style="display:block;font-weight:700;color:' + (modulePortalEnabled(c) ? 'var(--accent)' : 'var(--dim)') + '">' + (modulePortalEnabled(c) ? '🌐 صفحة العملاء — دوس للفتح' : '🌐 لسه مفيش صفحة عملاء') + '</span></span></span></button>';
       }).join("") + '</div>';
     }
   } catch(e){}
@@ -9913,6 +9924,14 @@ function goldConfirmCard(items){
     return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc(goldNormMaterial(i.metal_type || "ذهب")) + (i.karat ? ' عيار ' + esc(i.karat) : '') + ' · فرق وزن ' + num(goldWeightDiff(i)) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + ' · عدّه ' + esc(i.counted_by || "") + '</span></div>' + (canApproveCount() ? '<button type="button" class="btn" onclick="confirmGoldCount(' + i.id + ')">✅ تأكيد العادّ الثاني</button>' : '<span class="small mut">التأكيد من صاحب المحل / المحاسب / مشرف البرنامج</span>') + '</div>';
   }).join("") + '</div>';
 }
+/* كارت «🌐 صفحة العملاء» البارز في رئيسية الشركة (الشركات والمحلات
+   والدهب): بيظهر بس لما موديول صفحة العملاء مفعّل للشركة، ودوسة واحدة
+   عليه بتفتح معاينة البوابة زي ما العميل شايفها بالظبط — بدل ما الوصول
+   للمعاينة كان مدفون جوه تبويب منفصل */
+function portalHomeCardHtml(){
+  if (!modulePortalEnabled()) return "";
+  return '<div class="card" style="border:2px solid var(--accent);background:var(--accent-soft)"><div class="rowflex"><b style="font-size:17px">🌐 صفحة العملاء</b><span class="spacer"></span><span class="chip" style="background:var(--accent);color:#fff">شغالة للعملاء</span></div><p class="small" style="margin:6px 0 10px">دي الصفحة العامة اللي العميل بيشوفها لما يمسح باركود شركتكم أو يفتح رابطها — منتجاتكم وتواصلكم ودعمكم بهويتكم.</p><button type="button" class="btn" style="width:100%;min-height:52px;font-size:17px" onclick="portalPreviewStart(\'' + jsq(S.company.code) + '\',\'shop\')">🌐 افتح صفحة العملاء — شوفها كعميل</button></div>';
+}
 function goldHomeHtml(){
   var items = scopedItems();
   var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div class="rowflex" style="gap:0;flex-wrap:nowrap"><img src="images/gate-gold.jpg" alt="محل ذهب وفضة" style="width:110px;height:86px;object-fit:cover" /><div style="padding:10px 12px"><b>نشاط شركتك: 💍 محل ذهب وفضة</b><div class="small mut">ذهب وفضة وألماظ وبلاتين وتنجستن وأحجار كريمة ولؤلؤ — الحقول والتقارير مظبوطة على نشاطك.</div><button type="button" class="ghost" style="margin-top:6px" onclick="openGuide()">📖 دليل نشاطي</button></div></div></div>';
@@ -9921,6 +9940,7 @@ function goldHomeHtml(){
   h += goldProgressCard(items);
   /* بانر «نشاط شركتك» تحت أرقام التقدم مش فوقها */
   h += guideBanner;
+  h += portalHomeCardHtml();
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
   if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
   if (conflicts.length) h += conflictsHtml(conflicts);
@@ -9973,6 +9993,7 @@ function homeHtml(){
   var active = S.warehouses.find(function(w){ return w.status === "active"; });
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
   var h = homeModeToggleHtmlS() + remBanner;
+  h += portalHomeCardHtml();
   var curWh = active || S.warehouses.find(function(w){ return w.status === "paused"; }) || S.warehouses.find(function(w){ return w.status !== "done"; });
   if (curWh){
     var curItems = items.filter(function(i){ return i.warehouse_id === curWh.id; });
@@ -24505,7 +24526,7 @@ function ownerPaintPanel(){
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span>' + (function(){ var ds = applicableDiscountsS(c.id, inf.plan); return ds.length ? '<div style="margin-top:4px">' + ds.map(function(d){ return '<span class="chip ok">🏷️ خصم سارٍ: ' + (d.kind === "percent" ? num(d.value) + "٪" : num(d.value) + " ج ثابت") + (d.scope === "plan" ? " (على الباقة)" : " (خاص بالشركة)") + '</span>'; }).join(" ") + '</div>' : ""; })() + '</td>' +
         '<td class="small">' + (inf.trialEndsAt ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
-        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button> ' + (modulePortalEnabled(c) ? '<button type="button" class="btn" style="margin-top:4px" onclick="portalPreviewStart(\'' + jsq(c.code) + '\',\'owner\')">👁️ شوفها كعميل</button> ' : '') + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) شاشتها ثابتة ومش بتتأثر بتحكم الشاشات">🖥️ شاشات المحل</button> ' : '<button type="button" class="btn" style="margin-top:4px" onclick="ownerCompanyScreensPrompt(' + c.id + ')">🖥️ شاشات المحل</button> ') + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) لا يمكن حذفها — هي مساحة التجربة المشتركة لكل الزوار">🗑️ حذف الشركة</button>' : '<button type="button" class="danger-btn" style="margin-top:4px" onclick="ownerDeleteCompanyPrompt(' + c.id + ')">🗑️ حذف الشركة</button>') + '</td></tr>';
+        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button> ' + '<button type="button" class="btn" style="margin-top:4px;background:var(--accent-deep);font-weight:800" onclick="' + (modulePortalEnabled(c) ? 'portalPreviewStart(\'' + jsq(c.code) + '\',\'owner\')' : 'ownerPortalOffMsg(' + c.id + ')') + '">🌐 صفحة العملاء' + (modulePortalEnabled(c) ? '' : ' (مقفولة)') + '</button> ' + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) شاشتها ثابتة ومش بتتأثر بتحكم الشاشات">🖥️ شاشات المحل</button> ' : '<button type="button" class="btn" style="margin-top:4px" onclick="ownerCompanyScreensPrompt(' + c.id + ')">🖥️ شاشات المحل</button> ') + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) لا يمكن حذفها — هي مساحة التجربة المشتركة لكل الزوار">🗑️ حذف الشركة</button>' : '<button type="button" class="danger-btn" style="margin-top:4px" onclick="ownerDeleteCompanyPrompt(' + c.id + ')">🗑️ حذف الشركة</button>') + '</td></tr>';
     }).join("") + '</tbody></table></div><p class="coqr-msg small" role="status" style="font-weight:700;margin:8px 0 0;min-height:16px"></p>' : '<p class="mut">مفيش شركات مسجلة لسه.</p>') : '<p class="mut">' + num(companies.length) + ' شركة مسجلة — ' + num(companies.filter(function(c){ return Number(c.active) === 1; }).length) + ' مفعّلة' + (companies.some(function(c){ return Number(c.active) !== 1; }) ? ' · ' + num(companies.filter(function(c){ return Number(c.active) !== 1; }).length) + ' موقوفة' : '') + ' — <span>دوس «المزيد» فوق لعرض القائمة وتعديل الباقات والإيقاف.</span></p>') + '</div>';
     /* الباقات المخصصة والخصومات */
     h += ownerBillingHtml();
@@ -26075,6 +26096,9 @@ create table if not exists public.gold_portal_customers (
 );
 create index if not exists gold_portal_customers_company_idx on public.gold_portal_customers(company_id);
 create index if not exists gold_portal_customers_token_idx on public.gold_portal_customers(company_id, token_hash);
+-- اسم شركة العميل: اختياري في بوابة الدهب (بيظهر للمحل جنب اسم العميل)،
+-- ومطلوب في صفحة الشركات من دالة company-portal نفسها
+alter table public.gold_portal_customers add column if not exists cust_company text not null default '';
 
 alter table public.items add column if not exists portal_visible integer not null default 0;
 alter table public.items add column if not exists portal_making_mode text not null default '';
@@ -26405,7 +26429,15 @@ begin
   end if;
 end $$;
 
-grant usage, select on all sequences in schema public to anon, authenticated;`;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- صلاحيات service_role: دوال البوابة (Edge Functions) بتشتغل بمفتاح
+-- service_role وبتقرأ/تكتب جداول الشركات والبوابة بيه — من غير المنح ده
+-- الدالة بترجع 403 (42501 permission denied for table companies) وصفحة
+-- العملاء بتوقع قدام العميل. اتصلح لايف بـGRANT مباشر، والأسطر دي
+-- بتكمله في ملفي الترحيل عشان أي نشر جديد يبقى كامل.
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;`;
 var COMPANY_PORTAL_MIGRATION_SQL = `-- ============================================================================
 -- ترحيل: صفحة عملاء الشركات (بوابة الشركات) + حقل موقع الشركة (Inventory / Supabase)
 -- شغّل الملف ده مرة واحدة في SQL Editor، وبعده انشر دالة company-portal
@@ -26417,6 +26449,8 @@ var COMPANY_PORTAL_MIGRATION_SQL = `-- =========================================
 --   • companies.website: موقع الشركة الإلكتروني — بيتحفظ من تبويب الشركة،
 --     وبيتفتح من جوه التطبيق، وبيظهر في صفحة عملائها. SIGMA بتتزرع بموقعها
 --     https://sigma-engineer.com/#home.
+--   • companies.invoice_color: لون هوية الشركة اللي دالتا البوابة
+--     بيقرأوه لتلوين صفحة العملاء — غيابه كان بيوقع البوابة بخطأ خام.
 --   • companies.module_portal (لو مش موجود من ترحيل بوابة الدهب): موديول
 --     صفحة العملاء لأي شركة — تفعيله من لوحة صاحب التطبيق بيخلي ضغطة العميل
 --     على لوجو الشركة تفتح صفحتها، وSIGMA بتتفعّل مع الزرع.
@@ -26445,6 +26479,12 @@ var COMPANY_PORTAL_MIGRATION_SQL = `-- =========================================
 
 -- ---------- موقع الشركة ----------
 alter table public.companies add column if not exists website text not null default '';
+
+-- لون هوية الشركة: دالتا بوابة العملاء (gold-portal وcompany-portal)
+-- بتقرأ companies.invoice_color عشان تلوّن صفحة العملاء بهوية الشركة —
+-- غيابه كان بيوقع البوابة بخطأ قاعدة بيانات خام قدام العميل. اتصلح لايف
+-- بـALTER TABLE، والسطر ده بيكمله هنا عشان أي نشر جديد يبقى كامل.
+alter table public.companies add column if not exists invoice_color text not null default '';
 
 -- موديول صفحة العملاء (نفس كتلة ترحيل بوابة الدهب — بتتنفذ بس لو العمود
 -- لسه مش موجود، فإعادة التشغيل عمرها ما تصفّر اختيار صاحب التطبيق)
@@ -26695,7 +26735,15 @@ insert into public.company_portal_products (company_id, name, category, descript
   (1, 'Smart EV Charging', 'شحن سيارات كهربائية ذكي', 'حلول شحن ذكية للمواقف المشتركة بإدارة أحمال وتوزيع عادل بين السيارات — تقنية مصرية مسجلة.', 'براءات اختراع EG/P/2026/148 وPCT/EG2026/050005', '', 10, 1, 'ترحيل صفحة العملاء', (extract(epoch from now()) * 1000)::bigint)
 on conflict (company_id, name) do nothing;
 
-grant usage, select on all sequences in schema public to anon, authenticated;`;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- صلاحيات service_role: دوال البوابة (Edge Functions) بتشتغل بمفتاح
+-- service_role وبتقرأ/تكتب جداول الشركات والبوابة بيه — من غير المنح ده
+-- الدالة بترجع 403 (42501 permission denied for table companies) وصفحة
+-- العملاء بتوقع قدام العميل. اتصلح لايف بـGRANT مباشر، والأسطر دي
+-- بتكمله في ملفي الترحيل عشان أي نشر جديد يبقى كامل.
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;`;
 var COLLECTION_ACCOUNTS_MIGRATION_SQL = `-- ============================================================================
 -- ترحيل: حسابات التحصيل (انستاباي / محفظة إلكترونية / حساب بنكي / كاش)
 -- Inventory (Supabase) — شغّله مرة واحدة في SQL Editor بعد ترحيلي وضع المحل
@@ -28962,6 +29010,16 @@ function portalDemoPayload(code){
     prices: prices, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", attribution: attribution, items: items
   };
 }
+/* أخطاء البوابة اللي العميل بيشوفها: أي خطأ تقني خام (db 400، JSON،
+   أسماء أعمدة، أخطاء شبكة) بيتحوّل لرسالة عربية ودودة مع زرار إعادة
+   المحاولة — العميل عمره ما يشوف تفاصيل قاعدة البيانات. الرسائل العربية
+   المقصودة (زي «لسه بتتجهز») بتعدي زي ما هي */
+function portalFriendlyErr(e){
+  var m = e && e.message ? String(e.message) : String(e == null ? "" : e);
+  if (!m) return "حصلت مشكلة مؤقتة — جرّب تاني بعد لحظات.";
+  if (/db\s*\d{3}|\{|\}|column|does not exist|PGRST|duplicate key|violates|relation|schema|JWT|Failed to fetch|NetworkError|Load failed|SyntaxError|Unexpected token|not_gold/i.test(m)) return "حصلت مشكلة مؤقتة في تحميل الصفحة — دوس «إعادة المحاولة» بعد لحظات، ولو المشكلة فضلت كلّم المحل واتساب.";
+  return m;
+}
 async function portalFetch(silent){
   var code = portalView.code;
   try {
@@ -28985,7 +29043,7 @@ async function portalFetch(silent){
     }
     portalView.data = payload; portalView.err = "";
   } catch(e){
-    if (!silent) portalView.err = e && e.message ? e.message : String(e);
+    if (!silent) portalView.err = portalFriendlyErr(e);
   }
   if (screenName === "portal") portalRender();
 }
@@ -28995,7 +29053,7 @@ async function portalCheckCust(){
   var saved = portalCustLoad(code);
   if (!saved){
     try { portalView.guest = sessionStorage.getItem(portalGuestKey(code)) === "1"; } catch(e){}
-    if (!portalView.guest && !portalView.cust) { portalView.regOpen = true; portalView.regReason = ""; }
+    if (!portalView.guest && !portalView.cust) portalRegPromptArm();
     if (screenName === "portal") portalRender();
     return;
   }
@@ -29004,13 +29062,13 @@ async function portalCheckCust(){
     var isCo = cpPayloadIsCompany();
     var row = (d.tables[isCo ? "company_portal_customers" : "gold_portal_customers"] || []).filter(function(c){ return c.token_hash === saved.token; })[0];
     portalView.cust = row ? { name: row.name, phone: row.phone, email: row.email || "", custCompany: row.cust_company || "", verified: Number(row.verified) === 1 } : null;
-    if (!portalView.cust){ try { localStorage.removeItem(portalCustKey(code)); } catch(e){} portalView.regOpen = true; }
+    if (!portalView.cust){ try { localStorage.removeItem(portalCustKey(code)); } catch(e){} portalRegPromptArm(); }
   } else {
     try {
       var res = await fetch((cpPayloadIsCompany() ? cpFnBase() : portalFnBase()) + "/public/me?code=" + encodeURIComponent(code) + "&token=" + encodeURIComponent(saved.token));
       var j = await res.json().catch(function(){ return {}; });
       portalView.cust = j.customer || null;
-      if (!portalView.cust){ try { localStorage.removeItem(portalCustKey(code)); } catch(e){} portalView.regOpen = true; }
+      if (!portalView.cust){ try { localStorage.removeItem(portalCustKey(code)); } catch(e){} portalRegPromptArm(); }
     } catch(e){ portalView.cust = { name: saved.name || "", phone: saved.phone || "", email: "", verified: false, offline: true }; }
   }
   if (screenName === "portal") portalRender();
@@ -29030,6 +29088,13 @@ function renderPortal(code){
    بشريط «معاينة أدمن» وتبديل زائر/عميل مسجّل — العميل المسجّل هنا ملف
    عرض وهمي جوه الجلسة بس، مفيش تسجيل بيتنشأ ولا بيانات بتتغير، والخروج
    بيرجع لمكان ما المعاينة اتفتحت (لوحة صاحب التطبيق أو إعدادات البوابة) */
+/* زرار «🌐 صفحة العملاء» في صف الشركة بلوحة صاحب التطبيق لما الموديول
+   مقفول: بدل ما الزرار يختفي، بيشرح الوضع ويقدر يفعّل الموديول من نفس
+   المكان — وبعد التفعيل نفس الزرار بيفتح المعاينة */
+function ownerPortalOffMsg(id){
+  var c = ((typeof ownerCache !== "undefined" && ownerCache && ownerCache.companies) || []).find(function(x){ return Number(x.id) === Number(id); });
+  openModal('<h3 style="margin-top:0">🌐 صفحة العملاء</h3><p>موديول صفحة العملاء مقفول لشركة «' + esc(c ? c.name : "") + '» — العميل مش هيشوف أي صفحة خاصة بيها لحد ما الموديول يتفعّل.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal();ownerToggleModule(' + id + ',\'portal\')">✅ تفعيل صفحة العملاء</button><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
+}
 function portalPreviewStart(code, back){
   portalPreview = { asRegistered: false, back: back === "owner" ? "owner" : "shop" };
   renderPortal(code);
@@ -29412,7 +29477,7 @@ async function cpSvcSubmit(){
     var txt = "أهلًا، أنا " + (c.name || "") + (c.custCompany ? " من " + c.custCompany : "") + " — بعت طلب خدمة عملاء من صفحة عملاء " + portalView.data.company.name + ":\n" + (subject ? "📌 الموضوع: " + subject + "\n" : "") + (message ? message + "\n" : "") + "رقمي: " + (c.phone || "");
     cpView.svcWa = waNum ? "https://wa.me/" + waNum.replace(/[^0-9]/g, "") + "?text=" + encodeURIComponent(txt) : "";
     cpView.svcDone = true; cpView.svcErr = ""; portalRender();
-  } catch(e){ cpView.svcErr = e && e.message ? e.message : String(e); portalRender(); }
+  } catch(e){ cpView.svcErr = portalFriendlyErr(e); portalRender(); }
 }
 function cpSupportHtml(d){
   var sup = d.support || {};
@@ -29636,6 +29701,30 @@ function portalSectionHtml(){
   }
   return head + '<p class="mut">🚧 القسم ده جاي قريبًا — انت مسجل خلاص، وأول ما يفتح هتلاقيه شغال على حسابك من غير ما تسجل تاني.</p></div>';
 }
+/* توقيت لطيف لنافذة تسجيل الزائر: الصفحة بتتفتح للتصفح الأول من غير
+   مقاطعة — النافذة بتظهر بعد تصفح قصير (~١٨ ثانية) أو مع أول تفاعل
+   حقيقي جوه الصفحة، أيهما أقرب، عشان الصفحة تبقى تفاعلية معاه باسمه.
+   الدوس على رابط خارجي (واتساب) أو الكتابة في خانة مش بيقطع التصفح،
+   و«تصفح كزائر» أو قفل النافذة بيمنع إلحاحها تاني في نفس الزيارة.
+   الأقسام اللي محتاجة تسجيل أصلًا بتفتح النافذة فورًا من portalRegOpen */
+function portalRegPromptArm(){
+  if (portalPreview || portalView.cust || portalView.guest || portalView.regArm) return;
+  portalView.regArm = true;
+  var view = portalView;
+  var open = function(){
+    if (portalView !== view || portalPreview || screenName !== "portal") return;
+    if (portalView.cust || portalView.guest || portalView.regOpen || !portalView.data) return;
+    portalRegOpen("");
+  };
+  setTimeout(open, 18000);
+  var onTap = function(ev){
+    var t = ev && ev.target;
+    if (t && t.closest && (t.closest("a") || t.closest("input") || t.closest("textarea") || t.closest("select"))) return;
+    document.removeEventListener("pointerdown", onTap, true);
+    setTimeout(open, 700);
+  };
+  document.addEventListener("pointerdown", onTap, true);
+}
 function portalRegOpen(reason){ if (portalPreview) return; portalView.regOpen = true; portalView.regReason = reason || ""; portalView.regErr = ""; portalRenderModal(); }
 function portalRegClose(){ portalView.regOpen = false; portalRenderModal(); }
 function portalBrowseGuest(){
@@ -29656,7 +29745,7 @@ function portalRenderModal(){
       (portalView.regErr ? '<p class="err">' + esc(portalView.regErr) + '</p>' : "") +
       '<div><label class="lbl" for="pc-name">الاسم</label><input id="pc-name" class="inp gold-touch" autocomplete="name" placeholder="اسمك الكريم" /></div>' +
       '<div><label class="lbl" for="pc-phone">رقم الموبايل</label><input id="pc-phone" class="inp gold-touch" type="tel" dir="ltr" autocomplete="tel" placeholder="01xxxxxxxxx" /></div>' +
-      '<div><label class="lbl" for="pc-company">شركتك / جهة عملك</label><input id="pc-company" class="inp gold-touch" autocomplete="organization" placeholder="اسم الشركة اللي بتشتغل فيها" /></div>' +
+      '<div><label class="lbl" for="pc-company">شركتك / جهة عملك <span style="color:var(--danger)">*</span></label><input id="pc-company" class="inp gold-touch" autocomplete="organization" placeholder="اسم الشركة اللي بتشتغل فيها (مطلوب)" /></div>' +
       '<div><label class="lbl" for="pc-email">الإيميل (اختياري)</label><input id="pc-email" class="inp gold-touch" type="email" dir="ltr" autocomplete="email" placeholder="name@mail.com" /></div>' +
       '<div class="rowflex" style="margin-top:14px"><button type="button" class="btn gold-touch" style="flex:1;justify-content:center" onclick="portalRegisterSubmit()">✅ تسجيل</button>' +
       '<button type="button" class="ghost gold-touch" onclick="portalBrowseGuest()">تصفح كزائر</button></div>' +
@@ -29671,6 +29760,7 @@ function portalRenderModal(){
     (portalView.regErr ? '<p class="err">' + esc(portalView.regErr) + '</p>' : "") +
     '<div><label class="lbl" for="pc-name">الاسم</label><input id="pc-name" class="inp gold-touch" autocomplete="name" placeholder="اسمك الكريم" /></div>' +
     '<div><label class="lbl" for="pc-phone">رقم الموبايل</label><input id="pc-phone" class="inp gold-touch" type="tel" dir="ltr" autocomplete="tel" placeholder="01xxxxxxxxx" /></div>' +
+    '<div><label class="lbl" for="pc-company">شركتك / جهة عملك (اختياري)</label><input id="pc-company" class="inp gold-touch" autocomplete="organization" placeholder="اسم الشركة اللي بتشتغل فيها" /></div>' +
     '<div><label class="lbl" for="pc-email">الإيميل (اختياري)</label><input id="pc-email" class="inp gold-touch" type="email" dir="ltr" autocomplete="email" placeholder="name@mail.com" /></div>' +
     '<div class="rowflex" style="margin-top:14px"><button type="button" class="btn gold-touch" style="flex:1;justify-content:center" onclick="portalRegisterSubmit()">✅ تسجيل</button>' +
     '<button type="button" class="ghost gold-touch" onclick="portalBrowseGuest()">تصفح كزائر</button></div>' +
@@ -29688,6 +29778,7 @@ async function portalRegisterSubmit(){
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ portalView.regErr = "الإيميل شكله مش صحيح — اكتبه صح أو سيبه فاضي."; portalRenderModal(); return; }
   var custCompany = String(($("pc-company") ? val("pc-company") : "") || "").trim();
   var isCoReg = cpPayloadIsCompany();
+  if (isCoReg && !custCompany){ portalView.regErr = "اكتب اسم شركتك الأول — طلباتك وخدمة العملاء بتتسجل باسم شركتك."; portalRenderModal(); return; }
   var code = portalView.code;
   try {
     var token = "";
@@ -29701,13 +29792,13 @@ async function portalRegisterSubmit(){
       token = "demo-" + Date.now() + "-" + Math.floor(Math.random() * 1e9);
       var tbl = isCoReg ? "company_portal_customers" : "gold_portal_customers";
       var ex = (d.tables[tbl] || []).filter(function(c){ return Number(c.company_id) === Number(company.id) && c.phone === phone; })[0];
-      if (ex){ ex.name = name; ex.email = email; if (isCoReg) ex.cust_company = custCompany; ex.token_hash = token; ex.last_seen_at = Date.now(); }
+      if (ex){ ex.name = name; ex.email = email; ex.cust_company = custCompany; ex.token_hash = token; ex.last_seen_at = Date.now(); }
       else await sbInsert(tbl, [isCoReg
         ? { company_id: company.id, name: name, phone: phone, email: email, cust_company: custCompany, token_hash: token, verified: 0, created_at: Date.now(), last_seen_at: Date.now() }
-        : { company_id: company.id, name: name, phone: phone, email: email, token_hash: token, verified: 0, created_at: Date.now(), last_seen_at: Date.now() }]);
+        : { company_id: company.id, name: name, phone: phone, email: email, cust_company: custCompany, token_hash: token, verified: 0, created_at: Date.now(), last_seen_at: Date.now() }]);
       ldbSave();
     } else {
-      var res = await fetch((isCoReg ? cpFnBase() : portalFnBase()) + "/public/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(isCoReg ? { code: code, name: name, phone: phone, email: email, custCompany: custCompany } : { code: code, name: name, phone: phone, email: email }) });
+      var res = await fetch((isCoReg ? cpFnBase() : portalFnBase()) + "/public/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code, name: name, phone: phone, email: email, custCompany: custCompany }) });
       var j = await res.json().catch(function(){ return {}; });
       if (!res.ok || !j.token) throw new Error(j.error || "تعذّر التسجيل دلوقتي");
       token = j.token;
@@ -29717,7 +29808,7 @@ async function portalRegisterSubmit(){
     portalView.cust = { name: name, phone: phone, email: email, custCompany: custCompany, verified: false };
     portalView.regOpen = false; portalView.guest = false;
     portalRender();
-  } catch(e){ portalView.regErr = e && e.message ? e.message : String(e); portalRenderModal(); }
+  } catch(e){ portalView.regErr = portalFriendlyErr(e); portalRenderModal(); }
 }
 
 async function boot(){
