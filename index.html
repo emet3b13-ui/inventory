@@ -378,6 +378,50 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
   .loader-bar span{transform:none;width:100%}
 }
 
+/* ---------- مؤشر التحميل العام ----------
+   كبسولة «جارٍ التحميل» عائمة بهوية Inventory (صناديق العدّ البرتقالية)
+   بتظهر مع أي طلب تحميل من غير ما تعيق اللمس، والزرار المضغوط نفسه
+   بياخد سبينر وبيتعطّل لحد ما التحميل يخلص (مفيش ضغطة مزدوجة)،
+   والهيكل اللامع (skel) بيوري شكل الشاشة وهي بتتحمّل. */
+#global-loader{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-14px);z-index:150;display:flex;align-items:center;gap:9px;background:var(--surface);color:var(--text);border:1.5px solid var(--accent);border-radius:999px;padding:7px 15px;font-size:13.5px;font-weight:700;box-shadow:0 10px 28px rgba(29,39,51,.20);opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+#global-loader.on{opacity:1;transform:translate(-50%,0)}
+.gl-boxes{display:flex;gap:3.5px}
+.gl-boxes span{width:11px;height:11px;border-radius:3.5px;border:2px solid var(--accent);background:transparent;animation:gl-box-fill 1.2s ease-in-out infinite}
+.gl-boxes span:nth-child(2){animation-delay:.18s}
+.gl-boxes span:nth-child(3){animation-delay:.36s}
+@keyframes gl-box-fill{0%,15%{background:transparent;transform:translateY(0)}40%,65%{background:var(--accent);transform:translateY(-3px)}90%,100%{background:transparent;transform:translateY(0)}}
+.gl-dots span{animation:gl-dot-blink 1.1s ease-in-out infinite}
+.gl-dots span:nth-child(2){animation-delay:.18s}
+.gl-dots span:nth-child(3){animation-delay:.36s}
+@keyframes gl-dot-blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.btn-busy{position:relative;opacity:.82}
+.btn-busy::after{content:"";position:absolute;inset-inline-end:.45rem;top:50%;width:15px;height:15px;margin-top:-7.5px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:gl-spin .7s linear infinite;pointer-events:none}
+@keyframes gl-spin{to{transform:rotate(360deg)}}
+.skel{position:relative;overflow:hidden;background:var(--accent-soft);border-radius:10px;min-height:14px}
+.skel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-100%);animation:gl-skel-sweep 1.3s ease-in-out infinite}
+@keyframes gl-skel-sweep{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion: reduce){
+  #global-loader{transition:none}
+  .gl-boxes span,.gl-dots span,.btn-busy::after,.skel::after{animation:none}
+  .gl-boxes span{background:var(--accent)}
+  .skel::after{display:none}
+}
+
+/* شريط معاينة الأدمن لبوابة العملاء: شريط داكن ثابت فوق البوابة بيقول إن
+   دي معاينة — تبديل زائر/عميل مسجّل وإنهاء المعاينة من غير أي تغيير بيانات */
+#portal-preview-bar{position:fixed;top:max(8px,env(safe-area-inset-top));inset-inline:10px;z-index:400;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#1d2733;color:#fff;border-radius:14px;padding:8px 12px;box-shadow:0 12px 30px rgba(29,39,51,.35);font-size:13.5px}
+#portal-preview-bar .ppb-title{font-weight:800;flex:1;min-width:160px}
+#portal-preview-bar .ppb-toggle{display:flex;background:rgba(255,255,255,.14);border-radius:999px;padding:2px}
+#portal-preview-bar .ppb-toggle button{border:0;background:transparent;color:#fff;border-radius:999px;padding:5px 12px;font-weight:700;cursor:pointer;min-height:32px;font-family:inherit}
+#portal-preview-bar .ppb-toggle button.on{background:var(--accent);color:var(--on-accent)}
+#portal-preview-bar .ppb-exit{border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer;min-height:32px;font-family:inherit}
+.portal-previewing .portal-wrap{padding-top:76px}
+
+/* شريط/قائمة شركاء بوابة الدخول كأزرار ضغط لصفحة عملاء الشريك — نفس شكل
+   الشريط والقائمة بالظبط، والضغطة بس هي اللي اتضافت */
+.gate-strip-tap{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:1px solid var(--border);border-radius:16px;padding:8px 14px;background:#fff;margin-bottom:12px;cursor:pointer;font:inherit;color:inherit}
+.gate-wall-tap{border:1px solid var(--border);border-radius:14px;padding:10px;background:transparent;cursor:pointer;font:inherit;color:inherit;text-align:start;width:100%}
+
 /* ---------- موديول الحسابات الذهبي 💎 + الوضع الليلي ----------
    كلاسات جديدة مسبوقة gold- / goldshop-، والوضع الليلي بيغيّر الألوان بس.
    الطباعة دايمًا فاتحة، وتيكيت الباركود أبيض وأسود عشان يفضل قابل للمسح. */
@@ -4569,7 +4613,7 @@ function ldbDefaults(table){
     case "custom_roles": return { key: "", name: "", description: "", perms: "{}", created_at: 0 };
     case "campaign_state": return { paused: 0, pause_reason: "", paused_at: null };
     case "audit_log": return { detail: "" };
-    case "companies": return { business_type: "company", logo_blob_key: null, show_public: 0, help_recipients: "[]", accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: null, expiry_alert_days: 0, module_accounts: 0, module_inventory: 1 };
+    case "companies": return { business_type: "company", logo_blob_key: null, show_public: 0, help_recipients: "[]", accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: null, expiry_alert_days: 0, module_accounts: 0, module_inventory: 1, module_portal: 0 };
     case "divisions": return { name: "", active: 1 };
     case "reset_requests": return { warehouse_name: "", requested_by: "", items_count: 0, total_book_qty: 0, total_book_value: 0, status: "pending", decided_by: "", decision_reason: "", decided_at: null };
     case "item_edit_requests": return { warehouse_id: 0, item_name: "", item_sku: "", changes: "[]", requested_by: "", status: "pending", acct_status: "pending", acct_by: "", acct_reason: "", acct_at: null, mgr_status: "pending", mgr_by: "", mgr_reason: "", mgr_at: null, applied_at: null };
@@ -4581,7 +4625,7 @@ function ldbDefaults(table){
     case "shop_shifts": return { number: 0, opened_by: "", opening_cash: 0, opened_at: 0, closed_by: "", closed_at: null, counted_cash: null, expected_cash: null, diff_reason: "", sales_count: 0, sales_total: 0, sales_cash: 0, sales_credit: 0, purchases_cash: 0, expenses_total: 0, payments_in: 0, payments_out: 0, approx_profit: 0, gold_open_g: 0, gold_in_g: 0, gold_out_g: 0, gold_expected_g: 0, gold_counted_g: null, gold_diff_g: null, gold_diff_reason: "" };
     case "shop_expenses": return { shift_id: null, label: "", amount: 0, created_by: "", created_at: 0 };
     case "gold_rates": return { day: "", price24: 0, price_silver999: 0, sell_premium_pct: 0, buy_discount_pct: 2, vat_rate: 14, taxable_base: "making", stamp_per_g: 0, making_default_mode: "per_g", making_default_value: 0, overrides: {}, save_settings: {}, created_by: "", created_at: 0, updated_at: 0, source: "manual" };
-    case "gold_portal_settings": return { pricing_mode: "manual", margin_pct: 0, threshold_pct: 2, stale_minutes: 120, stale_behavior: "mark", reservation_pct: 20, portal_enabled: 1, whatsapp: "", welcome_msg: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_website: "", social_location: "", slogan: "", price_source: "goldapi", telegram_chat_id: "", telegram_last_update_id: 0, gated_sections: ["dash", "analytics", "reco", "alerts", "calc", "invoices", "reserve"], updated_by: "", updated_at: 0, created_at: 0 };
+    case "gold_portal_settings": return { pricing_mode: "manual", margin_pct: 1, threshold_pct: 2, stale_minutes: 120, stale_behavior: "mark", reservation_pct: 20, portal_enabled: 1, whatsapp: "", welcome_msg: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_website: "", social_location: "", slogan: "", price_source: "goldapi", telegram_chat_id: "", telegram_last_update_id: 0, goldapi_paid: 0, goldapi_hide_attr: 0, goldapi_last_fetch_at: 0, gated_sections: ["dash", "analytics", "reco", "alerts", "calc", "invoices", "reserve"], updated_by: "", updated_at: 0, created_at: 0 };
     case "gold_price_log": return { karat: "", kind: "sell", old_value: 0, new_value: 0, source: "manual", actor: "", ref: "", created_at: 0 };
     case "gold_price_pending": return { price24: 0, old_price24: 0, change_pct: 0, source: "goldapi", status: "pending", created_at: 0, decided_by: "", decided_at: 0 };
     case "gold_portal_customers": return { name: "", phone: "", email: "", token_hash: "", verified: 0, created_at: 0, last_seen_at: 0 };
@@ -6380,7 +6424,14 @@ function renderGateLogoStrip(){
   var logo = gateLogoHtml(c, "40px", "104px", "16px", "6px 11px");
   var dots = "";
   if (gateLogoPubs.length > 1) dots = '<span style="display:flex;gap:4px" aria-hidden="true">' + gateLogoPubs.map(function(x, i){ return '<span style="width:6px;height:6px;border-radius:50%;background:' + (i === gateLogoIdx ? "var(--accent)" : "var(--border)") + '"></span>'; }).join("") + "</span>";
-  el.innerHTML = '<section aria-label="شركات مسجلة معانا" style="display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--border);border-radius:16px;padding:8px 14px;background:#fff;margin-bottom:12px">' + logo + '<b style="font-size:14px">' + esc(c.name) + "</b>" + dots + "</section>";
+  el.innerHTML = '<button type="button" class="gate-strip-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '">' + logo + '<b style="font-size:14px">' + esc(c.name) + "</b>" + dots + "</button>";
+}
+/* ضغطة العميل على لوجو شريك في شريط/قائمة بوابة الدخول: لو موديول صفحة
+   العملاء شغال للشركة دي بتفتح بوابتها على طول، ولو مقفول بتظهر رسالة
+   واضحة — مفيش أي تنقّل صامت ولا صفحة فاضية */
+function gatePartnerTap(code, hasPortal){
+  if (hasPortal){ renderPortal(String(code || "").toUpperCase()); return; }
+  openModal('<h3 style="margin-top:0">🌐 صفحة العملاء</h3><p>المحل ده لسه ملوش صفحة خاصة بالعملاء.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal()">تمام</button></div>');
 }
 function gateLogoRestart(){
   if (gateLogoTimer) { clearInterval(gateLogoTimer); gateLogoTimer = null; }
@@ -6393,7 +6444,8 @@ function gateLogoRestart(){
 }
 async function loadGateExtras(){
   try {
-    var pubs = await sbSelect("companies", { select: "name,business_type,logo_blob_key,created_at", show_public: "eq.1", active: "eq.1", order: "id.asc", limit: "60" });
+    var pubParams = { select: "name,business_type,logo_blob_key,created_at,code,module_portal", show_public: "eq.1", active: "eq.1", order: "id.asc", limit: "60" };
+    var pubs = await sbSelect("companies", pubParams).catch(function(){ pubParams.select = "name,business_type,logo_blob_key,created_at,code"; return sbSelect("companies", pubParams); });
     gateLogoPubs = pubs || [];
     gateLogoIdx = 0;
     renderGateLogoStrip();
@@ -6402,7 +6454,7 @@ async function loadGateExtras(){
     if (w && pubs.length){
       w.innerHTML = '<h3 class="secttl">🤝 شركات مسجلة معانا</h3><div class="grid g3">' + pubs.map(function(c){
         var logo = gateLogoHtml(c, "48px", "120px", "18px", "8px 13px");
-        return '<div class="rowflex" style="border:1px solid var(--border);border-radius:14px;padding:10px">' + logo + '<div><b>' + esc(c.name) + '</b><div class="small mut">' + esc(bizLabel(c.business_type)) + '</div></div></div>';
+        return '<button type="button" class="gate-wall-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '"><span class="rowflex">' + logo + '<span><b>' + esc(c.name) + '</b><span class="small mut" style="display:block">' + esc(bizLabel(c.business_type)) + '</span></span></span></button>';
       }).join("") + '</div>';
     }
   } catch(e){}
@@ -6524,7 +6576,7 @@ async function enterDemo(btype){
     /* الوضع التجريبي المحلي (الحل أ): نسخة نضيفة من بيانات الزرع بتتجهز على جهاز الزائر نفسه في localStorage — مفيش أي قراءة أو كتابة في قاعدة البيانات، وكل زائر يبدأ من الزرع الأصلي النضيف مهما عمل اللي قبله */
     LOCAL_DEMO = true;
     ldbReset();
-    var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, created_at: Date.now() };
+    var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: bt === "gold" ? 1 : 0, created_at: Date.now() };
     ldbLoad().tables.companies = [c];
     ldbSave();
     localStorage.setItem("inv-code", "DEMO");
@@ -14667,7 +14719,7 @@ function newSupport(){
   renderSupport("reset");
   if (!supOpen) toggleSupport();
 }
-setInterval(function(){ if (supOpen && supConv) loadSupThread(); }, 15000);
+setInterval(function(){ if (supOpen && supConv) { appLoadSilent++; loadSupThread().then(function(){ appLoadSilent--; }, function(){ appLoadSilent--; }); } }, 15000);
 /* صندوق الدعم لصاحب التطبيق (شركة SIGMA — المشرف) */
 async function loadSupportAdmin(){
   var box = $("support-admin"); if (!box) return;
@@ -18646,7 +18698,7 @@ function shopHtml(){
   if (shopForCompanyS !== S.company.id && shopLoadedS) { shopLoadedS = false; shopCartS = []; shopReceiptS = null; }
   if (!shopLoadedS && !shopLoadingS) loadShopDataS();
   ensurePlusDataS();
-  if (!shopLoadedS) return '<div class="card"><h2 style="margin-top:0">🏪 المحل</h2>' + (shopLoadErrS ? '<p class="err">' + esc(shopLoadErrS) + '</p><div class="rowflex"><button type="button" class="btn" onclick="loadShopDataS()">🔄 إعادة المحاولة</button></div>' : '<p class="mut">⏳ جارٍ تحميل بيانات المحل…</p>') + '</div>';
+  if (!shopLoadedS) return '<div class="card"><h2 style="margin-top:0">🏪 المحل</h2>' + (shopLoadErrS ? '<p class="err">' + esc(shopLoadErrS) + '</p><div class="rowflex"><button type="button" class="btn" onclick="loadShopDataS()">🔄 إعادة المحاولة</button></div>' : '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px;margin-top:10px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل بيانات المحل…</p>') + '</div>';
   if (!screenAllowedS(SHOP_SCREEN_IDS[shopViewS] || "shop")) {
     var shopFallback = ["home", "sale", "buy", "products", "accounts", "reports", "close"].find(function(v){ return screenAllowedS(SHOP_SCREEN_IDS[v]); });
     if (shopFallback) shopViewS = shopFallback;
@@ -19503,30 +19555,40 @@ function moduleInventoryEnabled(company){
   if (!accounts && !inventory) return true;
   return inventory;
 }
+/* موديول صفحة العملاء (بوابة العملاء): للذهب بس، وقبل تشغيل الترحيل
+   العمود مش موجود فالافتراضي شغال للذهب زي باقي الموديولات */
+function modulePortalEnabled(company){
+  var c = company || (S && S.company);
+  if (!c || c.business_type !== "gold") return false;
+  if (c.module_portal == null) return true;
+  return Number(c.module_portal) === 1;
+}
 function goldAccountsOn(){ return isGoldCompany() && moduleAccountsEnabled(); }
 function goldInventoryOn(){ return !isGoldCompany() || moduleInventoryEnabled(); }
 function ownerModuleState(c){
-  return { accounts: moduleAccountsEnabled(c), inventory: moduleInventoryEnabled(c) };
+  return { accounts: moduleAccountsEnabled(c), inventory: moduleInventoryEnabled(c), portal: modulePortalEnabled(c) };
 }
 async function ownerToggleModule(id, which){
   var c = ((ownerCache && ownerCache.companies) || []).find(function(x){ return Number(x.id) === Number(id); });
   if (!c) return;
   var st = ownerModuleState(c);
-  var next = { accounts: st.accounts, inventory: st.inventory };
+  var next = { accounts: st.accounts, inventory: st.inventory, portal: st.portal };
   next[which] = !next[which];
-  if (!next.accounts && !next.inventory){
+  if (which !== "portal" && !next.accounts && !next.inventory){
     setMsg(errMsg(new Error("مينفعش تقفل الموديولين مع بعض — لازم موديول واحد على الأقل يفضل شغال للشركة دي، فسبنا «" + (which === "accounts" ? "موديول الحسابات" : "موديول المخازن والجرد") + "» شغال زي ما هو.")));
     renderOwnerPanel();
     return;
   }
   var patch = {};
-  patch[which === "accounts" ? "module_accounts" : "module_inventory"] = next[which] ? 1 : 0;
+  if (which === "portal") patch.module_portal = next.portal ? 1 : 0;
+  else patch[which === "accounts" ? "module_accounts" : "module_inventory"] = next[which] ? 1 : 0;
   try {
     await obUpdate("companies", { id: "eq." + id }, patch);
     await renderOwnerPanel(true);
-    setMsg(okMsg("✅ اتحدّثت موديولات «" + c.name + "» — الحسابات: " + (next.accounts ? "شغال" : "مقفول") + " · المخازن والجرد: " + (next.inventory ? "شغال" : "مقفول") + (c.business_type !== "gold" ? " (موديول الحسابات بيأثر على محلات الذهب بس)" : "")));
+    if (which === "portal") setMsg(okMsg("✅ صفحة عملاء «" + c.name + "» بقت " + (next.portal ? "شغالة — ضغطة العميل على لوجو المحل في شريط بوابة الدخول هتفتح بوابته على طول" : "مقفولة — ضغطة العميل على اللوجو هتوريه رسالة إن المحل ملوش صفحة عملاء") + "."));
+    else setMsg(okMsg("✅ اتحدّثت موديولات «" + c.name + "» — الحسابات: " + (next.accounts ? "شغال" : "مقفول") + " · المخازن والجرد: " + (next.inventory ? "شغال" : "مقفول") + (c.business_type !== "gold" ? " (موديول الحسابات بيأثر على محلات الذهب بس)" : "")));
   } catch(e){
-    setMsg(errMsg(new Error("تعذّر حفظ الموديول — غالبًا ترحيل supabase-migration-gold-shop.sql لسه متشغّلش في قاعدة البيانات. (" + (e && e.message ? e.message : e) + ")")));
+    setMsg(errMsg(new Error("تعذّر حفظ الموديول — غالبًا ترحيل " + (which === "portal" ? "supabase-migration-gold-portal.sql" : "supabase-migration-gold-shop.sql") + " لسه متشغّلش في قاعدة البيانات. (" + (e && e.message ? e.message : e) + ")")));
   }
 }
 function goldModuleTogglesHtml(c){
@@ -19537,7 +19599,8 @@ function goldModuleTogglesHtml(c){
   return '<div class="small" style="margin-top:6px"><b>الموديولات:</b><div class="rowflex">' +
     tg("accounts", "💎 موديول الحسابات", st.accounts) +
     tg("inventory", "🏭 موديول المخازن والجرد", st.inventory) +
-    '</div><div class="small mut">واحد منهم على الأقل لازم يفضل شغال.</div></div>';
+    tg("portal", "🌐 صفحة العملاء", st.portal) +
+    '</div><div class="small mut">واحد من موديولي المحل على الأقل لازم يفضل شغال. «صفحة العملاء» موديول مستقل: تفعيله بيخلي ضغطة العميل على لوجو المحل في شريط بوابة الدخول تفتح بوابة عملائه على طول.</div></div>';
 }
 var GOLD_SCREENS = [
   { id: "goldpos", icon: "🛒", label: "بيع", desc: "بيع قطعة بالوزن والعيار والمصنعية والدمغة والضريبة وفاتورة جاهزة للطباعة." },
@@ -20211,7 +20274,7 @@ function goldRatesHtml(){
 var goldPortal = { loaded: false, loading: false, mig: false, settings: null, log: [], pending: [], customers: [], recos: [], recoDraft: null, recoConfirmId: 0, ads: [], adDraft: null, adConfirmId: 0, branches: [], branchDraft: null, branchConfirmId: 0, transfers: [], playlists: [], episodes: [], plDraft: null, epDraft: null, plConfirmId: 0, epConfirmId: 0, keyHas: false, tgHas: false, pasteParsed: null, visQ: "" };
 function portalFnBase(){ return String(SB_URL || "").replace(/\/$/, "") + "/functions/v1/gold-portal"; }
 function portalUrlFor(code){ return APP_LIVE_URL + "?portal=" + encodeURIComponent(String(code || "").trim().toUpperCase()); }
-function portalSettingsDefault(){ return { pricing_mode: "manual", margin_pct: 0, threshold_pct: 2, stale_minutes: 120, stale_behavior: "mark", reservation_pct: 20, portal_enabled: 1, whatsapp: "", welcome_msg: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_website: "", social_location: "", slogan: "", price_source: "goldapi", telegram_chat_id: "", telegram_last_update_id: 0, gated_sections: ["dash", "analytics", "reco", "alerts", "calc", "invoices", "reserve"] }; }
+function portalSettingsDefault(){ return { pricing_mode: "manual", margin_pct: 1, threshold_pct: 2, stale_minutes: 120, stale_behavior: "mark", reservation_pct: 20, portal_enabled: 1, whatsapp: "", welcome_msg: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_website: "", social_location: "", slogan: "", price_source: "goldapi", telegram_chat_id: "", telegram_last_update_id: 0, goldapi_paid: 0, goldapi_hide_attr: 0, goldapi_last_fetch_at: 0, gated_sections: ["dash", "analytics", "reco", "alerts", "calc", "invoices", "reserve"] }; }
 var PORTAL_SECTION_IDS = ["dash", "analytics", "reco", "alerts", "calc", "invoices", "reserve"];
 function portalGatedList(settings){
   var g = settings && settings.gated_sections;
@@ -20311,7 +20374,7 @@ async function goldPortalLoad(force){
 function goldPortalGateHtml(){
   goldPortalLoad(false);
   if (goldPortal.mig) return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><h2 style="margin-top:0">🌐 بوابة العملاء</h2><p class="err">شاشة البوابة محتاجة ترحيل قاعدة البيانات: شغّل ملف supabase-migration-gold-portal.sql مرة واحدة في SQL Editor في Supabase، وانشر دالة gold-portal، وبعدين حدّث الصفحة. باقي موديول الحسابات شغال زي ما هو.</p><div class="rowflex"><button type="button" class="btn gold-touch" onclick="goldPortal.loaded=false;goldPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost gold-touch" onclick="download(\'supabase-migration-gold-portal.sql\', GOLD_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
-  return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><p class="mut">⏳ جارٍ تحميل إعدادات البوابة…</p></div>';
+  return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><div class="skel" style="height:22px;width:45%"></div><div class="skel" style="height:44px;margin-top:14px"></div><div class="skel" style="height:44px;margin-top:10px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل إعدادات البوابة…</p></div>';
 }
 function goldPortalHtml(){
   var gate = goldDataGateHtml("🌐 بوابة العملاء");
@@ -20344,6 +20407,10 @@ function goldPortalHtml(){
     '<div><label class="lbl" for="gp-tgchat">معرّف جروب/قناة تيليجرام (Chat ID — للأرقام زي -100…)</label><input id="gp-tgchat" class="inp" dir="ltr" value="' + esc(d.telegram_chat_id || "") + '" placeholder="-1001234567890" /></div>' +
     '<div><label class="lbl" for="gp-margin">الهامش على سعر المصدر ٪ (نسبة الزيادة)</label><input id="gp-margin" class="inp gold-touch" type="number" min="0" max="100" step="any" value="' + esc(d.margin_pct) + '" /></div>' +
     '<div><label class="lbl" for="gp-threshold">حد الموافقة ٪ (تغيير أكبر منه يستنى موافقتك)</label><input id="gp-threshold" class="inp gold-touch" type="number" min="0" max="100" step="any" value="' + esc(d.threshold_pct) + '" /></div>' +
+    '<div style="grid-column:1/-1"><p class="small mut" style="margin:0">سعر المصدر عالمي قبل علاوة الصاغة — الهامش الافتراضي ١٪ عشان يطابق سعر الرف، عدّله حسب محلك</p></div>' +
+    '<div><span class="lbl">خطة GoldAPI.dev</span><label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="gp-paid" onchange="goldPortalPaidToggle()" style="width:19px;height:19px"' + (Number(d.goldapi_paid) === 1 ? " checked" : "") + ' /> المحل مشترك في خطة مدفوعة</label></div>' +
+    '<div><span class="lbl">رابط مصدر الأسعار جنب أسعار البوابة</span><label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="gp-hideattr" style="width:19px;height:19px"' + (Number(d.goldapi_hide_attr) === 1 ? " checked" : "") + (Number(d.goldapi_paid) === 1 ? "" : " disabled") + ' /> إخفاء رابط «الأسعار من goldapi.dev»</label></div>' +
+    '<div style="grid-column:1/-1"><p class="small mut" style="margin:0">الخطة المجانية من GoldAPI.dev شرطها التجاري إن رابط المصدر يظهر جنب الأسعار في البوابة — الإخفاء بيفتح بس لو المحل أكّد إنه على خطة مدفوعة، والسيرفر بيطبّق ده في كل الأحوال. الجلب من المصدر بيتم من السيرفر مرة كل دقيقة بالكتير لكل محل، والعملاء بيقرأوا السعر المتخزن بس.</p></div>' +
     '<div><label class="lbl" for="gp-stale">السعر يبقى «قديم» بعد (دقيقة)</label><input id="gp-stale" class="inp gold-touch" type="number" min="1" max="10080" step="1" value="' + esc(d.stale_minutes) + '" /></div>' +
     '<div><label class="lbl" for="gp-stalebeh">لما السعر يقدم</label><select id="gp-stalebeh" class="inp gold-touch">' +
       '<option value="mark"' + (d.stale_behavior !== "hide" ? " selected" : "") + '>يتعلّم «قديم» ويبان بتاريخه</option>' +
@@ -20430,7 +20497,9 @@ function goldPortalHtml(){
     '<p dir="ltr" style="word-break:break-all" class="small"><b>' + esc(purl) + '</b></p>' +
     '<div class="rowflex"><button type="button" class="ghost gold-touch" onclick="goldPortalCopyLink()">🔗 نسخ الرابط</button>' +
     '<button type="button" class="ghost gold-touch" onclick="goldPortalDownloadQr()">⬇️ تنزيل صورة QR</button>' +
-    '<button type="button" class="btn gold-touch" onclick="goldPortalPrintPoster()">🖨️ طباعة ملصق الفاترينة</button></div>' +
+    '<button type="button" class="btn gold-touch" onclick="goldPortalPrintPoster()">🖨️ طباعة ملصق الفاترينة</button>' +
+    '<button type="button" class="btn gold-touch" onclick="portalPreviewStart(\'' + jsq(S.company.code) + '\',\'shop\')">👁️ شوفها كعميل</button></div>' +
+    '<p class="small mut">«شوفها كعميل» بتفتح البوابة زي ما العميل شايفها بالظبط (زائر أو عميل مسجّل) — معاينة للعرض بس، مفيش أي بيانات بتتغير.</p>' +
     '<p class="small mut">ملصق الفاترينة: اسم المحل وشعاره وQR كبير وتحته «امسح وشوف الأسعار والكتالوج».</p></div></div></div>';
   /* توصيات جاهزة للعملاء */
   var rd = goldPortal.recoDraft;
@@ -20610,11 +20679,17 @@ function goldPortalAfterRender(){
     QRCodeGen.toString(portalUrlFor(S.company.code), { type: "svg", width: 190, margin: 1, errorCorrectionLevel: "M" }).then(function(svg){ el.innerHTML = svg; }).catch(function(){});
   }
 }
+function goldPortalPaidToggle(){
+  var paid = $("gp-paid"), hide = $("gp-hideattr");
+  if (hide) hide.disabled = !(paid && paid.checked);
+}
 async function goldPortalSaveSettings(){
   var d = {
     company_id: S.company.id,
     pricing_mode: val("gp-mode") || "manual",
     margin_pct: Math.min(Math.max(Number(val("gp-margin")) || 0, 0), 100),
+    goldapi_paid: ($("gp-paid") && $("gp-paid").checked) ? 1 : 0,
+    goldapi_hide_attr: ($("gp-hideattr") && $("gp-hideattr").checked) ? 1 : 0,
     threshold_pct: Math.min(Math.max(Number(val("gp-threshold")) || 0, 0), 100),
     stale_minutes: Math.min(Math.max(Math.round(Number(val("gp-stale")) || 120), 1), 10080),
     stale_behavior: val("gp-stalebeh") === "hide" ? "hide" : "mark",
@@ -20751,6 +20826,8 @@ async function goldPortalRefresh(){
     if (isTg && j.ok){
       await loadGoldShopData(true); goldPortalLoad(true);
       setMsg(okMsg("✅ اتعالجت " + num(j.processed || 0) + " رسالة تيليجرام: اتطبّق " + num(j.applied || 0) + (j.pending ? "، ومعلّق " + num(j.pending) + " لحد الموافقة" : "") + (j.unparsed ? "، و" + num(j.unparsed) + " رسالة مفهومتش واتسجلت في سجل الأسعار" : "") + "."));
+    } else if (j.cached){
+      setMsg(okMsg("⏳ آخر جلب من GoldAPI.dev كان من أقل من دقيقة — الجلب من السيرفر بيتم مرة كل دقيقة بالكتير (الخطة المجانية ١٠٠ طلب/ساعة)، والسعر اللي في البوابة دلوقتي هو الأحدث المتخزن. جرّب كمان " + num(j.retryAfterSec || 60) + " ثانية."));
     } else if (j.applied){
       await loadGoldShopData(true); goldPortalLoad(true);
       setMsg(okMsg("✅ اتطبّق سعر GoldAPI.dev — جرام ٢٤ بقى " + money(j.price24) + " والبوابة هتوريه للعملاء في ثواني."));
@@ -24131,7 +24208,7 @@ function ownerPaintPanel(){
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span>' + (function(){ var ds = applicableDiscountsS(c.id, inf.plan); return ds.length ? '<div style="margin-top:4px">' + ds.map(function(d){ return '<span class="chip ok">🏷️ خصم سارٍ: ' + (d.kind === "percent" ? num(d.value) + "٪" : num(d.value) + " ج ثابت") + (d.scope === "plan" ? " (على الباقة)" : " (خاص بالشركة)") + '</span>'; }).join(" ") + '</div>' : ""; })() + '</td>' +
         '<td class="small">' + (inf.trialEndsAt ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
-        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button> ' + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) شاشتها ثابتة ومش بتتأثر بتحكم الشاشات">🖥️ شاشات المحل</button> ' : '<button type="button" class="btn" style="margin-top:4px" onclick="ownerCompanyScreensPrompt(' + c.id + ')">🖥️ شاشات المحل</button> ') + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) لا يمكن حذفها — هي مساحة التجربة المشتركة لكل الزوار">🗑️ حذف الشركة</button>' : '<button type="button" class="danger-btn" style="margin-top:4px" onclick="ownerDeleteCompanyPrompt(' + c.id + ')">🗑️ حذف الشركة</button>') + '</td></tr>';
+        '<td><button type="button" class="' + (Number(c.active) === 1 ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (Number(c.active) === 1 ? 0 : 1) + ')">' + (Number(c.active) === 1 ? "إيقاف" : "تفعيل") + '</button> <button type="button" class="btn" style="margin-top:4px" onclick="adminEnterPrompt(' + c.id + ')">🚪 دخول مباشر</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerCompanyBackup(' + c.id + ')">📥 نسخ احتياطي كامل</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerCopyCompanyQr(\'' + jsq(c.code) + '\')">📋 نسخ باركود الشركة</button> <button type="button" class="ghost" style="margin-top:4px" onclick="ownerShareCompanyQr(\'' + jsq(c.code) + '\',\'' + jsq(c.name) + '\')">↗️ مشاركة</button> <button type="button" class="btn" style="margin-top:4px" onclick="ownerOpenInvoices(' + c.id + ')">🧾 الفواتير</button> ' + (c.business_type === "gold" ? '<button type="button" class="btn" style="margin-top:4px" onclick="portalPreviewStart(\'' + jsq(c.code) + '\',\'owner\')">👁️ شوفها كعميل</button> ' : '') + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) شاشتها ثابتة ومش بتتأثر بتحكم الشاشات">🖥️ شاشات المحل</button> ' : '<button type="button" class="btn" style="margin-top:4px" onclick="ownerCompanyScreensPrompt(' + c.id + ')">🖥️ شاشات المحل</button> ') + (c.code === "DEMO" ? '<button type="button" class="ghost" style="margin-top:4px" disabled title="الشركة التجريبية (DEMO) لا يمكن حذفها — هي مساحة التجربة المشتركة لكل الزوار">🗑️ حذف الشركة</button>' : '<button type="button" class="danger-btn" style="margin-top:4px" onclick="ownerDeleteCompanyPrompt(' + c.id + ')">🗑️ حذف الشركة</button>') + '</td></tr>';
     }).join("") + '</tbody></table></div><p class="coqr-msg small" role="status" style="font-weight:700;margin:8px 0 0;min-height:16px"></p>' : '<p class="mut">مفيش شركات مسجلة لسه.</p>') : '<p class="mut">' + num(companies.length) + ' شركة مسجلة — ' + num(companies.filter(function(c){ return Number(c.active) === 1; }).length) + ' مفعّلة' + (companies.some(function(c){ return Number(c.active) !== 1; }) ? ' · ' + num(companies.filter(function(c){ return Number(c.active) !== 1; }).length) + ' موقوفة' : '') + ' — <span>دوس «المزيد» فوق لعرض القائمة وتعديل الباقات والإيقاف.</span></p>') + '</div>';
     /* الباقات المخصصة والخصومات */
     h += ownerBillingHtml();
@@ -25997,6 +26074,38 @@ alter table public.gold_portal_settings add column if not exists price_source te
 alter table public.gold_portal_settings add column if not exists telegram_chat_id text not null default '';
 alter table public.gold_portal_settings add column if not exists telegram_last_update_id bigint not null default 0;
 alter table public.gold_price_log add column if not exists ref text not null default '';
+
+-- ضوابط GoldAPI.dev قبل النشر:
+--   • goldapi_paid: المحل بيأكد إنه على خطة GoldAPI.dev مدفوعة — من غير
+--     التأكيد ده رابط «الأسعار من goldapi.dev» بيظهر جنب أسعار البوابة
+--     دايمًا (الشرط التجاري للخطة المجانية)، و goldapi_hide_attr بيفتح
+--     إخفاء الرابط للمحل المدفوع بس، ودالة البوابة هي اللي بتطبّق ده.
+--   • goldapi_last_fetch_at: وقت آخر جلب فعلي من GoldAPI.dev — الدالة
+--     بترفض أي جلب جديد قبل دقيقة كاملة لكل محل (الخطة المجانية ١٠٠
+--     طلب/ساعة)، والعملاء بيقرأوا السعر المتخزن بس وعمرهم ما بيطلبوا
+--     المصدر مباشرة.
+--   • هامش البيع الافتراضي ١٪ فوق سعر المصدر العالمي المحوّل (قبل
+--     علاوة الصاغة) عشان يقارب سعر الرف — المحل يقدر يغيّره من إعداداته.
+alter table public.gold_portal_settings add column if not exists goldapi_paid integer not null default 0;
+alter table public.gold_portal_settings add column if not exists goldapi_hide_attr integer not null default 0;
+alter table public.gold_portal_settings add column if not exists goldapi_last_fetch_at bigint not null default 0;
+alter table public.gold_portal_settings alter column margin_pct set default 1;
+
+-- موديول صفحة العملاء لكل شركة (بيتفعّل من لوحة صاحب التطبيق زي موديولات
+-- الذهب): ضغطة العميل على لوجو المحل في شريط شركاء بوابة الدخول بتفتح
+-- بوابته لو الموديول شغال، وبتوري رسالة «المحل ده لسه ملوش صفحة خاصة
+-- بالعملاء» لو مقفول. التفعيل الأول مربوط بلحظة إضافة العمود بس — شركات
+-- الذهب الحالية بتتفعّل، وإعادة تشغيل الملف ما تصفّرش اختيار صاحب التطبيق.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'companies' and column_name = 'module_portal'
+  ) then
+    alter table public.companies add column module_portal integer not null default 0;
+    update public.companies set module_portal = 1 where business_type = 'gold';
+  end if;
+end $$;
 
 grant usage, select on all sequences in schema public to anon, authenticated;`;
 var COLLECTION_ACCOUNTS_MIGRATION_SQL = `-- ============================================================================
@@ -28143,6 +28252,9 @@ var PORTAL_LOCKED_SECTIONS = [
   { id: "reserve", icon: "📌", label: "حجز قطعة بعربون", desc: "احجز قطعة وثبّت سعرها لمدة محددة" }
 ];
 var portalView = { code: "", data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null };
+/* معاينة الأدمن/المشرف لشاشة العميل: null = مش في معاينة. المعاينة عرض
+   بس — مفيش تسجيل عميل بيتنشأ ومفيش أي بيانات بتتغير فيها أبدًا */
+var portalPreview = null;
 function portalCustKey(code){ return "inv-portal-cust-" + code; }
 function portalGuestKey(code){ return "inv-portal-guest-" + code; }
 function portalCustLoad(code){ try { var c = JSON.parse(localStorage.getItem(portalCustKey(code)) || "null"); return c && c.token ? c : null; } catch(e){ return null; } }
@@ -28246,10 +28358,11 @@ function portalDemoPayload(code){
     var gf = PORTAL_RECO_TEMPLATES.goldenfriday;
     recos = [{ id: -1, title: gf.title, body: gf.body, imageUrl: null, category: "", itemIds: [], audience: "all" }];
   }
+  var attribution = st.source === "goldapi" && !(Number(settings.goldapi_paid || 0) === 1 && Number(settings.goldapi_hide_attr || 0) === 1);
   return {
     shop: { name: demoName, logoUrl: company.logo_blob_key ? pubUrl("company-logos", company.logo_blob_key) : null, whatsapp: settings.whatsapp || company.contact_phone || "", color: String(company.invoice_color || company.accent_color || ""), welcome: settings.welcome_msg || "", slogan: demoSlogan },
     social: social, ads: ads, playlists: playlists, branches: branches, recos: recos, gated: portalGatedList(settings),
-    prices: prices, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", items: items
+    prices: prices, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", attribution: attribution, items: items
   };
 }
 async function portalFetch(silent){
@@ -28258,10 +28371,13 @@ async function portalFetch(silent){
     var payload = null;
     if (portalIsDemoCode(code)) { LOCAL_DEMO = true; payload = portalDemoPayload(code); if (!payload) throw new Error("الديمو المحلي لسه فاضي"); }
     else {
-      var res = await fetch(portalFnBase() + "/public?code=" + encodeURIComponent(code));
-      var j = await res.json().catch(function(){ return {}; });
-      if (!res.ok) throw new Error(j.error || "بوابة العملاء لسه بتتجهز عند المحل — جرّب كمان شوية");
-      payload = j;
+      if (silent) appLoadSilent++;
+      try {
+        var res = await fetch(portalFnBase() + "/public?code=" + encodeURIComponent(code));
+        var j = await res.json().catch(function(){ return {}; });
+        if (!res.ok) throw new Error(j.error || "بوابة العملاء لسه بتتجهز عند المحل — جرّب كمان شوية");
+        payload = j;
+      } finally { if (silent) appLoadSilent--; }
     }
     portalView.data = payload; portalView.err = "";
   } catch(e){
@@ -28270,6 +28386,7 @@ async function portalFetch(silent){
   if (screenName === "portal") portalRender();
 }
 async function portalCheckCust(){
+  if (portalPreview) return; /* المعاينة: مفيش قراءة رمز عميل ولا نافذة تسجيل */
   var code = portalView.code;
   var saved = portalCustLoad(code);
   if (!saved){
@@ -28297,10 +28414,50 @@ function renderPortal(code){
   screenName = "portal";
   portalView = { code: String(code || "").toUpperCase(), data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null };
   var app = $("app");
-  if (app) app.innerHTML = '<div class="portal-wrap"><p class="mut" style="text-align:center;padding:40px 0">⏳ جارٍ تحميل بوابة المحل…</p></div>';
+  if (app) app.innerHTML = '<div class="portal-wrap"><div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>';
   portalFetch(false);
   portalCheckCust();
   setInterval(function(){ if (screenName === "portal") { portalView.adIdx++; portalFetch(true); } }, 10000);
+}
+/* ---------- معاينة الأدمن/المشرف: «شوفها كعميل» ----------
+   بتفتح البوابة زي ما العميل شايفها بالظبط (بيانات القراءة العامة بس)،
+   بشريط «معاينة أدمن» وتبديل زائر/عميل مسجّل — العميل المسجّل هنا ملف
+   عرض وهمي جوه الجلسة بس، مفيش تسجيل بيتنشأ ولا بيانات بتتغير، والخروج
+   بيرجع لمكان ما المعاينة اتفتحت (لوحة صاحب التطبيق أو إعدادات البوابة) */
+function portalPreviewStart(code, back){
+  portalPreview = { asRegistered: false, back: back === "owner" ? "owner" : "shop" };
+  renderPortal(code);
+  portalPreviewBarSync();
+}
+function portalPreviewBarSync(){
+  var bar = document.getElementById("portal-preview-bar");
+  document.body.classList.toggle("portal-previewing", !!portalPreview);
+  if (!portalPreview){ if (bar) bar.remove(); return; }
+  if (!bar){
+    bar = document.createElement("div");
+    bar.id = "portal-preview-bar";
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = '<span class="ppb-title">👁️ معاينة أدمن — دي شاشة العميل</span>' +
+    '<span class="ppb-toggle"><button type="button" class="' + (!portalPreview.asRegistered ? "on" : "") + '" onclick="portalPreviewSetView(false)">زائر</button><button type="button" class="' + (portalPreview.asRegistered ? "on" : "") + '" onclick="portalPreviewSetView(true)">عميل مسجّل</button></span>' +
+    '<button type="button" class="ppb-exit" onclick="portalPreviewExit()">✕ إنهاء المعاينة</button>';
+}
+function portalPreviewSetView(registered){
+  if (!portalPreview) return;
+  portalPreview.asRegistered = !!registered;
+  portalView.cust = registered ? { name: "عميل مسجّل", phone: "", email: "", verified: true, preview: true } : null;
+  portalView.section = "";
+  portalView.regOpen = false;
+  portalRender();
+}
+function portalPreviewExit(){
+  var back = portalPreview ? portalPreview.back : "shop";
+  portalPreview = null;
+  portalView.cust = null;
+  portalView.regOpen = false;
+  portalPreviewBarSync();
+  if (back === "owner") renderOwnerPanel(false);
+  else { screenName = "app"; render(); }
 }
 function portalAskUrl(it){
   var phone = String((portalView.data && portalView.data.shop && portalView.data.shop.whatsapp) || "").replace(/[^0-9]/g, "");
@@ -28469,7 +28626,7 @@ function portalRender(){
     h += '<div class="card"><h2 style="margin-top:0">🌐 بوابة العملاء</h2><p class="err">' + esc(portalView.err) + '</p><button type="button" class="btn gold-touch" onclick="portalFetch(false)">🔄 إعادة المحاولة</button></div></div>';
     app.innerHTML = h; portalRenderModal(); return;
   }
-  if (!d){ h += '<p class="mut" style="text-align:center;padding:40px 0">⏳ جارٍ تحميل بوابة المحل…</p></div>'; app.innerHTML = h; portalRenderModal(); return; }
+  if (!d){ h += '<div role="status" aria-label="جارٍ تحميل بوابة المحل"><div class="skel" style="height:118px;border-radius:18px"></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px"><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div><div class="skel" style="height:84px"></div></div><div class="skel" style="height:170px;margin-top:12px"></div><p class="mut" style="text-align:center;margin-top:12px">⏳ جارٍ تحميل بوابة المحل…</p></div></div>'; app.innerHTML = h; portalRenderModal(); return; }
   if (d.closed){ h += '<div class="card"><h2 style="margin-top:0">' + esc(d.shop.name) + '</h2><p class="mut">بوابة العملاء مقفولة من المحل دلوقتي — زورونا في المحل أو كلمونا واتساب.</p></div></div>'; app.innerHTML = h; portalRenderModal(); return; }
   /* هوية المحل هي الغالبة: لوجو واسم المحل هيرو، ولون البوابة من لون هوية
      الشركة (لون الفاتورة/الهوية من إعداداتها) — وInventory علامة صغيرة تحت بس */
@@ -28502,7 +28659,8 @@ function portalRender(){
     }).join("") +
     '<div class="portal-price-card" style="border-color:var(--accent)"><div class="small mut">🪙 الجنيه الدهب (' + num(p.coinWeight) + ' جم × عيار ' + esc(p.coinKarat) + ')</div><div>بيع <b>' + money(p.coinSell) + '</b></div><div class="small mut">شراء ' + money(p.coinBuy) + '</div></div></div>';
     h += '<p class="small" style="margin:10px 0 0">' + (d.stale ? '<span class="chip warn">⚠️ سعر قديم — آخر تحديث ' + esc(portalTimeStr(d.updatedAt)) + '، وممكن يكون اتغيّر</span>' : '<span class="chip">🕐 آخر تحديث: ' + esc(portalTimeStr(d.updatedAt)) + '</span>') +
-      ' <span class="small mut">السعر تقديري ويتأكد في المحل — السعر النهائي وقت الفاتورة.</span></p>';
+      ' <span class="small mut">السعر تقديري ويتأكد في المحل — السعر النهائي وقت الفاتورة.</span>' +
+      (d.attribution ? ' <a href="https://goldapi.dev" target="_blank" rel="noreferrer">الأسعار من goldapi.dev</a>' : '') + '</p>';
   } else {
     h += '<div class="card"><p class="mut">لسه مفيش أسعار منشورة من المحل.</p></div>';
   }
@@ -28623,7 +28781,7 @@ function portalSectionHtml(){
   }
   return head + '<p class="mut">🚧 القسم ده جاي قريبًا — انت مسجل خلاص، وأول ما يفتح هتلاقيه شغال على حسابك من غير ما تسجل تاني.</p></div>';
 }
-function portalRegOpen(reason){ portalView.regOpen = true; portalView.regReason = reason || ""; portalView.regErr = ""; portalRenderModal(); }
+function portalRegOpen(reason){ if (portalPreview) return; portalView.regOpen = true; portalView.regReason = reason || ""; portalView.regErr = ""; portalRenderModal(); }
 function portalRegClose(){ portalView.regOpen = false; portalRenderModal(); }
 function portalBrowseGuest(){
   portalView.guest = true; portalView.regOpen = false;
@@ -28631,6 +28789,7 @@ function portalBrowseGuest(){
   portalRender();
 }
 function portalRenderModal(){
+  portalPreviewBarSync();
   var m = $("portal-modal"); if (!m) return;
   if (!portalView.regOpen){ m.innerHTML = ""; return; }
   m.innerHTML = '<div class="portal-modal-bg" onclick="if(event.target===this)portalRegClose()"><div class="portal-modal" role="dialog" aria-modal="true" aria-label="تسجيل عميل المحل">' +
@@ -28647,6 +28806,7 @@ function portalRenderModal(){
   var nm = $("pc-name"); if (nm) nm.focus();
 }
 async function portalRegisterSubmit(){
+  if (portalPreview) return; /* المعاينة عرض بس — مفيش تسجيل بيتنشأ منها */
   var name = String(val("pc-name") || "").trim();
   var phone = String(val("pc-phone") || "").replace(/[٠-٩]/g, function(d){ return String("٠١٢٣٤٥٦٧٨٩".indexOf(d)); }).replace(/[\s-]/g, "");
   var email = String(val("pc-email") || "").trim();
@@ -28843,6 +29003,85 @@ async function boot(){
   }
   renderGate("");
 }
+/* مؤشر التحميل العام: بنلفّ fetch بتاع التطبيق (طلبات Supabase والدوال بس) —
+   أول طلب شغّال بيوري كبسولة «جارٍ التحميل» بهوية Inventory من غير ما يعيق
+   اللمس، والزرار اللي اتضغط قبل الطلب بياخد سبينر وبيتعطّل لحد ما الطلبات
+   تخلص فمفيش ضغطة مزدوجة. الجلب الصامت في الخلفية (تحديث البوابة الدوري
+   ورسائل الدعم) بيعدّي من غير مؤشر عن طريق appLoadSilent. */
+var appLoadInFlight = 0, appLoadSilent = 0, appLoadShowTimer = 0, appLoadHideTimer = 0, appLoadBtns = [], appLoadLastBtn = null, appLoadLastBtnAt = 0;
+function appLoaderEl(){
+  var el = document.getElementById("global-loader");
+  if (!el){
+    el = document.createElement("div");
+    el.id = "global-loader";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.innerHTML = '<span class="gl-boxes" aria-hidden="true"><span></span><span></span><span></span></span><span>جارٍ التحميل<span class="gl-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></span>';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function appLoaderShow(){
+  if (appLoadHideTimer){ clearTimeout(appLoadHideTimer); appLoadHideTimer = 0; }
+  if (appLoadShowTimer) return;
+  appLoadShowTimer = setTimeout(function(){
+    appLoadShowTimer = 0;
+    if (appLoadInFlight > 0) appLoaderEl().classList.add("on");
+  }, 120);
+}
+function appLoaderHide(){
+  if (appLoadShowTimer){ clearTimeout(appLoadShowTimer); appLoadShowTimer = 0; }
+  if (appLoadHideTimer) return;
+  appLoadHideTimer = setTimeout(function(){
+    appLoadHideTimer = 0;
+    if (appLoadInFlight === 0){
+      var el = document.getElementById("global-loader");
+      if (el) el.classList.remove("on");
+      appLoadReleaseBtns();
+    }
+  }, 200);
+}
+function appLoadMarkBtn(btn){
+  if (!btn || btn.disabled || appLoadBtns.indexOf(btn) >= 0) return;
+  appLoadBtns.push(btn);
+  btn.classList.add("btn-busy");
+  btn.setAttribute("aria-busy", "true");
+  btn.disabled = true;
+}
+function appLoadReleaseBtns(){
+  for (var i = 0; i < appLoadBtns.length; i++){
+    appLoadBtns[i].classList.remove("btn-busy");
+    appLoadBtns[i].removeAttribute("aria-busy");
+    appLoadBtns[i].disabled = false;
+  }
+  appLoadBtns = [];
+}
+document.addEventListener("pointerdown", function(e){
+  var t = e.target && e.target.closest ? e.target.closest("button") : null;
+  if (t){ appLoadLastBtn = t; appLoadLastBtnAt = Date.now(); }
+}, true);
+(function(){
+  var origFetch = window.fetch;
+  if (!origFetch || origFetch.__appLoadWrapped) return;
+  function isAppUrl(u){
+    try {
+      var s = String(u && u.url ? u.url : u);
+      return (SB_URL && s.indexOf(SB_URL) === 0) || s.indexOf("/functions/v1/") >= 0;
+    } catch(e){ return false; }
+  }
+  var wrappedFetch = function(input, init){
+    if (!isAppUrl(input) || appLoadSilent > 0) return origFetch.apply(this, arguments);
+    appLoadInFlight++;
+    if (appLoadLastBtn && Date.now() - appLoadLastBtnAt < 800) appLoadMarkBtn(appLoadLastBtn);
+    appLoaderShow();
+    var p;
+    try { p = origFetch.apply(this, arguments); }
+    catch(e){ appLoadInFlight--; if (appLoadInFlight === 0) appLoaderHide(); throw e; }
+    return Promise.resolve(p).then(function(v){ appLoadInFlight--; if (appLoadInFlight === 0) appLoaderHide(); return v; }, function(err){ appLoadInFlight--; if (appLoadInFlight === 0) appLoaderHide(); throw err; });
+  };
+  wrappedFetch.__appLoadWrapped = true;
+  window.fetch = wrappedFetch;
+})();
 if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").then(function(){}, function(e){ pushDiagS.swBootError = (e && e.message) || String(e); }); } catch(e){ pushDiagS.swBootError = (e && e.message) || String(e); } }
 window.addEventListener("online", function(){ onlineNow = true; if (S) { render(); if (queue.length) flushQueue(); } });
 window.addEventListener("offline", function(){ onlineNow = false; if (S) render(); });
