@@ -4960,7 +4960,7 @@ function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1 };
+var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1, company_portal_events: 1 };
 var LDB = null;
 function ldbDefaults(table){
   switch (table) {
@@ -5007,6 +5007,7 @@ function ldbDefaults(table){
     case "company_portal_branches": return { name: "", address: "", phone: "", whatsapp: "", hours: "", map_url: "", lat: null, lng: null, sort_order: 0, active: 1, created_by: "", created_at: 0 };
     case "company_portal_customers": return { name: "", phone: "", email: "", cust_company: "", token_hash: "", verified: 0, created_at: 0, last_seen_at: 0 };
     case "company_portal_requests": return { customer_id: null, name: "", phone: "", cust_company: "", subject: "", message: "", photo_data: "", reply: "", status: "new", created_at: 0, handled_by: "", handled_at: 0 };
+    case "company_portal_events": return { company_code: "", customer_id: null, phone: "", name: "", kind: "", label: "", meta: "", created_at: 0 };
     case "gold_gram_moves": return { party_id: null, kind: "purchase", grams_24: 0, grams_actual: 0, cash: 0, karat: "", note: "", created_by: "", created_at: 0 };
     case "gold_treasury_moves": return { kind: "manual", amount: 0, reason: "", ref_type: "", ref_id: null, shift_id: null, created_by: "", created_at: 0 };
     case "stock_moves": return { warehouse_id: null, item_id: null, kind: "adjust", qty: 0, unit_cost: 0, ref_type: "", ref_id: null, reason: "", created_by: "", created_at: 0 };
@@ -6818,10 +6819,12 @@ function renderGateLogoStrip(){
   el.innerHTML = '<button type="button" class="gate-strip-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '">' + logo + '<b style="font-size:14px">' + esc(c.name) + "</b>" + (modulePortalEnabled(c) ? '<span class="chip" style="background:var(--accent);color:#fff;font-size:12px;padding:3px 10px">🌐 صفحة العملاء — دوس للفتح</span>' : '<span class="small mut" style="font-size:12px">🌐 لسه مفيش صفحة عملاء</span>') + dots + "</button>";
 }
 /* ضغطة العميل على لوجو شريك في شريط/قائمة بوابة الدخول: لو موديول صفحة
-   العملاء شغال للشركة دي بتفتح بوابتها على طول، ولو مقفول بتظهر رسالة
-   واضحة — مفيش أي تنقّل صامت ولا صفحة فاضية */
+   العملاء شغال للشركة دي بيعدّي على بوابة التسجيل الأول (custPageGate):
+   المسجّل على الجهاز ده بيفتح البوابة على طول، واللي مش مسجّل بتطلع له
+   نافذة تسجيل البيانات + كود تأكيد بالإيميل قبل أي دخول — ولو الموديول
+   مقفول بتظهر رسالة واضحة. مفيش أي تنقّل صامت ولا صفحة فاضية */
 function gatePartnerTap(code, hasPortal){
-  if (hasPortal){ renderPortal(String(code || "").toUpperCase()); return; }
+  if (hasPortal){ custPageGate(code); return; }
   openModal('<h3 style="margin-top:0">🌐 صفحة العملاء</h3><p>المحل ده لسه ملوش صفحة خاصة بالعملاء.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal()">تمام</button></div>');
 }
 function gateLogoRestart(){
@@ -22462,7 +22465,7 @@ var goldPortal = { loaded: false, loading: false, mig: false, settings: null, lo
    على دالة company-portal (حقول مسموحة بس — لا تكلفة ولا كميات أبدًا). */
 function cpFnBase(){ return String(SB_URL || "").replace(/\/$/, "") + "/functions/v1/company-portal"; }
 function cpSettingsDefault(){ return { portal_enabled: 1, page_design: "services", about: "", slogan: "", hero_image_url: "", hero_credit: "", phone: "", mobile: "", fax: "", email: "", whatsapp: "", support_whatsapp: "", website: "", address: "", social_facebook: "", social_instagram: "", social_tiktok: "", social_linkedin: "", social_location: "", ai_enabled: 1, ai_welcome: "", updated_by: "", updated_at: 0, created_at: 0 }; }
-var coPortal = { loaded: false, loading: false, mig: false, settings: null, products: [], branches: [], customers: [], requests: [], prodDraft: null, branchDraft: null };
+var coPortal = { loaded: false, loading: false, mig: false, settings: null, products: [], branches: [], customers: [], requests: [], events: [], eventsMig: false, timelineFor: 0, prodDraft: null, branchDraft: null };
 async function coPortalLoad(force){
   if (!S || coPortal.loading) return;
   if (coPortal.loaded && !force) return;
@@ -22474,8 +22477,10 @@ async function coPortalLoad(force){
     var br = await sbSelectAll("company_portal_branches", { select: "*", company_id: "eq." + cid, order: "sort_order.asc" }).catch(function(){ return []; });
     var cu = await sbSelectAll("company_portal_customers", { select: "*", company_id: "eq." + cid, order: "id.desc" }).catch(function(){ return []; });
     var rq = await sbSelectAll("company_portal_requests", { select: "*", company_id: "eq." + cid, order: "id.desc" }).catch(function(){ return []; });
+    var ev = await sbSelectAll("company_portal_events", { select: "*", company_code: "eq." + S.company.code, order: "id.desc" }).then(function(r){ return r; }).catch(function(){ return null; });
     coPortal.settings = st[0] ? Object.assign(cpSettingsDefault(), st[0]) : cpSettingsDefault();
     coPortal.products = pr || []; coPortal.branches = br || []; coPortal.customers = cu || []; coPortal.requests = rq || [];
+    coPortal.events = ev || []; coPortal.eventsMig = ev === null;
     coPortal.mig = false; coPortal.loaded = true;
   } catch(e){ coPortal.mig = true; coPortal.loaded = true; }
   coPortal.loading = false;
@@ -22558,10 +22563,15 @@ function coPortalHtml(){
         '<div class="rowflex" style="margin-top:6px">' + (r.phone ? '<a class="ghost" style="text-decoration:none" href="https://wa.me/' + esc(String(r.phone).replace(/[^0-9]/g, "")) + '" target="_blank" rel="noreferrer">💬 واتساب العميل</a>' : '') +
         (r.status === "done" ? '<button type="button" class="ghost" onclick="coPortalReqStatus(' + r.id + ',\'new\')">إعادة فتح</button>' : '<button type="button" class="btn" onclick="coPortalReqStatus(' + r.id + ',\'done\')">✅ تم التعامل معاه</button>') + '</div></div>';
     }).join("") : '<p class="mut">لسه مفيش طلبات — أول طلب من صفحة العملاء هيظهر هنا، وهيوصلك إشعار جوه التطبيق في نفس اللحظة.</p>') + '</div>';
-  /* العملاء المسجلون */
+  /* العملاء المسجلون + سجل نشاط كل عميل (خط زمني) */
   h += '<div class="card"><h3 style="margin-top:0">👥 عملاء الصفحة المسجلون (' + num(coPortal.customers.length) + ')</h3>' +
-    (coPortal.customers.length ? '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الموبايل</th><th>شركة العميل</th><th>الإيميل</th><th>اتسجل</th></tr></thead><tbody>' + coPortal.customers.map(function(cu){
-      return '<tr><td><b>' + esc(cu.name) + '</b></td><td dir="ltr">' + esc(cu.phone) + '</td><td>' + esc(cu.cust_company || "—") + '</td><td dir="ltr">' + esc(cu.email || "—") + '</td><td class="small mut">' + esc(portalTimeStr(cu.created_at)) + '</td></tr>';
+    '<p class="small mut" style="margin:0 0 8px;line-height:1.8">🧾 زرار «سجل النشاط» بيوريك خط كل عميل الزمني جوه صفحة عملاء شركتكم بس: فتحات الصفحة، المنتجات اللي شافها، طلبات عروض الأسعار والدعم، وتسجيله — تصرفات جوه التطبيق بس، مفيش أي تتبع برّه التطبيق.</p>' +
+    (coPortal.eventsMig ? '<p class="err">سجل الأحداث محتاج ترحيل قاعدة البيانات: شغّل ملف <button type="button" class="linkbtn" style="font-weight:800" onclick="download(\'supabase-migration-portal-events.sql\', PORTAL_EVENTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ supabase-migration-portal-events.sql</button> مرة واحدة في SQL Editor — لحد ما يتشغّل، السجل بيعرض التسجيل والطلبات المحفوظة بس.</p>' : '') +
+    (coPortal.customers.length ? '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الموبايل</th><th>شركة العميل</th><th>الإيميل</th><th>اتسجل</th><th>النشاط</th></tr></thead><tbody>' + coPortal.customers.map(function(cu){
+      var open = Number(coPortal.timelineFor) === Number(cu.id);
+      var row = '<tr><td><b>' + esc(cu.name) + '</b></td><td dir="ltr">' + esc(cu.phone) + '</td><td>' + esc(cu.cust_company || "—") + '</td><td dir="ltr">' + esc(cu.email || "—") + '</td><td class="small mut">' + esc(portalTimeStr(cu.created_at)) + '</td><td><button type="button" class="ghost" onclick="coPortalTimelineToggle(' + cu.id + ')">🧾 ' + (open ? 'إخفاء السجل' : 'سجل النشاط') + '</button></td></tr>';
+      if (open) row += '<tr><td colspan="6" style="background:var(--accent-soft)"><b>🧾 سجل نشاط ' + esc(cu.name) + ' جوه صفحة العملاء</b>' + coPortalTimelineHtml(cu) + '</td></tr>';
+      return row;
     }).join("") + '</tbody></table></div>' : '<p class="mut">لسه مفيش عملاء سجلوا من الصفحة — أول تسجيل هيظهر هنا باسمه وموبايله وشركته.</p>') + '</div>';
   return h;
 }
@@ -22625,6 +22635,35 @@ async function coPortalBranchDelete(id){
 }
 async function coPortalReqStatus(id, status){
   try { await sbUpdate("company_portal_requests", { id: "eq." + id, company_id: "eq." + S.company.id }, { status: status, handled_by: goldActorName(), handled_at: Date.now() }); coPortal.loaded = false; await coPortalLoad(true); setMsg(okMsg(status === "done" ? "✅ اتعلّم الطلب كمُنجز" : "اتفتح الطلب من جديد")); } catch(e){ setMsg(errMsg(e)); }
+}
+function coPortalTimelineToggle(id){
+  coPortal.timelineFor = Number(coPortal.timelineFor) === Number(id) ? 0 : Number(id);
+  render();
+}
+/* خط العميل الزمني: أحداث company_portal_events بتاعته (بمعرّفه أو موبايله)
+   + تسجيله (من صف العميل نفسه لو حدث التسجيل لسه مش موجود) + طلباته
+   المحفوظة مدمجة من غير تكرار (الطلب اللي له حدث بنفس التذكرة بيظهر مرة
+   واحدة) — كله تصرفات جوه صفحة العملاء بس، ومرتب من الأحدث للأقدم */
+function coPortalTimelineHtml(cu){
+  var mine = function(x){ return (cu.id && x.customer_id != null && Number(x.customer_id) === Number(cu.id)) || (cu.phone && x.phone === cu.phone); };
+  var items = (coPortal.events || []).filter(mine).map(function(e){ return { at: Number(e.created_at) || 0, kind: e.kind || "", label: e.label || "", meta: e.meta || "" }; });
+  if (!items.some(function(x){ return x.kind === "register"; }) && cu.created_at) items.push({ at: Number(cu.created_at) || 0, kind: "register", label: "سجّل في صفحة العملاء", meta: "" });
+  var seenTickets = {};
+  items.forEach(function(x){ if (x.meta){ try { var m = JSON.parse(x.meta); if (m && m.ticket != null) seenTickets[x.kind + ":" + m.ticket] = 1; } catch(e){} } });
+  (coPortal.requests || []).filter(mine).forEach(function(r){
+    var kind = r.subject === "طلب عرض سعر" ? "quote" : "support";
+    if (seenTickets[kind + ":" + r.id]) return;
+    items.push({ at: Number(r.created_at) || 0, kind: kind, label: kind === "quote" ? "طلب عرض سعر" : (r.subject || "طلب خدمة عملاء"), meta: JSON.stringify({ ticket: r.id }) });
+  });
+  items.sort(function(a, b){ return b.at - a.at; });
+  if (!items.length) return '<p class="small mut" style="margin:6px 0">لسه مفيش نشاط مسجل للعميل ده جوه صفحة العملاء.</p>';
+  var icons = { open: "🌐", register: "📝", product: "📦", quote: "💰", support: "🛎️" };
+  var names = { open: "فتح صفحة العملاء", register: "سجّل في صفحة العملاء", product: "شاف منتج", quote: "طلب عرض سعر", support: "طلب خدمة عملاء" };
+  return '<div style="margin-top:6px">' + items.slice(0, 60).map(function(x){
+    var ticket = "";
+    if (x.meta){ try { var mm = JSON.parse(x.meta); if (mm && mm.ticket != null) ticket = ' · 🎟️ #' + mm.ticket; } catch(e){} }
+    return '<div class="rowflex" style="padding:5px 0;border-bottom:1px dashed var(--border)"><span aria-hidden="true">' + (icons[x.kind] || "•") + '</span><span style="flex:1;min-width:140px">' + esc(x.label || names[x.kind] || x.kind) + ticket + '</span><span class="small mut">' + esc(portalTimeStr(x.at)) + '</span></div>';
+  }).join("") + (items.length > 60 ? '<p class="small mut" style="margin:6px 0 0">… ولسه فيه ' + num(items.length - 60) + ' حدث أقدم — المعروض أحدث ٦٠ حدث بس.</p>' : '') + '</div>';
 }
 function cpDemoPayload(company, d){
   var cid = company.id;
@@ -27986,6 +28025,64 @@ create policy "company scoped" on public.reset_requests for all to anon, authent
 grant select, insert, update, delete on public.reset_requests to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 `;
+var PORTAL_EVENTS_MIGRATION_SQL = `-- ============================================================================
+-- Inventory — سجل نشاط عملاء صفحة العملاء (جدول company_portal_events) — شغّل
+-- الملف ده مرة واحدة في SQL Editor بعد ترحيل صفحة عملاء الشركات
+-- (supabase-migration-company-portal.sql) وقبل رفع index.html الجديد.
+-- ----------------------------------------------------------------------------
+-- صف واحد لكل تصرف بيعمله العميل جوه صفحة عملاء شركته بس: فتح الصفحة،
+-- التسجيل، مشاهدة/اختيار منتج، طلب عرض سعر، طلب خدمة عملاء — عشان شاشة
+-- «صفحة العملاء» عند الشركة تعرض لكل عميل مسجّل خطه الزمني كامل من زرار
+-- «🧾 سجل النشاط» في جدول العملاء المسجلين.
+-- الخصوصية: مفيش أي تتبع برّه التطبيق — لا روابط خارجية ولا واتساب ولا أي
+-- نشاط على جهاز العميل، ومعاينة الأدمن/الفريق مش بتتسجل أبدًا.
+-- الأمان: الإدراج إلحاق فقط ومفتوح لصفحة العميل العامة (بتكتب من غير جلسة
+-- شركة — نفس نمط guest_leads)، ودالة قبل الإدراج بتعبّي company_id من
+-- company_code تلقائيًا، والقراءة مقصورة على فريق الشركة نفسها
+-- (req_company_id) وصاحب التطبيق (is_owner). مفيش تعديل ولا حذف من الواجهة.
+-- آمن للتشغيل المتكرر. التطبيق بيكمل شغال عادي من غير الترحيل ده: الأحداث
+-- بتتلغي بصمت والسجل بيعرض التسجيل والطلبات المحفوظة بس.
+-- ============================================================================
+
+create table if not exists public.company_portal_events (
+  id bigint generated by default as identity primary key,
+  company_id bigint,
+  company_code text not null default '',
+  customer_id bigint,
+  phone text not null default '',
+  name text not null default '',
+  kind text not null default '',
+  label text not null default '',
+  meta text not null default '',
+  created_at bigint not null default 0
+);
+create index if not exists company_portal_events_company_idx on public.company_portal_events(company_code);
+create index if not exists company_portal_events_phone_idx on public.company_portal_events(company_code, phone);
+
+create or replace function public.cp_events_fill_company()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.company_id is null and coalesce(new.company_code, '') <> '' then
+    select id into new.company_id from public.companies where upper(code) = upper(new.company_code) limit 1;
+  end if;
+  return new;
+end $$;
+drop trigger if exists cp_events_fill_company on public.company_portal_events;
+create trigger cp_events_fill_company before insert on public.company_portal_events
+  for each row execute function public.cp_events_fill_company();
+
+alter table public.company_portal_events enable row level security;
+drop policy if exists "portal events append" on public.company_portal_events;
+create policy "portal events append" on public.company_portal_events for insert to anon, authenticated
+  with check (true);
+drop policy if exists "company scoped" on public.company_portal_events;
+create policy "company scoped" on public.company_portal_events for select to anon, authenticated
+  using (company_id = public.req_company_id());
+drop policy if exists "owner read" on public.company_portal_events;
+create policy "owner read" on public.company_portal_events for select to anon, authenticated
+  using (public.is_owner());
+grant select, insert on public.company_portal_events to anon, authenticated;
+`;
 var COMMITTEE_MIGRATION_SQL = `-- ============================================================================
 -- Inventory — حسابات لجنة الجرد برقم سري موحّد مؤقت (عمود must_change_pin) —
 -- شغّل الملف ده مرة واحدة في SQL Editor في Supabase قبل أو بعد رفع index.html
@@ -31422,6 +31519,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-v32.sql", data: enc.encode(V32_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-guest-reg.sql", data: enc.encode(GUEST_REG_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-committee.sql", data: enc.encode(COMMITTEE_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-portal-events.sql", data: enc.encode(PORTAL_EVENTS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-v36.sql", data: enc.encode(V36_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-member-delete.sql", data: enc.encode(OWNER_MEMBER_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-company-delete.sql", data: enc.encode(OWNER_COMPANY_DELETE_MIGRATION_SQL) });
@@ -31677,6 +31775,7 @@ async function portalFetch(silent){
       } finally { if (silent) appLoadSilent--; }
     }
     portalView.data = payload; portalView.err = "";
+    if (!silent) cpEventOpenOnce();
   } catch(e){
     if (!silent) portalView.err = portalFriendlyErr(e);
   }
@@ -32348,6 +32447,53 @@ function cpWaUrl(txt){
   if (phone.length === 11 && phone.charAt(0) === "0") phone = "2" + phone;
   return "https://wa.me/" + phone + (txt ? "?text=" + encodeURIComponent(txt) : "");
 }
+/* ---------- سجل نشاط العميل جوه صفحة العملاء (للأدمن: خط زمني لكل عميل) ----------
+   طلب محمود: الأدمن يشوف كل حركات وتصرفات العميل في صفحة العملاء (فتحات،
+   منتجات اتشافت، طلبات عروض أسعار، دعم، تسجيل) في خط زمني لكل عميل في
+   شاشة «صفحة العملاء» عند الشركة.
+   الخصوصية: أحداث جوه التطبيق بس — اللي بيحصل جوه صفحة العملاء دي نفسها.
+   مفيش أي تتبع برّه التطبيق (لا روابط خارجية ولا واتساب ولا نشاط جهاز)،
+   ومعاينة الأدمن/الفريق (portalPreview) مش بتتسجل أبدًا، والتسجيل صامت
+   تمامًا: أي فشل (الترحيل لسه متشغّلش أو مفيش نت) بيتلغي الحدث من غير ما
+   يعطّل الصفحة.
+   التخزين: جدول company_portal_events (ترحيل supabase-migration-portal-events.sql) —
+   في الديمو بيروح لنفس الجدول في قاعدة الجهاز، وفي الإنتاج إدراج مباشر
+   بمفتاح anon بسياسة «إلحاق فقط» (القراءة لفريق الشركة والمالك بس). */
+function cpEvent(kind, label, meta){
+  try {
+    if (portalPreview) return;
+    if (!cpPayloadIsCompany()) return;
+    var code = portalView.code;
+    var c = portalView.cust || {};
+    var row = { company_code: String(code || "").toUpperCase(), phone: c.phone || "", name: c.name || "", kind: kind, label: label || "", meta: meta ? JSON.stringify(meta) : "", created_at: Date.now() };
+    if (portalIsDemoCode(code)){
+      LOCAL_DEMO = true;
+      var comp = portalDemoCompany(code);
+      if (!comp) return;
+      var d = ldbLoad();
+      var custRow = (d.tables.company_portal_customers || []).filter(function(x){ return Number(x.company_id) === Number(comp.id) && row.phone && x.phone === row.phone; })[0];
+      row.company_id = comp.id;
+      row.customer_id = custRow ? custRow.id : null;
+      sbInsert("company_portal_events", [row]).then(function(){ try { ldbSave(); } catch(e){} }).catch(function(){});
+    } else {
+      if (typeof configMissing === "function" && configMissing()) return;
+      fetch(REST + "/company_portal_events", { method: "POST", headers: baseHeaders({ "Prefer": "return=minimal" }), body: JSON.stringify([row]) }).catch(function(){});
+    }
+  } catch(e){ /* التتبع لا يعطّل الصفحة أبدًا */ }
+}
+/* فتح الصفحة بيتسجل مرة واحدة في الجلسة لكل شركة — التحديث الخلفي كل
+   ١٠ ثوانٍ (silent) مش بيعدّ فتحات */
+function cpEventOpenOnce(){
+  try {
+    if (portalPreview || !cpPayloadIsCompany()) return;
+    var d = portalView.data;
+    if (!d || d.unavailable || d.closed) return;
+    var k = "inv-cp-open-" + portalView.code;
+    if (sessionStorage.getItem(k) === "1") return;
+    sessionStorage.setItem(k, "1");
+    cpEvent("open", "فتح صفحة العملاء", null);
+  } catch(e){}
+}
 function cpProductCard(p){
   var wa = cpWaUrl("أهلًا، أنا مهتم بالمنتج ده من صفحة عملاء الشركة:\n📦 " + p.name + (p.specs ? "\n⚙️ " + p.specs : "") + "\nممكن تفاصيل أكتر عنه؟");
   return '<div class="portal-item">' +
@@ -32491,7 +32637,7 @@ async function cpSvcSubmit(){
     }
     var txt = "أهلًا، أنا " + (c.name || "") + (c.custCompany ? " من " + c.custCompany : "") + " — بعت طلب خدمة عملاء من صفحة عملاء " + portalView.data.company.name + ":\n" + (subject ? "📌 الموضوع: " + subject + "\n" : "") + (message ? message + "\n" : "") + "رقمي: " + (c.phone || "");
     cpView.svcWa = waNum ? "https://wa.me/" + waNum.replace(/[^0-9]/g, "") + "?text=" + encodeURIComponent(txt) : "";
-    cpView.svcDone = true; cpView.svcErr = ""; cpView.myReqs = null; portalRender();
+    cpView.svcDone = true; cpView.svcErr = ""; cpView.myReqs = null; cpEvent("support", subject || "طلب خدمة عملاء", { ticket: cpView.svcTicket }); portalRender();
   } catch(e){ cpView.svcErr = portalFriendlyErr(e); portalRender(); }
 }
 
@@ -33007,7 +33153,11 @@ function cpQuoteToggleKey(key){
   if (!key) return;
   cpView.quoteSel = cpView.quoteSel || {};
   if (cpView.quoteSel[key]) delete cpView.quoteSel[key];
-  else cpView.quoteSel[key] = { qty: "" };
+  else {
+    cpView.quoteSel[key] = { qty: "" };
+    var prods = (portalView.data && portalView.data.products) || [];
+    for (var i = 0; i < prods.length; i++){ if (cpQuoteKey(prods[i], i) === key) { cpEvent("product", "شاف منتج: " + (prods[i].name || ""), null); break; } }
+  }
   cpQuotePickerRefresh();
 }
 function cpQuoteRowToggle(ev, key){
@@ -33086,7 +33236,7 @@ async function cpAcctSubmit(){
     }
     var txt = "أهلًا، أنا " + (c.name || "") + (c.custCompany ? " من " + c.custCompany : "") + " — بعت " + subject + " من صفحة عملاء " + portalView.data.company.name + ":\n" + message + "\nرقمي: " + (c.phone || "");
     cpView.acctWa = waNum ? "https://wa.me/" + waNum.replace(/[^0-9]/g, "") + "?text=" + encodeURIComponent(txt) : "";
-    cpView.acctOpen = false; cpView.acctDone = true; cpView.acctErr = ""; cpView.myReqs = null; cpView.quoteSel = {}; cpView.quoteFree = ""; cpView.quoteNote = ""; portalRender();
+    cpView.acctOpen = false; cpView.acctDone = true; cpView.acctErr = ""; cpView.myReqs = null; cpView.quoteSel = {}; cpView.quoteFree = ""; cpView.quoteNote = ""; cpEvent("quote", "طلب عرض سعر", { ticket: cpView.acctTicket }); portalRender();
   } catch(e){ cpView.acctErr = portalFriendlyErr(e); portalRender(); }
 }
 /* تصميم ٤ — الزائر: تسجيل دخول، أرقام دوس-للاتصال، طلبات مقفولة، وعن الشركة */
@@ -33746,6 +33896,7 @@ async function portalRegisterSubmit(){
     try { localStorage.setItem("inv-portal-kind-" + code, isCoReg ? "company" : "gold"); } catch(e){}
     portalView.cust = { name: name, phone: phone, email: email, custCompany: custCompany, verified: false };
     portalView.regOpen = false; portalView.guest = false;
+    if (isCoReg) cpEvent("register", "سجّل في صفحة العملاء", null);
     /* نية طلب عرض سعر كانت مستنية التسجيل: افتح نموذج الطلب على طول */
     if (portalView.quotePending){ var qp = portalView.quotePending; portalView.quotePending = 0; portalView.quoteOpen = true; portalView.quotePid = qp; portalView.quoteQty = ""; portalView.quoteDetails = ""; portalView.quoteDone = false; portalView.quoteErr = ""; }
     /* نية حجز قطعة كانت مستنية التسجيل: افتح تأكيد الحجز على طول */
@@ -34006,6 +34157,235 @@ window.addEventListener("online", function(){ onlineNow = true; if (S) { render(
 window.addEventListener("offline", function(){ onlineNow = false; if (S) render(); });
 /* تتبّع التثبيت (V32): الفتح من أيقونة الشاشة الرئيسية (وضع standalone) معناه إن التطبيق مثبّت على الجهاز ده — بنسجل التثبيت مرة واحدة (آيفون خصوصًا، لأنه لا يطلق حدث appinstalled) */
 if (installIsStandalone()) recordInstall();
+/* ---------- بوابة دخول صفحة العملاء من جوه التطبيق (تسجيل + كود إيميل) ----------
+   طلب محمود: اللي يدخل التطبيق ويدوس على «صفحة العملاء» لأي شركة من شاشة
+   الدخول (شريط لوجوهات الشركات أو جدار «شركات مسجلة معانا») لازم يسجّل
+   بياناته الأول (اسم + موبايل + إيميل) ويأكّد إيميله بكود بيوصله عليه —
+   واللي مش مسجّل ميدخلش أي صفحة عملاء من جوه التطبيق. (التأكيد بالإيميل
+   بقرار محمود — كان واتساب في الطلب الأول واتبدّل بالإيميل.)
+   الاستثناء الوحيد: دخول العميل من باركود الشركة نفسها أو رابطها
+   (?portal=CODE من البوت) — المسار ده مش بيعدي على البوابة دي خالص وبيفتح
+   الصفحة على طول زي ما هو، ومعاينة الفريق/المالك (portalPreviewStart)
+   مش بتتلمس برضه.
+   التسجيل بيتحفظ على الجهاز (inv-custpage-reg) بالاسم والموبايل والإيميل —
+   تسجيل «احفظ شغلك» الخفيف مش بيُقبل هنا لأنه من غير إيميل، والبوابة دي
+   بتشترط الإيميل الموثّق بالكود.
+   الشيت نفس بوتوم شيت التسجيل الخفيف (كلاسات greg): خطوتان — البيانات،
+   وبعده كود ٤ أرقام، إعادة إرسال بعد ٣٠ ثانية، والغلطة التالتة بتقفل
+   المحاولات ٦٠ ثانية. قفل الشيت بيلغي الدخول بهدوء ويرجع لشاشة الدخول.
+   ⚠️ إرسال الكود بالإيميل بجد محتاج ربط خدمة إرسال بريد: مفيش أي مسار
+   إيميل مربوط في التطبيق دلوقتي (لا دالة بريد على Supabase ولا خدمة
+   خارجية)، فطول ما رابط دالة الإرسال في CUSTPAGE_MAIL فاضي، مفيش أي
+   إيميل بيتبعت فعلًا والكود بيظهر جوه صندوق «وضع تجريبي» مكتوب بوضوح —
+   ممنوع التظاهر إن الإيميل اتبعت. أول ما دالة إرسال (زي Edge Function
+   باسم send-mail على نفس مشروع Supabase بتستقبل {to,name,code}) تتنشر
+   ويتحط رابطها في CUSTPAGE_MAIL.fnUrl، نفس الخطوات بتفضل والكود بيتبعت
+   إيميل فعلًا من custPageSendMailCode. */
+var CUSTPAGE_MAIL = { fnUrl: "" };
+var CPG_OPEN = false;
+var CPG_STEP = 1;
+var CPG_PENDING_CODE = "";
+var CPG_COMPANY_NAME = "";
+var CPG_NAME = "";
+var CPG_PHONE = "";
+var CPG_EMAIL = "";
+var CPG_CODE = "";
+var CPG_SENT = false;
+var CPG_ATTEMPTS = 0;
+var CPG_RESEND_AT = 0;
+var CPG_TIMER = null;
+
+function custPageReg(){
+  var r = gregJson("inv-custpage-reg");
+  if (r && r.name && r.phone && r.email) return r;
+  return null;
+}
+/* مدخل البوابة الوحيد: بيتنادى من gatePartnerTap بس — المسجّل بيفتح صفحة
+   عملاء الشركة على طول، وغير المسجّل بتطلع له نافذة التسجيل */
+function custPageGate(code){
+  var c = String(code || "").toUpperCase();
+  if (custPageReg()) { renderPortal(c); return; }
+  CPG_PENDING_CODE = c;
+  CPG_COMPANY_NAME = "";
+  try {
+    var p = (typeof gateLogoPubs !== "undefined" ? gateLogoPubs : []).filter(function(x){ return String(x.code || "").toUpperCase() === c; })[0];
+    if (p) CPG_COMPANY_NAME = String(p.name || "");
+  } catch(e){}
+  CPG_STEP = 1;
+  CPG_ATTEMPTS = 0;
+  CPG_SENT = false;
+  CPG_OPEN = true;
+  custPageRender();
+}
+function custPageRoot(){
+  var r = document.getElementById("cpgate-root");
+  if (!r) { r = document.createElement("div"); r.id = "cpgate-root"; document.body.appendChild(r); }
+  return r;
+}
+function custPageClose(){
+  CPG_OPEN = false;
+  CPG_PENDING_CODE = "";
+  if (CPG_TIMER) { clearInterval(CPG_TIMER); CPG_TIMER = null; }
+  var r = document.getElementById("cpgate-root");
+  if (r) r.innerHTML = "";
+}
+function custPageRender(){
+  custPageRoot().innerHTML = CPG_STEP === 2 ? custPageStep2Html() : custPageStep1Html();
+  var f = document.getElementById(CPG_STEP === 2 ? "cpg-c0" : "cpg-name");
+  if (f) setTimeout(function(){ try { f.focus(); } catch(e){} }, 80);
+  custPageTimerStart();
+}
+function custPageErr(msg){ var e = document.getElementById("cpg-err"); if (e) e.textContent = msg; }
+function custPageStep1Html(){
+  return '<div class="greg-backdrop" onclick="if(event.target===this)custPageClose()"><div class="greg-sheet" role="dialog" aria-modal="true" aria-label="تسجيل البيانات لدخول صفحة العملاء">' +
+    '<div class="rowflex"><h3 style="flex:1">🌐 سجّل بياناتك الأول</h3><button type="button" class="ghost" onclick="custPageClose()" aria-label="إغلاق">✕</button></div>' +
+    '<p class="greg-sub">عشان تدخل صفحة عملاء ' + (CPG_COMPANY_NAME ? '«' + esc(CPG_COMPANY_NAME) + '»' : 'الشركة') + ' من جوه التطبيق، سجّل اسمك ورقم موبايلك وإيميلك وأكّد الإيميل بكود هيوصلك عليه — التسجيل مرة واحدة وبعدها تدخل أي صفحة عملاء على طول.</p>' +
+    '<label class="greg-lbl" for="cpg-name">الاسم</label>' +
+    '<input id="cpg-name" class="inp greg-inp" type="text" autocomplete="name" maxlength="60" value="' + esc(CPG_NAME) + '" placeholder="اسمك" />' +
+    '<label class="greg-lbl" for="cpg-phone">رقم الموبايل</label>' +
+    '<div class="greg-phone"><span class="greg-cc">+20</span><input id="cpg-phone" class="inp" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="11" value="' + esc(CPG_PHONE) + '" placeholder="01xxxxxxxxx" aria-label="رقم الموبايل" /></div>' +
+    '<label class="greg-lbl" for="cpg-email">الإيميل</label>' +
+    '<input id="cpg-email" class="inp greg-inp" type="email" autocomplete="email" dir="ltr" maxlength="80" value="' + esc(CPG_EMAIL) + '" placeholder="name@mail.com" aria-label="الإيميل" />' +
+    '<p class="greg-err" id="cpg-err" role="alert"></p>' +
+    '<button type="button" class="btn greg-btn" onclick="custPageSendCode()">📧 ابعت كود التأكيد على الإيميل</button>' +
+    '<p class="greg-why">لو الشركة بعتتلك الباركود الخاص بيها أو رابط صفحتها، امسحه أو افتحه وهتدخل على طول من غير تسجيل.</p>' +
+    '</div></div>';
+}
+/* نقطة ربط إرسال الإيميل: طول ما رابط دالة الإرسال فاضي بنرجّع demo من
+   غير أي محاولة إرسال — والكود بيظهر على الشاشة في صندوق الصدق. ولو
+   الربط موجود والإرسال فشل بنرجّع failed والمستخدم بيتحذّر ويفضل في
+   خطوة البيانات — مفيش دخول من غير كود صحيح أبدًا */
+async function custPageSendMailCode(){
+  if (!CUSTPAGE_MAIL.fnUrl) return { sent: false, demo: true };
+  try {
+    var res = await fetch(CUSTPAGE_MAIL.fnUrl, {
+      method: "POST",
+      headers: (typeof baseHeaders === "function") ? baseHeaders({ "Content-Type": "application/json" }) : { "Content-Type": "application/json" },
+      body: JSON.stringify({ to: CPG_EMAIL, name: CPG_NAME, code: CPG_CODE, purpose: "custpage" })
+    });
+    return { sent: !!(res && res.ok), demo: false };
+  } catch(e){ return { sent: false, demo: false }; }
+}
+async function custPageSendCode(){
+  var nameEl = document.getElementById("cpg-name"), phoneEl = document.getElementById("cpg-phone"), emailEl = document.getElementById("cpg-email");
+  var name = nameEl ? nameEl.value.trim() : "";
+  var phone = gregDigits(phoneEl ? phoneEl.value : "");
+  var email = emailEl ? emailEl.value.trim() : "";
+  if (name.length < 2) { custPageErr("اكتب اسمك الأول"); if (nameEl) nameEl.focus(); return; }
+  if (!/^01[0-9]{9}$/.test(phone)) { custPageErr("رقم الموبايل لازم يكون ١١ رقم ويبدأ بـ 01"); if (phoneEl) phoneEl.focus(); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { custPageErr("اكتب إيميل صحيح — الكود هيوصلك عليه"); if (emailEl) emailEl.focus(); return; }
+  CPG_NAME = name; CPG_PHONE = phone; CPG_EMAIL = email;
+  CPG_CODE = String(Math.floor(1000 + Math.random() * 9000));
+  CPG_ATTEMPTS = 0;
+  var r = await custPageSendMailCode();
+  if (!r.demo && !r.sent) { custPageErr("تعذّر إرسال الكود على الإيميل دلوقتي — اتأكد من النت وحاول تاني"); return; }
+  CPG_SENT = r.sent;
+  CPG_RESEND_AT = Date.now() + 30000;
+  gregSetJson("inv-custpage-otp", { phone: phone, email: email, code: CPG_CODE, at: Date.now() });
+  CPG_STEP = 2;
+  custPageRender();
+}
+function custPageMaskedEmail(){
+  var e = CPG_EMAIL || "";
+  var at = e.indexOf("@");
+  if (at < 1) return e;
+  return e.slice(0, Math.min(2, at)) + "…" + e.slice(at);
+}
+function custPageLockLeft(){
+  var until = Number(gregFlag("inv-custpage-lock") || 0);
+  return Math.max(0, Math.ceil((until - Date.now()) / 1000));
+}
+function custPageStep2Html(){
+  var locked = custPageLockLeft() > 0;
+  var boxes = "";
+  for (var i = 0; i < 4; i++) boxes += '<input id="cpg-c' + i + '" type="tel" inputmode="numeric" autocomplete="' + (i === 0 ? "one-time-code" : "off") + '" maxlength="1" aria-label="رقم ' + (i + 1) + ' من الكود" oninput="custPageOtpInput(' + i + ')" onkeydown="custPageOtpKey(event,' + i + ')"' + (locked ? " disabled" : "") + ' />';
+  return '<div class="greg-backdrop" onclick="if(event.target===this)custPageClose()"><div class="greg-sheet" role="dialog" aria-modal="true" aria-label="تأكيد كود الإيميل">' +
+    '<div class="rowflex"><h3 style="flex:1">📧 أكّد إيميلك</h3><button type="button" class="ghost" onclick="custPageClose()" aria-label="إغلاق">✕</button></div>' +
+    '<p style="margin:10px 0 0">بعتنالك كود تأكيد على إيميلك <b dir="ltr">' + esc(custPageMaskedEmail()) + '</b> — اكتبه هنا وصفحة العملاء هتفتح على طول.</p>' +
+    (CPG_SENT ? '' : '<div class="greg-demo">🧪 <b>وضع تجريبي:</b> إرسال أكواد التأكيد بالإيميل محتاج ربط خدمة إرسال بريد ولسه متربطش، فمفيش إيميل اتبعت فعلًا — الكود التجريبي بتاعك بيظهر هنا لحد ما الربط يتعمل: <b dir="ltr" style="font-size:20px;letter-spacing:5px">' + esc(CPG_CODE) + '</b></div>') +
+    '<div class="greg-otp">' + boxes + '</div>' +
+    '<p class="greg-err" id="cpg-err" role="alert"></p>' +
+    '<p class="small mut" id="cpg-resend" style="text-align:center;margin:10px 0 0"></p>' +
+    '<button type="button" class="btn greg-btn" id="cpg-confirm" onclick="custPageConfirmCode()"' + (locked ? " disabled" : "") + '>تأكيد ودخول صفحة العملاء</button>' +
+    '<button type="button" class="greg-whybtn" onclick="custPageBackToStep1()">تعديل الاسم أو الرقم أو الإيميل</button>' +
+    '</div></div>';
+}
+function custPageBackToStep1(){ CPG_STEP = 1; custPageRender(); }
+function custPageOtpInput(i){
+  var el = document.getElementById("cpg-c" + i); if (!el) return;
+  el.value = gregDigits(el.value).slice(-1);
+  if (el.value && i < 3) { var n = document.getElementById("cpg-c" + (i + 1)); if (n) n.focus(); }
+}
+function custPageOtpKey(ev, i){
+  if (ev.key === "Backspace") {
+    var el = document.getElementById("cpg-c" + i);
+    if (el && !el.value && i > 0) { var p = document.getElementById("cpg-c" + (i - 1)); if (p) { p.focus(); p.value = ""; } }
+  }
+}
+function custPageOtpValue(){
+  var v = "";
+  for (var i = 0; i < 4; i++) { var el = document.getElementById("cpg-c" + i); v += el ? gregDigits(el.value) : ""; }
+  return v;
+}
+function custPageOtpClear(){
+  for (var i = 0; i < 4; i++) { var el = document.getElementById("cpg-c" + i); if (el) el.value = ""; }
+  var f = document.getElementById("cpg-c0"); if (f) f.focus();
+}
+function custPageTimerStart(){
+  if (CPG_TIMER) clearInterval(CPG_TIMER);
+  CPG_TIMER = setInterval(custPageTick, 500);
+  custPageTick();
+}
+function custPageTick(){
+  if (!CPG_OPEN) { if (CPG_TIMER) { clearInterval(CPG_TIMER); CPG_TIMER = null; } return; }
+  var r = document.getElementById("cpg-resend");
+  if (!r || CPG_STEP !== 2) return;
+  var lock = custPageLockLeft();
+  if (lock > 0) { r.textContent = "🔒 المحاولات مقفولة — جرّب تاني بعد " + num(lock) + " ثانية"; return; }
+  var left = Math.max(0, Math.ceil((CPG_RESEND_AT - Date.now()) / 1000));
+  if (left > 0) r.textContent = "ابعته تاني بعد " + num(left) + " ثانية";
+  else r.innerHTML = '<button type="button" class="greg-whybtn" style="margin:0" onclick="custPageResendCode()">ابعت الكود تاني</button>';
+}
+async function custPageResendCode(){
+  if (custPageLockLeft() > 0) return;
+  CPG_CODE = String(Math.floor(1000 + Math.random() * 9000));
+  CPG_ATTEMPTS = 0;
+  var r = await custPageSendMailCode();
+  if (!r.demo && !r.sent) { custPageErr("تعذّر إرسال الكود على الإيميل دلوقتي — حاول تاني"); return; }
+  CPG_SENT = r.sent;
+  CPG_RESEND_AT = Date.now() + 30000;
+  gregSetJson("inv-custpage-otp", { phone: CPG_PHONE, email: CPG_EMAIL, code: CPG_CODE, at: Date.now() });
+  custPageRender();
+}
+function custPageConfirmCode(){
+  if (custPageLockLeft() > 0) { custPageErr("المحاولات مقفولة — استنى شوية وجرّب تاني"); return; }
+  var pending = gregJson("inv-custpage-otp");
+  if (!pending || !pending.code || Date.now() - Number(pending.at || 0) > 10 * 60000) { custPageErr("الكود انتهت صلاحيته — ابعته تاني"); return; }
+  var v = custPageOtpValue();
+  if (v.length < 4) { custPageErr("اكتب الكود كامل (٤ أرقام)"); return; }
+  if (v !== String(pending.code)) {
+    CPG_ATTEMPTS++;
+    custPageOtpClear();
+    if (CPG_ATTEMPTS >= 3) {
+      gregSetFlag("inv-custpage-lock", String(Date.now() + 60000));
+      custPageErr("الكود غلط ٣ مرات — المحاولات اتقفلت ٦٠ ثانية");
+      var cf = document.getElementById("cpg-confirm"); if (cf) cf.disabled = true;
+      for (var bi = 0; bi < 4; bi++) { var bx = document.getElementById("cpg-c" + bi); if (bx) bx.disabled = true; }
+      custPageTick();
+    } else {
+      custPageErr("الكود غلط — اتأكد وحاول تاني");
+    }
+    return;
+  }
+  /* اتأكد: التسجيل بيتحفظ على الجهاز وصفحة عملاء الشركة اللي اتداس عليها بتتفتح على طول — وبعدها أي صفحة عملاء تانية بتفتح من غير تسجيل */
+  gregSetJson("inv-custpage-reg", { name: CPG_NAME, phone: CPG_PHONE, email: CPG_EMAIL, atIso: new Date().toISOString() });
+  gregSetFlag("inv-custpage-otp", null);
+  var target = CPG_PENDING_CODE;
+  custPageClose();
+  setMsg(okMsg("✅ تسجيلك اتأكد — أهلًا بيك"));
+  if (target) renderPortal(target);
+}
+
 /* ---------- التسجيل الخفيف للضيف (شيت «احفظ شغلك») + قسم «الزوار والمسجلون» ----------
    المبدأ: مفيش تسجيل قبل ما الضيف يشوف قيمة. الضيف هو مستخدم الوضع التجريبي
    المحلي (LOCAL_DEMO): شغله محفوظ على جهازه في ldb وبيفضل موجود لما يرجع على
