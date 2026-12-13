@@ -6055,6 +6055,12 @@ async function loadState(){
     var dvMap = {}; (dvMapRows || []).forEach(function(r){ dvMap[r.id] = r.division_ids || "[]"; });
     S.members.forEach(function(m){ m.division_ids = dvMap[m.id] || "[]"; });
   } catch(e){ S.members.forEach(function(m){ m.division_ids = "[]"; }); }
+  /* شاشات الأعضاء (members.screen_visibility): طلب منفصل متسامح بنفس نمط الصورة والتجاوزات والقطاعات — من غيره تقييد الشاشات اللي صاحب التطبيق بيحفظه للعضو مبيوصلش لجهاز العضو نفسه أصلًا (القيمة مش في قائمة أعمدة الأعضاء الأساسية)، فالعضو كان بيشوف كل شاشات دوره مهما اتحفظ له. لو ترحيل شاشات العضو لسه متشغّلش الطلب بيترفض وبنتجاهله بهدوء (العضو غير مقيّد زي قبل كده) */
+  try {
+    var scrRows = await sbSelect("members", { select: "id,screen_visibility", company_id: "eq." + cid });
+    var scrMap = {}; (scrRows || []).forEach(function(r){ scrMap[r.id] = r.screen_visibility; });
+    S.members.forEach(function(m){ m.screen_visibility = Object.prototype.hasOwnProperty.call(scrMap, m.id) ? scrMap[m.id] : null; });
+  } catch(e){ S.members.forEach(function(m){ m.screen_visibility = null; }); }
   /* طلبات إعادة تعيين أرصدة المخازن وطلبات تعديل الأصناف (طلب وموافقة): طلبات متسامحة بنفس النمط — قبل ما ترحيلاتهم تتشغّل في قاعدة البيانات القوائم فاضية والتطبيق شغال عادي، والأزرار بتشرح إن الترحيل لازم يتشغّل */
   S.resetRequests = [];
   try { S.resetRequests = await sbSelect("reset_requests", { select: "*", company_id: "eq." + cid, order: "id.desc", limit: "50" }) || []; } catch(e){ S.resetRequests = []; }
@@ -27023,6 +27029,18 @@ async function ownerFetchAll(){
     obSelectSafe("divisions", { select: "*", order: "id.asc" }),
     obSelectSafe("custom_roles", { select: "*", order: "id.asc" })
   ]);
+  /* شاشات الأعضاء (members.screen_visibility): طلب منفصل متسامح بنفس نمط تجاوزات
+     الصلاحيات — العمود مش في قائمة أعمدة الأعضاء الأساسية فوق، فمن غير الطلب ده
+     الحفظ كان بيتم في القاعدة فعلًا لكن إعادة فتح منتقي الشاشات بعد أي تحديث
+     للوحة كانت بتلاقي القيمة غايبة فتعلّم كل المربعات كأن مفيش تقييد. الطلب
+     المنفصل بيترفض بهدوء (قايمة فاضية) لو الترحيل لسه متشغّلش، والدمج بيحصل
+     على صفوف الأعضاء نفسها قبل ما اللوحة تترسم */
+  var memberScreenRows = await obSelectSafe("members", { select: "id,screen_visibility" });
+  if (memberScreenRows && memberScreenRows.length) {
+    var memberScreenMap = {};
+    memberScreenRows.forEach(function(r){ memberScreenMap[r.id] = r.screen_visibility; });
+    (t[0] || []).forEach(function(m){ if (Object.prototype.hasOwnProperty.call(memberScreenMap, m.id)) m.screen_visibility = memberScreenMap[m.id]; });
+  }
   CUSTOM_PLANS = t[7] || [];
   /* تثبيتات التطبيق (V32): قراءة مقصورة على صاحب التطبيق — أي فشل (جدول app_installs لسه مش موجود لأن ترحيل V32 متشغّلش) بيرجع null والقسم بيعرض ملحوظة الترحيل بدل ما اللوحة تقع */
   var installs = null;
