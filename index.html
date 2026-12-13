@@ -223,6 +223,13 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
 .home-fab.show{opacity:1;pointer-events:auto;transform:none}
 .home-fab:active{transform:scale(.97)}
 [data-theme="dark"] .home-fab{box-shadow:none}
+/* مفتاح وضع العرض (نهاري/ليلي/هوية الشركة): شريط أزرار مضغوط ظاهر دايمًا في الهيدر وشريط البوابة */
+.theme-seg{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);border:1px solid var(--border);border-radius:999px;padding:2px}
+.theme-seg button{border:0;background:transparent;border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:800;color:var(--dim);cursor:pointer;min-height:30px;white-space:nowrap}
+.theme-seg button.on{background:var(--accent);color:#fff}
+@media print{.theme-seg{display:none!important}}
+/* تحية الترحيب البارزة باسم العضو داخل هيدر مساحة العمل */
+.hello-bar{max-width:1100px;margin:8px auto 0;background:var(--accent-soft);border:1px solid var(--border);border-radius:12px;padding:7px 14px;font-size:17px;font-weight:800;color:var(--text)}
 @media print{.home-fab{display:none!important}}
 @media (prefers-reduced-motion:reduce){.home-fab{transition:none}}
 .support-panel{position:fixed;bottom:76px;inset-inline-start:14px;z-index:70;width:min(92vw,370px);height:min(70vh,540px);background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 20px 50px rgba(60,30,0,.25);display:flex;flex-direction:column;overflow:hidden}
@@ -4605,7 +4612,7 @@ function reloadAppBtnHtmlS(){
 function gateTopBarHtmlS(backOnclick){
   return '<div class="rowflex" style="justify-content:space-between;margin-bottom:8px">' +
     (backOnclick ? '<button type="button" class="ghost" style="min-height:44px;font-weight:800" onclick="' + backOnclick + '" aria-label="رجوع لشاشة الدخول">⬅️ رجوع</button>' : '<span></span>') +
-    '<span class="rowflex" style="margin:0">' + reloadAppBtnHtmlS() + langBtnHtml() + '</span></div>';
+    '<span class="rowflex" style="margin:0">' + reloadAppBtnHtmlS() + themeBtnHtml("") + langBtnHtml() + '</span></div>';
 }
 function gateBackToTopS(){
   var m = $("gate-more");
@@ -6618,6 +6625,7 @@ function maybeShowInstallCard(){
 }
 function renderGate(msg){
   screenName = "gate";
+  try { applyInvTheme(effectiveThemeModeS(), false); } catch(e){}
   /* شاشة الدخول نضيفة دايمًا: أي كروت إشعارات من جلسة شركة سابقة (وضع تجريبي أو غيره) بتتمسح ولا تفضل عايمة هنا */
   var pb = $("popups"); if (pb) pb.innerHTML = "";
   var app = $("app");
@@ -6634,7 +6642,7 @@ function renderGate(msg){
   /* على الموبايل: الدخول أول حاجة — لوجو صغير وكود الشركة وزر الدخول ولينك التسجيل، والهيرو بصوره على الديسكتوب بس */
   h += '<div class="gate-mbrand" style="background:' + portalCoverBg(gateBrandAccentS()) + '"><canvas class="gate-mbrand-fx" aria-hidden="true"></canvas><img data-applogo src="icon-512.png" alt="Inventory" /><div class="gate-mbrand-tx"><b data-appname style="font-size:22px">Inventory</b><div data-tagline class="small mut">جرد المخازن والأصول السنوي — عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel</div></div></div>';
   h += '<div class="gate-hero-zone">' + gateHeroHtml() + gateChipsHtml() + '</div>';
-  h += '<p id="gate-trial-pill" style="text-align:center;margin:0 auto 12px;width:fit-content;max-width:100%;background:var(--accent-soft);color:var(--accent);font-weight:800;border-radius:999px;padding:7px 16px;font-size:14px">تجربة مجانية ٣٠ يوم، وأول ١٠ شركات مجانًا ١٨٠ يوم</p>';
+  h += '<p id="gate-trial-pill" style="text-align:center;margin:0 auto 12px;width:fit-content;max-width:100%;background:var(--accent-soft);color:var(--accent);font-weight:800;border-radius:999px;padding:7px 16px;font-size:14px">تجربة مجانية ٣٠ يوم</p>';
   h += '<div id="flash">' + (msg || "") + '</div>';
   /* زرار الوضع التجريبي الكبير: فوق كارت الدخول مباشرة — أول زرار في الصفحة بعد العنوان، ظاهر من غير سكرول، ودوسة واحدة بتفتح التجربة بحساب «منى خالد» من غير تسجيل ولا PIN */
   h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%;background:#ea580c;font-size:17px;padding:14px 12px" onclick="renderDemoPicker()">🧪 جرّب الوضع التجريبي — من غير تسجيل</button><p class="small mut" style="margin:6px 0 0">بيفتح شركة تجريبية جاهزة ويدخلك بحساب «منى خالد» على طول — جرّب كل حاجة براحتك وبيانات شركتك الحقيقية مش هتتأثر.</p></div>';
@@ -6661,7 +6669,7 @@ function renderGate(msg){
   /* باقي الأقسام (تسجيل شركة جديدة + لوحة صاحب التطبيق + تعليمات الاستخدام) في «المزيد» مقفولة على كل المقاسات لحد ما تتفتح بزر «المزيد» — نفس ترتيب الموبايل على اللابتوب */
   h += '<button type="button" class="ghost gate-more-btn" id="gate-more-btn" onclick="toggleGateMore()" aria-expanded="false">المزيد ▾ — تسجيل شركة جديدة · لوحة صاحب التطبيق · تعليمات الاستخدام</button>';
   h += '<div class="gate-more" id="gate-more">';
-  h += '<div class="card"><div class="rowflex" style="justify-content:space-between;margin-bottom:6px"><button type="button" class="ghost" style="min-height:44px;font-weight:800" onclick="gateBackToTopS()" aria-label="رجوع لشاشة الدخول">⬅️ رجوع</button>' + reloadAppBtnHtmlS() + '</div><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٣٠ يوم (وأول ١٠ شركات مسجلة بياخدوا العرض التأسيسي: ١٨٠ يوم مجانًا)، ويتولد لها كود دخول خاص بيها — وبعد التسجيل بتستنى تفعيل صاحب التطبيق قبل ما فريقها يقدر يدخل. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، واللي بعدهم بيتحط في قائمة انتظار للأسبوع اللي بعده.</p>' +
+  h += '<div class="card"><div class="rowflex" style="justify-content:space-between;margin-bottom:6px"><button type="button" class="ghost" style="min-height:44px;font-weight:800" onclick="gateBackToTopS()" aria-label="رجوع لشاشة الدخول">⬅️ رجوع</button>' + reloadAppBtnHtmlS() + '</div><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٣٠ يوم، ويتولد لها كود دخول خاص بيها — وبعد التسجيل بتستنى تفعيل صاحب التطبيق قبل ما فريقها يقدر يدخل. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، واللي بعدهم بيتحط في قائمة انتظار للأسبوع اللي بعده.</p>' +
     '<p id="reg-founders" class="small" style="display:none;background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:10px;padding:7px 10px;margin:0 0 10px"></p>' +
     '<label class="lbl" for="reg-name">اسم الشركة</label><input id="reg-name" class="inp" maxlength="80" />' +
     '<label class="lbl" for="reg-phone">رقم الموبايل / واتساب</label><input id="reg-phone" class="inp" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="01xxxxxxxxx" />' +
@@ -6871,8 +6879,7 @@ async function loadGateExtras(){
     var pill = $("reg-founders");
     if (pill && fr) {
       var rem = Number(fr.remaining), lim = Number(fr.limit) || 10;
-      pill.style.display = "";
-      pill.textContent = rem > 0 ? "🏆 العرض التأسيسي: باقي " + rem + " من أول " + lim + " أماكن — الشركات الأولى بتاخد ١٨٠ يوم مجانًا" : "🏆 العرض التأسيسي اكتمل (أول " + lim + " شركات أخدوا الـ ١٨٠ يوم) — التسجيل دلوقتي بيبدأ بتجربة مجانية ٣٠ يوم";
+      pill.style.display = "none";
     }
   } catch(e){}
 }
@@ -7466,7 +7473,7 @@ async function registerCompany(){
     companyCode = "";
     var regNote = Number(rows[0].waitlisted) === 1
       ? "⏳ شركة «" + name + "» اتحطت في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، وشركتك هتتقبل الأسبوع اللي جاي. كود الدخول: " + code + " — احفظه وجرّب تدخل بيه الأسبوع الجاي."
-      : "🎉 اتسجلت شركة «" + name + "» — كود الدخول: " + code + " — احفظه. الشركة مستنية تفعيل صاحب التطبيق، وبعد التفعيل ادخل بالكود وقدّم طلب انضمام بحسابك." + (Number(rows[0].founders) === 1 ? " 🏆 وشركتك من أول ١٠ شركات — أخدت العرض التأسيسي: ١٨٠ يوم مجانًا كاملة!" : " 🎁 تجربتك المجانية ٣٠ يوم.");
+      : "🎉 اتسجلت شركة «" + name + "» — كود الدخول: " + code + " — احفظه. الشركة مستنية تفعيل صاحب التطبيق، وبعد التفعيل ادخل بالكود وقدّم طلب انضمام بحسابك." + " 🎁 تجربتك المجانية ٣٠ يوم.";
     renderGate(okMsg(regNote));
   } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
 }
@@ -8526,7 +8533,7 @@ function pushBasePathS(){
 }
 function pushDiagKeyS(){ return (S ? S.company.id : 0) + "-" + (me ? me.id : 0); }
 /* ---------- تخصيص التطبيق من لوحة صاحب التطبيق: إعدادات عامة واحدة (app_meta ← app_settings) بتتقرأ عند الإقلاع وبتتطبق فورًا — الاسم واللوجو واللون ونصوص البوابة وشروط التجربة (حارس التسجيل بيقرأها من السيرفر) وحدود العدّ المزدوج ونصوص التذكير والمزايا. أي حقل غايب أو غير صالح بيرجع لافتراضيه هنا، فمن غير تخصيص مفيش أي تغيير ---------- */
-var APP_SETTINGS_DEFAULTS_S = { appName: "Inventory", accentColor: "#c2410c", gateHeadline: "تطبيق جرد المخازن والأصول السنوي", gateSubline: "نظام جرد سنوي متعدد الشركات — كل شركة لها مساحتها وبياناتها وهويتها الخاصة، ولا ترى أي شركة بيانات شركة أخرى", trialMessage: "تجربة مجانية ٣٠ يوم، وأول ١٠ شركات مجانًا ١٨٠ يوم", trialDays: 30, foundersDays: 180, foundersLimit: 10, weeklyCap: 5, doubleEng: 1000000, doubleInd: 50000, doubleOther: 10000, notifReminderTitle: "تذكير جرد", notifReminderBody: "جرد مخزن «{warehouse}» يوم {date} الساعة {time} — جهّز نفسك وافتح التطبيق قبل الموعد.", tourEnabled: true, voiceSearchEnabled: true, logoUrl: "", defaultPlans: {}, planFeatures: {} };
+var APP_SETTINGS_DEFAULTS_S = { appName: "Inventory", accentColor: "#c2410c", gateHeadline: "تطبيق جرد المخازن والأصول السنوي", gateSubline: "نظام جرد سنوي متعدد الشركات — كل شركة لها مساحتها وبياناتها وهويتها الخاصة، ولا ترى أي شركة بيانات شركة أخرى", trialMessage: "تجربة مجانية ٣٠ يوم", trialDays: 30, foundersDays: 180, foundersLimit: 10, weeklyCap: 5, doubleEng: 1000000, doubleInd: 50000, doubleOther: 10000, notifReminderTitle: "تذكير جرد", notifReminderBody: "جرد مخزن «{warehouse}» يوم {date} الساعة {time} — جهّز نفسك وافتح التطبيق قبل الموعد.", tourEnabled: true, voiceSearchEnabled: true, logoUrl: "", defaultPlans: {}, planFeatures: {} };
 var appSettingsS = Object.assign({}, APP_SETTINGS_DEFAULTS_S);
 var guidePdfUrlS = "";
 var guidePdfAtS = 0;
@@ -8534,6 +8541,7 @@ function mergeAppSettingsS(raw){
   var d = APP_SETTINGS_DEFAULTS_S, out = Object.assign({}, d);
   if (!raw || typeof raw !== "object") return out;
   ["appName", "gateHeadline", "gateSubline", "trialMessage", "notifReminderTitle", "notifReminderBody", "logoUrl"].forEach(function(k){ if (typeof raw[k] === "string" && raw[k].trim() !== "") out[k] = raw[k].trim(); });
+  if (out.trialMessage === "تجربة مجانية ٣٠ يوم، وأول ١٠ شركات مجانًا ١٨٠ يوم") out.trialMessage = d.trialMessage;
   if (typeof raw.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.accentColor.trim())) out.accentColor = raw.accentColor.trim();
   [["trialDays", 365], ["foundersDays", 730], ["foundersLimit", 100], ["weeklyCap", 50]].forEach(function(pair){ var v = Number(raw[pair[0]]); if (isFinite(v) && v >= 1 && v <= pair[1]) out[pair[0]] = Math.round(v); });
   ["doubleEng", "doubleInd", "doubleOther"].forEach(function(k){ var v = Number(raw[k]); if (isFinite(v) && v >= 0 && v <= 1000000000) out[k] = Math.round(v); });
@@ -9410,6 +9418,7 @@ function homeFabSyncS(){
 }
 function render(){
   if (!S) { renderGate(""); return; }
+  try { applyInvTheme(effectiveThemeModeS(), false); } catch(e){}
   /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
   if (!me && !bootstrapMode && !adminMode) { renderPicker(); return; }
   /* إشعارات الدفع (OneSignal): تهيئة الاشتراك بعد الدخول + تطبيق هدف التنقل من الإشعار المضغوط + تذكيرات الجرد — كلها مرة واحدة لكل جلسة وبهدوء */
@@ -9452,12 +9461,13 @@ function render(){
     (bellOpen ? '<span class="drop">' + '<span class="rowflex"><b>الإشعارات</b><span class="spacer"></span><button type="button" class="ghost" onclick="markAllRead()">تعليم الكل كمقروء</button></span>' +
       (notifs.length ? notifs.map(function(n){ return '<button type="button" class="nitem" onclick="notifClick(\'' + n.id + '\',\'' + jsq(n.act || "") + '\')">' + (readNotifs[n.id] ? "" : "🔵 ") + n.icon + " " + esc(n.text) + (n.at ? '<span class="small mut" style="display:block">' + fmtDT(n.at) + '</span>' : "") + '</button>' + (n.code ? '<button type="button" class="ghost" style="margin:0 10px 8px" onclick="copyNoticeCode(\'' + n.code + '\')">📋 نسخ الكود: <b dir="ltr">' + esc(n.code) + "</b></button>" : ""); }).join("") : '<p class="mut small" style="padding:8px">مفيش إشعارات دلوقتي</p>') + '</span>' : "") +
     '</span>' +
-    themeBtnHtml("hidesm") +
+    themeBtnHtml("") +
     '<button type="button" class="ghost hidesm" onclick="refresh()" aria-label="تحديث البيانات">🔄 تحديث البيانات</button>' +
     (tab === "home" ? '<button type="button" class="ghost" id="wx-badge" onclick="wxBadgeTapS()" aria-label="موقعي ودرجة الحرارة — اضغط لاستخدام موقعك" title="موقعي ودرجة الحرارة — الافتراضي القاهرة، اضغط لاستخدام موقعك">📍 ' + (langIsEn() ? "Cairo" : "القاهرة") + ' · 🌡️ …</button>' : "") +
     '<button type="button" class="ghost reload-btn" style="min-height:44px" onclick="hardReloadAppS(this)" aria-label="تحديث التطبيق" title="بيجيب أحدث نسخة من التطبيق لو فيه تحديث نزل — من غير ما يخرّجك من حسابك">🔄<span class="reload-lbl"> تحديث التطبيق</span></button>' +
     '<img class="logo hidesm" src="icon-512.png" alt="Inventory" style="margin-inline-start:4px" />' +
     '</div>' +
+    (me ? '<div class="hello-bar">' + greetWordS() + '، <b>' + esc(me.name) + '</b> 👋</div>' : "") +
     /* قائمة الموبايل (☰): التبويبات عموديًا + بيانات المستخدم واللغة والصلاة/الطقس وحالة المزامنة — على الموبايل بس، والديسكتوب له شريط التبويبات وكارت المستخدم تحت */
     (mobileMenuOpen ? '<div class="mmenu">' +
       '<div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? '<b>' + esc(me.name) + '</b><span class="chip">' + (adminMode ? (adminRole ? '🚪 ' + esc(goldRoleLabel(adminRole)) : '🛡️ أدمن') : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
@@ -15415,7 +15425,7 @@ var SUPPORT_FAQ = [
   [["مش لاقي", "تعريف", "صوره صنف", "مش عارف"], "لو شايف صنف ومش عارف اسمه على السيستم: من تبويب «العدّ» في قسم «تعريف صنف بالصورة» صوّره وابعت الطلب — الرد بيجيلك بالاسم والكود والمكان وبيتربط بالصنف وصورته بتبقى صورة الصنف."],
   [["محضر", "تقرير", "تصدير", "طباعه", "اطبع"], "من تبويب «التقارير»: التقرير النهائي، تقرير المراجع الخارجي، الراكدة والتالفة، قيود التسوية المحاسبية، وزر «تصدير محضر الجرد Excel» بيطلع الملف بنفس أعمدة ملفك المرجعي (٢١ عمود) مع أقسام «اضافة جديدة» و«لم يتم الإضافة» وشيت ملخص. التوقيعات الإلكترونية من أسفل التقرير النهائي."],
   [["صلاحي", "دور", "ادوار", "مشرف", "محاسب", "امين", "عداد", "رئيس"], "الأدوار: رئيس مجلس الإدارة والمدير المالي ومدير القطاع المالي (متابعة وتقارير واعتماد، من غير عدّ ولا تعديل — والمدير المالي ومدير القطاع المالي بس هما اللي يقدروا يعدّلوا الصلاحيات، وسجل التدقيق لصاحب التطبيق بس)، المحاسب (بيعدّ + تقارير)، مشرف الجرد (كل الإدارة)، أمين المخزن (مخزنه بس)، العدّاد (أصنافه المُسندة بس). العضو يقدر يجمع أكتر من دور، والصلاحيات التفصيلية بتتعدل من تبويب «الصلاحيات»."],
-  [["باقه", "باقات", "اشتراك", "تجربه", "خطط", "الفرق بين الباقات", "ترقيه", "ابجريد"], "الباقات بالحدود والمزايا (الأسعار النهائية لم تُعلن بعد — التفعيل والترقية من صاحب التطبيق):\n١) التجريبية: مجانية ٣٠ يوم (وأول ١٠ شركات مسجلة عرض تأسيسي ١٨٠ يوم مجانًا) — مخزنان، ٥ مستخدمين، ٥٠٠ صنف، وكل المزايا مفتوحة فيها للتجربة.\n٢) الأساسية: ٣ مخازن، ٣ مستخدمين، ١٠٠٠ صنف — وأساسيات الجرد والمحل كاملة.\n٣) الاحترافية: ١٠ مخازن، ٨ مستخدمين، ٥٠٠٠ صنف — وبتفتح فوق الأساسية: القوائم المالية، توصيات صاحب المحل، التحليلات المتقدمة، هوية الفاتورة، حسابات التحصيل، خزينة المحل.\n٤) الأعمال: ٣٠ مخزنًا/فرعًا، ٢٠ مستخدمًا، أصناف بلا حدود — وبتفتح فوق الاحترافية: الربط مع البرامج الأخرى (API والعرض الحي)، شاشات مخصصة لكل عضو، أدوار مخصصة، ودعم ذو أولوية.\nشاشات الجرد الأساسية (العدّ والتوزيع والمخازن والأصناف والتقرير النهائي وبيع وشراء وحسابات المحل) مش بتتقفل بأي باقة أبدًا. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع والباقي قائمة انتظار."],
+  [["باقه", "باقات", "اشتراك", "تجربه", "خطط", "الفرق بين الباقات", "ترقيه", "ابجريد"], "الباقات بالحدود والمزايا (الأسعار النهائية لم تُعلن بعد — التفعيل والترقية من صاحب التطبيق):\n١) التجريبية: مجانية ٣٠ يوم — مخزنان، ٥ مستخدمين، ٥٠٠ صنف، وكل المزايا مفتوحة فيها للتجربة.\n٢) الأساسية: ٣ مخازن، ٣ مستخدمين، ١٠٠٠ صنف — وأساسيات الجرد والمحل كاملة.\n٣) الاحترافية: ١٠ مخازن، ٨ مستخدمين، ٥٠٠٠ صنف — وبتفتح فوق الأساسية: القوائم المالية، توصيات صاحب المحل، التحليلات المتقدمة، هوية الفاتورة، حسابات التحصيل، خزينة المحل.\n٤) الأعمال: ٣٠ مخزنًا/فرعًا، ٢٠ مستخدمًا، أصناف بلا حدود — وبتفتح فوق الاحترافية: الربط مع البرامج الأخرى (API والعرض الحي)، شاشات مخصصة لكل عضو، أدوار مخصصة، ودعم ذو أولوية.\nشاشات الجرد الأساسية (العدّ والتوزيع والمخازن والأصناف والتقرير النهائي وبيع وشراء وحسابات المحل) مش بتتقفل بأي باقة أبدًا. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع والباقي قائمة انتظار."],
   [["سعر الباقه", "اسعار الباقات", "بكام", "تكلفه الاشتراك", "سعر الاشتراك"], "أسعار الباقات النهائية لم تُعلن بعد فمش هقدر أقولك رقم — اللي أقدر أشرحه بالتفصيل هو حدود كل باقة ومزاياها (اسألني «إيه الفرق بين الباقات؟»). التفعيل والترقية بيتموا من صاحب التطبيق."],
   [["وصلت للحد", "حد الاعضاء", "حد المخازن", "حد الاصناف", "مش قادر اضيف", "الحد الاقصي"], "رسالة «وصلت لحد باقتك» معناها إن شركتك وصلت لحد الباقة الحالي في المخازن أو المستخدمين أو الأصناف. الحلول: ١) راجع باقتك الحالية وحدودها من تبويب «الشركة». ٢) احذف أو عطّل اللي مش محتاجه لو ينفع. ٣) أو رقّي الباقة من صاحب التطبيق — اسألني «إيه الفرق بين الباقات؟» وأقولك أنسب باقة لحجمك."],
   [["محل", "وضع المحل", "فاتوره بيع", "بيع سريع", "تقفيل", "ورديه", "كاشير", "درج"], "وضع المحل للمحلات الصغيرة: خمس شاشات بتنقّل سفلي (الرئيسية، بيع، بضاعة، حسابات، تقفيل):\n١) بيع: امسح باركود الصنف أو ابحث عنه، عدّل الكمية، والفاتورة كاش أو آجل على عميل.\n٢) بضاعة: استلام من مورد — دفعة كاش والباقي آجل، وصورة فاتورة المورد اختيارية.\n٣) حسابات: عملاء وموردون بأرصدة وبحث وتحصيل وتذكير واتساب للمتأخر.\n٤) تقفيل: المفروض في الدرج مقابل الفعلي وفرق الوردية بيبان قبل الإغلاق."],
@@ -20763,33 +20773,97 @@ function shopDailySummaryWaS(){
    البيانات على جداول وضع المحل نفسها (shop_*) بأعمدة ذهب إضافية + جدولي
    gold_rates وgold_gram_moves من ترحيل supabase-migration-gold-shop.sql.
    الذهب مش داخل SHOP_BIZ_S، وشاشات وضع المحل والجرد زي ما هما بالظبط. */
+/* وضع العرض: نهاري / ليلي / هوية الشركة — الاختيار بيتحفظ على الجهاز (inv-theme).
+   هوية الشركة خيار تالت بيظهر بس لعضو داخل شركة هويتها مضبوطة (لون هوية غير
+   الافتراضي أو شعار مرفوع)، وبتتلون الواجهة كلها بتدرّج لون الشركة. من غير
+   اختيار محفوظ: هوية الشركة لو متاحة، وإلا تفضيل نظام الجهاز (ليلي/نهاري) */
+function savedThemeModeS(){
+  try { var v = localStorage.getItem("inv-theme"); if (v === "light" || v === "dark" || v === "company") return v; } catch(e){}
+  return null;
+}
 function invTheme(){
-  try {
-    var saved = localStorage.getItem("inv-theme");
-    if (saved === "dark" || saved === "light") return saved;
-  } catch(e){}
+  var saved = savedThemeModeS();
+  if (saved === "dark") return "dark";
+  if (saved === "light" || saved === "company") return "light";
   try { return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch(e){ return "light"; }
 }
-function applyInvTheme(theme, save){
-  var t = theme === "dark" ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", t);
-  var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", t === "dark" ? "#0f1115" : "#c2410c");
-  if (save) { try { localStorage.setItem("inv-theme", t); } catch(e){} }
-  return t;
+function companyIdentityAvailableS(){
+  try {
+    if (typeof S === "undefined" || !S || !S.company) return false;
+    var a = String(S.company.accent_color || "").trim().toLowerCase();
+    return ((/^#[0-9a-f]{6}$/.test(a) && a !== "#c2410c") || !!S.company.logo_blob_key);
+  } catch(e){ return false; }
 }
-function toggleInvTheme(){
-  var next = invTheme() === "dark" ? "light" : "dark";
-  applyInvTheme(next, true);
+function effectiveThemeModeS(){
+  var saved = savedThemeModeS();
+  if (saved === "company") return companyIdentityAvailableS() ? "company" : invTheme();
+  if (saved) return saved;
+  if (companyIdentityAvailableS()) return "company";
+  return invTheme();
+}
+function mixHexS(hex, target, amt){
+  function rgb(h){ h = String(h).replace("#", ""); return [parseInt(h.substring(0, 2), 16), parseInt(h.substring(2, 4), 16), parseInt(h.substring(4, 6), 16)]; }
+  var a = rgb(hex), b = rgb(target);
+  var c = a.map(function(v, i){ return Math.round(v + (b[i] - v) * amt); });
+  return "rgb(" + c[0] + ", " + c[1] + ", " + c[2] + ")";
+}
+function clearCompanyThemeVarsS(){
+  var st = document.documentElement.style;
+  ["--accent", "--accent-deep", "--accent-soft", "--bg", "--border"].forEach(function(k){ st.removeProperty(k); });
+}
+function applyInvTheme(theme, save){
+  var mode = theme === "company" || theme === "dark" || theme === "light" ? theme : effectiveThemeModeS();
+  if (mode === "company" && !companyIdentityAvailableS()) mode = "light";
+  var root = document.documentElement;
+  clearCompanyThemeVarsS();
+  if (mode === "company") {
+    var acc = String(S.company.accent_color || "#c2410c");
+    root.style.setProperty("--accent", acc);
+    root.style.setProperty("--accent-deep", mixHexS(acc, "#000000", 0.22));
+    root.style.setProperty("--accent-soft", mixHexS(acc, "#ffffff", 0.88));
+    root.style.setProperty("--bg", mixHexS(acc, "#ffffff", 0.94));
+    root.style.setProperty("--border", mixHexS(acc, "#ffffff", 0.72));
+    root.setAttribute("data-theme", "company");
+  } else {
+    root.setAttribute("data-theme", mode);
+    try { if (typeof applyGateSettingsS === "function" && typeof appSettingsS !== "undefined" && appSettingsS) applyGateSettingsS(); } catch(e){}
+  }
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", mode === "dark" ? "#0f1115" : (mode === "company" ? String(S.company.accent_color || "#c2410c") : "#c2410c"));
+  if (save) { try { localStorage.setItem("inv-theme", mode); } catch(e){} }
+  return mode;
+}
+function rerenderAfterThemeS(){
   if (screenName === "app") render();
   else if (screenName === "ownerpanel") renderOwnerPanel();
   else if (screenName === "picker") renderPicker("");
   else if (screenName === "demopicker") renderDemoPicker();
   else renderGate("");
 }
+function setThemeModeS(mode){
+  applyInvTheme(mode, true);
+  rerenderAfterThemeS();
+}
+function toggleInvTheme(){
+  setThemeModeS(invTheme() === "dark" ? "light" : "dark");
+}
 function themeBtnHtml(extraClass){
-  var dark = invTheme() === "dark";
-  return '<button type="button" class="ghost ' + (extraClass || "") + '" onclick="toggleInvTheme()" aria-label="' + (dark ? "الوضع النهاري" : "الوضع الليلي") + '">' + (dark ? "☀️ الوضع النهاري" : "🌙 الوضع الليلي") + '</button>';
+  var mode = effectiveThemeModeS();
+  var btn = function(m, label, aria){
+    return '<button type="button" class="' + (mode === m ? "on" : "") + '" onclick="setThemeModeS(\'' + m + '\')" aria-pressed="' + (mode === m ? "true" : "false") + '" aria-label="' + aria + '" title="' + aria + '">' + label + '</button>';
+  };
+  return '<span class="theme-seg ' + (extraClass || "") + '" role="group" aria-label="وضع العرض">' +
+    btn("light", "☀️ نهاري", "الوضع النهاري") +
+    btn("dark", "🌙 ليلي", "الوضع الليلي") +
+    (companyIdentityAvailableS() ? btn("company", "🏢 الشركة", "هوية الشركة") : "") +
+    '</span>';
+}
+/* كلمة تحية الترحيب في هيدر مساحة العمل — صباحية قبل الظهر ومسائية بعده (بتوقيت القاهرة) */
+function greetWordS(){
+  var h = 12;
+  try { h = new Date(new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo" })).getHours(); } catch(e){ h = new Date().getHours(); }
+  if (langIsEn()) return h < 12 ? "☀️ Good morning" : "🌙 Good evening";
+  return h < 12 ? "☀️ صباح الخير" : "🌙 مساء الخير";
 }
 /* مفتاحا الموديولات: قبل تشغيل الترحيل الأعمدة مش موجودة، فالافتراضي بيحفظ
    سلوك النهاردة — الذهب يشوف الحسابات والمخازن والجرد، وغير الذهب زي ما هو.
@@ -26615,6 +26689,7 @@ function pinFieldHtml(id, extraStyle, onEnter){
 }
 async function renderOwnerGate(){
   screenName = "ownergate";
+  try { applyInvTheme(effectiveThemeModeS(), false); } catch(e){}
   if (configMissing()){ renderGate(""); return; }
   var app = $("app");
   app.innerHTML = '<div class="wrap">' + gateTopBarHtmlS("renderGate('')") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق</h1><p>إدارة كل الشركات والإعلانات والدعم ونسخة النشر</p></div><div id="flash"></div><div class="card" id="owner-gate-body"><p class="mut">جارٍ التحقق من كلمة السر…</p></div></div>';
@@ -26892,6 +26967,7 @@ function ownerPushHtmlS(){
 }
 async function renderOwnerPanel(force){
   screenName = "ownerpanel";
+  try { applyInvTheme(effectiveThemeModeS(), false); } catch(e){}
   var app = $("app");
   if (!$("owner-body")) app.innerHTML = ownerShellHtml();
   renderSupport(null);
