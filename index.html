@@ -26859,7 +26859,10 @@ async function obFetch(path, opts){
 function obSelect(table, params){ return obFetch("/" + table + qs(params || { select: "*" })); }
 /* إدخالات جداول الدعم من لوحة صاحب التطبيق بـ return=minimal برضه: قراءة الصف راجع بتفشل 401 على support_conversations/support_messages زي ما هي في sbInsert */
 function obInsert(table, rows){ return obFetch("/" + table, { method: "POST", prefer: (table === "support_conversations" || table === "support_messages") ? "return=minimal" : "return=representation", body: rows }); }
-function obUpdate(table, params, patch){ return obFetch("/" + table + qs(params), { method: "PATCH", prefer: "return=representation", body: patch }); }
+/* تحديث members بـ return=minimal زي sbUpdate بالظبط: قراءة الصف راجع (representation)
+   بتفشل 401 لأن صلاحية SELECT على members محدودة بأعمدة من غير pin/جلسات، فأي حفظ
+   شاشات/صلاحيات عضو من اللوحة كان بيترفض رغم إن التعديل نفسه مسموح — minimal بيعدّي */
+function obUpdate(table, params, patch){ return obFetch("/" + table + qs(params), { method: "PATCH", prefer: table === "members" ? "return=minimal" : "return=representation", body: patch }); }
 function obDelete(table, params){ return obFetch("/" + table + qs(params), { method: "DELETE" }); }
 async function obCount(table, cid){
   /* مهلة 15 ثانية (V20) زي obFetch — العدّاد المتعطل بيرجع 0 بدل ما يعلّق اللوحة */
@@ -31115,14 +31118,29 @@ function ownerToggleMember(key){ ownerOpenMemberKey = ownerOpenMemberKey === key
 /* شاشات العضو: صاحب التطبيق يختار الشاشات اللي العضو يشوفها والباقي يتخفى عنه
    (فوق صلاحيات دوره — التقييد بيضيّق بس). الكل متعلّم = غير مقيّد (null) */
 function ownerScreenCatalogS(){
-  var company = TABS.filter(function(x){ return x[0] !== "goldmodule" && x[0] !== "pharmamodule" && x[0] !== "shop"; }).map(function(x){ return { id: x[0], label: x[1] }; });
+  /* توزيع الشاشات على أقسامها حسب النشاط: تبويبات المحل الممتدة (المنتجات ومركز
+     التقارير والتحليل والقوائم المالية وتوصيات صاحب المحل — نفس تبويبات المحل في
+     inShopTab وشاشات SHOP_SCREEN_IDS) بتروح قسم المحل، وتبويبا الدهب (أسعار الذهب
+     وحاسبة الزكاة — بيظهروا لشركات الدهب بس) بيروحوا قسم الدهب، وقسم الشركة بيبقى
+     فيه شاشات الشركات والمصانع والمخازن والجرد بس. مجموع المعرّفات زي ما هو بالحرف */
+  var shopTabIds = ["products", "reports-hub", "analytics", "fin", "advice"];
+  var goldTabIds = ["market", "zakat"];
+  var fromTabs = function(ids){
+    return ids.map(function(id){
+      var t = null;
+      TABS.forEach(function(x){ if (x[0] === id) t = x; });
+      return t ? { id: t[0], label: t[1] } : null;
+    }).filter(function(s){ return !!s; });
+  };
+  var company = TABS.filter(function(x){ return x[0] !== "goldmodule" && x[0] !== "pharmamodule" && x[0] !== "shop" && shopTabIds.indexOf(x[0]) < 0 && goldTabIds.indexOf(x[0]) < 0; }).map(function(x){ return { id: x[0], label: x[1] }; });
   var shop = [
     { id: "shop", label: "🏪 المحل — الرئيسية" }, { id: "shopsale", label: "🧾 المحل — بيع" },
-    { id: "shopbuy", label: "📥 المحل — بضاعة (شراء)" }, { id: "shopaccounts", label: "👥 المحل — حسابات" },
+    { id: "shopbuy", label: "📥 المحل — بضاعة (شراء)" }, { id: "shopaccounts", label: "👥 المحل — حسابات" }
+  ].concat(fromTabs(shopTabIds)).concat([
     { id: "shopclose", label: "🌙 المحل — تقفيل اليوم" }
-  ];
+  ]);
   var gold = [{ id: "goldmodule", label: "💎 موديول الحسابات — المركز" }].concat(
-    (typeof GOLD_SCREENS !== "undefined" ? GOLD_SCREENS : []).map(function(s){ return { id: s.id, label: s.icon + " " + s.label }; }));
+    (typeof GOLD_SCREENS !== "undefined" ? GOLD_SCREENS : []).map(function(s){ return { id: s.id, label: s.icon + " " + s.label }; })).concat(fromTabs(goldTabIds));
   var pharma = [{ id: "pharmamodule", label: "💊 موديول الصيدلية — المركز" }].concat(
     (typeof PHARMA_SCREENS !== "undefined" ? PHARMA_SCREENS : []).map(function(s){ return { id: s.id, label: s.icon + " " + s.label }; }));
   return [
