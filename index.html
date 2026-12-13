@@ -21068,13 +21068,17 @@ function greetWordS(){
 /* مفتاحا الموديولات: قبل تشغيل الترحيل الأعمدة مش موجودة، فالافتراضي بيحفظ
    سلوك النهاردة — الذهب يشوف الحسابات والمخازن والجرد، وغير الذهب زي ما هو.
    لو القيمتين بقوا صفر لأي سبب، المخازن والجرد بتفضل ظاهرة كحل أمان. */
-/* موديول الحسابات: كان للذهب بس، وبقى صاحب التطبيق يقدر يفعّله لأي نشاط
-   من لوحته (module_accounts = 1 لأي business_type). من غير قيمة صريحة
-   (قبل الترحيل) الافتراضي بيحفظ سلوك النهاردة: الذهب شغال وغيره مقفول */
+/* موديول الحسابات: موديول محلات الدهب بس (عيارات وجرامات وشراء كسر) —
+   مش بيظهر لأي نشاط تاني حتى لو module_accounts = 1 متسجلة للشركة
+   بالغلط أو من تجربة قديمة (حصلت مع سيجما: شركة هندسية ظهر لها
+   الموديول عند أعضائها). للدهب بس بنحترم المفتاح: قيمة صريحة ١/٠ من
+   لوحة صاحب التطبيق، ومن غير قيمة صريحة (قبل الترحيل) الافتراضي
+   شغال للدهب ومقفول لغيره */
 function moduleAccountsEnabled(company){
   var c = company || (S && S.company);
   if (!c) return false;
-  if (c.module_accounts == null) return c.business_type === "gold";
+  if (c.business_type !== "gold") return false;
+  if (c.module_accounts == null) return true;
   return Number(c.module_accounts) === 1;
 }
 function moduleInventoryEnabled(company){
@@ -21168,7 +21172,7 @@ function goldModuleTogglesHtml(c){
     tg("inventory", "🏭 موديول المخازن والجرد", st.inventory) +
     tg("portal", "🌐 صفحة العملاء", st.portal) +
     (st.accounts ? '<button type="button" class="ghost" style="min-height:44px;margin-top:4px" onclick="ownerGoldScreensPrompt(' + c.id + ')">🎛️ شاشات موديول الحسابات</button>' : "") +
-    '</div><div class="small mut">واحد من موديولي المحل على الأقل لازم يفضل شغال. موديول الحسابات متاح لأي نشاط: فعّله لأي شركة من هنا واختار شاشاته ليها من «🎛️ شاشات موديول الحسابات». «صفحة العملاء» موديول مستقل: تفعيله بيخلي ضغطة العميل على لوجو المحل في شريط بوابة الدخول تفتح بوابة عملائه على طول.</div></div>';
+    '</div><div class="small mut">واحد من موديولي المحل على الأقل لازم يفضل شغال. موديول الحسابات لمحلات الدهب بس — مش بيظهر لأي نشاط تاني حتى لو مفتاحه اتفعّل، وشاشاته بتتختار للدهب من «🎛️ شاشات موديول الحسابات». «صفحة العملاء» موديول مستقل: تفعيله بيخلي ضغطة العميل على لوجو المحل في شريط بوابة الدخول تفتح بوابة عملائه على طول.</div></div>';
 }
 var GOLD_SCREENS = [
   { id: "goldpos", icon: "🛒", label: "بيع", desc: "بيع قطعة بالوزن والعيار والمصنعية والدمغة والضريبة وفاتورة جاهزة للطباعة." },
@@ -32111,6 +32115,13 @@ function portalExitToApp(){
 function renderPortal(code){
   screenName = "portal";
   document.body.classList.add("portal-on");
+  /* هيدر مساحة العمل ثابت وارتفاعه محجوز في padding-top على الـ body
+     (syncTopPad) — ودخول البوابة بيبدّل محتوى #app كله فهيدر الشغل
+     بيختفي بس الحجز بيفضل، وبيسيب مساحة فاضية كبيرة مكشوفة فوق غلاف
+     صفحة العميل (باينة أوي على اللابتوب، وبتزيد ١١٨px بتاعة شريط
+     المعاينة). بنصفّر الحجز هنا، و syncTopPad بيرجّعه لوحده مع أي
+     رسم لمساحة العمل بعد الخروج من البوابة */
+  document.body.style.paddingTop = "";
   portalView = { code: String(code || "").toUpperCase(), data: null, err: "", q: "", cat: "", cust: null, guest: false, regOpen: false, regReason: "", regErr: "", comingSoon: "", section: "", budget: "", adIdx: 0, myLoc: null, locErr: "", plId: 0, watch: null, pcat: "", quoteOpen: false, quotePid: 0, quoteQty: "", quoteDetails: "", quoteErr: "", quoteDone: false, quoteTicket: null, quoteWa: "", quotePending: 0, myReqs: null, myReqsLoading: false, reservePid: 0, reserveOpen: false, reserveDone: false, reserveTicket: null, reserveErr: "", reservePending: 0, calcName: "", calcKarat: "21", calcWeight: "", calcErr: "", alertKarat: "21", alertDir: "above", alertPrice: "", alertErr: "", alertHits: [], zk24: "", zk21: "", zk18: "", zkPrice: "" };
   cpView = { chatOpen: false, chatMsgs: [], chatBusy: false, svcOpen: false, svcDone: false, svcErr: "", svcWa: "", svcTicket: null, tab: "home", acctKind: "", acctOpen: false, acctDone: false, acctErr: "", acctWa: "", acctTicket: null, myReqs: null, myReqsLoading: false, quoteSel: {}, quoteFree: "", quoteNote: "" };
   var app = $("app");
