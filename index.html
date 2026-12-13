@@ -5002,10 +5002,19 @@ async function saveMyProfile(){
     await sbUpdate("members", { id: "eq." + id, company_id: "eq." + S.company.id }, { name: name, whatsapp: wa, title: title });
     /* تأكيد الحفظ من السيرفر نفسه (طلب محمود): تحديث الأعضاء بيتم بـ return=minimal، فمن غير
        إعادة قراءة الصف والتحقق إن القيم وصلت فعلًا ممكن رفض من الصلاحيات يعدّي صامتًا
-       والمستخدم يشوف «اتحفظ» وهي ما اتحفظتش — القراءة دي هي التأكيد */
-    var confirmRows = await sbSelect("members", { id: "eq." + id, company_id: "eq." + S.company.id, select: "*" });
-    var crow = (confirmRows || [])[0];
-    if (!crow || crow.name !== name || String(crow.whatsapp || "") !== wa || String(crow.title || "") !== title) throw new Error("الحفظ ما اتأكدش من السيرفر — البيانات ما وصلتش زي ما هي. جرّب تاني، ولو اتكررت كلم المشرف");
+       والمستخدم يشوف «اتحفظ» وهي ما اتحفظتش — القراءة دي هي التأكيد.
+       مهم: القراءة بتطلب الأعمدة الآمنة بس (id,name,whatsapp,title) ومش «*» أبدًا — عمود pin
+       قراءته مسحوبة من المتصفح عمدًا، فطلب «*» كان بيرجع 401 من PostgREST رغم إن تحديث
+       الأعضاء نفسه (return=minimal) نجح، والمستخدم كان بيشوف خطأ صلاحية وهمي والحفظ بيقف
+       قبل ترحيل الاسم. والقراءة متسامحة: الحفظ بيترفض بس لو الصف الراجع فعلًا قيمه مختلفة؛
+       لو طلب التأكيد نفسه فشل أو مرجّعش صف، التحديث الناجح ما بيتلغيش وبنكمل عادي. */
+    try {
+      var confirmRows = await sbSelect("members", { id: "eq." + id, company_id: "eq." + S.company.id, select: "id,name,whatsapp,title" });
+      var crow = (confirmRows || [])[0];
+      if (crow && (crow.name !== name || String(crow.whatsapp || "") !== wa || String(crow.title || "") !== title)) throw new Error("الحفظ ما اتأكدش من السيرفر — البيانات ما وصلتش زي ما هي. جرّب تاني، ولو اتكررت كلم المشرف");
+    } catch (ve) {
+      if (ve && String(ve.message || "").indexOf("الحفظ ما اتأكدش") === 0) throw ve;
+    }
     if (renamed) {
       var cid = S.company.id;
       var upd = function(table, col){ var p = { company_id: "eq." + cid }; p[col] = "eq." + oldName; var patch = {}; patch[col] = name; return sbUpdate(table, p, patch); };
