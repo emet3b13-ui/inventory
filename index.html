@@ -10770,7 +10770,9 @@ async function setWhStatus(id, status){
     var patch = { status: status };
     if (status === "active") patch.started_at = Date.now();
     await sbUpdate("warehouses", { id: "eq." + id, company_id: "eq." + S.company.id }, patch);
-    logAudit("تغيير حالة مخزن", "المخزن #" + id + " بقى " + status); await refresh(true); setMsg(okMsg(status === "active" ? "▶️ بدأ جرد المخزن" : status === "done" ? "🏁 اتقفل المخزن كمكتمل" : "اتحدثت حالة المخزن"));
+    var devText = "";
+    if (status === "done") { try { devText = await planOnWarehouseDoneS(id); } catch(e){} }
+    logAudit("تغيير حالة مخزن", "المخزن #" + id + " بقى " + status); await refresh(true); setMsg(okMsg((status === "active" ? "▶️ بدأ جرد المخزن" : status === "done" ? "🏁 اتقفل المخزن كمكتمل" : "اتحدثت حالة المخزن") + (devText ? " " + devText : "")));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function setWhWorkMode(id, mode){
@@ -11066,7 +11068,7 @@ function warehousesHtml(){
     h += '<div class="card" id="plan-card" style="border:2px solid var(--accent)"><h3 style="margin-top:0">🗓️ خطة الجرد من شيت Excel — تحليل واقتراح</h3>' +
       '<p class="small mut">ارفع شيت «مدة الجرد المتوقعة» (أعمدة: اسم المخزن، عدد الأيام المتوقع، ملاحظات) — ولو الشيت فيه ورقة بأعضاء لجنة الجرد (الاسم والدور والموبايل) هنقرأها كمان. التطبيق بيطابق المخازن بمخازنك، وبيحسب إجمالي الأيام وكثافة العدّ، وبيقترح جدولًا بتواريخ بداية ونهاية وتوصيات — وتقدر تطبّق التواريخ المقترحة على المخازن المطابقة.</p>' +
       '<div class="rowflex"><input type="file" id="plan-file" data-flabel="📁 اختار شيت خطة الجرد" accept=".xlsx,.xls,.csv" class="inp" style="max-width:320px" aria-label="اختار شيت خطة الجرد (Excel أو CSV)" /><label class="small" for="plan-start">بداية الجدول من</label><input type="date" id="plan-start" class="inp" style="max-width:180px" value="' + (planStartS || todayCairo()) + '" onchange="if(planDataS)paintPlanPreview()" /></div>' +
-      '<div id="plan-preview"></div></div>';
+      '<div id="plan-preview"></div>' + planLiveHtmlS() + '</div>';
   }
   /* الأصناف */
   h += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="whSel=Number(this.value);render()">' + S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
@@ -11147,6 +11149,69 @@ function planMatchWh(name){
     S.warehouses.find(function(w){ var wn = normAr(w.name); return wn && n && (wn.indexOf(n) >= 0 || n.indexOf(wn) >= 0); }) || null;
 }
 function planDateAdd(iso, days){ var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
+/* ---------- متابعة انحراف خطة الجرد (لجنة واحدة — جدول تسلسلي): الجدول المطبّق بيتحفظ على الجهاز،
+   ولما مخزن يخلص بدري أو متأخر عن نهايته المخططة التطبيق بيرحّل بدايات ونهايات اللي بعده تلقائيًا
+   بنفس عدد أيام الانحراف (وبيحدّث «تاريخ الجرد المخطط» على السيرفر للمخازن اللي لسه مبدأتش)،
+   والانحراف بيبان في جدول المتابعة جوه كارت الخطة وفي رسالة الإنهاء وسجل التدقيق ---------- */
+function planDayDiffS(a, b){ return Math.round((new Date(b + "T12:00:00").getTime() - new Date(a + "T12:00:00").getTime()) / 86400000); }
+function planDaysWordS(n){ n = Math.abs(n); return n === 1 ? "يوم" : n === 2 ? "يومين" : n >= 3 && n <= 10 ? "أيام" : "يوم"; }
+function planStoreKeyS(){ return "inv-countplan-" + (S && S.company ? S.company.id : 0); }
+function planStoreLoadS(){ try { var p = JSON.parse(localStorage.getItem(planStoreKeyS()) || "null"); return p && Array.isArray(p.rows) && p.rows.length ? p : null; } catch(e){ return null; } }
+function planStoreSaveS(p){ try { if (p) localStorage.setItem(planStoreKeyS(), JSON.stringify(p)); } catch(e){} }
+async function planOnWarehouseDoneS(id){
+  var plan = planStoreLoadS(); if (!plan) return "";
+  var idx = -1;
+  for (var i = 0; i < plan.rows.length; i++) if (plan.rows[i].wh === id) { idx = i; break; }
+  if (idx < 0) return "";
+  var row = plan.rows[idx];
+  if (row.doneAt) return "";
+  var today = todayCairo();
+  var dev = planDayDiffS(row.to, today);
+  row.doneAt = today; row.dev = dev;
+  var shifted = 0, nextTxt = "";
+  if (dev !== 0){
+    for (var j = idx + 1; j < plan.rows.length; j++){
+      var r2 = plan.rows[j]; if (r2.doneAt) continue;
+      r2.from = planDateAdd(r2.from, dev); r2.to = planDateAdd(r2.to, dev);
+      var w2 = S.warehouses.find(function(w){ return w.id === r2.wh; });
+      if (w2 && w2.status === "scheduled"){ try { await sbUpdate("warehouses", { id: "eq." + w2.id, company_id: "eq." + S.company.id }, { planned_date: r2.from }); shifted++; } catch(e){} }
+      if (!nextTxt) nextTxt = "«" + r2.name + "» بقى يبدأ " + r2.from;
+    }
+  }
+  planStoreSaveS(plan);
+  if (dev === 0) return "📅 وخلص في معاده المخطط بالظبط (" + row.to + ") — مفيش انحراف والجدول زي ما هو.";
+  logAudit("انحراف خطة الجرد", "«" + row.name + "» خلص " + (dev < 0 ? "بدري" : "متأخر") + " " + Math.abs(dev) + " " + planDaysWordS(dev) + " (مخطط " + row.to + " — فعلي " + today + ")" + (shifted ? " واترحّل تاريخ " + shifted + " مخزن بعده" : ""));
+  return (dev < 0 ? "⏩ خلص بدري " : "⏪ خلص متأخر ") + num(Math.abs(dev)) + " " + planDaysWordS(dev) + " عن مخططه (كان يخلص " + row.to + " وخلص " + today + ")" + (shifted ? " — التطبيق رحّل اللي بعده تلقائيًا: " + nextTxt + "، واتحدّثت تواريخ " + num(shifted) + " مخزن." : nextTxt ? " — واترحّل جدول اللي بعده: " + nextTxt + "." : ".");
+}
+function planLiveHtmlS(){
+  var plan = planStoreLoadS(); if (!plan) return "";
+  var today = todayCairo();
+  var lastRow = plan.rows[plan.rows.length - 1];
+  var totalDev = lastRow ? planDayDiffS(lastRow.origTo, lastRow.to) : 0;
+  var h = '<div style="margin-top:14px;border-top:1px dashed var(--border);padding-top:10px"><h4 style="margin:0 0 6px">📅 متابعة الجدول المطبّق — الانحرافات والترحيل التلقائي (لجنة واحدة)</h4>' +
+    '<p class="small mut" style="margin:0 0 8px">الجدول ده بيحدّث نفسه: أي مخزن يخلص بدري أو متأخر عن نهايته المخططة، التطبيق بيرحّل بدايات اللي بعده بنفس عدد الأيام تلقائيًا عشان اللجنة تخش على اللي بعده على طول. نهاية الخطة: كانت <b dir="ltr">' + esc(lastRow.origTo) + '</b> وبقت <b dir="ltr">' + esc(lastRow.to) + '</b>' + (totalDev === 0 ? ' — مفيش انحراف إجمالي لحد دلوقتي.' : ' — انحراف إجمالي ' + (totalDev < 0 ? 'تقديم ' : 'تأخير ') + num(Math.abs(totalDev)) + ' ' + planDaysWordS(totalDev) + '.') + '</p>' +
+    '<div class="tblwrap"><table><thead><tr><th>#</th><th>المخزن</th><th>الأيام</th><th>من</th><th>إلى</th><th>الحالة والانحراف</th></tr></thead><tbody>' +
+    plan.rows.map(function(r, i){
+      var w = S.warehouses.find(function(x){ return x.id === r.wh; });
+      var st = w ? w.status : "";
+      var cell = "";
+      if (r.doneAt){
+        cell = r.dev === 0 ? '<span class="chip ok">✅ خلص في معاده (' + esc(r.doneAt) + ')</span>'
+          : r.dev < 0 ? '<span class="chip ok">⏩ خلص بدري ' + num(Math.abs(r.dev)) + ' ' + planDaysWordS(r.dev) + ' — مخطط ' + esc(r.to) + ' وخلص ' + esc(r.doneAt) + '</span>'
+          : '<span class="chip warn">⏪ خلص متأخر ' + num(r.dev) + ' ' + planDaysWordS(r.dev) + ' — مخطط ' + esc(r.to) + ' وخلص ' + esc(r.doneAt) + '</span>';
+      } else if (st === "active" || st === "paused"){
+        var late = planDayDiffS(r.to, today);
+        cell = late > 0 ? '<span class="chip warn">🔄 جارٍ ومتأخر ' + num(late) + ' ' + planDaysWordS(late) + ' عن نهايته المخططة — الباقي هيترحّل بنفس القدر لما يخلص</span>' : '<span class="chip">🔄 جارٍ الجرد — نهايته المخططة ' + esc(r.to) + '</span>';
+      } else if (r.from !== r.origFrom || r.to !== r.origTo){
+        var sh = planDayDiffS(r.origFrom, r.from);
+        cell = '<span class="chip">🔀 اترحّل ' + (sh < 0 ? 'بدري ' : 'متأخر ') + num(Math.abs(sh)) + ' ' + planDaysWordS(sh) + ' (كان من ' + esc(r.origFrom) + ' لـ ' + esc(r.origTo) + ')</span>';
+      } else {
+        cell = '<span class="chip grey">📅 على المخطط</span>';
+      }
+      return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + num(r.days) + '</td><td dir="ltr">' + esc(r.from) + '</td><td dir="ltr">' + esc(r.to) + '</td><td>' + cell + '</td></tr>';
+    }).join("") + '</tbody></table></div></div>';
+  return h;
+}
 function planRoleMap(text){
   /* المقارنة بصيغ normAr المطبّعة (رئيس ← رييس، مسؤول ← مسوول) عشان التطابق يعدّي */
   var t = normAr(text || "");
@@ -11208,7 +11273,7 @@ function paintPlanPreview(){
     h += '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>#</th><th>المخزن (الشيت)</th><th>الأيام</th><th>من</th><th>إلى</th><th>الأصناف المسجلة</th><th>الحالة</th></tr></thead><tbody>' +
       rows.map(function(r, i){ return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b>' + (r.note ? '<div class="small mut">' + esc(r.note) + '</div>' : "") + '</td><td>' + (r.days == null ? '<span class="chip warn">غير محددة</span>' : num(r.days)) + '</td><td dir="ltr">' + esc(r.from) + '</td><td dir="ltr">' + esc(r.to || "—") + '</td><td>' + (r.wh ? num(r.items) : "—") + '</td><td>' + (r.wh ? '<span class="chip ok">✅ مطابق: ' + esc(r.wh.name) + '</span>' : '<span class="chip warn">مش موجود في التطبيق</span>') + '</td></tr>'; }).join("") +
       '</tbody></table></div>' +
-      '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="planApplyDates()">🗓️ تطبيق التواريخ المقترحة على المخازن المطابقة</button><span class="small mut">بيظبط «تاريخ الجرد المخطط» لكل مخزن مطابق على تاريخ بدايته المقترح — المدد نفسها مرجعية للتخطيط.</span></div>';
+      '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="planApplyDates()">🗓️ تطبيق التواريخ المقترحة على المخازن المطابقة</button><span class="small mut">بيظبط «تاريخ الجرد المخطط» لكل مخزن مطابق على تاريخ بدايته المقترح، وبيحفظ الجدول للمتابعة: لو مخزن خلص بدري أو متأخر عن معاده، التطبيق بيرحّل اللي بعده تلقائيًا وبيوريك الانحراف في «متابعة الجدول المطبّق» تحت.</span></div>';
   }
   h += '<h4 style="margin:14px 0 6px">💡 توصيات التحليل</h4><ul style="margin:0;padding-inline-start:18px;line-height:1.9">' + recs.map(function(x){ return '<li>' + x + '</li>'; }).join("") + '</ul>';
   if (planDataS.members.length){
@@ -11229,17 +11294,20 @@ function paintPlanPreview(){
 async function planApplyDates(){
   if (!planDataS) return;
   var cur = planStartS || todayCairo(), done = 0, failed = 0;
+  var sched = [];
   for (var i = 0; i < planDataS.rows.length; i++){
     var r = planDataS.rows[i];
     var w = planMatchWh(r.name);
-    if (w){ try { await sbUpdate("warehouses", { id: "eq." + w.id, company_id: "eq." + S.company.id }, { planned_date: cur }); done++; } catch(e){ failed++; } }
+    var from = cur, to = r.days ? planDateAdd(cur, r.days - 1) : "";
+    if (w){ try { await sbUpdate("warehouses", { id: "eq." + w.id, company_id: "eq." + S.company.id }, { planned_date: cur }); done++; if (r.days) sched.push({ wh: w.id, name: w.name, days: r.days, from: from, to: to, origFrom: from, origTo: to, doneAt: null, dev: null }); } catch(e){ failed++; } }
     if (r.days) cur = planDateAdd(cur, r.days);
   }
+  if (sched.length) planStoreSaveS({ v: 1, start: planStartS || todayCairo(), appliedAt: Date.now(), rows: sched });
   if (done) logAudit("تطبيق خطة الجرد من شيت", "اتظبط تاريخ " + done + " مخزن");
   await refresh(true);
   var ps = $("plan-start"); if (ps && planStartS) ps.value = planStartS;
   paintPlanPreview();
-  setMsg(done ? okMsg("🗓️ اتطبّقت تواريخ الخطة على " + num(done) + " مخزن" + (failed ? " — وتعذّر تحديث " + num(failed) : "")) : errMsg(new Error("مفيش مخازن مطابقة لتطبيق التواريخ عليها")));
+  setMsg(done ? okMsg("🗓️ اتطبّقت تواريخ الخطة على " + num(done) + " مخزن" + (failed ? " — وتعذّر تحديث " + num(failed) : "") + (sched.length ? " — واتحفظ الجدول للمتابعة: أي مخزن يخلص بدري أو متأخر هيترحّل اللي بعده تلقائيًا وهيبان الانحراف في «متابعة الجدول المطبّق» تحت." : "")) : errMsg(new Error("مفيش مخازن مطابقة لتطبيق التواريخ عليها")));
 }
 async function planCreateCommittee(){
   if (!planDataS || !planDataS.members.length) return;
@@ -15348,7 +15416,7 @@ var SUPPORT_FAQ = [
   [["بوابه العملاء", "صفحه العملاء", "رابط العميل", "زكاه", "حجز بعربون", "طلبات العملاء"], "صفحة العملاء (بوابة شركتك): كل شركة ليها صفحة برابط وكود خاص بتشاركه مع عملائك:\n١) العميل بيشوف الكتالوج والأسعار المعلنة وبيطلب عرض سعر أو خدمة، وبيتابع طلباته من «طلباتي» وردودك عليها.\n٢) محلات الذهب: العميل عنده حاسبة زكاة الذهب (النصاب ٨٥ جم و٢٫٥٪)، و«دهبي يساوي كام» بسعر النهاردة، وتنبيهات سعر، وحجز قطعة بعربون (بيتأكد عند المحل وبيتدفع عنده — مفيش دفع أونلاين).\n٣) بيانات المخزون الداخلية والمالية مش بتظهر لأي عميل أبدًا. إعدادات الصفحة وهويتها من شاشة «بوابة العملاء» عندك."],
   [["ربط", "تكامل", "api", "مفتاح ربط", "اودو", "odoo", "ديراك", "dirac", "عرض حي", "لايف", "برنامجي الاساسي"], "الربط مع البرامج الأخرى (من مزايا باقة الأعمال):\n١) بتولّد مفتاح API بنفسك من إعدادات الربط وبتحطه في البرنامج التاني أو أداة الربط — المفتاح بيظهر مرة واحدة وقت إنشائه وبيتخزن عندنا كهاش بس، فانسخه وحافظ عليه.\n٢) ربط مباشر مع Odoo، وقوالب ملفات جاهزة لـ SAP وOracle وDirac للاستيراد والتصدير.\n٣) «العرض الحي»: التطبيق بيشوف بيانات برنامجك الأساسي حيًّا — سحب دوري + تحديث فوري لما البرنامج التاني يدفع تحديثًا بالويب هوك، من غير إدخال يدوي.\n⚠️ Dirac تحديدًا: المتاح له إعدادات اتصال وقالب Excel بس — مفيش عرض حي موثّق له لحد دلوقتي، فمتعتمدش عليه كربط حي."],
   [["ضيف", "زائر", "احفظ شغلك", "تسجيل خفيف", "من غير ايميل", "كود الموبايل", "تسجيل بالموبايل"], "التسجيل الخفيف: بتشتغل ضيف على طول من غير أي بيانات، وشغلك بيتحفظ على جهازك وبتلاقيه لما ترجع على نفس الجهاز. التسجيل بيُطلب بس في ٤ لحظات: أول حفظ على السيرفر، أول طباعة، أول رجوع لشغلك، أو مشاركة. الشيت «احفظ شغلك» خطوتين بس:\n١) الاسم ورقم الموبايل (مفيش إيميل ولا كلمة سر ولا اسم شركة).\n٢) كود تأكيد ٤ أرقام بيوصلك — اكتبه وبكده شغلك اتحوّل لحسابك وترجعله من أي جهاز. ولو قفلت الشيت بتكمل ضيف عادي من غير أي رسالة لوم."],
-  [["خطه الجرد", "شيت المده", "مده الجرد المتوقعه", "تحليل الخطه", "جدول الجرد"], "خطة الجرد من شيت Excel (من تبويب «المخازن والأصناف» — كارت «🗓️ خطة الجرد من شيت Excel»):\n١) ارفع شيت «مدة الجرد المتوقعة» بأعمدة: اسم المخزن، عدد الأيام المتوقع، ملاحظات (ولو فيه ورقة بأعضاء لجنة الجرد: الاسم والدور والموبايل هنقرأها كمان).\n٢) التطبيق بيحلّل: بيطابق المخازن بمخازنك، وبيحسب إجمالي الأيام وكثافة العدّ (أصناف/يوم)، وبيقترح جدولًا بتواريخ بداية ونهاية لكل مخزن من تاريخ تختاره.\n٣) هتلاقي توصيات (مدد ناقصة، مخازن مش في الخطة، كثافة عالية…) وزرار «تطبيق التواريخ المقترحة» بيظبط تاريخ الجرد المخطط للمخازن المطابقة.\n٤) ولو الشيت فيه لجنة جرد، تقدر تنشئ حساباتهم كلهم مرة واحدة برقم سري موحّد مؤقت — وكل عضو بيتفرض عليه تغييره عند أول دخول."],
+  [["خطه الجرد", "شيت المده", "مده الجرد المتوقعه", "تحليل الخطه", "جدول الجرد"], "خطة الجرد من شيت Excel (من تبويب «المخازن والأصناف» — كارت «🗓️ خطة الجرد من شيت Excel»):\n١) ارفع شيت «مدة الجرد المتوقعة» بأعمدة: اسم المخزن، عدد الأيام المتوقع، ملاحظات (ولو فيه ورقة بأعضاء لجنة الجرد: الاسم والدور والموبايل هنقرأها كمان).\n٢) التطبيق بيحلّل: بيطابق المخازن بمخازنك، وبيحسب إجمالي الأيام وكثافة العدّ (أصناف/يوم)، وبيقترح جدولًا بتواريخ بداية ونهاية لكل مخزن من تاريخ تختاره.\n٣) هتلاقي توصيات (مدد ناقصة، مخازن مش في الخطة، كثافة عالية…) وزرار «تطبيق التواريخ المقترحة» بيظبط تاريخ الجرد المخطط للمخازن المطابقة.\n٤) ولو الشيت فيه لجنة جرد، تقدر تنشئ حساباتهم كلهم مرة واحدة برقم سري موحّد مؤقت — وكل عضو بيتفرض عليه تغييره عند أول دخول.\n٥) متابعة الانحراف تلقائية (الخطة للجنة واحدة بتشتغل بالترتيب): الجدول المطبّق بيتحفظ، ولو مخزن خلص بدري أو متأخر عن نهايته المخططة، التطبيق بيرحّل بدايات ونهايات المخازن اللي بعده بنفس عدد أيام الانحراف وبيحدّث تواريخها المخططة، عشان اللجنة تخش على اللي بعده على طول — والانحراف بيبان في قسم «متابعة الجدول المطبّق» جوه نفس الكارت وفي رسالة إنهاء المخزن."],
   [["لجنه الجرد", "اعضاء اللجنه", "حسابات اللجنه", "رقم موحد", "كلمه سر موحده"], "حسابات لجنة الجرد من شيت الخطة: لو شيت «مدة الجرد المتوقعة» فيه ورقة بأعضاء اللجنة (الاسم والدور والموبايل)، كارت خطة الجرد في تبويب «المخازن والأصناف» بيعرضهم بأدوار مقترحة تقدر تعدّلها، وبتكتب رقمًا سريًا (PIN) موحّدًا مؤقتًا وبتدوس «إنشاء حسابات اللجنة» — الحسابات بتتفتح معتمدة فورًا. أمان: الرقم الموحّد مش بيتحفظ ولا بيظهر في أي سجل، وكل عضو بيتفرض عليه تغيير رقمه بنفسه عند أول دخول قبل ما يكمل. العضو بيسمع الرقم الموحّد منك مباشرة، وبعد تغييره محدش يعرفه غيره."],
   [["نسخ احتياطي", "باك اب", "استعاده", "استرجاع"], "النسخ الاحتياطي: ١) التطبيق بياخد نسخة تلقائية على جهازك أول فتح كل يوم وبتظهر في تبويب «الشركة» للتنزيل أو الاستعادة. ٢) اعمل نسخة يدوية قبل أي عملية كبيرة (استيراد ضخم، حذف، إعادة تعيين). ٣) احفظ نسخة برّه الجهاز أسبوعيًا (Google Drive أو لابتوب) — نسخة الجهاز بس مش كفاية لو الجهاز ضاع."],
   [["النت قطع", "اوفلاين", "من غير نت", "مزامنه", "failed to fetch", "مش بيتصل"], "العدّ بيشتغل أوفلاين بعد الدخول: كمّل عادي، وكل عدّ بيتحفظ على جهازك بشارة «محفوظ على الجهاز» وبيتزامن لوحده أول ما النت يرجع (وفيه «مزامنة الآن»). رسالة «Failed to fetch» معناها الطلب موصلش للسيرفر أصلًا: بدّل بين الواي فاي وبيانات الموبايل، أو غيّر DNS الواي فاي لـ 8.8.8.8، أو ريّح الراوتر. الدخول نفسه (كود الشركة والـ PIN) هو اللي محتاج نت. ومتعملش تحديث للصفحة وانت أوفلاين قبل ما تتأكد إن مفيش عدّات بانتظار المزامنة."],
