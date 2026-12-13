@@ -274,10 +274,15 @@ input[type="checkbox"].big{width:24px;height:24px;flex:none;accent-color:var(--a
 .monly{display:none!important}
 .gate-mbrand{display:none}
 .gate-reglink{display:none}
-.gate-more-btn{display:none!important}
-/* سلايدشو الموبايل تحت «المزيد»: مخفي على الديسكتوب، وبيظهر تحت ٦٠٠ بكسل في المنطقة اللي تحت قسم المزيد — الدخول يفضل أول حاجة فوق */
-.gate-hero-m{display:none}
+/* زر «المزيد» وقسمه (تسجيل شركة جديدة + لوحة صاحب التطبيق + تعليمات الاستخدام): الزر بيظهر على كل المقاسات والقسم بيبدأ مطوي على الكل وبيتفتح ويتطوي بيه — نفس ترتيب وطيّ الموبايل على اللابتوب */
+.gate-more-btn{display:inline-flex!important;width:100%;justify-content:center;margin-bottom:12px}
+.gate-more{display:none}
+.gate-more.open{display:block}
+/* سلايدشو صور الأنشطة تحت «المزيد»: بيظهر على كل المقاسات في نفس مكانه على الموبايل (آخر الواجهة) — الدخول يفضل أول حاجة فوق */
+.gate-hero-m{display:block;margin-top:14px}
 .gate-hero-m .gate-hero{min-height:210px;margin-bottom:0}
+/* هيرو اللابتوب بقى بلوك علامة بس (لوجو واسم ووصف فوق خلفية الهوية) من غير سلايدشو صور — السلايدشو الوحيد بقى تحت «المزيد» زي الموبايل */
+.gate-hero-zone .gslides{display:none}
 /* باركود الدخول على غلاف الدخول: صورة QR حقيقية (SVG بتتولد محليًا بالمكتبة المدمجة) أو صورة images/app-qr.png الجاهزة */
 .gate-qrbox{display:block;background:#fff;border:1px solid var(--border);border-radius:12px;padding:6px;line-height:0}
 /* عمود نص باركود فتح التطبيق: على الموبايل بعرض الباركود (124px)، وعلى الديسكتوب بيوسع عشان الكلام يتلفّ طبيعي بدل ما يتكسر كلمة كلمة */
@@ -6040,7 +6045,7 @@ function gateSlideLabel(i){ var p = GATE_SLIDES[i]; if (!p) return ""; return p.
 function gateChipsHtml(){
   return '<ul class="gate-chips-row" aria-label="أنواع الأنشطة اللي بتستفيد من التطبيق">' + GATE_SLIDES.map(function(p, i){ var lbl = gateSlideLabel(i); return '<li><button type="button" onclick="gateGo(' + i + ')" aria-label="عرض صورة: ' + esc(lbl) + '"' + (i === 0 ? ' class="on" aria-current="true"' : '') + '>' + esc(lbl) + '</button></li>'; }).join("") + '</ul>';
 }
-/* سلايدشو الموبايل: نفس صور الأنشطة من غير اللوجو والعنوان (العنوان له بلوكه الصغير فوق) — بيظهر في المنطقة اللي تحت قسم «المزيد» على الموبايل بس، وبيتزامن مع سلايدشو الديسكتوب من نفس gateShow */
+/* سلايدشو صور الأنشطة: نفس الصور من غير اللوجو والعنوان (العنوان له بلوكه فوق) — بيظهر في المنطقة اللي تحت قسم «المزيد» على كل المقاسات بنفس ترتيب الموبايل، وهو السلايدشو الوحيد في الواجهة */
 function gateSlidesOnlyHtml(){
   return '<div class="gate-hero"><div class="gslides" aria-hidden="true">' +
     GATE_SLIDES.map(function(p, i){ return '<img src="' + p.img + '" alt="" loading="lazy" class="' + (i === 0 ? "on" + (gateReduceMotion ? "" : " ka") : "") + '" />'; }).join("") +
@@ -6652,7 +6657,7 @@ function renderGate(msg){
   h += '<div id="gate-logostrip"></div>';
   /* قسم الشركات المسجلة معانا على الديسكتوب بس */
   h += '<div class="gate-desk"><div id="gate-wall"></div></div>';
-  /* على الموبايل باقي الأقسام في «المزيد» مقفول — وعلى الديسكتوب ظاهرة على طول */
+  /* باقي الأقسام (تسجيل شركة جديدة + لوحة صاحب التطبيق + تعليمات الاستخدام) في «المزيد» مقفولة على كل المقاسات لحد ما تتفتح بزر «المزيد» — نفس ترتيب الموبايل على اللابتوب */
   h += '<button type="button" class="ghost gate-more-btn" id="gate-more-btn" onclick="toggleGateMore()" aria-expanded="false">المزيد ▾ — تسجيل شركة جديدة · لوحة صاحب التطبيق · تعليمات الاستخدام</button>';
   h += '<div class="gate-more" id="gate-more">';
   h += '<div class="card"><div class="rowflex" style="justify-content:space-between;margin-bottom:6px"><button type="button" class="ghost" style="min-height:44px;font-weight:800" onclick="gateBackToTopS()" aria-label="رجوع لشاشة الدخول">⬅️ رجوع</button>' + reloadAppBtnHtmlS() + '</div><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتاخد تجربة مجانية ٣٠ يوم (وأول ١٠ شركات مسجلة بياخدوا العرض التأسيسي: ١٨٠ يوم مجانًا)، ويتولد لها كود دخول خاص بيها — وبعد التسجيل بتستنى تفعيل صاحب التطبيق قبل ما فريقها يقدر يدخل. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، واللي بعدهم بيتحط في قائمة انتظار للأسبوع اللي بعده.</p>' +
@@ -6667,7 +6672,7 @@ function renderGate(msg){
   h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%" onclick="renderOwnerGate()">👑 لوحة صاحب التطبيق</button><p class="small mut" style="margin:6px 0 0">لصاحب التطبيق بس (بكلمة السر): كل الشركات المسجلة وباقاتها وتفعيلها، إعلانات غلاف الدخول، صندوق محادثات الدعم، وتنزيل نسخة النشر.</p></div>';
   h += '<div class="card"><h3>📖 تعليمات الاستخدام</h3><div id="gate-help">' + helpHtml() + '</div></div>';
   h += '</div>';
-  /* سلايدشو الموبايل: بيظهر في المنطقة اللي تحت قسم «المزيد» على الموبايل بس (الدخول يفضل أول حاجة فوق، وعلى الديسكتوب مخفي والسلايدشو الأصلي فوق زي ما هو) */
+  /* سلايدشو صور الأنشطة: بيظهر في المنطقة اللي تحت قسم «المزيد» على كل المقاسات (الدخول يفضل أول حاجة فوق زي الموبايل بالظبط) */
   h += '<div class="gate-hero-m">' + gateSlidesOnlyHtml() + '</div>';
   h += '</div>';
   app.innerHTML = h;
