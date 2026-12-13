@@ -354,8 +354,12 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
   .popups{bottom:78px}
   /* غلاف الدخول: الدخول أول حاجة — اللوجو الصغير وخانة الكود وزر الدخول، والهيرو والسلايدشو على الديسكتوب بس */
   .gate-hero-zone{display:none!important}
-  .gate-mbrand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-  .gate-mbrand img{width:64px;height:64px;border-radius:16px;object-fit:contain;background:#fff;padding:3px;box-sizing:border-box}
+  /* بلوك العلامة على الموبايل بقى غلافًا متحركًا بهوية التطبيق: خلفية بلون الهوية معتّمة (نفس portalCoverBg) وكانفس مشهد الطاقة ورا اللوجو والاسم — والنص أبيض فوقها فبيفضل مقروء في الوضعين الفاتح والليلي */
+  .gate-mbrand{display:flex;align-items:center;gap:12px;margin-bottom:14px;position:relative;overflow:hidden;border-radius:18px;padding:12px 14px;color:#fff;background:#7c2d12;box-shadow:0 12px 28px rgba(124,45,18,.30)}
+  .gate-mbrand-fx{position:absolute;inset:0;width:100%;height:100%}
+  .gate-mbrand img{width:64px;height:64px;border-radius:16px;object-fit:contain;background:#fff;padding:3px;box-sizing:border-box;position:relative;z-index:2}
+  .gate-mbrand .gate-mbrand-tx{position:relative;z-index:2;min-width:0}
+  .gate-mbrand [data-tagline]{color:rgba(255,255,255,.88)}
   .gate-reglink{display:block!important;margin:12px auto 0;background:none;border:0;color:var(--accent);font-weight:700;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:4px 8px}
   .gate-desk{display:none!important}
   .gate-hero-m{display:block;margin-top:14px}
@@ -6072,6 +6076,21 @@ function gateRestart(){
     gateShow((gateSlide + 1) % GATE_SLIDES.length);
   }, 5000);
 }
+/* غلاف بلوك العلامة المتحرك (الموبايل): نفس نظام غلاف شاشات العملاء المتحرك
+   (portalFxScene/portalFxStart) بلوحة مشتقة من لون هوية التطبيق نفسه
+   بـ portalFxPalette — أداء آمن زي باقي الأغلفة (DPR ≤ ١٫٥ و٣٠ إطار/ثانية
+   وبيقف مع إخفاء الصفحة)، وتقليل الحركة بيرسم مشهدًا ثابتًا من غير حركة.
+   على الديسكتوب البلوك مخفي أصلًا فمفيش أي رسم بيبدأ */
+function gateBrandAccentS(){
+  var acc = "";
+  try { acc = (typeof appSettingsS !== "undefined" && appSettingsS && appSettingsS.accentColor) ? String(appSettingsS.accentColor) : ""; } catch(e){}
+  return /^#[0-9a-fA-F]{6}$/.test(acc) ? acc : "#c2410c";
+}
+function gateBrandFxStart(){
+  var cv = document.querySelector("canvas.gate-mbrand-fx");
+  if (!cv || !cv.parentElement || !cv.parentElement.clientWidth) return;
+  portalFxStart("gatebrand", cv, portalFxPalette(gateBrandAccentS()));
+}
 function toggleGateMore(){
   var m = $("gate-more"); if (!m) return;
   var open = m.classList.toggle("open");
@@ -6607,7 +6626,7 @@ function renderGate(msg){
   }
   var h = '<div class="wrap">' + gateTopBarHtmlS(null);
   /* على الموبايل: الدخول أول حاجة — لوجو صغير وكود الشركة وزر الدخول ولينك التسجيل، والهيرو بصوره على الديسكتوب بس */
-  h += '<div class="gate-mbrand"><img data-applogo src="icon-512.png" alt="Inventory" /><div><b data-appname style="font-size:22px">Inventory</b><div data-tagline class="small mut">جرد المخازن والأصول السنوي — عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel</div></div></div>';
+  h += '<div class="gate-mbrand" style="background:' + portalCoverBg(gateBrandAccentS()) + '"><canvas class="gate-mbrand-fx" aria-hidden="true"></canvas><img data-applogo src="icon-512.png" alt="Inventory" /><div class="gate-mbrand-tx"><b data-appname style="font-size:22px">Inventory</b><div data-tagline class="small mut">جرد المخازن والأصول السنوي — عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel</div></div></div>';
   h += '<div class="gate-hero-zone">' + gateHeroHtml() + gateChipsHtml() + '</div>';
   h += '<p id="gate-trial-pill" style="text-align:center;margin:0 auto 12px;width:fit-content;max-width:100%;background:var(--accent-soft);color:var(--accent);font-weight:800;border-radius:999px;padding:7px 16px;font-size:14px">تجربة مجانية ٣٠ يوم، وأول ١٠ شركات مجانًا ١٨٠ يوم</p>';
   h += '<div id="flash">' + (msg || "") + '</div>';
@@ -6654,6 +6673,7 @@ function renderGate(msg){
   app.innerHTML = h;
   renderSupport(null);
   gateRestart();
+  gateBrandFxStart();
   loadGateExtras();
   applyGateSettingsS();
   applyLangChrome();
