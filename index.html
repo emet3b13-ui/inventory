@@ -11200,7 +11200,7 @@ function warehousesHtml(){
   if (hasPerm("manageItems")){
     h += '<div class="card" id="add-item-card"><h3>➕ إضافة صنف يدويًا</h3><div class="grid g3">' +
       '<div><label class="lbl" for="it-name">اسم الصنف</label><input id="it-name" class="inp" maxlength="160" /></div>' +
-      '<div><label class="lbl" for="it-sku">الكود / SKU</label><input id="it-sku" class="inp" dir="ltr" maxlength="60" /></div>' +
+      '<div><label class="lbl" for="it-sku">الكود / SKU</label><div class="rowflex"><input id="it-sku" class="inp" dir="ltr" maxlength="60" style="flex:1" /><button type="button" class="ghost" onclick="openScanner(\'skuform\')">📷 مسح</button></div></div>' +
       '<div><label class="lbl" for="it-unit">وحدة القياس</label><input id="it-unit" class="inp" value="قطعة" maxlength="30" /></div>' +
       '<div><label class="lbl" for="it-book">الكمية الدفترية (المتوقعة)</label><input id="it-book" type="number" step="any" class="inp" min="0" value="0" /></div>' +
       '<div><label class="lbl" for="it-price">سعر الوحدة (ج)</label><input id="it-price" type="number" step="any" class="inp" min="0" value="0" /></div>' +
@@ -14451,6 +14451,11 @@ function handleScanResult(raw){
     }
     return;
   }
+  if (scanMode === "skuform"){
+    var skuInp = $("it-sku");
+    if (skuInp){ skuInp.value = code; skuInp.focus(); }
+    return;
+  }
   var low = code.toLowerCase();
   var byBarcode = scopedItems().find(function(i){ return (i.barcode || "") === code; });
   if (byBarcode){ openCountItem(byBarcode.id); setMsg(okMsg("🏷 تم فتح الصنف «" + byBarcode.name + "» من باركوده")); return; }
@@ -16070,7 +16075,7 @@ function shopMoneyS(){ return hasPerm("viewMoney"); }
 var shopViewS = "home";
 var shopLoadedS = false, shopLoadingS = false, shopForCompanyS = 0, shopLoadErrS = "";
 var shopPartiesS = [], shopDocsS = [], shopLinesS = [], shopPaymentsS = [], shopShiftsS = [], shopExpensesS = [];
-var shopCartS = [], shopWhS = 0, shopPartySelS = 0, shopQueryS = "", shopNoteS = "", shopScanMsgS = "";
+var shopCartS = [], shopWhS = 0, shopPartySelS = 0, shopQueryS = "", shopNoteS = "", shopScanMsgS = "", shopScanCodeS = "";
 var shopCurItemS = 0, shopPayChoiceS = "cash", shopPaidS = "", shopPhotoDataS = "";
 var shopPartyKindS = "customer", shopPartyQueryS = "", shopEditPartyS = 0, shopDelArmS = 0, shopPayOpenS = 0;
 var shopReceiptS = null, shopSavingS = false, shopCloseDoneS = 0, shopReminderMsgS = "";
@@ -16546,6 +16551,7 @@ function shopPickerHtmlS(kind){
     S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (shopWhS === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></label>' +
     '<button type="button" class="btn" onclick="openScanner(\'shop\')">📷 مسح بالكاميرا</button></div>';
   if (shopScanMsgS) h += '<p class="small" style="color:var(--warn)">' + esc(shopScanMsgS) + '</p>';
+  if (shopScanMsgS && shopScanCodeS && canImportPlusS()) h += '<div class="rowflex" style="margin-top:2px"><button type="button" class="btn" onclick="shopScanNewItemS()">➕ تسجيل صنف جديد بالباركود ده</button></div>';
   h += '<input id="shop-q" class="inp" style="width:100%;margin-top:8px" placeholder="🔍 ابحث بالاسم أو الكود أو الباركود وضيف…" value="' + esc(shopQueryS) + '" oninput="shopQueryS=this.value;shopRenderResultsS()" aria-label="بحث عن صنف" />';
   h += '<div id="shop-results" style="margin-top:8px"></div><div id="shop-cart" style="margin-top:10px"></div>';
   return h;
@@ -16576,9 +16582,28 @@ function shopScanAddS(code){
   var c = String(code || "").trim(); if (!c) return;
   var it = null;
   for (var i = 0; i < S.items.length; i++) { var x = S.items[i]; if (x.warehouse_id === shopWhS && ((x.barcode || "") === c || (x.sku || "") === c)) { it = x; break; } }
-  if (!it) { shopScanMsgS = "الباركود «" + c + "» مش مسجل لأي صنف في المخزن المختار — سجّله من بطاقة الصنف الأول أو بدّل المخزن."; render(); return; }
-  shopScanMsgS = ""; shopAddItemS(it.id); render();
+  if (!it) { shopScanMsgS = "الباركود «" + c + "» مش مسجل لأي صنف في المخزن المختار — سجّله من بطاقة الصنف الأول أو بدّل المخزن."; shopScanCodeS = c; render(); return; }
+  shopScanMsgS = ""; shopScanCodeS = ""; shopAddItemS(it.id); render();
   setMsg(okMsg("✅ اتضاف «" + it.name + "» من المسح"));
+}
+/* باركود اتمسح في البيع/الاستلام ومش مسجل: زرار الرسالة بيودّي على طول لنموذج إضافة
+   صنف جديد والباركود مكتوب فيه جاهز — تبويب المخازن لو متاح لدورك (ومخزن المستند
+   مختار فيه)، ولو مش متاح بيفتح نموذج الإضافة السريع بنفس الباركود والمخزن */
+function shopScanNewItemS(){
+  var code = shopScanCodeS; if (!code) return;
+  shopScanMsgS = ""; shopScanCodeS = "";
+  var whTab = TABS.find(function(t){ return t[0] === "warehouses"; });
+  if (hasPerm("manageItems") && whTab && whTab[2]() && screenAllowedS("warehouses")){
+    if (shopWhS) setWhSelS(shopWhS);
+    goTab("warehouses");
+    setTimeout(function(){
+      var bc = $("it-barcode"); if (bc) bc.value = code;
+      var card = $("add-item-card"); if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      var nm = $("it-name"); if (nm) nm.focus();
+    }, 80);
+    return;
+  }
+  prodAddItemPromptS(code);
 }
 function shopStepS(idx, d){
   var l = shopCartS[idx]; if (!l) return;
@@ -17724,11 +17749,13 @@ async function prodTransferSaveS(id){
     setMsg(okMsg("✅ اتحوّل " + num(qty) + " من «" + it.name + "» إلى «" + ((whById(targetWh) || {}).name || "") + "»"));
   } catch(e) { if (errEl) errEl.textContent = e.message || String(e); else setMsg(errMsg(e)); }
 }
-function prodAddItemPromptS(){
+function prodAddItemPromptS(barcode){
   /* نموذج إضافة الصنف الحالي موجود في تبويب المخازن — لو التبويب متاح بنروح له،
-     ولو مش متاح لدورك بنفتح نفس الحقول في نافذة سريعة */
+     ولو مش متاح لدورك بنفتح نفس الحقول في نافذة سريعة. ولو جاي بباركود ممسوح
+     (من رسالة «باركود مش مسجل» في البيع/الاستلام) النافذة السريعة بتتفتح دايمًا
+     والباركود مكتوب فيها — عشان ميوصلش لتبويب من غير نموذج إضافة لدوره */
   var whTab = TABS.find(function(t){ return t[0] === "warehouses"; });
-  if (whTab && whTab[2]() && screenAllowedS("warehouses")) {
+  if (!barcode && whTab && whTab[2]() && screenAllowedS("warehouses")) {
     goTab("warehouses");
     setTimeout(function(){ var c = $("add-item-card"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80);
     return;
@@ -17736,6 +17763,7 @@ function prodAddItemPromptS(){
   openModal('<h3 style="margin-top:0">＋ صنف جديد</h3>' +
     '<label class="lbl" for="pn-name">اسم الصنف *</label><input id="pn-name" class="inp" maxlength="160" />' +
     '<label class="lbl" for="pn-sku">الكود / SKU</label><input id="pn-sku" class="inp" dir="ltr" maxlength="60" />' +
+    (barcode ? '<label class="lbl" for="pn-barcode">الباركود</label><input id="pn-barcode" class="inp" dir="ltr" maxlength="60" value="' + esc(barcode) + '" />' : "") +
     '<label class="lbl" for="pn-wh">المخزن</label><select id="pn-wh" class="inp">' +
     S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + "</option>"; }).join("") + "</select>" +
     '<label class="lbl" for="pn-unit">الوحدة</label><input id="pn-unit" class="inp" value="قطعة" maxlength="30" />' +
@@ -17744,6 +17772,7 @@ function prodAddItemPromptS(){
     '<p id="pn-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="prodAddItemSaveS()">إضافة الصنف</button>' +
     '<button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  if (barcode){ var pnWhSel = $("pn-wh"); if (pnWhSel && shopWhS) pnWhSel.value = String(shopWhS); }
 }
 async function prodAddItemSaveS(){
   var name = val("pn-name").trim();
@@ -17753,8 +17782,16 @@ async function prodAddItemSaveS(){
     name: name, sku: val("pn-sku").trim(), unit: val("pn-unit").trim() || "قطعة",
     book_qty: Math.max(Number(val("pn-qty")) || 0, 0), price: Math.max(Number(val("pn-price")) || 0, 0),
     zone: "", common_name: "", origin: "system", assigned_to: "", created_at: Date.now() };
+  var pnBcEl = $("pn-barcode");
+  if (pnBcEl && pnBcEl.value.trim()){
+    var dupeBc = S.items.find(function(x){ return (x.barcode || "") === pnBcEl.value.trim(); });
+    if (dupeBc) { if (errEl) errEl.textContent = "الباركود ده مربوط أصلًا بصنف تاني: «" + dupeBc.name + "» — كل باركود بيتربط بصنف واحد بس"; return; }
+    row.barcode = pnBcEl.value.trim();
+  }
   try {
-    var ins = await sbInsert("items", [row]);
+    var ins;
+    try { ins = await sbInsert("items", [row]); }
+    catch(e1) { if (!row.barcode) throw e1; var slimRow = {}; for (var rk in row) if (rk !== "barcode") slimRow[rk] = row[rk]; ins = await sbInsert("items", [slimRow]); }
     var it = ins && ins[0] ? ins[0] : null;
     if (it) {
       S.items.push(it);
