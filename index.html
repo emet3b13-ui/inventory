@@ -135,6 +135,26 @@ header.top img.logo{height:44px;width:44px;border-radius:12px;object-fit:contain
 .modal{position:fixed;inset:0;background:rgba(20,12,4,.55);z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:0}
 .modal .box{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
 @media(min-width:700px){.modal{align-items:center;padding:16px}.modal .box{border-radius:20px}}
+/* التسجيل الخفيف للضيف — بوتوم شيت «احفظ شغلك»: ارتفاع ٦٠٪ من الشاشة وخلفية مظللة ٤٠٪، بيظهر في لحظات الحاجة بس (أول حفظ/طباعة/رجوع للشغل/مشاركة) */
+.greg-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:120;display:flex;align-items:flex-end;justify-content:center}
+.greg-sheet{background:var(--surface);color:var(--text);width:100%;max-width:640px;height:60vh;max-height:60vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -12px 34px rgba(20,12,4,.28);animation:greg-up .28s ease both}
+@keyframes greg-up{from{transform:translateY(48px);opacity:.4}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.greg-sheet{animation:none}}
+.greg-sheet h3{margin:0;font-size:22px}
+.greg-sub{font-size:12px;color:var(--dim);margin:6px 0 0}
+.greg-lbl{display:block;font-size:12px;font-weight:700;margin:14px 0 6px}
+.greg-inp{height:48px;min-height:48px;width:100%;box-sizing:border-box}
+.greg-phone{display:flex;direction:ltr}
+.greg-cc{display:flex;align-items:center;height:48px;padding:0 12px;border:1.5px solid var(--border);border-right:0;border-radius:12px 0 0 12px;background:var(--accent-soft);font-weight:800;box-sizing:border-box}
+.greg-phone input{flex:1;height:48px;min-height:48px;border-radius:0 12px 12px 0;box-sizing:border-box}
+.greg-otp{display:flex;gap:8px;direction:ltr;justify-content:center;margin-top:8px}
+.greg-otp input{width:56px;height:48px;text-align:center;font-size:22px;font-weight:800;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);box-sizing:border-box;padding:0}
+.greg-otp input:focus{border-color:var(--accent);outline:none}
+.greg-err{font-size:12px;color:var(--warn);font-weight:700;margin:8px 0 0;text-align:center;min-height:16px}
+.greg-demo{border:1.5px dashed var(--warn);background:var(--warn-soft);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px;line-height:1.9}
+.greg-btn{height:48px;min-height:48px;width:100%;margin-top:14px}
+.greg-whybtn{display:block;margin:10px auto 0;background:none;border:0;color:var(--dim);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;padding:4px 8px}
+.greg-why{font-size:12px;color:var(--dim);line-height:1.9;margin:6px 0 0;text-align:center}
 .bell{position:relative}
 .bell .bdg{position:absolute;top:-6px;inset-inline-start:-6px;background:var(--danger);color:#fff;border-radius:99px;font-size:11px;font-weight:800;padding:1px 6px}
 .drop{position:absolute;top:52px;inset-inline-end:0;width:min(92vw,380px);background:#fff;border:1px solid var(--border);border-radius:16px;box-shadow:0 18px 40px rgba(60,30,0,.18);z-index:50;padding:10px;max-height:70vh;overflow-y:auto}
@@ -4726,7 +4746,7 @@ async function sbSelectAll(table, params){
   return out;
 }
 async function sbInsert(table, rows, opts){
-  if (LOCAL_DEMO && LDB_TABLES[table]) return ldbInsert(table, rows, opts || {});
+  if (LOCAL_DEMO && LDB_TABLES[table]) { var ldbInsRes = ldbInsert(table, rows, opts || {}); guestWallNoteSave(table); return ldbInsRes; }
   opts = opts || {};
   /* جداول members وcompanies وsupport_conversations وsupport_messages: قراءة الصف المكتوب راجع (return=representation) بتفشل 401 —
      members: لأن عمود pin قراءته مسحوبة من المتصفح عمدًا.
@@ -4737,6 +4757,7 @@ async function sbInsert(table, rows, opts){
   var u = REST + "/" + table + (opts.upsert && opts.onConflict ? "?on_conflict=" + encodeURIComponent(opts.onConflict) : "");
   var res = await fetch(u, { method: "POST", headers: h, body: JSON.stringify(rows) });
   if (!res.ok) throw await apiErr(res);
+  guestWallNoteSave(table);
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
 async function sbUpdate(table, params, patch){
@@ -6939,6 +6960,7 @@ async function enterDemo(btype){
     retryIntroSoundAfterLoginS();
     render();
     setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
+    guestVisitPing();
   } catch(e){ LOCAL_DEMO = false; companyCode = ""; S = null; renderGate(errMsg(e)); }
 }
 /* ---------- الوضع التجريبي لكل نوع نشاط (V25): شاشة اختيار «جرّب التطبيق حسب نشاطك» + بذرة عينة مناسبة لكل نوع ---------- */
@@ -7235,6 +7257,7 @@ async function seedDemoShopData(bt, cid, whId, items, now, h, today){
   } catch(e){ try { console.warn("demo shop seed skipped", e); } catch(e2){} }
 }
 async function seedDemo(){
+  GREG_READY = false; /* زرع الديمو مش «شغل ضيف» — جدار التسجيل الخفيف ما يفتحش من إدخالات الزرع */
   var cid = S.company.id;
   var now = Date.now();
   var today = todayCairo();
@@ -7335,6 +7358,7 @@ async function seedDemo(){
     ] }, updated_at: now }], { upsert: true, onConflict: "company_id" });
   }
   await sbInsert("attendance", [{ company_id: cid, member_name: "سارة محمود", warehouse_id: wh1.id, check_in_at: h(1), check_out_at: null, lat: null, lng: null, out_lat: null, out_lng: null }]);
+  GREG_READY = true;
 }
 /* إعادة ضبط الديمو: الديمو شركة واحدة مشتركة بين كل الزوار، فأي زائر يقدر يرجّعه لحالة الزرع الأصلية بدوسة واحدة — بيتمسح كل اللي اتضاف أو اتعدّ (مخازن/أصناف/عدّات/أعضاء/أي بيانات تانية) وبيتزرع من جديد بنفس seedDemo الأصلية */
 function resetDemoPrompt(){
@@ -25997,7 +26021,7 @@ var ownerConvs = [];
 var ownerOpenConvId = null;
 var ownerOpenMsgs = [];
 /* طيّ أقسام لوحة صاحب التطبيق: كل قسم بيبدأ مطوي — عنوانه وسطر ملخص صغير وزرار «المزيد» بس — عشان الصفحة متبقاش طويلة، وحالة فتح/طيّ كل قسم بتتحفظ على الجهاز في localStorage وترجع زي ما كانت لما اللوحة تتفتح تاني */
-var OWNER_SECTION_IDS = ["notifs", "companies", "billing", "members", "analytics", "installs", "ads", "guide", "customize", "support", "deploy"];
+var OWNER_SECTION_IDS = ["notifs", "companies", "billing", "members", "analytics", "installs", "guests", "ads", "guide", "customize", "support", "deploy"];
 var ownerSections = {};
 try {
   var ownerSecRaw = localStorage.getItem("inventory-owner-sections");
@@ -26203,7 +26227,10 @@ async function ownerFetchAll(){
   /* تثبيتات التطبيق (V32): قراءة مقصورة على صاحب التطبيق — أي فشل (جدول app_installs لسه مش موجود لأن ترحيل V32 متشغّلش) بيرجع null والقسم بيعرض ملحوظة الترحيل بدل ما اللوحة تقع */
   var installs = null;
   try { installs = await obSelect("app_installs", { select: "*", order: "installed_at.desc", limit: "5000" }); } catch(e){ installs = null; }
-  return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6], plans: t[7] || [], discounts: t[8] || [], invoices: t[9] || [], divisions: t[10] || [], customRoles: t[11] || [], installs: installs };
+  /* الزوار والمسجلون (التسجيل الخفيف): قراءة مقصورة على صاحب التطبيق — أي فشل (جدول guest_leads لسه مش موجود لأن ترحيل التسجيل الخفيف متشغّلش) بيرجع null والقسم بيعرض ملحوظة الترحيل بدل ما اللوحة تقع */
+  var guestLeads = null;
+  try { guestLeads = await obSelect("guest_leads", { select: "*", order: "last_seen_at.desc", limit: "5000" }); } catch(e){ guestLeads = null; }
+  return { companies: companies, counts: counts, ads: ads, convs: convs, members: t[0], warehouses: t[1], rolePerms: t[2], items: t[3], issues: t[4], help: t[5], assets: t[6], plans: t[7] || [], discounts: t[8] || [], invoices: t[9] || [], divisions: t[10] || [], customRoles: t[11] || [], installs: installs, guestLeads: guestLeads };
 }
 function ownerShellHtml(){
   return '<div class="wrap">' + gateTopBarHtmlS("ownerLogout()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>👑 لوحة صاحب التطبيق <span id="owner-notif-badge"></span></h1><p>كل الشركات المسجلة · الباقات والتفعيل · صلاحيات الأعضاء · الداشبورد التحليلية · إعلانات الغلاف · صندوق الدعم · نسخة النشر</p></div><div id="flash"></div><div id="owner-body"><p class="mut">جارٍ تحميل بيانات اللوحة…</p></div></div>';
@@ -26415,6 +26442,8 @@ function ownerPaintPanel(){
     h += ownerAnalyticsHtml();
     /* تثبيتات التطبيق (V32) */
     h += ownerInstallsHtml(d.installs);
+    /* الزوار والمسجلون — التسجيل الخفيف */
+    h += ownerGuestsHtml(d.guestLeads);
     /* إعلانات الغلاف */
     h += '<div class="card" id="owner-ads-card">' + ownerSecHead("📣 إعلانات غلاف الدخول", "ads") + (ownerSecOpen("ads") ? (ads.length ? ads.map(function(ad){
       return '<div style="border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px"><div class="grid g3"><div><label class="lbl" for="ow-ad-t-' + ad.id + '">العنوان</label><input id="ow-ad-t-' + ad.id + '" class="inp" maxlength="120" value="' + esc(ad.title) + '" /></div><div><label class="lbl" for="ow-ad-l-' + ad.id + '">رابط (اختياري)</label><input id="ow-ad-l-' + ad.id + '" class="inp" dir="ltr" maxlength="500" value="' + esc(ad.link_url) + '" /></div><div><label class="lbl" for="ow-ad-b-' + ad.id + '">النص</label><input id="ow-ad-b-' + ad.id + '" class="inp" maxlength="300" value="' + esc(ad.body) + '" /></div></div>' +
@@ -26460,6 +26489,7 @@ function ownerPaintPanel(){
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-divisions.sql\', DIVISIONS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🏢 ترحيل الفروع والقطاعات — ⚠️ يتنفذ لايف قبل رفع index.html</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-billing.sql\', BILLING_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🧾 ترحيل الفوترة (باقات مخصصة وخصومات وفواتير) — ⚠️ يتنفذ لايف قبل رفع index.html</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-v32.sql\', V32_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 📲 ترحيل تتبّع التثبيتات V32 (جدول app_installs) — ⚠️ يتنفذ قبل رفع index.html الجديد عشان التتبع يشتغل</button>' +
+      '<button type="button" class="ghost" onclick="download(\'supabase-migration-guest-reg.sql\', GUEST_REG_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 👥 ترحيل التسجيل الخفيف (جدول guest_leads: الزوار والمسجلون) — ⚠️ يتنفذ قبل رفع index.html الجديد عشان قسم «الزوار والمسجلون» يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-v36.sql\', V36_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🔂 ترحيل V36 (عدّ مزدوج اختياري + حدّ لكل مخزن) — ⚠️ يتنفذ قبل رفع index.html الجديد عشان زرار الإيقاف وحفظ حدود المخازن يشتغلوا</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-member-delete.sql\', OWNER_MEMBER_DELETE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🗑️ ترحيل V37 (حذف عضو من لوحة صاحب التطبيق) — يتنفذ مرة واحدة لو عايز زرار «حذف العضو» في قسم صلاحيات الأعضاء يشتغل</button>' +
       '<button type="button" class="ghost" onclick="download(\'supabase-migration-owner-company-delete.sql\', OWNER_COMPANY_DELETE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ 🗑️ ترحيل V38 (حذف شركة نهائيًا من لوحة صاحب التطبيق) — يتنفذ مرة واحدة لو عايز زرار «حذف الشركة» في قسم الشركات يشتغل</button>' +
@@ -27384,6 +27414,63 @@ create policy "installs insert" on public.app_installs
 
 drop policy if exists "owner installs read" on public.app_installs;
 create policy "owner installs read" on public.app_installs
+  for select to anon, authenticated
+  using (public.is_owner());`;
+var GUEST_REG_MIGRATION_SQL = `-- ============================================================================
+-- Inventory — التسجيل الخفيف للزوار (جدول guest_leads) — شغّل الملف ده مرة
+-- واحدة في SQL Editor قبل رفع index.html الجديد.
+-- ----------------------------------------------------------------------------
+-- بينشئ جدول public.guest_leads: صف واحد لكل جهاز دخل كضيف (الوضع التجريبي
+-- المحلي) — الجهاز الواحد صف واحد: device_id معرّف عشوائي بيتولد على الجهاز
+-- وبيتحفظ في localStorage وعليه قيد unique في الجدول.
+--   • الزائر: بيتسجل صامتًا وقت دخوله ضيفًا بالمنصة والمتصفح وآخر ظهور
+--     وملخص شغله المحلي (عدد مستنداته وأصنافه المعدودة فوق بذرة الديمو) —
+--     من غير أي بيانات شخصية إطلاقًا.
+--   • المسجّل: لما الضيف يكمّل التسجيل الخفيف (الاسم ورقم الموبايل بس) نفس
+--     الصف بيترقّى لـ status='registered' وبيتخزن الاسم والموبايل ووقت
+--     التسجيل — فلوحة صاحب التطبيق (قسم «👥 الزوار والمسجلون») بتشوف
+--     الزوار والمسجلين ونسبة التحويل بينهم.
+-- الأمان: الإدخال والدمج (upsert على device_id) مسموح للجميع — معرّف الجهاز
+-- عشوائي طويل ومش بيظهر لحد (القراءة مقصورة على صاحب التطبيق بس)، والقراءة
+-- بدالة is_owner من ترحيل لوحة صاحب التطبيق (supabase-migration-owner.sql —
+-- لازم يكون اتشغّل قبل الملف ده).
+-- آمن للتشغيل المتكرر. التطبيق بيكمل شغال عادي من غير الترحيل ده: التسجيل
+-- بيتحفظ على جهاز الضيف وبيتزامن تلقائيًا أول ما الترحيل يتشغّل.
+-- ============================================================================
+
+create table if not exists public.guest_leads (
+  id bigint generated always as identity primary key,
+  device_id text not null unique,
+  name text not null default '',
+  phone text not null default '',
+  status text not null default 'visitor' check (status in ('visitor','registered')),
+  platform text not null default '',
+  browser text not null default '',
+  work_summary text not null default '',
+  first_seen_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  registered_at timestamptz
+);
+
+alter table public.guest_leads enable row level security;
+
+revoke all on public.guest_leads from anon, authenticated;
+grant insert, update on public.guest_leads to anon, authenticated;
+grant select on public.guest_leads to anon, authenticated;
+
+drop policy if exists "guest leads insert" on public.guest_leads;
+create policy "guest leads insert" on public.guest_leads
+  for insert to anon, authenticated
+  with check (true);
+
+drop policy if exists "guest leads update" on public.guest_leads;
+create policy "guest leads update" on public.guest_leads
+  for update to anon, authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "owner guest leads read" on public.guest_leads;
+create policy "owner guest leads read" on public.guest_leads
   for select to anon, authenticated
   using (public.is_owner());`;
 var RESET_REQUESTS_MIGRATION_SQL = `-- ============================================================================
@@ -30834,6 +30921,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-divisions.sql", data: enc.encode(DIVISIONS_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-billing.sql", data: enc.encode(BILLING_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-v32.sql", data: enc.encode(V32_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-guest-reg.sql", data: enc.encode(GUEST_REG_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-v36.sql", data: enc.encode(V36_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-member-delete.sql", data: enc.encode(OWNER_MEMBER_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-company-delete.sql", data: enc.encode(OWNER_COMPANY_DELETE_MIGRATION_SQL) });
@@ -33281,6 +33369,7 @@ async function boot(){
       if (!myName) { myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){} }
       await loadState();
       render();
+      guestOnReturn();
       return;
     }
     await enterDemo();
@@ -33417,6 +33506,346 @@ window.addEventListener("online", function(){ onlineNow = true; if (S) { render(
 window.addEventListener("offline", function(){ onlineNow = false; if (S) render(); });
 /* تتبّع التثبيت (V32): الفتح من أيقونة الشاشة الرئيسية (وضع standalone) معناه إن التطبيق مثبّت على الجهاز ده — بنسجل التثبيت مرة واحدة (آيفون خصوصًا، لأنه لا يطلق حدث appinstalled) */
 if (installIsStandalone()) recordInstall();
+/* ---------- التسجيل الخفيف للضيف (شيت «احفظ شغلك») + قسم «الزوار والمسجلون» ----------
+   المبدأ: مفيش تسجيل قبل ما الضيف يشوف قيمة. الضيف هو مستخدم الوضع التجريبي
+   المحلي (LOCAL_DEMO): شغله محفوظ على جهازه في ldb وبيفضل موجود لما يرجع على
+   نفس الجهاز، ومعرّفه هو معرّف الجهاز نفسه (inv-device-id) — مفيش أي بيانات
+   شخصية بتتطلب أو تتخزن قبل ما هو يختار يسجّل.
+   الجدار بيفتح في أربع لحظات بس:
+     ١) أول حفظ فعلي لشغله (مستند بيع/شراء أو عدّ) — الخطاف في sbInsert على
+        جدولي shop_documents وcount_records، وزرع الديمو مستثنى بـ GREG_READY
+        (بيتفعل بعد اكتمال الزرع بس، والبذرة نفسها مش بتتحسب شغل ضيف: الأساس
+        بيتاخد بعد الزرع ومستندات الزرع موسومة «بيانات ديمو»).
+     ٢) أول طباعة — window.print مغلّفة: الطباعة بتتعلّق والشيت بيفتح، وبعد
+        التسجيل بتتنفذ الطباعة المعلّقة، ولو الضيف قفل الشيت بتتلغي بهدوء
+        من غير أي رسالة لوم، وبتتفتح تاني مع محاولة الطباعة الجاية.
+     ٣) أول رجوع لشغله بعدين — استعادة جلسة ديمو فيها شغل حقيقي (boot).
+     ٤) مشاركة — navigator.share مغلّفة بنفس منطق الطباعة.
+   الشيت بوتوم شيت بارتفاع ٦٠٪ وخلفية مظللة ٤٠٪، خطوتين بس: الاسم والموبايل،
+   وبعده كود ٤ أرقام. مفيش إيميل ولا باسورد ولا شركة.
+   ⚠️ مفيش خدمة رسائل SMS مربوطة: الكود بيتولد على الجهاز وبيظهر للضيف جوه
+   صندوق «وضع تجريبي» مكتوب بوضوح إن مفيش رسالة اتبعتت فعلًا — ممنوع التظاهر
+   إن الكود اتبعت. أول ما خدمة رسائل تتربط، نفس الخطوات بتفضل والكود هيتبعت
+   رسالة بدل ما يظهر على الشاشة.
+   بعد التأكيد: التسجيل بيتحفظ على الجهاز وبيتزامن لجدول guest_leads (ترحيل
+   supabase-migration-guest-reg.sql) وشغل الضيف بيتحوّل لحسابه — بيضل على
+   جهازه زي ما هو وبيتعلّم باسمه — وقسم «👥 الزوار والمسجلون» في لوحة صاحب
+   التطبيق بيعرض الزوار (من غير بيانات شخصية) والمسجلين (الاسم والموبايل). */
+var GREG_READY = false;
+var GREG_SHEET_OPEN = false;
+var GREG_PENDING = null;
+var GREG_WALL_SESSION = false;
+var GREG_STEP = 1;
+var GREG_NAME = "";
+var GREG_PHONE = "";
+var GREG_CODE = "";
+var GREG_ATTEMPTS = 0;
+var GREG_RESEND_AT = 0;
+var GREG_TIMER = null;
+
+function gregFlag(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function gregSetFlag(k, v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} }
+function gregJson(k){ try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch(e){ return null; } }
+function gregSetJson(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+function gregDigits(s){ var ar = "٠١٢٣٤٥٦٧٨٩"; return String(s == null ? "" : s).replace(/[٠-٩]/g, function(d){ return String(ar.indexOf(d)); }).replace(/[^0-9]/g, ""); }
+function guestReg(){ return gregJson("inv-guest-reg"); }
+function guestIsGuest(){
+  try { return !!(LOCAL_DEMO && S && S.company && S.company.code === "DEMO" && !document.body.classList.contains("portal-on") && !document.body.classList.contains("cp-on")); }
+  catch(e){ return false; }
+}
+function guestActive(){ return guestIsGuest() && !guestReg(); }
+function guestCounts(){
+  var docs = 0, counted = 0;
+  try {
+    var t = (ldbLoad().tables) || {};
+    docs = (t.shop_documents || []).filter(function(d){ return d.note !== "بيانات ديمو"; }).length;
+    counted = (t.items || []).filter(function(it){ return it.counted_qty != null; }).length;
+  } catch(e){}
+  return { docs: docs, counted: counted };
+}
+function guestBase(){
+  var b = gregJson("inv-guest-base");
+  if (!b) { b = guestCounts(); gregSetJson("inv-guest-base", b); }
+  return b;
+}
+function guestWork(){
+  var c = guestCounts(), b = guestBase();
+  return { docs: Math.max(0, c.docs - (Number(b.docs) || 0)), counted: Math.max(0, c.counted - (Number(b.counted) || 0)) };
+}
+function guestWorkText(){
+  var w = guestWork();
+  var parts = [];
+  if (w.docs > 0) parts.push(num(w.docs) + " مستندات بيع/شراء");
+  if (w.counted > 0) parts.push(num(w.counted) + " أصناف اتعدّت");
+  return parts.length ? parts.join(" · ") : "لسه معملش فواتير ولا عدّ";
+}
+/* تسجيل زيارة الضيف صامتًا (صف واحد لكل جهاز في guest_leads): من غير أي بيانات شخصية — ولو الضيف مسجّل أصلًا بنفس الجهاز بنبعت بيانات تسجيله عشان الصف ما يرجعش «زائر» */
+async function guestVisitPing(){
+  if (!guestIsGuest()) return;
+  guestBase();
+  if (gregFlag("inv-guest-reg-pending") === "1") guestSyncReg();
+  if (typeof configMissing === "function" && configMissing()) return;
+  var did = "";
+  try { did = installDeviceId(); } catch(e){}
+  if (!did) return;
+  var reg = guestReg();
+  var row = { device_id: did, platform: installPlatformName(), browser: installBrowserName(), last_seen_at: new Date().toISOString(), work_summary: guestWorkText() };
+  if (reg) { row.status = "registered"; row.name = reg.name; row.phone = reg.phone; row.registered_at = reg.atIso; }
+  try { await fetch(REST + "/guest_leads?on_conflict=device_id", { method: "POST", headers: baseHeaders({ "Prefer": "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify([row]) }); } catch(e){ /* صمت تام — التتبع لا يعطّل التطبيق أبدًا */ }
+}
+/* مزامنة تسجيل الضيف لجدول guest_leads — أي فشل (الترحيل لسه متشغّلش أو مفيش نت) بيخلي علامة «معلّق» على الجهاز والمزامنة بتتكرر مع الفتحة الجاية */
+async function guestSyncReg(){
+  var reg = guestReg(); if (!reg) return;
+  if (typeof configMissing === "function" && configMissing()) return;
+  try {
+    var res = await fetch(REST + "/guest_leads?on_conflict=device_id", { method: "POST", headers: baseHeaders({ "Prefer": "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify([{ device_id: reg.deviceId, name: reg.name, phone: reg.phone, status: "registered", platform: installPlatformName(), browser: installBrowserName(), work_summary: guestWorkText(), registered_at: reg.atIso, last_seen_at: new Date().toISOString() }]) });
+    if (res && res.ok) gregSetFlag("inv-guest-reg-pending", null);
+  } catch(e){}
+}
+/* لحظة الحفظ: بتتنادى من sbInsert بعد أي إدخال ناجح — بتشتغل بس على مستندات البيع/الشراء وسجلات العدّ، وبعد ما الزرع يخلص، ولما يكون فيه شغل حقيقي فوق الأساس */
+function guestWallNoteSave(table){
+  if (table !== "shop_documents" && table !== "count_records") return;
+  if (!GREG_READY) return;
+  if (!guestIsGuest()) return;
+  var w = guestWork();
+  if (w.docs + w.counted <= 0) return;
+  gregSetFlag("inv-guest-work", "1");
+  if (!guestActive() || GREG_WALL_SESSION || GREG_SHEET_OPEN) return;
+  GREG_WALL_SESSION = true;
+  setTimeout(function(){ guestOpenSheet(); }, 900);
+}
+/* لحظة الرجوع: استعادة جلسة ديمو من boot — الجدار بيفتح مرة واحدة بس في أول رجوع بعد ما الضيف عمل شغل حقيقي */
+function guestOnReturn(){
+  GREG_READY = true;
+  guestVisitPing();
+  if (!guestActive()) return;
+  if (gregFlag("inv-guest-work") !== "1") return;
+  if (gregFlag("inv-guest-return-shown") === "1") return;
+  gregSetFlag("inv-guest-return-shown", "1");
+  GREG_WALL_SESSION = true;
+  setTimeout(function(){ guestOpenSheet(); }, 1200);
+}
+/* لحظتا الطباعة والمشاركة: تغليف مركزي واحد — الإجراء بيتحجز والشيت بيفتح، وبعد التسجيل بيتنفذ، ولو الشيت اتقفل بيتلغي بهدوء */
+var GREG_ORIG_PRINT = window.print ? window.print.bind(window) : null;
+window.print = function(){
+  if (guestActive() && !GREG_SHEET_OPEN) { GREG_PENDING = { kind: "print" }; guestOpenSheet(); return; }
+  if (GREG_ORIG_PRINT) GREG_ORIG_PRINT();
+};
+if (navigator.share) {
+  var gregOrigShare = navigator.share.bind(navigator);
+  navigator.share = function(data){
+    if (guestActive() && !GREG_SHEET_OPEN) {
+      GREG_PENDING = { kind: "share", data: data };
+      guestOpenSheet();
+      var gregShareErr = new Error("المشاركة مستنية التسجيل الخفيف"); gregShareErr.name = "AbortError";
+      return Promise.reject(gregShareErr);
+    }
+    return gregOrigShare(data);
+  };
+}
+function guestRunPending(p){
+  if (!p) return;
+  setTimeout(function(){
+    if (p.kind === "print" && GREG_ORIG_PRINT) GREG_ORIG_PRINT();
+    else if (p.kind === "share" && p.data && navigator.share) { try { navigator.share(p.data); } catch(e){} }
+  }, 350);
+}
+/* ---------- الشيت نفسه ---------- */
+function guestOpenSheet(){
+  if (!guestActive() || GREG_SHEET_OPEN) return;
+  GREG_SHEET_OPEN = true;
+  GREG_STEP = 1;
+  GREG_ATTEMPTS = 0;
+  guestRenderSheet();
+}
+function guestCloseSheet(){
+  GREG_SHEET_OPEN = false;
+  GREG_PENDING = null;
+  if (GREG_TIMER) { clearInterval(GREG_TIMER); GREG_TIMER = null; }
+  var r = document.getElementById("greg-root");
+  if (r) r.innerHTML = "";
+}
+function guestSheetRoot(){
+  var r = document.getElementById("greg-root");
+  if (!r) { r = document.createElement("div"); r.id = "greg-root"; document.body.appendChild(r); }
+  return r;
+}
+function guestRenderSheet(){
+  guestSheetRoot().innerHTML = GREG_STEP === 2 ? guestStep2Html() : guestStep1Html();
+  var f = document.getElementById(GREG_STEP === 2 ? "greg-c0" : "greg-name");
+  if (f) setTimeout(function(){ try { f.focus(); } catch(e){} }, 80);
+  guestTimerStart();
+}
+function guestStep1Html(){
+  return '<div class="greg-backdrop" onclick="if(event.target===this)guestCloseSheet()"><div class="greg-sheet" role="dialog" aria-modal="true" aria-label="احفظ شغلك">' +
+    '<div class="rowflex"><h3 style="flex:1">احفظ شغلك</h3><button type="button" class="ghost" onclick="guestCloseSheet()" aria-label="إغلاق">✕</button></div>' +
+    '<p class="greg-sub">الاسم ورقم الموبايل وبس، ونرجعك لنفس المكان</p>' +
+    '<label class="greg-lbl" for="greg-name">الاسم</label>' +
+    '<input id="greg-name" class="inp greg-inp" type="text" autocomplete="name" maxlength="60" value="' + esc(GREG_NAME) + '" placeholder="اسمك" />' +
+    '<label class="greg-lbl" for="greg-phone">رقم الموبايل</label>' +
+    '<div class="greg-phone"><span class="greg-cc">+20</span><input id="greg-phone" class="inp" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="11" value="' + esc(GREG_PHONE) + '" placeholder="01xxxxxxxxx" aria-label="رقم الموبايل" /></div>' +
+    '<p class="greg-err" id="greg-err" role="alert"></p>' +
+    '<button type="button" class="btn greg-btn" onclick="guestSendCode()">كمل</button>' +
+    '<button type="button" class="greg-whybtn" onclick="guestWhyToggle()">ليه بنطلب ده؟</button>' +
+    '<p class="greg-why" id="greg-why" style="display:none">عشان شغلك اللي عملته هنا (فواتيرك وعدّك) يتحفظ باسمك وترجعله من أي جهاز، بدل ما يفضل مربوط بالجهاز ده بس. الاسم والموبايل بس — مفيش إيميل ولا باسورد ولا بيانات شركة.</p>' +
+    '</div></div>';
+}
+function guestWhyToggle(){ var w = document.getElementById("greg-why"); if (w) w.style.display = w.style.display === "none" ? "block" : "none"; }
+function guestSheetErr(msg){ var e = document.getElementById("greg-err"); if (e) e.textContent = msg; }
+function guestSendCode(){
+  var nameEl = document.getElementById("greg-name"), phoneEl = document.getElementById("greg-phone");
+  var name = nameEl ? nameEl.value.trim() : "";
+  var phone = gregDigits(phoneEl ? phoneEl.value : "");
+  if (name.length < 2) { guestSheetErr("اكتب اسمك الأول"); if (nameEl) nameEl.focus(); return; }
+  if (!/^01[0-9]{9}$/.test(phone)) { guestSheetErr("رقم الموبايل لازم يكون ١١ رقم ويبدأ بـ 01"); if (phoneEl) phoneEl.focus(); return; }
+  GREG_NAME = name; GREG_PHONE = phone;
+  GREG_CODE = String(Math.floor(1000 + Math.random() * 9000));
+  GREG_ATTEMPTS = 0;
+  GREG_RESEND_AT = Date.now() + 30000;
+  gregSetJson("inv-guest-otp", { phone: phone, code: GREG_CODE, at: Date.now() });
+  GREG_STEP = 2;
+  guestRenderSheet();
+}
+function guestMaskedPhone(){
+  var p = GREG_PHONE || "";
+  return p.length >= 5 ? p.slice(0, 3) + "…" + p.slice(-2) : p;
+}
+function guestLockLeft(){
+  var until = Number(gregFlag("inv-guest-lock") || 0);
+  return Math.max(0, Math.ceil((until - Date.now()) / 1000));
+}
+function guestStep2Html(){
+  var locked = guestLockLeft() > 0;
+  var boxes = "";
+  for (var i = 0; i < 4; i++) boxes += '<input id="greg-c' + i + '" type="tel" inputmode="numeric" autocomplete="' + (i === 0 ? "one-time-code" : "off") + '" maxlength="1" aria-label="رقم ' + (i + 1) + ' من الكود" oninput="guestOtpInput(' + i + ')" onkeydown="guestOtpKey(event,' + i + ')"' + (locked ? " disabled" : "") + ' />';
+  return '<div class="greg-backdrop" onclick="if(event.target===this)guestCloseSheet()"><div class="greg-sheet" role="dialog" aria-modal="true" aria-label="احفظ شغلك">' +
+    '<div class="rowflex"><h3 style="flex:1">احفظ شغلك</h3><button type="button" class="ghost" onclick="guestCloseSheet()" aria-label="إغلاق">✕</button></div>' +
+    '<p style="margin:10px 0 0">بعتنالك كود على <b dir="ltr">' + esc(guestMaskedPhone()) + '</b></p>' +
+    '<div class="greg-demo">🧪 <b>وضع تجريبي:</b> خدمة رسائل SMS مش مربوطة لسه، فمفيش رسالة اتبعتت فعلًا — الكود التجريبي بتاعك بيظهر هنا لحد ما الخدمة تتربط: <b dir="ltr" style="font-size:20px;letter-spacing:5px">' + esc(GREG_CODE) + '</b></div>' +
+    '<div class="greg-otp">' + boxes + '</div>' +
+    '<p class="greg-err" id="greg-err" role="alert"></p>' +
+    '<p class="small mut" id="greg-resend" style="text-align:center;margin:10px 0 0"></p>' +
+    '<button type="button" class="btn greg-btn" id="greg-confirm" onclick="guestConfirmCode()"' + (locked ? " disabled" : "") + '>تأكيد</button>' +
+    '<button type="button" class="greg-whybtn" onclick="guestBackToStep1()">تعديل الاسم أو الرقم</button>' +
+    '</div></div>';
+}
+function guestBackToStep1(){ GREG_STEP = 1; guestRenderSheet(); }
+function guestOtpInput(i){
+  var el = document.getElementById("greg-c" + i); if (!el) return;
+  el.value = gregDigits(el.value).slice(-1);
+  if (el.value && i < 3) { var n = document.getElementById("greg-c" + (i + 1)); if (n) n.focus(); }
+}
+function guestOtpKey(ev, i){
+  if (ev.key === "Backspace") {
+    var el = document.getElementById("greg-c" + i);
+    if (el && !el.value && i > 0) { var p = document.getElementById("greg-c" + (i - 1)); if (p) { p.focus(); p.value = ""; } }
+  }
+}
+function guestOtpValue(){
+  var v = "";
+  for (var i = 0; i < 4; i++) { var el = document.getElementById("greg-c" + i); v += el ? gregDigits(el.value) : ""; }
+  return v;
+}
+function guestOtpClear(){
+  for (var i = 0; i < 4; i++) { var el = document.getElementById("greg-c" + i); if (el) el.value = ""; }
+  var f = document.getElementById("greg-c0"); if (f) f.focus();
+}
+function guestTimerStart(){
+  if (GREG_TIMER) clearInterval(GREG_TIMER);
+  GREG_TIMER = setInterval(guestTick, 500);
+  guestTick();
+}
+function guestTick(){
+  if (!GREG_SHEET_OPEN) { if (GREG_TIMER) { clearInterval(GREG_TIMER); GREG_TIMER = null; } return; }
+  var r = document.getElementById("greg-resend");
+  if (!r || GREG_STEP !== 2) return;
+  var lock = guestLockLeft();
+  if (lock > 0) { r.textContent = "🔒 المحاولات مقفولة — جرّب تاني بعد " + num(lock) + " ثانية"; return; }
+  var left = Math.max(0, Math.ceil((GREG_RESEND_AT - Date.now()) / 1000));
+  if (left > 0) r.textContent = "ابعته تاني بعد " + num(left) + " ثانية";
+  else r.innerHTML = '<button type="button" class="greg-whybtn" style="margin:0" onclick="guestResendCode()">ابعت الكود تاني</button>';
+}
+function guestResendCode(){
+  if (guestLockLeft() > 0) return;
+  GREG_CODE = String(Math.floor(1000 + Math.random() * 9000));
+  GREG_ATTEMPTS = 0;
+  GREG_RESEND_AT = Date.now() + 30000;
+  gregSetJson("inv-guest-otp", { phone: GREG_PHONE, code: GREG_CODE, at: Date.now() });
+  guestRenderSheet();
+}
+async function guestConfirmCode(){
+  if (guestLockLeft() > 0) { guestSheetErr("المحاولات مقفولة — استنى شوية وجرّب تاني"); return; }
+  var pending = gregJson("inv-guest-otp");
+  if (!pending || !pending.code || Date.now() - Number(pending.at || 0) > 10 * 60000) { guestSheetErr("الكود انتهت صلاحيته — ابعته تاني"); return; }
+  var v = guestOtpValue();
+  if (v.length < 4) { guestSheetErr("اكتب الكود كامل (٤ أرقام)"); return; }
+  if (v !== String(pending.code)) {
+    GREG_ATTEMPTS++;
+    guestOtpClear();
+    if (GREG_ATTEMPTS >= 3) {
+      gregSetFlag("inv-guest-lock", String(Date.now() + 60000));
+      guestSheetErr("الكود غلط ٣ مرات — المحاولات اتقفلت ٦٠ ثانية");
+      var cf = document.getElementById("greg-confirm"); if (cf) cf.disabled = true;
+      for (var bi = 0; bi < 4; bi++) { var bx = document.getElementById("greg-c" + bi); if (bx) bx.disabled = true; }
+      guestTick();
+    } else {
+      guestSheetErr("الكود غلط — اتأكد وحاول تاني");
+    }
+    return;
+  }
+  /* اتأكد: التسجيل بيتحفظ على الجهاز وبيتزامن، وشغل الضيف بيتحوّل لحسابه (بيفضل على جهازه وبيتعلّم باسمه) والشيت بيقفل ويرجع لنفس المكان */
+  var reg = { name: GREG_NAME, phone: GREG_PHONE, deviceId: "", atIso: new Date().toISOString() };
+  try { reg.deviceId = installDeviceId(); } catch(e){}
+  gregSetJson("inv-guest-reg", reg);
+  gregSetFlag("inv-guest-otp", null);
+  gregSetFlag("inv-guest-reg-pending", "1");
+  var pendingAction = GREG_PENDING;
+  guestCloseSheet();
+  setMsg(okMsg("✅ شغلك اتحفظ، وترجعله من أي جهاز"));
+  guestSyncReg();
+  guestRunPending(pendingAction);
+}
+/* قسم «👥 الزوار والمسجلون» في لوحة صاحب التطبيق: الزوار = أجهزة دخلت كضيف (من غير أي بيانات شخصية)، والمسجلون = اللي كمّلوا التسجيل الخفيف بالاسم والموبايل. rows = null معناها جدول guest_leads لسه مش موجود (الترحيل متشغّلش) */
+function ownerGuestsHtml(rows){
+  var h = '<div class="card" id="owner-guests-card">' + ownerSecHead("👥 الزوار والمسجلون", "guests");
+  if (!rows) {
+    return h + '<p class="mut">لسه ترحيل التسجيل الخفيف متشغّلش في قاعدة البيانات — شغّل ملف <b dir="ltr">supabase-migration-guest-reg.sql</b> مرة واحدة في SQL Editor في Supabase وبعدها الزوار والمسجلون هيتسجلوا ويظهروا هنا. التطبيق نفسه شغال عادي من غيره، والتسجيل بيتحفظ على جهاز الضيف وبيتزامن أول ما الترحيل يتشغّل. <button type="button" class="ghost" onclick="download(\'supabase-migration-guest-reg.sql\', GUEST_REG_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></p></div>';
+  }
+  var regs = rows.filter(function(r){ return r.status === "registered"; });
+  var visits = rows.filter(function(r){ return r.status !== "registered"; });
+  var convPct = rows.length ? Math.round(regs.length / rows.length * 100) : 0;
+  if (!ownerSecOpen("guests")) {
+    return h + '<p class="mut">' + num(rows.length) + ' جهاز دخل كضيف · ' + num(regs.length) + ' سجّلوا بالاسم والموبايل (تحويل ' + num(convPct) + '٪) — <span>دوس «المزيد» فوق لقوائم المسجلين والزوار.</span></p></div>';
+  }
+  h += '<p class="mut small">الزوار بيتسجلوا صامتًا وقت دخولهم ضيوفًا (الوضع التجريبي المحلي): معرّف جهاز ومنصة ومتصفح وآخر ظهور وملخص شغلهم — مفيش أي بيانات شخصية. واللي يكمّل التسجيل الخفيف (الاسم ورقم الموبايل) بيترقّى لـ«مسجّل» في نفس الصف، وشغله بيتحوّل لحسابه.</p>';
+  var kpis = [
+    ["👀", "أجهزة دخلت كضيف", rows.length, ""],
+    ["✅", "سجّلوا (اسم وموبايل)", regs.length, ""],
+    ["🎯", "نسبة التحويل (٪)", convPct, "من كل الزوار"]
+  ];
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px">' + kpis.map(function(k){
+    return '<div style="border:1px solid var(--border);border-radius:14px;padding:12px"><div style="font-size:20px">' + k[0] + '</div><div style="font-size:24px;font-weight:800;color:var(--accent)">' + num(k[2]) + '</div><div class="small" style="font-weight:700">' + k[1] + '</div>' + (k[3] ? '<div class="small mut">' + k[3] + '</div>' : "") + "</div>";
+  }).join("") + "</div>";
+  var platLabel = { android: "أندرويد", ios: "آيفون", desktop: "كمبيوتر" };
+  function plat(r){ return esc(platLabel[String(r.platform || "")] || r.platform || "—") + (r.browser ? " · " + esc(r.browser) : ""); }
+  if (regs.length) {
+    h += '<p style="font-weight:700;margin:16px 0 6px">✅ المسجلون (' + num(regs.length) + ')</p><div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الموبايل</th><th>اتسجل</th><th>شغله</th><th>الجهاز</th><th></th></tr></thead><tbody>' +
+      regs.map(function(r){
+        var wa = String(r.phone || "").replace(/[^0-9]/g, "");
+        if (wa.length === 11 && wa.charAt(0) === "0") wa = "2" + wa;
+        return '<tr><td><b>' + esc(r.name || "—") + '</b></td><td dir="ltr" style="text-align:left"><b>' + esc(r.phone || "—") + '</b></td><td class="small">' + esc(r.registered_at ? fmtDT(new Date(r.registered_at).getTime()) : "—") + '</td><td class="small">' + esc(r.work_summary || "—") + '</td><td class="small">' + plat(r) + '</td><td>' + (wa ? '<a href="https://wa.me/' + wa + '" target="_blank" rel="noreferrer">💬 واتساب</a>' : "") + '</td></tr>';
+      }).join("") + "</tbody></table></div>";
+  } else {
+    h += '<p class="mut" style="margin-top:12px">لسه مفيش مسجلين — أول ضيف يكمّل التسجيل الخفيف هيظهر هنا باسمه وموبايله.</p>';
+  }
+  if (visits.length) {
+    h += '<p style="font-weight:700;margin:16px 0 6px">👀 الزوار — لسه مسجلوش (' + num(visits.length) + ')</p><div class="tblwrap"><table><thead><tr><th>الجهاز</th><th>أول ظهور</th><th>آخر ظهور</th><th>شغله</th><th>المنصة</th></tr></thead><tbody>' +
+      visits.slice(0, 50).map(function(r){
+        return '<tr><td dir="ltr" style="text-align:left" class="small">' + esc(String(r.device_id || "").slice(0, 18)) + '…</td><td class="small">' + esc(r.first_seen_at ? fmtDT(new Date(r.first_seen_at).getTime()) : "—") + '</td><td class="small">' + esc(r.last_seen_at ? fmtDT(new Date(r.last_seen_at).getTime()) : "—") + '</td><td class="small">' + esc(r.work_summary || "—") + '</td><td class="small">' + plat(r) + '</td></tr>';
+      }).join("") + "</tbody></table></div>";
+  }
+  return h + "</div>";
+}
 initIntroS();
 boot();
 </script>
