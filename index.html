@@ -8089,6 +8089,8 @@ async function submitPinGate(id, setup){
       }
     }
   } catch(e){ fail(e && e.message ? e.message : String(e)); return; }
+  /* حساب برقم موحّد مؤقت (لجنة الجرد): ممنوع يكمل من غير ما يعيّن رقمه الخاص الأول */
+  if (!setup && Number(m.must_change_pin) === 1) { openForcePinChange(m); return; }
   closeModal();
   myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
   sessionUserSave(m.name);
@@ -9444,6 +9446,7 @@ function render(){
     '</span>' +
     themeBtnHtml("hidesm") +
     '<button type="button" class="ghost hidesm" onclick="refresh()" aria-label="تحديث البيانات">🔄 تحديث البيانات</button>' +
+    (tab === "home" ? '<button type="button" class="ghost" id="wx-badge" onclick="wxBadgeTapS()" aria-label="موقعي ودرجة الحرارة — اضغط لاستخدام موقعك" title="موقعي ودرجة الحرارة — الافتراضي القاهرة، اضغط لاستخدام موقعك">📍 ' + (langIsEn() ? "Cairo" : "القاهرة") + ' · 🌡️ …</button>' : "") +
     '<button type="button" class="ghost reload-btn" style="min-height:44px" onclick="hardReloadAppS(this)" aria-label="تحديث التطبيق" title="بيجيب أحدث نسخة من التطبيق لو فيه تحديث نزل — من غير ما يخرّجك من حسابك">🔄<span class="reload-lbl"> تحديث التطبيق</span></button>' +
     '<img class="logo hidesm" src="icon-512.png" alt="Inventory" style="margin-inline-start:4px" />' +
     '</div>' +
@@ -9493,6 +9496,7 @@ function render(){
   $("app").innerHTML = h;
   renderSupport("app");
   loadLiveChips();
+  if (tab === "home") loadWxBadgeS();
   afterRender();
   arabizeFileInputs();
   maybeAutoBackup();
@@ -9800,6 +9804,43 @@ async function loadLiveChips(){
     }
     if (typeof tempC === "number") { el.textContent = (prayerText ? prayerText + " · " : "") + (langIsEn() ? "🌡️ Cairo " : "🌡️ القاهرة ") + tempC + "°"; mirror(); }
   } catch(e){}
+}
+/* شارة «موقعي ودرجة الحرارة» في الشاشة الأولى جنب زرار التحديث: الافتراضي القاهرة، والدوس عليها
+   بيطلب إذن الموقع من المتصفح نفسه — لو وافق، الاسم (حي/مدينة من إحداثياته) والحرارة بيبقوا لمكانه
+   الحقيقي وبيتحفظوا على جهازه بس، ولو رفض بتفضل القاهرة من غير أي إلحاح */
+function wxLocS(){ try { var v = JSON.parse(localStorage.getItem("inv-wx-loc") || "null"); return v && isFinite(v.lat) && isFinite(v.lon) ? v : null; } catch(e){ return null; } }
+async function loadWxBadgeS(){
+  var b = $("wx-badge"); if (!b) return;
+  var loc = wxLocS();
+  var lat = loc ? loc.lat : 30.0444, lon = loc ? loc.lon : 31.2357;
+  var name = loc ? loc.name : (langIsEn() ? "Cairo" : "القاهرة");
+  b.textContent = "📍 " + name + " · 🌡️ …";
+  var ck = "inv-wx-temp-" + Number(lat).toFixed(2) + "," + Number(lon).toFixed(2);
+  var temp = null;
+  try { var c = JSON.parse(localStorage.getItem(ck) || "null"); if (c && Date.now() - c.at < 1800000 && typeof c.t === "number") temp = c.t; } catch(e){}
+  if (temp === null){
+    try {
+      var r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m");
+      var j = await r.json();
+      if (j && j.current && typeof j.current.temperature_2m === "number") { temp = Math.round(j.current.temperature_2m); try { localStorage.setItem(ck, JSON.stringify({ t: temp, at: Date.now() })); } catch(e){} }
+    } catch(e){}
+  }
+  var b2 = $("wx-badge"); if (!b2) return;
+  b2.textContent = "📍 " + name + (temp !== null ? " · 🌡️ " + temp + "°" : "");
+}
+function wxBadgeTapS(){
+  if (!navigator.geolocation) { setMsg(errMsg(new Error("جهازك مش بيدعم تحديد الموقع — بنعرض القاهرة افتراضيًا"))); return; }
+  navigator.geolocation.getCurrentPosition(async function(p){
+    var lat = Math.round(p.coords.latitude * 10000) / 10000, lon = Math.round(p.coords.longitude * 10000) / 10000;
+    var name = langIsEn() ? "My location" : "موقعي";
+    try {
+      var r = await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + lat + "&longitude=" + lon + "&localityLanguage=" + (langIsEn() ? "en" : "ar"));
+      var j = await r.json();
+      name = j.city || j.locality || j.principalSubdivision || name;
+    } catch(e){}
+    try { localStorage.setItem("inv-wx-loc", JSON.stringify({ lat: lat, lon: lon, name: name })); } catch(e){}
+    loadWxBadgeS();
+  }, function(){ setMsg(errMsg(new Error("متاحش إذن الموقع — بنعرض القاهرة افتراضيًا، ولو عايز موقعك فعّل إذن الموقع للمتصفح ودوس الشارة تاني"))); }, { timeout: 8000, maximumAge: 600000 });
 }
 async function setPaused(paused, reason){
   try {
@@ -11020,6 +11061,13 @@ function warehousesHtml(){
       (ctrls ? '<div class="rowflex">' + ctrls + '</div>' : "") + (prints ? '<div class="rowflex" style="margin-top:6px">' + prints + '</div>' : "") + '</div>';
   }).join("");
   h += '</div>';
+  /* خطة الجرد من شيت Excel: تحليل شيت «مدة الجرد المتوقعة» واقتراح جدول وتوصيات + إنشاء حسابات لجنة الجرد */
+  if (hasPerm("manageWarehouses")){
+    h += '<div class="card" id="plan-card" style="border:2px solid var(--accent)"><h3 style="margin-top:0">🗓️ خطة الجرد من شيت Excel — تحليل واقتراح</h3>' +
+      '<p class="small mut">ارفع شيت «مدة الجرد المتوقعة» (أعمدة: اسم المخزن، عدد الأيام المتوقع، ملاحظات) — ولو الشيت فيه ورقة بأعضاء لجنة الجرد (الاسم والدور والموبايل) هنقرأها كمان. التطبيق بيطابق المخازن بمخازنك، وبيحسب إجمالي الأيام وكثافة العدّ، وبيقترح جدولًا بتواريخ بداية ونهاية وتوصيات — وتقدر تطبّق التواريخ المقترحة على المخازن المطابقة.</p>' +
+      '<div class="rowflex"><input type="file" id="plan-file" data-flabel="📁 اختار شيت خطة الجرد" accept=".xlsx,.xls,.csv" class="inp" style="max-width:320px" aria-label="اختار شيت خطة الجرد (Excel أو CSV)" /><label class="small" for="plan-start">بداية الجدول من</label><input type="date" id="plan-start" class="inp" style="max-width:180px" value="' + (planStartS || todayCairo()) + '" onchange="if(planDataS)paintPlanPreview()" /></div>' +
+      '<div id="plan-preview"></div></div>';
+  }
   /* الأصناف */
   h += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="whSel=Number(this.value);render()">' + S.warehouses.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
     '<div class="cs-wrap" style="flex:1;max-width:260px"><input id="wh-q" class="inp" style="width:100%" placeholder="🔍 بحث بالاسم أو الكود…" autocomplete="off" oninput="whQ=this.value;renderItemsOnly();renderWhSuggest()" onfocus="renderWhSuggest()" /><div id="wh-suggest"></div></div>' +
@@ -11051,6 +11099,207 @@ function warehousesHtml(){
   h += resetRequestsHtml();
   h += itemEditRequestsHtml();
   return h;
+}
+/* ---------- خطة الجرد من شيت Excel: قراءة شيت «مدة الجرد المتوقعة» (مخزن/أيام/ملاحظات) وورقة
+   لجنة الجرد (اسم/دور/موبايل) لو موجودة، والتحليل بيطابق مخازن التطبيق وبيقترح جدولًا وتوصيات.
+   إنشاء حسابات اللجنة: رقم سري موحّد مؤقت بيتبعت كبصمة بس (pinHash) ومش بيتحفظ ولا بيظهر في أي
+   سجل، وعمود must_change_pin (ترحيل supabase-migration-committee.sql) بيفرض على كل عضو تغيير
+   رقمه بنفسه عند أول دخول — ولو الترحيل لسه متشغّلش الإنشاء بيكمل من غير العلم بهدوء ---------- */
+var planDataS = null, planStartS = "";
+function planNumS(v){
+  if (typeof v === "number") return isFinite(v) ? v : null;
+  var s = String(v == null ? "" : v).replace(/[٠-٩]/g, function(d){ return "٠١٢٣٤٥٦٧٨٩".indexOf(d); }).replace(/[,٬\s]/g, "");
+  if (!s) return null;
+  var n = Number(s);
+  return isFinite(n) ? n : null;
+}
+function planHeadIdx(row, test){ for (var i = 0; i < row.length; i++) if (test(normAr(String(row[i] == null ? "" : row[i])))) return i; return -1; }
+function parsePlanWorkbook(wb){
+  var rows = [], members = [];
+  for (var si = 0; si < wb.SheetNames.length; si++){
+    var aoa = sheetRowsOf(wb, si);
+    var hi = -1, nameC = -1, daysC = -1, noteC = -1, roleC = -1, phoneC = -1;
+    for (var r = 0; r < Math.min(aoa.length, 15); r++){
+      var row = aoa[r] || [];
+      var nI = planHeadIdx(row, function(c){ return c.indexOf("اسم المخزن") >= 0; });
+      var dI = planHeadIdx(row, function(c){ return c.indexOf("الايام") >= 0 && (c.indexOf("عدد") >= 0 || c.indexOf("المتوقع") >= 0 || c.indexOf("مده") >= 0); });
+      if (nI >= 0 && dI >= 0){ hi = r; nameC = nI; daysC = dI; noteC = planHeadIdx(row, function(c){ return c.indexOf("ملاحظات") >= 0; }); break; }
+      var mI = planHeadIdx(row, function(c){ return c.indexOf("اسم العضو") >= 0 || c === "الاسم"; });
+      var rI = planHeadIdx(row, function(c){ return c.indexOf("الدور") >= 0 || c.indexOf("الصفه") >= 0 || c.indexOf("المهمه") >= 0 || c.indexOf("الوظيفه") >= 0; });
+      if (mI >= 0 && rI >= 0){ hi = r; nameC = mI; roleC = rI; phoneC = planHeadIdx(row, function(c){ return c.indexOf("موبايل") >= 0 || c.indexOf("هاتف") >= 0 || c.indexOf("تليفون") >= 0 || c.indexOf("واتساب") >= 0; }); daysC = -2; break; }
+    }
+    if (hi < 0) continue;
+    for (var r2 = hi + 1; r2 < aoa.length; r2++){
+      var row2 = aoa[r2] || [];
+      var nm = String(row2[nameC] == null ? "" : row2[nameC]).trim();
+      if (!nm) continue;
+      var nn = normAr(nm);
+      if (nn.indexOf("اجمالي") >= 0 || nn.indexOf("المجموع") >= 0) continue;
+      if (daysC >= 0) rows.push({ name: nm, days: planNumS(row2[daysC]), note: noteC >= 0 ? String(row2[noteC] == null ? "" : row2[noteC]).trim() : "" });
+      else if (daysC === -2) members.push({ name: nm, roleText: String(row2[roleC] == null ? "" : row2[roleC]).trim(), phone: phoneC >= 0 ? String(row2[phoneC] == null ? "" : row2[phoneC]).trim() : "" });
+    }
+  }
+  return { rows: rows, members: members };
+}
+function planMatchWh(name){
+  var n = normAr(name);
+  return S.warehouses.find(function(w){ return normAr(w.name) === n; }) ||
+    S.warehouses.find(function(w){ var wn = normAr(w.name); return wn && n && (wn.indexOf(n) >= 0 || n.indexOf(wn) >= 0); }) || null;
+}
+function planDateAdd(iso, days){ var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
+function planRoleMap(text){
+  /* المقارنة بصيغ normAr المطبّعة (رئيس ← رييس، مسؤول ← مسوول) عشان التطابق يعدّي */
+  var t = normAr(text || "");
+  if (t.indexOf("رييس") >= 0) return "chairman";
+  if (t.indexOf("مدير مالي") >= 0) return "cfo";
+  if (t.indexOf("مدير مخازن") >= 0) return "division_manager";
+  if (t.indexOf("مشرف") >= 0 || t.indexOf("مسوول") >= 0) return "manager";
+  if (t.indexOf("محاسب") >= 0 || t.indexOf("مراجع") >= 0 || t.indexOf("مالي") >= 0) return "accountant";
+  if (t.indexOf("امين") >= 0) return "storekeeper";
+  return "counter";
+}
+async function onPlanFile(file){
+  var box = $("plan-preview"); if (box) box.innerHTML = '<p class="mut">⏳ جارٍ قراءة الشيت وتحليله…</p>';
+  try {
+    var wb = await readWorkbook(file);
+    var parsed = parsePlanWorkbook(wb);
+    if (!parsed.rows.length && !parsed.members.length){ if (box) box.innerHTML = '<p class="err">ملقيناش بيانات خطة في الشيت — اتأكد إن فيه عمود «اسم المخزن» وعمود «عدد الأيام المتوقع» (أو ورقة لجنة فيها الاسم والدور).</p>'; return; }
+    planDataS = parsed;
+    paintPlanPreview();
+  } catch(e){ if (box) box.innerHTML = '<p class="err">' + esc(e && e.message ? e.message : String(e)) + '</p>'; }
+}
+function paintPlanPreview(){
+  var box = $("plan-preview"); if (!box || !planDataS) return;
+  var startIso = val("plan-start") || planStartS || todayCairo();
+  planStartS = startIso;
+  var rows = planDataS.rows.map(function(r){
+    var w = planMatchWh(r.name);
+    var items = w ? scopedItems().filter(function(i){ return i.warehouse_id === w.id; }).length : 0;
+    return { name: r.name, days: r.days, note: r.note, wh: w, items: items, from: "", to: "" };
+  });
+  var cur = startIso;
+  rows.forEach(function(r){ r.from = cur; if (r.days) { r.to = planDateAdd(cur, r.days - 1); cur = planDateAdd(cur, r.days); } });
+  var totalDays = rows.reduce(function(a, r){ return a + (r.days || 0); }, 0);
+  var unspecified = rows.filter(function(r){ return r.days == null; });
+  var unmatched = rows.filter(function(r){ return !r.wh; });
+  var inPlan = {};
+  rows.forEach(function(r){ if (r.wh) inPlan[r.wh.id] = true; });
+  var notInPlan = S.warehouses.filter(function(w){ return !inPlan[w.id]; });
+  var recs = [];
+  unspecified.forEach(function(r){ recs.push("⚠️ «" + esc(r.name) + "» مدته «غير محددة» في الشيت — حدّد له مدة تقديرية" + (r.wh ? " (أصنافه المسجلة " + num(r.items) + " صنف — تقدير مبدئي بمعدل ١٥٠ صنف/يوم لفريق عدّ نموذجي: " + num(Math.max(1, Math.ceil(r.items / 150))) + " يوم)" : "") + " قبل ما الجدول يبقى نهائي."); });
+  unmatched.forEach(function(r){ recs.push("🏭 «" + esc(r.name) + "» موجود في الشيت ومش موجود في مخازن التطبيق — أنشئه من كارت «إضافة مخزن جديد» فوق أو صحّح اسمه في الشيت."); });
+  notInPlan.forEach(function(w){ recs.push("📦 مخزن «" + esc(w.name) + "» موجود في التطبيق ومش موجود في شيت الخطة — ضيفه للخطة أو اتأكد إنه برّه جرد السنة دي."); });
+  if (totalDays >= 20) recs.push("📅 إجمالي المدد المحددة " + num(totalDays) + " يوم ورا بعض — فكّر في تقسيم الفريق لمجموعتين يشتغلوا بالتوازي على مخزنين في نفس الوقت، أو راجع مدد المخازن الطويلة.");
+  rows.forEach(function(r){ if (r.days && r.wh && r.items / r.days > 200) recs.push("🔥 كثافة عدّ عالية في «" + esc(r.name) + "»: " + num(r.items) + " صنف على " + num(r.days) + " يوم (≈" + num(Math.round(r.items / r.days)) + " صنف/يوم) — زوّد عدّادين للمخزن ده أو زوّد أيامه."); });
+  var longest = null;
+  rows.forEach(function(r){ if (r.days && (!longest || r.days > longest.days)) longest = r; });
+  if (longest && longest.days >= 5) recs.push("🏁 «" + esc(longest.name) + "» هو أطول مخزن (" + num(longest.days) + " يوم) — خليه في أول الجدول زي ما هو مقترح، وأي تأخير فيه بيرحّل باقي الخطة فجهّزه بدري.");
+  var counters = S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).some(function(x){ return x === "counter" || x === "accountant" || x === "manager"; }); }).length;
+  if (rows.length && counters < 3) recs.push("👥 فريق العدّ المعتمد الحالي " + num(counters) + " بس — الخطة دي محتاجة عدّادين أكتر" + (planDataS.members.length ? "، ولجنة الجرد موجودة في الشيت: أنشئ حساباتهم من قسم اللجنة تحت." : "."));
+  rows.forEach(function(r){ if (r.days && r.days >= 4 && !r.note) recs.push("📝 «" + esc(r.name) + "» مدته " + num(r.days) + " يوم ومن غير ملاحظات تجهيز في الشيت — أضف ملاحظات (إيقاف صرف، تجهيزات، مسؤول المخزن) قبل يومه."); });
+  if (!recs.length) recs.push("✅ الخطة متوازنة — مفيش ملاحظات جوهرية. راجع التواريخ المقترحة وطبّقها لما تجهز.");
+  var h = '<div class="rowflex" style="margin-top:10px">' +
+    '<span class="chip">🏭 ' + num(rows.length) + ' مخزن في الخطة</span>' +
+    '<span class="chip">📅 إجمالي الأيام المحددة: ' + num(totalDays) + ' يوم</span>' +
+    (unspecified.length ? '<span class="chip warn">⚠️ ' + num(unspecified.length) + ' من غير مدة محددة</span>' : "") +
+    (unmatched.length ? '<span class="chip warn">🏭 ' + num(unmatched.length) + ' مش مطابق لمخزن</span>' : '<span class="chip ok">✅ كل مخازن الخطة مطابقة</span>') +
+    '</div>';
+  if (rows.length){
+    h += '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>#</th><th>المخزن (الشيت)</th><th>الأيام</th><th>من</th><th>إلى</th><th>الأصناف المسجلة</th><th>الحالة</th></tr></thead><tbody>' +
+      rows.map(function(r, i){ return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b>' + (r.note ? '<div class="small mut">' + esc(r.note) + '</div>' : "") + '</td><td>' + (r.days == null ? '<span class="chip warn">غير محددة</span>' : num(r.days)) + '</td><td dir="ltr">' + esc(r.from) + '</td><td dir="ltr">' + esc(r.to || "—") + '</td><td>' + (r.wh ? num(r.items) : "—") + '</td><td>' + (r.wh ? '<span class="chip ok">✅ مطابق: ' + esc(r.wh.name) + '</span>' : '<span class="chip warn">مش موجود في التطبيق</span>') + '</td></tr>'; }).join("") +
+      '</tbody></table></div>' +
+      '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="planApplyDates()">🗓️ تطبيق التواريخ المقترحة على المخازن المطابقة</button><span class="small mut">بيظبط «تاريخ الجرد المخطط» لكل مخزن مطابق على تاريخ بدايته المقترح — المدد نفسها مرجعية للتخطيط.</span></div>';
+  }
+  h += '<h4 style="margin:14px 0 6px">💡 توصيات التحليل</h4><ul style="margin:0;padding-inline-start:18px;line-height:1.9">' + recs.map(function(x){ return '<li>' + x + '</li>'; }).join("") + '</ul>';
+  if (planDataS.members.length){
+    h += '<h4 style="margin:16px 0 6px">👥 لجنة الجرد من الشيت (' + num(planDataS.members.length) + ')</h4>' +
+      '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الدور في الشيت</th><th>الدور المقترح في التطبيق</th><th>الموبايل</th><th>الحالة</th></tr></thead><tbody>' +
+      planDataS.members.map(function(mb, i){
+        var exists = S.members.some(function(m){ return m.name === mb.name; });
+        var mapped = planRoleMap(mb.roleText);
+        return '<tr><td><b>' + esc(mb.name) + '</b></td><td>' + esc(mb.roleText || "—") + '</td><td><select id="plan-role-' + i + '" class="inp" style="min-width:170px" aria-label="دور ' + esc(mb.name) + '">' + Object.keys(ROLE_AR).map(function(k){ return '<option value="' + k + '"' + (k === mapped ? " selected" : "") + '>' + esc(ROLE_AR[k]) + '</option>'; }).join("") + '</select></td><td dir="ltr">' + esc(mb.phone || "—") + '</td><td>' + (exists ? '<span class="chip warn">موجود في الفريق أصلًا</span>' : '<span class="chip ok">جديد</span>') + '</td></tr>';
+      }).join("") + '</tbody></table></div>' +
+      '<div style="margin-top:10px"><label class="lbl" for="plan-pin">الرقم السري الموحّد المؤقت (PIN — ٤ أرقام)</label>' + pinFieldHtml("plan-pin", "max-width:240px") +
+      '<p class="small mut" style="margin-top:4px">🔒 أمان: الرقم الموحّد مؤقت وبيتبعت كبصمة مشفّرة بس — مش بيتحفظ كنص ولا بيظهر في أي سجل أو تدقيق، وكل عضو هيتفرض عليه تغييره بنفسه عند أول دخول قبل ما يكمل. بلّغ الرقم للأعضاء بنفسك، وبعد تغيير كل واحد رقمه محدش هيعرفه غيره. (فرض التغيير بيشتغل بعد تشغيل ترحيل <button type="button" class="linkbtn" style="font-weight:800" onclick="download(\'supabase-migration-committee.sql\', COMMITTEE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ supabase-migration-committee.sql</button> مرة واحدة في SQL Editor.)</p></div>' +
+      '<div class="rowflex"><button type="button" class="btn" onclick="planCreateCommittee()">👥 إنشاء حسابات اللجنة بالرقم الموحّد</button><span class="small mut">الحسابات بتتفتح معتمدة فورًا بالأدوار اللي اخترتها — والأسماء الموجودة أصلًا بتتخطى.</span></div>';
+  }
+  box.innerHTML = h;
+  translateDom(box);
+}
+async function planApplyDates(){
+  if (!planDataS) return;
+  var cur = planStartS || todayCairo(), done = 0, failed = 0;
+  for (var i = 0; i < planDataS.rows.length; i++){
+    var r = planDataS.rows[i];
+    var w = planMatchWh(r.name);
+    if (w){ try { await sbUpdate("warehouses", { id: "eq." + w.id, company_id: "eq." + S.company.id }, { planned_date: cur }); done++; } catch(e){ failed++; } }
+    if (r.days) cur = planDateAdd(cur, r.days);
+  }
+  if (done) logAudit("تطبيق خطة الجرد من شيت", "اتظبط تاريخ " + done + " مخزن");
+  await refresh(true);
+  var ps = $("plan-start"); if (ps && planStartS) ps.value = planStartS;
+  paintPlanPreview();
+  setMsg(done ? okMsg("🗓️ اتطبّقت تواريخ الخطة على " + num(done) + " مخزن" + (failed ? " — وتعذّر تحديث " + num(failed) : "")) : errMsg(new Error("مفيش مخازن مطابقة لتطبيق التواريخ عليها")));
+}
+async function planCreateCommittee(){
+  if (!planDataS || !planDataS.members.length) return;
+  var pin = val("plan-pin");
+  if (!/^\d{4}$/.test(pin)) { setMsg(errMsg(new Error("اكتب الرقم السري الموحّد المؤقت — ٤ أرقام بالظبط. الرقم مؤقت وكل عضو هيغيّره بنفسه عند أول دخول."))); return; }
+  var lim = planInfo(S.company).def.members;
+  var nonTemp = S.members.filter(function(m){ return Number(m.temporary) !== 1; }).length;
+  var hash = await pinHash(pin);
+  var created = [], skipped = [];
+  for (var i = 0; i < planDataS.members.length; i++){
+    var mb = planDataS.members[i];
+    var sel = $("plan-role-" + i);
+    var role = sel ? sel.value : planRoleMap(mb.roleText);
+    if (S.members.some(function(m){ return m.name === mb.name; }) || created.some(function(c){ return c.name === mb.name; })) { skipped.push(mb.name + " (موجود أصلًا)"); continue; }
+    if (!companyGrandfatheredS(S.company) && nonTemp + created.length >= lim) { skipped.push(mb.name + " (حد أعضاء الباقة " + lim + ")"); continue; }
+    var row = { company_id: S.company.id, name: mb.name, role: role, roles: JSON.stringify([role]), status: "approved", temporary: 0, title: "لجنة الجرد", warehouse_id: null, whatsapp: mb.phone || "", pin: hash, created_at: Date.now() };
+    try { await sbInsert("members", [Object.assign({}, row, { must_change_pin: 1 })]); }
+    catch(e) { await sbInsert("members", [row]); }
+    created.push({ name: mb.name, role: role });
+  }
+  var pinEl = $("plan-pin"); if (pinEl) pinEl.value = "";
+  /* سجل التدقيق بيقول عدد الحسابات بس — الرقم السري ممنوع يظهر في أي سجل */
+  if (created.length) logAudit("إنشاء حسابات لجنة الجرد", created.length + " حساب من شيت الخطة برقم موحّد مؤقت يُفرض تغييره عند أول دخول");
+  await refresh(true);
+  var ps2 = $("plan-start"); if (ps2 && planStartS) ps2.value = planStartS;
+  paintPlanPreview();
+  setMsg(created.length ? okMsg("👥 اتنشئ " + num(created.length) + " حساب لجنة معتمد" + (skipped.length ? " — واتخطى " + num(skipped.length) + ": " + skipped.join("، ") : "") + ". بلّغ الأعضاء بالرقم الموحّد، وكل واحد هيغيّره بنفسه عند أول دخول.") : errMsg(new Error("مفيش حسابات جديدة اتنشئت" + (skipped.length ? " — " + skipped.join("، ") : ""))));
+}
+/* فرض تغيير الرقم السري المؤقت عند أول دخول: العضو اللي حسابه اتفتح برقم موحّد (لجنة الجرد)
+   مبيكملش دخول لحد ما يعيّن رقمه الخاص — التغيير بيتم بدالة reset_member_pin وبعدها الدخول بيكمل */
+function openForcePinChange(m){
+  openModal('<h3 style="margin-top:0">🔑 غيّر رقمك السري المؤقت</h3>' +
+    '<p class="mut">حسابك اتفتح برقم سري موحّد مؤقت (حسابات لجنة الجرد) — لازم تعيّن رقمًا سريًا خاصًا بيك قبل ما تكمل، ومحدش هيعرفه غيرك.</p>' +
+    '<label class="lbl" for="force-pin-1">الرقم السري الجديد (٤ أرقام)</label>' + pinFieldHtml("force-pin-1", "font-size:20px;letter-spacing:8px", "submitForcePinChange(" + m.id + ")") +
+    '<label class="lbl" for="force-pin-2">أكّد الرقم السري</label>' + pinFieldHtml("force-pin-2", "font-size:20px;letter-spacing:8px", "submitForcePinChange(" + m.id + ")") +
+    '<p id="force-pin-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="submitForcePinChange(' + m.id + ')">تعيين الرقم والدخول</button></div>');
+  var inp = $("force-pin-1"); if (inp) inp.focus();
+}
+async function submitForcePinChange(id){
+  var m = S.members.find(function(x){ return x.id === id; }); if (!m) { closeModal(); return; }
+  var errEl = $("force-pin-err");
+  function fail(t){ if (errEl) errEl.textContent = t; }
+  var v = val("force-pin-1");
+  if (!/^\d{4}$/.test(v)) { fail("الرقم السري لازم يكون ٤ أرقام بالظبط"); return; }
+  if (v !== val("force-pin-2")) { fail("الرقم السري وتأكيده مش زي بعض — اكتبهم تاني"); return; }
+  try {
+    await sbRpc("reset_member_pin", { p_member_id: id, p_pin: v });
+    try { await sbUpdate("members", { id: "eq." + id, company_id: "eq." + S.company.id }, { must_change_pin: 0 }); } catch(e2){}
+    m.must_change_pin = 0; m.pin = "__set__";
+  } catch(e){ fail(e && e.message ? e.message : String(e)); return; }
+  closeModal();
+  myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
+  sessionUserSave(m.name);
+  await issueSessionToken(m, v);
+  playLoginChimeS();
+  retryIntroSoundAfterLoginS();
+  applyLastTab();
+  render();
+  setMsg(okMsg("🔑 اتعيّن رقمك السري الجديد — محدش يعرفه غيرك"));
 }
 var whQ = "";
 function renderItemsOnly(){
@@ -15090,7 +15339,22 @@ var SUPPORT_FAQ = [
   [["مش لاقي", "تعريف", "صوره صنف", "مش عارف"], "لو شايف صنف ومش عارف اسمه على السيستم: من تبويب «العدّ» في قسم «تعريف صنف بالصورة» صوّره وابعت الطلب — الرد بيجيلك بالاسم والكود والمكان وبيتربط بالصنف وصورته بتبقى صورة الصنف."],
   [["محضر", "تقرير", "تصدير", "طباعه", "اطبع"], "من تبويب «التقارير»: التقرير النهائي، تقرير المراجع الخارجي، الراكدة والتالفة، قيود التسوية المحاسبية، وزر «تصدير محضر الجرد Excel» بيطلع الملف بنفس أعمدة ملفك المرجعي (٢١ عمود) مع أقسام «اضافة جديدة» و«لم يتم الإضافة» وشيت ملخص. التوقيعات الإلكترونية من أسفل التقرير النهائي."],
   [["صلاحي", "دور", "ادوار", "مشرف", "محاسب", "امين", "عداد", "رئيس"], "الأدوار: رئيس مجلس الإدارة والمدير المالي ومدير القطاع المالي (متابعة وتقارير واعتماد، من غير عدّ ولا تعديل — والمدير المالي ومدير القطاع المالي بس هما اللي يقدروا يعدّلوا الصلاحيات، وسجل التدقيق لصاحب التطبيق بس)، المحاسب (بيعدّ + تقارير)، مشرف الجرد (كل الإدارة)، أمين المخزن (مخزنه بس)، العدّاد (أصنافه المُسندة بس). العضو يقدر يجمع أكتر من دور، والصلاحيات التفصيلية بتتعدل من تبويب «الصلاحيات»."],
-  [["باقه", "باقات", "سعر", "اسعار", "اشتراك", "تجربه", "خطط"], "التجربة المجانية ٣٠ يوم، وأول ١٠ شركات مسجلة (العرض التأسيسي) مجانًا ١٨٠ يوم. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع والباقي قائمة انتظار. أسعار الباقات لم تُحدد بعد — تفعيل الباقات المدفوعة بيتم من صاحب التطبيق."],
+  [["باقه", "باقات", "اشتراك", "تجربه", "خطط", "الفرق بين الباقات", "ترقيه", "ابجريد"], "الباقات بالحدود والمزايا (الأسعار النهائية لم تُعلن بعد — التفعيل والترقية من صاحب التطبيق):\n١) التجريبية: مجانية ٣٠ يوم (وأول ١٠ شركات مسجلة عرض تأسيسي ١٨٠ يوم مجانًا) — مخزنان، ٥ مستخدمين، ٥٠٠ صنف، وكل المزايا مفتوحة فيها للتجربة.\n٢) الأساسية: ٣ مخازن، ٣ مستخدمين، ١٠٠٠ صنف — وأساسيات الجرد والمحل كاملة.\n٣) الاحترافية: ١٠ مخازن، ٨ مستخدمين، ٥٠٠٠ صنف — وبتفتح فوق الأساسية: القوائم المالية، توصيات صاحب المحل، التحليلات المتقدمة، هوية الفاتورة، حسابات التحصيل، خزينة المحل.\n٤) الأعمال: ٣٠ مخزنًا/فرعًا، ٢٠ مستخدمًا، أصناف بلا حدود — وبتفتح فوق الاحترافية: الربط مع البرامج الأخرى (API والعرض الحي)، شاشات مخصصة لكل عضو، أدوار مخصصة، ودعم ذو أولوية.\nشاشات الجرد الأساسية (العدّ والتوزيع والمخازن والأصناف والتقرير النهائي وبيع وشراء وحسابات المحل) مش بتتقفل بأي باقة أبدًا. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع والباقي قائمة انتظار."],
+  [["سعر الباقه", "اسعار الباقات", "بكام", "تكلفه الاشتراك", "سعر الاشتراك"], "أسعار الباقات النهائية لم تُعلن بعد فمش هقدر أقولك رقم — اللي أقدر أشرحه بالتفصيل هو حدود كل باقة ومزاياها (اسألني «إيه الفرق بين الباقات؟»). التفعيل والترقية بيتموا من صاحب التطبيق."],
+  [["وصلت للحد", "حد الاعضاء", "حد المخازن", "حد الاصناف", "مش قادر اضيف", "الحد الاقصي"], "رسالة «وصلت لحد باقتك» معناها إن شركتك وصلت لحد الباقة الحالي في المخازن أو المستخدمين أو الأصناف. الحلول: ١) راجع باقتك الحالية وحدودها من تبويب «الشركة». ٢) احذف أو عطّل اللي مش محتاجه لو ينفع. ٣) أو رقّي الباقة من صاحب التطبيق — اسألني «إيه الفرق بين الباقات؟» وأقولك أنسب باقة لحجمك."],
+  [["محل", "وضع المحل", "فاتوره بيع", "بيع سريع", "تقفيل", "ورديه", "كاشير", "درج"], "وضع المحل للمحلات الصغيرة: خمس شاشات بتنقّل سفلي (الرئيسية، بيع، بضاعة، حسابات، تقفيل):\n١) بيع: امسح باركود الصنف أو ابحث عنه، عدّل الكمية، والفاتورة كاش أو آجل على عميل.\n٢) بضاعة: استلام من مورد — دفعة كاش والباقي آجل، وصورة فاتورة المورد اختيارية.\n٣) حسابات: عملاء وموردون بأرصدة وبحث وتحصيل وتذكير واتساب للمتأخر.\n٤) تقفيل: المفروض في الدرج مقابل الفعلي وفرق الوردية بيبان قبل الإغلاق."],
+  [["دهب", "ذهب", "موديول الدهب", "عيار", "مصنعيه", "جنيه ذهب", "جرد المتجر"], "موديول الحسابات للذهب (وصاحب التطبيق يقدر يفعّله لأي نشاط ويختار شاشاته من لوحته):\n١) البيع: زرار «📷 سكان» بيفتح الكاميرا ويقرأ باركود القطعة، بعدها بيظهر كارتها بالوزن والعيار والمصنعية، ثم شاشة تأكيد بالإجمالي قبل الحفظ، وبيتطبع تيكيت ٨٠مم بـ QR للتحقق.\n٢) شريط أسعار مثبّت فوق الموديول: عيار ٢٤ و٢١ و١٨ والجنيه ذهب، بالتغيّر عن أمس.\n٣) «جرد المتجر»: فلاتر (الكل/ذهب/فضة/ألماس) وعدّاد تقدّم وزرار «تم الجرد».\n٤) «أرباح الذهب»: كارت الربح ومبيعات الذهب والمصنعية والخدمة ومخطط آخر ٧ أيام."],
+  [["صيدليه", "موديول الصيدليه", "دواء", "روشته", "دفعه دواء", "بديل الدواء", "نواقص الصيدليه"], "موديول الصيدلية:\n١) الاستلام: امسح باركود العلبة وسجّل رقم الدفعة والصلاحية (شهر/سنة) والكمية وسعر الشراء — سعر الجمهور بييجي من ملف الصنف ومش بيتكتب في الاستلام.\n٢) الأصناف: دفعات كل صنف مرتبة بالأقرب صلاحية (FEFO) والصرف بيتم من الأقرب، والمنتهية مستبعدة من المتاح.\n٣) النواقص: بديل بنفس المادة الفعالة لو متاح، و«ضيف» بيحطه في الطلبية المقترحة.\n٤) الصلاحيات: دفعات قربت تنتهي — مرتجع للمورد أو إتلاف بمحضر. وطلبات روشتات العملاء بتوصل من صفحة العميل بصورة الروشتة."],
+  [["بوابه العملاء", "صفحه العملاء", "رابط العميل", "زكاه", "حجز بعربون", "طلبات العملاء"], "صفحة العملاء (بوابة شركتك): كل شركة ليها صفحة برابط وكود خاص بتشاركه مع عملائك:\n١) العميل بيشوف الكتالوج والأسعار المعلنة وبيطلب عرض سعر أو خدمة، وبيتابع طلباته من «طلباتي» وردودك عليها.\n٢) محلات الذهب: العميل عنده حاسبة زكاة الذهب (النصاب ٨٥ جم و٢٫٥٪)، و«دهبي يساوي كام» بسعر النهاردة، وتنبيهات سعر، وحجز قطعة بعربون (بيتأكد عند المحل وبيتدفع عنده — مفيش دفع أونلاين).\n٣) بيانات المخزون الداخلية والمالية مش بتظهر لأي عميل أبدًا. إعدادات الصفحة وهويتها من شاشة «بوابة العملاء» عندك."],
+  [["ربط", "تكامل", "api", "مفتاح ربط", "اودو", "odoo", "ديراك", "dirac", "عرض حي", "لايف", "برنامجي الاساسي"], "الربط مع البرامج الأخرى (من مزايا باقة الأعمال):\n١) بتولّد مفتاح API بنفسك من إعدادات الربط وبتحطه في البرنامج التاني أو أداة الربط — المفتاح بيظهر مرة واحدة وقت إنشائه وبيتخزن عندنا كهاش بس، فانسخه وحافظ عليه.\n٢) ربط مباشر مع Odoo، وقوالب ملفات جاهزة لـ SAP وOracle وDirac للاستيراد والتصدير.\n٣) «العرض الحي»: التطبيق بيشوف بيانات برنامجك الأساسي حيًّا — سحب دوري + تحديث فوري لما البرنامج التاني يدفع تحديثًا بالويب هوك، من غير إدخال يدوي.\n⚠️ Dirac تحديدًا: المتاح له إعدادات اتصال وقالب Excel بس — مفيش عرض حي موثّق له لحد دلوقتي، فمتعتمدش عليه كربط حي."],
+  [["ضيف", "زائر", "احفظ شغلك", "تسجيل خفيف", "من غير ايميل", "كود الموبايل", "تسجيل بالموبايل"], "التسجيل الخفيف: بتشتغل ضيف على طول من غير أي بيانات، وشغلك بيتحفظ على جهازك وبتلاقيه لما ترجع على نفس الجهاز. التسجيل بيُطلب بس في ٤ لحظات: أول حفظ على السيرفر، أول طباعة، أول رجوع لشغلك، أو مشاركة. الشيت «احفظ شغلك» خطوتين بس:\n١) الاسم ورقم الموبايل (مفيش إيميل ولا كلمة سر ولا اسم شركة).\n٢) كود تأكيد ٤ أرقام بيوصلك — اكتبه وبكده شغلك اتحوّل لحسابك وترجعله من أي جهاز. ولو قفلت الشيت بتكمل ضيف عادي من غير أي رسالة لوم."],
+  [["خطه الجرد", "شيت المده", "مده الجرد المتوقعه", "تحليل الخطه", "جدول الجرد"], "خطة الجرد من شيت Excel (من تبويب «المخازن والأصناف» — كارت «🗓️ خطة الجرد من شيت Excel»):\n١) ارفع شيت «مدة الجرد المتوقعة» بأعمدة: اسم المخزن، عدد الأيام المتوقع، ملاحظات (ولو فيه ورقة بأعضاء لجنة الجرد: الاسم والدور والموبايل هنقرأها كمان).\n٢) التطبيق بيحلّل: بيطابق المخازن بمخازنك، وبيحسب إجمالي الأيام وكثافة العدّ (أصناف/يوم)، وبيقترح جدولًا بتواريخ بداية ونهاية لكل مخزن من تاريخ تختاره.\n٣) هتلاقي توصيات (مدد ناقصة، مخازن مش في الخطة، كثافة عالية…) وزرار «تطبيق التواريخ المقترحة» بيظبط تاريخ الجرد المخطط للمخازن المطابقة.\n٤) ولو الشيت فيه لجنة جرد، تقدر تنشئ حساباتهم كلهم مرة واحدة برقم سري موحّد مؤقت — وكل عضو بيتفرض عليه تغييره عند أول دخول."],
+  [["لجنه الجرد", "اعضاء اللجنه", "حسابات اللجنه", "رقم موحد", "كلمه سر موحده"], "حسابات لجنة الجرد من شيت الخطة: لو شيت «مدة الجرد المتوقعة» فيه ورقة بأعضاء اللجنة (الاسم والدور والموبايل)، كارت خطة الجرد في تبويب «المخازن والأصناف» بيعرضهم بأدوار مقترحة تقدر تعدّلها، وبتكتب رقمًا سريًا (PIN) موحّدًا مؤقتًا وبتدوس «إنشاء حسابات اللجنة» — الحسابات بتتفتح معتمدة فورًا. أمان: الرقم الموحّد مش بيتحفظ ولا بيظهر في أي سجل، وكل عضو بيتفرض عليه تغيير رقمه بنفسه عند أول دخول قبل ما يكمل. العضو بيسمع الرقم الموحّد منك مباشرة، وبعد تغييره محدش يعرفه غيره."],
+  [["نسخ احتياطي", "باك اب", "استعاده", "استرجاع"], "النسخ الاحتياطي: ١) التطبيق بياخد نسخة تلقائية على جهازك أول فتح كل يوم وبتظهر في تبويب «الشركة» للتنزيل أو الاستعادة. ٢) اعمل نسخة يدوية قبل أي عملية كبيرة (استيراد ضخم، حذف، إعادة تعيين). ٣) احفظ نسخة برّه الجهاز أسبوعيًا (Google Drive أو لابتوب) — نسخة الجهاز بس مش كفاية لو الجهاز ضاع."],
+  [["النت قطع", "اوفلاين", "من غير نت", "مزامنه", "failed to fetch", "مش بيتصل"], "العدّ بيشتغل أوفلاين بعد الدخول: كمّل عادي، وكل عدّ بيتحفظ على جهازك بشارة «محفوظ على الجهاز» وبيتزامن لوحده أول ما النت يرجع (وفيه «مزامنة الآن»). رسالة «Failed to fetch» معناها الطلب موصلش للسيرفر أصلًا: بدّل بين الواي فاي وبيانات الموبايل، أو غيّر DNS الواي فاي لـ 8.8.8.8، أو ريّح الراوتر. الدخول نفسه (كود الشركة والـ PIN) هو اللي محتاج نت. ومتعملش تحديث للصفحة وانت أوفلاين قبل ما تتأكد إن مفيش عدّات بانتظار المزامنة."],
+  [["نسيت الرقم", "نسيت ال pin", "اعاده تعيين الرقم", "الرقم السري اتقفل", "محاولات غلط"], "الرقم السري (PIN): ١) لو نسيته: من شاشة إدخال الـ PIN دوس «نسيت الـ PIN؟» هيوصلك رابط إعادة تعيين على واتسابك المسجّل، أو اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق». ٢) ٥ محاولات غلط ورا بعض = قفل مؤقت ١٥ دقيقة — استنى ومتحاولش ورا بعض. ٣) أول مرة تدخل باسمك ولسه معيّنتش رقم: الشاشة نفسها هتخليك تعيّن رقمك وتأكّده."],
+  [["اشعارات", "تنبيهات", "الجرس"], "الإشعارات من الجرس 🔔 فوق: كل إشعار بيوديك لمكانه بالظبط (طلب انضمام مستني موافقة، مخزن متأخر عن موعده، تذكير جرد قريب…). «تعليم الكل كمقروء» من نفس القايمة. وتذكير قبل الجرد بيظهر للعدّاد قبل يوم الجرد وفي صباحه بمخزنه ومنطقته وموعد البدء."],
+  [["انجليزي", "english", "اللغه", "لغه الواجهه"], "تبديل اللغة: زر اللغة 🌐 فوق بيبدّل الواجهة كلها بين العربي وEnglish (الاتجاه والترجمة كاملة)، واختيارك بيتحفظ على جهازك."],
   [["وصل", "اذن اضافه", "اثناء الجرد"], "بضاعة وصلت أثناء الجرد: من تبويب «المخازن والأصناف» ارفع شيت إذن الإضافة — صنف جديد بيبقى «اضافة جديدة»، وكود موجود لنفس الصنف بيزوّد دفتريه، وكود صنف تاني بيترفض."],
   [["تثبيت", "موبايل", "ابلكيشن", "تطبيق"], "تثبيت التطبيق: افتح الرابط على الموبايل ومن متصفح كروم اختر «تثبيت التطبيق / Add to Home Screen» — هيظهر بأيقونة Inventory ويشتغل بملء الشاشة."],
   [["حضور", "انصراف"], "الحضور: من تبويب «الفريق» سجّل حضورك بالموقع عند وصول المخزن وانصرافك عند المغادرة — السجل بيظهر للمشرف بالوقت والموقع."],
@@ -15101,13 +15365,29 @@ var SUPPORT_FAQ = [
 function normFaqS(s){
   return normAr(s).replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[؟?!.،,؛:]/g, " ").replace(/\s+/g, " ").trim();
 }
+/* مطابقة واعية بالسياق: كل موضوع بياخد نقاطًا بعدد وطول كلماته المطابقة، والموضوع اللي يخص
+   الشاشة الحالية للمستخدم بياخد دفعة — فالسؤال المختصر بيتفهم من مكان وقوفه */
+var SUP_TAB_TOPICS = { shop: ["محل", "بيع"], goldmodule: ["دهب", "ذهب"], warehouses: ["مخزن", "استيراد", "خطه الجرد"], count: ["عد", "وزن"], reports: ["محضر", "تقرير"], team: ["صلاحي", "لجنه الجرد"], company: ["باقه", "نسخ احتياطي"], distribute: ["توزيع"] };
 function faqAnswer(text){
   var t = normFaqS(text);
+  var tabWords = (typeof tab !== "undefined" && SUP_TAB_TOPICS[tab]) || [];
+  var best = null, bestScore = 0;
   for (var i = 0; i < SUPPORT_FAQ.length; i++){
-    var keys = SUPPORT_FAQ[i][0];
-    for (var j = 0; j < keys.length; j++) if (t.indexOf(normFaqS(keys[j])) >= 0) return SUPPORT_FAQ[i][1];
+    var keys = SUPPORT_FAQ[i][0], score = 0;
+    for (var j = 0; j < keys.length; j++){
+      var k = normFaqS(keys[j]);
+      if (k && t.indexOf(k) >= 0) score += k.length;
+    }
+    if (score > 0){
+      for (var w = 0; w < tabWords.length; w++){
+        var tw = normFaqS(tabWords[w]);
+        for (var j2 = 0; j2 < keys.length; j2++) if (normFaqS(keys[j2]).indexOf(tw) >= 0) { score += 40; break; }
+      }
+      if (score > bestScore) { bestScore = score; best = SUPPORT_FAQ[i][1]; }
+    }
   }
-  return "تمام، وصلتني رسالتك 👍 جرب تسألني عن: الدخول بالكود، إضافة مخزن، استيراد شيت ميزان المراجعة، التوزيع، العدّ بالوزن، أسباب الفروقات، محضر الجرد Excel، الصلاحيات، أو الباقات. ولو محتاج موظف دعم فني دوس «تحويل لموظف دعم فني» تحت.";
+  if (best) return best;
+  return "تمام، وصلتني رسالتك 👍 جرب تسألني عن: الباقات والفرق بينها، الدخول بالكود، إضافة مخزن، استيراد شيت ميزان المراجعة، خطة الجرد من شيت Excel، التوزيع، العدّ بالوزن، أسباب الفروقات، محضر الجرد Excel، الصلاحيات، وضع المحل، موديول الدهب أو الصيدلية، بوابة العملاء، أو الربط مع البرامج التانية. ولو محتاج موظف دعم فني دوس «تحويل لموظف دعم فني» تحت.";
 }
 var supOpen = false, supConv = null, supMsgs = [], supStatus = "ai", supScope = "";
 /* الدعم الفني جوه الوضع التجريبي محلي بالكامل: الرسايل بتتخزن على جهاز الزائر بس في مفتاح تخزين منفصل، ومفيش أي طلب بيروح لقاعدة البيانات الحقيقية إطلاقًا — فمحادثات زوار الديمو ما تختلطش بمحادثات العملاء الحقيقيين */
@@ -15168,7 +15448,15 @@ function paintSupMsgs(){
     var who = m.sender === "user" ? "" : m.sender === "agent" ? '<div class="small bold">👨‍💼 موظف الدعم الفني</div>' : '<div class="small bold">🤖 المساعد الذكي</div>';
     return '<div class="msg ' + cls + '">' + who + esc(m.text) + '</div>';
   }).join("");
-  if (supStatus === "escalated") h += '<div class="warnmsg" style="margin:0">⏳ المحادثة اتحولت لموظف دعم فني — الرد هيظهر هنا في نفس المحادثة.</div>';
+  /* تقييم الرضا: نجوم تحت آخر رد من المساعد/الموظف — التقييم بيتسجل في المحادثة نفسها وبيتشاف في صندوق الدعم */
+  var lastAiIdx = -1;
+  for (var ri = supMsgs.length - 1; ri >= 0; ri--){ var rm = supMsgs[ri]; if ((rm.sender === "ai" || rm.sender === "agent") && String(rm.text || "").indexOf("⭐ تقييم الرضا") !== 0) { lastAiIdx = ri; break; } }
+  if (lastAiIdx > 0 && supStatus !== "closed" && supMsgs.slice(0, lastAiIdx).some(function(x){ return x.sender === "user"; })){
+    var rateKey = String(supMsgs[lastAiIdx].id || supMsgs[lastAiIdx].created_at || lastAiIdx);
+    if (supRatedDone(rateKey)) h += '<div class="msg ai"><div class="small bold">🤖 المساعد الذكي</div>شكرًا لتقييمك 🙏</div>';
+    else h += '<div class="msg ai"><div class="small bold">⭐ تقييم الرضا</div>هل الرد ده ساعدك؟ قيّم المساعد:<div class="rowflex" style="margin-top:4px">' + [1, 2, 3, 4, 5].map(function(n){ return '<button type="button" class="ghost" style="font-size:19px;min-height:38px" onclick="supRate(' + n + ')" aria-label="تقييم ' + n + ' من ٥">⭐</button>'; }).join("") + '</div></div>';
+  }
+  if (supStatus === "escalated") h += '<div class="warnmsg" style="margin:0">⏳ جاري تحويل المحادثة وهيتم الرد عليك في اسرع وقت — الرد هيظهر هنا في نفس المحادثة.</div>';
   if (supStatus === "closed") h += '<div class="warnmsg" style="margin:0">المحادثة دي اتقفلت من الدعم — ابدأ محادثة جديدة لو محتاج حاجة تانية.</div>';
   box.innerHTML = h;
   box.scrollTop = box.scrollHeight;
@@ -15182,15 +15470,17 @@ function renderSupport(scope){
   loadSupConv();
   root.innerHTML = '<div id="sup-backdrop" style="display:none;position:fixed;inset:0;z-index:65" onclick="closeSupport()"></div>' +
     '<button type="button" class="support-fab" onclick="toggleSupport()">💬 الدعم الفني</button>' +
-    '<div class="support-panel" id="sup-panel" style="display:none"><div style="background:var(--accent);color:#fff;padding:12px 14px"><b>💬 الدعم الفني — Inventory</b><div class="small">مساعد ذكي بيجاوب فورًا، وتقدر تتحول لموظف دعم فني</div></div>' +
+    '<div class="support-panel" id="sup-panel" style="display:none"><div style="background:var(--accent);color:#fff;padding:12px 14px;display:flex;align-items:flex-start;gap:8px"><div style="flex:1;min-width:0"><b>💬 الدعم الفني — Inventory</b><div class="small">مساعد ذكي بيجاوب فورًا، وتقدر تتحول لموظف دعم فني</div></div><button type="button" id="sup-speak-btn" class="ghost" style="background:rgba(255,255,255,.16);color:#fff;min-height:38px" onclick="supSpeakToggle()" aria-label="تشغيل أو إيقاف الرد الصوتي" title="الرد الصوتي">🔇</button></div>' +
     (LOCAL_DEMO ? '<div style="background:var(--warn-soft);color:#92400e;font-weight:700;font-size:13px;padding:8px 12px;text-align:center">🧪 محادثة تجريبية — دي محادثة على جهازك بس، ورسايلك مش هتوصل للدعم الفني الحقيقي</div>' : '') +
     '<div class="msgs" id="sup-msgs"></div>' +
-    '<div style="padding:8px;border-top:1px solid var(--border)"><div class="rowflex" style="margin-bottom:8px">' +
-    ["إزاي أضيف مخزن؟", "إزاي أستورد شيت الميزان؟", "إزاي أوزع الأصناف؟", "إزاي أعدّ بالوزن؟", "إزاي أصدّر محضر الجرد؟"].map(function(q){ return '<button type="button" class="qchip" onclick="quickSupport(this)">' + q + '</button>'; }).join("") + '</div>' +
-    '<div class="rowflex"><input id="sup-input" class="inp" style="flex:1" placeholder="اكتب سؤالك أو مشكلتك…" maxlength="1000" onkeydown="if(event.key===\'Enter\')sendSupport()" /><button type="button" class="btn" onclick="sendSupport()">إرسال</button></div>' +
+    '<div style="padding:8px;border-top:1px solid var(--border)"><div class="rowflex" id="sup-chips" style="margin-bottom:8px"></div>' +
+    '<div class="rowflex"><input id="sup-input" class="inp" style="flex:1" placeholder="اكتب سؤالك أو مشكلتك…" maxlength="1000" onkeydown="if(event.key===\'Enter\')sendSupport()" /><button type="button" class="ghost" id="sup-mic" onclick="supVoiceToggle()" aria-label="اتحدّث — اضغط واتكلم" title="اتحدّث — اضغط واتكلم">🎤</button><button type="button" class="btn" onclick="sendSupport()">إرسال</button></div>' +
+    '<div id="sup-voice-hint" class="small" style="color:var(--danger);font-weight:700;margin-top:4px"></div>' +
     '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="escalateSupport()">👨‍💼 تحويل لموظف دعم فني</button><button type="button" class="ghost" onclick="newSupport()">محادثة جديدة</button></div>' +
     (SUPPORT_WHATSAPP_URL ? '<div style="margin-top:8px"><a href="' + SUPPORT_WHATSAPP_URL + '" target="_blank" rel="noreferrer" style="display:block;text-align:center;background:#128c4a;color:#fff;font-weight:800;border-radius:12px;padding:10px;text-decoration:none">💬 كلّمنا على واتساب</a></div>' : '') + '</div></div>';
   paintSupMsgs();
+  paintSupChips();
+  supSpeakBtnSync();
   translateDom(root);
   initSupFab();
   if (supConv) loadSupThread();
@@ -15200,7 +15490,7 @@ function toggleSupport(){
   supOpen = !supOpen;
   var p = $("sup-panel"); if (p) p.style.display = supOpen ? "flex" : "none";
   var b = $("sup-backdrop"); if (b) b.style.display = supOpen ? "block" : "none";
-  if (supOpen) { positionSupPanel(); loadSupThread(); }
+  if (supOpen) { positionSupPanel(); paintSupChips(); loadSupThread(); }
   homeFabSyncS();
 }
 /* الدوس برّه نافذة الشات بيقفلها ويرجّع للصفحة — والأيقونة بتفضل في مكانها */
@@ -15269,6 +15559,96 @@ function initSupFab(){
   fab.addEventListener("pointercancel", endDrag);
 }
 function quickSupport(btn){ var inp = $("sup-input"); if (inp) { inp.value = btn.textContent; sendSupport(); } }
+/* أسئلة مقترحة واعية بالشاشة: اللي واقف في شاشة بيشوف أسئلة شاشته الأول وبعدها أسئلة عامة والباقات */
+function supQuickFor(){
+  var byTab = {
+    count: ["إزاي أعدّ بالوزن؟", "إيه سبب الفرق المطلوب؟", "صنف مش لاقيه على السيستم؟"],
+    warehouses: ["إزاي أضيف مخزن؟", "إزاي أستورد شيت الميزان؟", "إزاي أرفع شيت خطة الجرد؟"],
+    shop: ["إزاي أعمل فاتورة بيع؟", "إزاي أبيع بمسح الباركود؟", "إزاي أقفّل اليوم؟"],
+    goldmodule: ["إزاي أبيع بمسح الباركود؟", "إزاي أجرد متجر الدهب؟", "إزاي أشوف أرباح الدهب؟"],
+    reports: ["إزاي أصدّر محضر الجرد؟", "إزاي أعمل نسخة احتياطية؟"],
+    team: ["إيه الأدوار والصلاحيات؟", "إزاي أنشئ حسابات لجنة الجرد؟", "نسيت الرقم السري؟"],
+    company: ["إيه الفرق بين الباقات؟", "إزاي أعمل نسخة احتياطية؟", "إزاي أربط برنامجي الأساسي؟"]
+  };
+  var qs = (typeof tab !== "undefined" && byTab[tab]) || ["إزاي أضيف مخزن؟", "إزاي أستورد شيت الميزان؟", "إزاي أعدّ بالوزن؟"];
+  return qs.concat(["إيه الفرق بين الباقات؟"]).slice(0, 5);
+}
+function paintSupChips(){
+  var box = $("sup-chips"); if (!box) return;
+  box.innerHTML = supQuickFor().map(function(q){ return '<button type="button" class="qchip" onclick="quickSupport(this)">' + esc(q) + '</button>'; }).join("");
+  translateDom(box);
+}
+/* ---------- تقييم الرضا ---------- */
+function supRatedKey(){ return "inv-sup-rated-" + supScope; }
+function supRatedList(){ try { return JSON.parse(localStorage.getItem(supRatedKey()) || "[]"); } catch(e){ return []; } }
+function supRatedDone(key){ return supRatedList().indexOf(String(key)) >= 0; }
+async function supRate(n, key){
+  if (!key) { for (var qi = supMsgs.length - 1; qi >= 0; qi--){ var qm = supMsgs[qi]; if ((qm.sender === "ai" || qm.sender === "agent") && String(qm.text || "").indexOf("⭐ تقييم الرضا") !== 0) { key = String(qm.id || qm.created_at || qi); break; } } }
+  var list = supRatedList(); list.push(String(key));
+  try { localStorage.setItem(supRatedKey(), JSON.stringify(list.slice(-60))); } catch(e){}
+  var labels = ["", "غير راضٍ 😞", "مقبول 😐", "كويس 🙂", "راضٍ 😊", "راضٍ جدًا 🤩"];
+  var note = "⭐ تقييم الرضا: المستخدم قيّم رد المساعد " + n + " من ٥ (" + (labels[n] || "") + ")";
+  if (LOCAL_DEMO) {
+    var dd = loadDemoSup(); dd.msgs.push({ sender: "ai", text: note, created_at: Date.now() }); saveDemoSup(dd);
+    supMsgs = dd.msgs; paintSupMsgs(); return;
+  }
+  try {
+    await ensureSupConv();
+    await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: note, created_at: Date.now() }], supHeaders());
+    await loadSupThread();
+  } catch(e){ paintSupMsgs(); }
+}
+/* ---------- الرد الصوتي (اختياري بمفتاح): نطق متصفح للردود الجديدة ---------- */
+var supSpeakOn = (function(){ try { return localStorage.getItem("inv-sup-speak") === "1"; } catch(e){ return false; } })();
+function supSpeakBtnSync(){ var b = $("sup-speak-btn"); if (b) b.textContent = supSpeakOn ? "🔊" : "🔇"; }
+function supSpeakToggle(){
+  supSpeakOn = !supSpeakOn;
+  try { localStorage.setItem("inv-sup-speak", supSpeakOn ? "1" : "0"); } catch(e){}
+  if (!supSpeakOn) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch(e){} }
+  supSpeakBtnSync();
+}
+function supSpeak(text){
+  if (!supSpeakOn || !text) return;
+  try {
+    if (!("speechSynthesis" in window)) return;
+    var clean = String(text).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{2190}-\u{21FF}✅⏳⭐]/gu, "").replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(clean);
+    u.lang = (typeof langIsEn === "function" && langIsEn()) ? "en-US" : "ar-EG";
+    window.speechSynthesis.speak(u);
+  } catch(e){}
+}
+/* ---------- الإدخال الصوتي (دوس واتكلم): تعرّف كلام المتصفح بالعربي، والنص النهائي بيتبعت على طول ---------- */
+var supRec = null, supListening = false;
+function supVoiceToggle(){
+  var hint = $("sup-voice-hint");
+  if (supListening) { try { supRec && supRec.stop(); } catch(e){} supListening = false; var mb = $("sup-mic"); if (mb) mb.textContent = "🎤"; return; }
+  var Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Ctor) { if (hint) hint.textContent = "المتصفح ده مش بيدعم الإدخال الصوتي — جرّب كروم على الموبايل"; return; }
+  if (hint) hint.textContent = "";
+  try {
+    var rec = new Ctor();
+    rec.lang = (typeof langIsEn === "function" && langIsEn()) ? "en-US" : "ar-EG";
+    rec.interimResults = true; rec.continuous = false;
+    rec.onresult = function(ev){
+      var finalTxt = "", interim = "";
+      for (var i = 0; i < ev.results.length; i++){
+        var r = ev.results[i]; if (!r || !r[0]) continue;
+        if (r.isFinal) finalTxt += r[0].transcript; else interim += r[0].transcript;
+      }
+      var inp = $("sup-input");
+      if (interim && inp) inp.value = interim;
+      if (finalTxt.trim()) { supListening = false; var mb2 = $("sup-mic"); if (mb2) mb2.textContent = "🎤"; if (inp) { inp.value = finalTxt.trim(); sendSupport(); } }
+    };
+    rec.onend = function(){ supListening = false; var mb3 = $("sup-mic"); if (mb3) mb3.textContent = "🎤"; };
+    rec.onerror = function(){ supListening = false; var mb4 = $("sup-mic"); if (mb4) mb4.textContent = "🎤"; var h2 = $("sup-voice-hint"); if (h2) h2.textContent = "متسمعتش كويس — جرّب تاني في مكان هادي"; };
+    supRec = rec; rec.start(); supListening = true;
+    var mb5 = $("sup-mic"); if (mb5) mb5.textContent = "🔴";
+    if (hint) hint.textContent = "🎤 جارٍ الاستماع… اتكلم دلوقتي";
+    setTimeout(function(){ var h3 = $("sup-voice-hint"); if (h3 && supListening) h3.textContent = ""; }, 4000);
+  } catch(e){ if (hint) hint.textContent = "المتصفح ده مش بيدعم الإدخال الصوتي — جرّب كروم على الموبايل"; }
+}
 var lastAppErrorS = "";
 window.addEventListener("error", function(ev){ try { if (ev && ev.message) lastAppErrorS = String(ev.message).slice(0, 200); } catch(e){} });
 async function supportAiReplyS(text){
@@ -15285,6 +15665,7 @@ async function supportAiReplyS(text){
         userName: me ? me.name : "",
         role: me ? rolesLabel(me) : "",
         screen: (typeof tab !== "undefined" && tab) ? tab : "",
+        plan: (function(){ try { if (!S || !S.company) return ""; var pi = planInfo(S.company); return pi.def.label + " (حدودها: " + pi.def.warehouses + " مخازن · " + pi.def.members + " أعضاء · " + (pi.def.items >= 999999999 ? "أصناف بلا حدود" : pi.def.items + " صنف") + ")"; } catch(e){ return ""; } })(),
         lastError: lastAppErrorS || ""
       } })
     });
@@ -15302,10 +15683,12 @@ async function sendSupport(){
     /* الوضع التجريبي: الرسالة والرد بيتخزنوا ويتعرضوا محليًا بس — صفر طلبات على قاعدة البيانات */
     var dd2 = loadDemoSup();
     dd2.msgs.push({ sender: "user", text: text, created_at: Date.now() });
-    dd2.msgs.push({ sender: "ai", text: faqAnswer(text), created_at: Date.now() });
+    var demoReply = faqAnswer(text);
+    dd2.msgs.push({ sender: "ai", text: demoReply, created_at: Date.now() });
     saveDemoSup(dd2);
     supMsgs = dd2.msgs; supStatus = dd2.status;
     paintSupMsgs();
+    supSpeak(demoReply);
     return;
   }
   try {
@@ -15324,12 +15707,14 @@ async function sendSupport(){
     if (me) supPatch.user_name = me.name;
     await sbUpdateH("support_conversations", { id: "eq." + supConv.id }, supPatch, supHeaders());
     await loadSupThread();
+    supSpeak(reply);
   } catch(e){ if (inp) inp.value = text; setMsg(errMsg(new Error("رسالة الدعم ماتبعتتش — اتأكد إن ملف SQL اتنفذ كامل (فيه جداول وصلاحيات الدعم) وإن الاتصال شغال"))); }
 }
 async function escalateSupport(){
   if (LOCAL_DEMO) {
     var dd3 = loadDemoSup();
     dd3.msgs.push({ sender: "user", text: "طلب تحويل المحادثة لموظف دعم فني", created_at: Date.now() });
+    dd3.msgs.push({ sender: "ai", text: "جاري تحويل المحادثة وهيتم الرد عليك في اسرع وقت", created_at: Date.now() });
     dd3.msgs.push({ sender: "ai", text: "🧪 في الوضع التجريبي مفيش تحويل لموظف دعم حقيقي — دي محادثة تجريبية على جهازك بس ومش هتوصل للدعم الفني. كمّل سؤالك هنا والمساعد الذكي هيجاوبك.", created_at: Date.now() });
     saveDemoSup(dd3);
     supMsgs = dd3.msgs; paintSupMsgs();
@@ -15342,9 +15727,10 @@ async function escalateSupport(){
     var lastQ = ""; for (var qi = supMsgs.length - 1; qi >= 0; qi--){ if (supMsgs[qi].sender === "user") { lastQ = supMsgs[qi].text; break; } }
     var sumTxt = "📋 ملخص المحادثة للموظف: الشركة: " + (S && S.company ? S.company.name : "زائر على غلاف الدخول") + " · المستخدم: " + (me ? me.name + " (" + rolesLabel(me) + ")" : "—") + " · الشاشة الحالية: " + tab + " · رسائل المحادثة: " + supMsgs.length + (lastQ ? " · آخر سؤال من المستخدم: «" + lastQ.slice(0, 220) + "»" : "");
     await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: sumTxt, created_at: Date.now() }], supHeaders());
-    await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: "تمام — اتحولت محادثتك لموظف دعم فني (صاحب التطبيق) ووصله ملخص المحادثة والمشكلة. اكتب أي تفاصيل إضافية هنا وهيرد عليك في نفس المحادثة.", created_at: Date.now() }], supHeaders());
+    await sbInsertH("support_messages", [{ conversation_id: supConv.id, sender: "ai", text: "جاري تحويل المحادثة وهيتم الرد عليك في اسرع وقت", created_at: Date.now() }], supHeaders());
     supStatus = "escalated";
     await loadSupThread();
+    supSpeak("جاري تحويل المحادثة وهيتم الرد عليك في اسرع وقت");
   } catch(e){ setMsg(errMsg(e)); }
 }
 function newSupport(){
@@ -15403,7 +15789,7 @@ function afterRender(){
   if (tab === "shop") shopAfterRenderS();
   if (tab === "products" || (tab === "shop" && shopViewS === "products")) prodRenderListS();
   if (tab === "count") afterCountRender();
-  if (tab === "warehouses"){ renderItemsOnly(); var imp = $("imp-file"); if (imp) imp.addEventListener("change", function(){ if (imp.files[0]) onImportFile(imp.files[0]); }); var arr = $("arr-file"); if (arr) arr.addEventListener("change", function(){ if (arr.files[0]) onArrivalsFile(arr.files[0]); }); }
+  if (tab === "warehouses"){ renderItemsOnly(); var imp = $("imp-file"); if (imp) imp.addEventListener("change", function(){ if (imp.files[0]) onImportFile(imp.files[0]); }); var arr = $("arr-file"); if (arr) arr.addEventListener("change", function(){ if (arr.files[0]) onArrivalsFile(arr.files[0]); }); var pf = $("plan-file"); if (pf) pf.addEventListener("change", function(){ if (pf.files[0]) onPlanFile(pf.files[0]); }); }
   if (tab === "distribute") renderDistList();
   if (tab === "reports"){ bindSigPads(); }
   if (tab === "home" && me) maybeMarkReminderSeen();
@@ -27527,6 +27913,26 @@ create policy "company scoped" on public.reset_requests for all to anon, authent
 grant select, insert, update, delete on public.reset_requests to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 `;
+var COMMITTEE_MIGRATION_SQL = `-- ============================================================================
+-- Inventory — حسابات لجنة الجرد برقم سري موحّد مؤقت (عمود must_change_pin) —
+-- شغّل الملف ده مرة واحدة في SQL Editor في Supabase قبل أو بعد رفع index.html
+-- الجديد. التطبيق بيكمل شغال من غيره: إنشاء حسابات اللجنة بيتم عادي، وفرض
+-- تغيير الرقم المؤقت عند أول دخول بيشتغل أول ما العمود ده يبقى موجود.
+-- ----------------------------------------------------------------------------
+-- بيضيف عمود public.members.must_change_pin (٠/١):
+--   • لما المشرف بينشئ حسابات لجنة الجرد من شيت خطة الجرد (كارت «خطة الجرد
+--     من شيت Excel» في تبويب المخازن) برقم سري موحّد مؤقت، كل حساب جديد
+--     بياخد must_change_pin = 1.
+--   • عند أول دخول ناجح بالرقم الموحّد، التطبيق بيفرض على العضو تعيين رقم
+--     سري خاص بيه (بدالة reset_member_pin) وبعدها بيصفّر العمود — فالرقم
+--     الموحّد مبيفضلش صالح، ومحدش بيعرف الرقم الجديد غير صاحبه.
+--   • الرقم السري نفسه مش بيتحفظ كنص إطلاقًا: بيتبعت لبصمة pinHash بس
+--     (نفس نظام كل أعضاء التطبيق)، ومش بيظهر في سجل التدقيق ولا أي سجل.
+-- آمن للتشغيل المتكرر (add column if not exists).
+-- ============================================================================
+
+alter table public.members add column if not exists must_change_pin integer not null default 0;
+`;
 var ITEM_EDIT_MIGRATION_SQL = `-- ============================================================================
 -- Inventory — طلبات تعديل بيانات الأصناف (طلب وموافقة مزدوجة: المحاسب ومديرة
 -- المخازن) — شغّل الملف ده مرة واحدة في SQL Editor قبل رفع index.html الجديد.
@@ -30942,6 +31348,7 @@ async function ownerDownloadZip(){
   files.push({ name: "supabase-migration-billing.sql", data: enc.encode(BILLING_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-v32.sql", data: enc.encode(V32_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-guest-reg.sql", data: enc.encode(GUEST_REG_MIGRATION_SQL) });
+  files.push({ name: "supabase-migration-committee.sql", data: enc.encode(COMMITTEE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-v36.sql", data: enc.encode(V36_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-member-delete.sql", data: enc.encode(OWNER_MEMBER_DELETE_MIGRATION_SQL) });
   files.push({ name: "supabase-migration-owner-company-delete.sql", data: enc.encode(OWNER_COMPANY_DELETE_MIGRATION_SQL) });
