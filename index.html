@@ -120,6 +120,10 @@ th{color:var(--dim);font-size:13px}
 .pushdiag{max-width:100%} .pushdiag b,.pushdiag span,.pushdiag li{overflow-wrap:anywhere;word-break:break-word} .bold{font-weight:700}
 .err{background:var(--danger-soft);color:var(--danger);border-radius:12px;padding:10px 14px;font-weight:600;margin:10px 0}
 .okmsg{background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:10px 14px;font-weight:600;margin:10px 0}
+/* بوب أب تأكيد الحفظ في مكانه (توست): بيظهر فوق أسفل الشاشة مكان ما المستخدم واقف وبيختفي لوحده — من غير ما الصفحة تطلع فوق ولا موضع التمرير يتغيّر */
+#saved-toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,18px);z-index:170;max-width:min(92vw,470px);background:var(--ok-soft);color:var(--ok);border:1.5px solid var(--ok);border-radius:14px;padding:12px 18px;font-size:14.5px;font-weight:700;line-height:1.6;text-align:center;box-shadow:0 14px 34px rgba(29,39,51,.25);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+#saved-toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion: reduce){ #saved-toast{transition:none} }
 .warnmsg{background:var(--warn-soft);color:#92400e;border-radius:12px;padding:10px 14px;font-weight:600;margin:10px 0}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
 .tabs button{border:1px solid var(--border);background:#fff;border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px}
@@ -4721,6 +4725,16 @@ function val(id){ var e = $(id); return e ? e.value : ""; }
 var enterSubmitBusy = false;
 function enterKeySubmit(e, fn){ if (!e || e.key !== "Enter") return; if (e.preventDefault) e.preventDefault(); if (enterSubmitBusy) return; enterSubmitBusy = true; setTimeout(function(){ enterSubmitBusy = false; }, 1500); try { fn(); } catch(err){} }
 function setMsg(html){ var m = $("flash"); if (m) { m.innerHTML = html || ""; if (html) window.scrollTo({ top: 0, behavior: "smooth" }); } }
+/* بوب أب تأكيد الحفظ في مكانه: توست بيظهر فوق أسفل الشاشة وبيختفي لوحده بعد ٣ ثوانٍ — بديل بانر أعلى الصفحة في تأكيدات الحفظ اللي المستخدم طلبها من مكانه، فمفيش طلوع لأعلى الصفحة وموضع التمرير بيفضل زي ما هو والمستخدم بيكمّل من نفس النقطة */
+var savedToastTimer = null;
+function showToastS(text){
+  var el = document.getElementById("saved-toast");
+  if (!el) { el = document.createElement("div"); el.id = "saved-toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.textContent = text;
+  el.classList.add("on");
+  if (savedToastTimer) clearTimeout(savedToastTimer);
+  savedToastTimer = setTimeout(function(){ el.classList.remove("on"); }, 3000);
+}
 function errMsg(e){ return '<div class="err">' + esc(e && e.message ? e.message : String(e)) + '</div>'; }
 function okMsg(t){ return '<div class="okmsg">' + esc(t) + '</div>'; }
 function download(name, content, type){ var b = new Blob([content], { type: type || "text/plain;charset=utf-8" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000); }
@@ -27340,7 +27354,7 @@ alter table public.members add column if not exists pin text not null default ''
 revoke select on public.members from anon, authenticated;
 grant select (id, company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, created_at) on public.members to anon, authenticated;
 revoke update on public.members from anon, authenticated;
-grant update (role, roles, status, warehouse_id, whatsapp) on public.members to anon, authenticated;
+grant update (name, title, role, roles, status, warehouse_id, whatsapp) on public.members to anon, authenticated;
 create or replace function public.pin_digest(p_pin text)
 returns text language sql immutable as $$
   select encode(sha256(convert_to('jrd-pin:' || coalesce(p_pin, ''), 'UTF8')), 'hex')
@@ -27534,7 +27548,7 @@ revoke select on public.members from anon, authenticated;
 grant select (id, company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, photo, created_at)
   on public.members to anon, authenticated;
 revoke update on public.members from anon, authenticated;
-grant update (role, roles, status, warehouse_id, whatsapp, photo)
+grant update (name, title, role, roles, status, warehouse_id, whatsapp, photo)
   on public.members to anon, authenticated;
 create or replace function public.register_member(p_name text, p_role text, p_roles text, p_whatsapp text, p_pin text, p_photo text)
 returns bigint language plpgsql security definer set search_path = public as $$
@@ -27554,7 +27568,7 @@ revoke select on public.members from anon, authenticated;
 grant select (id, company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, photo, perm_overrides, created_at)
   on public.members to anon, authenticated;
 revoke update on public.members from anon, authenticated;
-grant update (role, roles, status, warehouse_id, whatsapp, photo, perm_overrides)
+grant update (name, title, role, roles, status, warehouse_id, whatsapp, photo, perm_overrides)
   on public.members to anon, authenticated;
 drop policy if exists "owner members update" on public.members;
 create policy "owner members update" on public.members for update to anon, authenticated
@@ -31890,6 +31904,14 @@ drop trigger if exists members_guard on public.members;
 create trigger members_guard before update or delete on public.members
   for each row execute function public.enforce_members_guard();
 
+-- عمود diff_barcode على الأصناف وسجلات العدّ: دالة حارس الأصناف تحت بتشير لعمود
+-- الأصناف diff_barcode، ولو العمود مش موجود أي تحديث على الأصناف (حتى ترحيل اسم
+-- عضو لأصنافه المُسندة وقت تعديل بياناته) بيقع بخطأ
+-- record "new" has no field "diff_barcode" — إضافته هنا قبل تعريف الدالة بتخلي
+-- الترحيل ده مكتفيًا ذاتيًا على أي قاعدة مهما كان عمرها.
+alter table public.items add column if not exists diff_barcode text not null default '';
+alter table public.count_records add column if not exists diff_barcode text not null default '';
+
 -- ٨) تريجر الأصناف: أي تغيير في حقول العدّ/الفروقات بس هو اللي بيتحرس —
 --    محتاج جلسة مالك أو (لسه المحضر مفتوح + التجربة سارية + صلاحية عدّ فعلية)
 create or replace function public.enforce_items_counts_guard()
@@ -32776,16 +32798,21 @@ function ownerMembersHtml(){
       var wh = m.warehouse_id ? d.warehouses.find(function(w){ return Number(w.id) === Number(m.warehouse_id); }) : null;
       var dvAll = (d.divisions || []).filter(function(x){ return Number(x.company_id) === Number(c.id); });
       var mDvNames = memberDivisionIds(m).map(function(id2){ var dd = dvAll.find(function(x){ return Number(x.id) === Number(id2); }); return dd ? dd.name : ""; }).filter(Boolean);
+      /* كل عضو مطوي افتراضيًا (طلب صاحب التطبيق): صف مضغوط بالاسم والدور والحالة بس، والدوس على صورة العضو أو اسمه أو زرار «المزيد» بيفتح باقي بياناته وأزراره ومحرر أدواره وصلاحياته — بدل ما كل الأعضاء مفتوحين والصفحة طويلة */
       h += '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div class="rowflex">' +
-        '<span style="display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;flex-shrink:0">' + esc(String(m.name || "?").slice(0, 1)) + '</span>' +
-        '<span style="flex:1;min-width:180px"><b>' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? ' <span class="chip warn">مساعد مؤقت</span>' : '') + (m.title ? ' <span class="small mut">· ' + esc(m.title) + '</span>' : '') +
-        '<br /><span class="small mut">' + esc(ownerRolesLabel(c.id, m)) + ' · ' + (m.status === "approved" ? "معتمد" : "بانتظار الموافقة") + ' · انضم في ' + fmtD(m.created_at) + (wh ? ' · مخزنه: ' + esc(wh.name) : '') + (dvAll.length ? ' · قطاعاته: <b>' + (mDvNames.length ? esc(mDvNames.join("، ")) : "كل الشركة") + '</b>' : '') + (ovCount ? ' · <b style="color:var(--accent)">' + num(ovCount) + ' صلاحية فردية معدّلة</b>' : '') + (memberScreenList(m) ? ' · <b style="color:var(--accent)">شاشاته مقيّدة (' + num(memberScreenList(m).length) + ' شاشة)</b>' : '') + '</span></span>' +
+        '<span style="display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;flex-shrink:0;cursor:pointer" onclick="ownerToggleMember(\'' + key + '\')">'
+ + esc(String(m.name || "?").slice(0, 1)) + '</span>' +
+        '<span style="flex:1;min-width:180px;cursor:pointer" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" title="دوس لعرض بيانات العضو وتعديل أدواره وصلاحياته أو طيّها" onclick="ownerToggleMember(\'' + key + '\')"><b>'
+ + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? ' <span class="chip warn">مساعد مؤقت</span>' : '') + (m.title ? ' <span class="small mut">· ' + esc(m.title) + '</span>' : '') +
+        '<br /><span class="small mut">' + esc(ownerRolesLabel(c.id, m)) + ' · ' + (m.status === "approved" ? "معتمد" : "بانتظار الموافقة") + '</span></span>' +
+        '<button type="button" class="ghost" aria-expanded="' + (open ? "true" : "false") + '" onclick="ownerToggleMember(\'' + key + '\')">'
+ + (open ? "طيّ ▲" : "المزيد ▼") + '</button></div>';
+      if (open) {
+        h += '<div class="rowflex" style="margin-top:8px"><span class="small mut">انضم في ' + fmtD(m.created_at) + (wh ? ' · مخزنه: ' + esc(wh.name) : '') + (dvAll.length ? ' · قطاعاته: <b>' + (mDvNames.length ? esc(mDvNames.join("، ")) : "كل الشركة") + '</b>' : '') + (ovCount ? ' · <b style="color:var(--accent)">' + num(ovCount) + ' صلاحية فردية معدّلة</b>' : '') + (memberScreenList(m) ? ' · <b style="color:var(--accent)">شاشاته مقيّدة (' + num(memberScreenList(m).length) + ' شاشة)</b>' : '') + '</span><span class="spacer"></span>' +
         (m.status !== "approved" ? '<button type="button" class="btn" onclick="ownerSendQrToMember(' + c.id + ',' + m.id + ')">📤 ابعته باركود الشركة</button>' : '') +
         (m.status === "approved" && Number(c.active) === 1 ? '<button type="button" class="btn" title="دخول مباشر بحساب العضو ده على طول — من غير اختيار دور ولا PIN، بنفس شاشاته وصلاحياته، وبيتسجل في سجل تدقيق الشركة" onclick="ownerEnterAsMember(' + c.id + ',' + m.id + ')">🚪 ادخل بحسابه</button>' : '') +
-        '<button type="button" class="ghost" aria-expanded="' + (open ? "true" : "false") + '" onclick="ownerToggleMember(\'' + key + '\')">' + (open ? "طيّ التعديل" : "🔐 تعديل الأدوار والصلاحيات") + '</button>' +
         '<button type="button" class="ghost" onclick="ownerMemberScreensPrompt(' + c.id + ',' + m.id + ')">🖥️ الشاشات</button>' +
         '<button type="button" class="danger-btn" onclick="ownerDeleteMemberPrompt(' + c.id + ',' + m.id + ')">🗑️ حذف العضو</button></div>';
-      if (open) {
         var roles = memberRoles(m);
         var eff = ownerMemberEffPerms(c.id, m);
         h += '<div style="border-top:1px dashed var(--border);margin-top:10px;padding-top:10px"><p class="small" style="font-weight:700;margin:0 0 6px">🔑 أدوار العضو (واحد أو أكثر — صلاحياته مجموعها):</p><div class="rowflex">' +
@@ -33150,7 +33177,8 @@ async function ownerSetMemberPerm(cid, mid, key, mode){
     await obUpdateMember(mid, { perm_overrides: JSON.stringify(ov) });
     await obAudit(cid, "تعديل صلاحية فردية لعضو (صاحب التطبيق) 🔐", m.name + " — «" + PERM_LABEL_AR[key] + "» " + (mode === "role" ? "رجعت لصلاحية دوره" : mode === "on" ? "اتفعّلت فرديًا ✓" : "اتوقفت فرديًا ✕"));
     ownerOpenMemberKey = cid + ":" + mid;
-    await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت الصلاحية الفردية واتطبقت فورًا واتسجلت في سجل تدقيق الشركة"));
+    /* التأكيد بوب أب في المكان (طلب صاحب التطبيق): توست مكان ما هو واقف بدل بانر أعلى الصفحة اللي كان بيطلّعه فوق — موضع التمرير بيفضل زي ما هو وبيكمّل من نفس النقطة، والبانر العلوي بيتنضّف بصمت (setMsg الفاضي مبيعملش تمرير) */
+    await renderOwnerPanel(true); setMsg(""); showToastS("✅ اتحفظت الصلاحية الفردية واتطبقت فورًا واتسجلت في سجل تدقيق الشركة");
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- الداشبورد التحليلية: نفس حسابات نسخة Hatch من جداول قاعدة البيانات ---------- */
