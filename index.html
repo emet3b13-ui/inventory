@@ -34485,15 +34485,17 @@ if (installIsStandalone()) recordInstall();
    الشيت نفس بوتوم شيت التسجيل الخفيف (كلاسات greg): خطوتان — البيانات،
    وبعده كود ٤ أرقام، إعادة إرسال بعد ٣٠ ثانية، والغلطة التالتة بتقفل
    المحاولات ٦٠ ثانية. قفل الشيت بيلغي الدخول بهدوء ويرجع لشاشة الدخول.
-   ⚠️ إرسال الكود بالإيميل بجد محتاج ربط خدمة إرسال بريد: مفيش أي مسار
-   إيميل مربوط في التطبيق دلوقتي (لا دالة بريد على Supabase ولا خدمة
-   خارجية)، فطول ما رابط دالة الإرسال في CUSTPAGE_MAIL فاضي، مفيش أي
-   إيميل بيتبعت فعلًا والكود بيظهر جوه صندوق «وضع تجريبي» مكتوب بوضوح —
-   ممنوع التظاهر إن الإيميل اتبعت. أول ما دالة إرسال (زي Edge Function
-   باسم send-mail على نفس مشروع Supabase بتستقبل {to,name,code}) تتنشر
-   ويتحط رابطها في CUSTPAGE_MAIL.fnUrl، نفس الخطوات بتفضل والكود بيتبعت
-   إيميل فعلًا من custPageSendMailCode. */
-var CUSTPAGE_MAIL = { fnUrl: "" };
+   الإرسال الحقيقي مربوط (٢٠٢٦-١٢-١٣): دالة Supabase ‏Edge Function باسم
+   send-mail (في supabase/functions/send-mail) بتبعت الكود عبر Gmail SMTP
+   من inventory.app.eg@gmail.com، وكلمة سر التطبيق سرّ على Supabase
+   (GMAIL_APP_PASSWORD) بيتحطها صاحب التطبيق بنفسه ومش مكتوبة في أي كود.
+   رابط الدالة في CUSTPAGE_MAIL.fnUrl بيتبني من SB_URL تلقائيًا، فطول ما
+   إعدادات Supabase موجودة مفيش وضع تجريبي: الكود بيتبعت إيميل فعلًا أو
+   بيظهر خطأ صادق (الدالة لسه متنشرتش أو السرّ ناقص = not_configured،
+   أو كلمة السر مرفوضة، أو الشبكة) والمستخدم بيفضل في خطوة البيانات —
+   مفيش دخول من غير كود صحيح. صندوق «وضع تجريبي» بيظهر بس لو مفيش
+   إعدادات Supabase أصلًا (CUSTPAGE_MAIL.fnUrl فاضي). */
+var CUSTPAGE_MAIL = { fnUrl: (typeof SB_URL !== "undefined" && SB_URL) ? SB_URL + "/functions/v1/send-mail" : "" };
 var CPG_OPEN = false;
 var CPG_STEP = 1;
 var CPG_PENDING_CODE = "";
@@ -34563,10 +34565,13 @@ function custPageStep1Html(){
     '<p class="greg-why">لو الشركة بعتتلك الباركود الخاص بيها أو رابط صفحتها، امسحه أو افتحه وهتدخل على طول من غير تسجيل.</p>' +
     '</div></div>';
 }
-/* نقطة ربط إرسال الإيميل: طول ما رابط دالة الإرسال فاضي بنرجّع demo من
-   غير أي محاولة إرسال — والكود بيظهر على الشاشة في صندوق الصدق. ولو
-   الربط موجود والإرسال فشل بنرجّع failed والمستخدم بيتحذّر ويفضل في
-   خطوة البيانات — مفيش دخول من غير كود صحيح أبدًا */
+/* نقطة ربط إرسال الإيميل: رابط دالة send-mail بيتبني من SB_URL — لو
+   مفيش إعدادات Supabase أصلًا بنرجّع demo والكود بيظهر على الشاشة في
+   صندوق الصدق. غير كده الإرسال حقيقي عبر Gmail SMTP: أي فشل (الدالة
+   لسه متنشرتش أو سرّ Gmail مش متحط = not_configured من السيرفر، أو
+   كلمة السر مرفوضة = gmail_auth_failed، أو حدّ الإرسال، أو الشبكة)
+   بيرجّع علامة واضحة والمستخدم بيتحذّر ويفضل في خطوة البيانات —
+   مفيش دخول من غير كود صحيح أبدًا */
 async function custPageSendMailCode(){
   if (!CUSTPAGE_MAIL.fnUrl) return { sent: false, demo: true };
   try {
@@ -34575,8 +34580,21 @@ async function custPageSendMailCode(){
       headers: (typeof baseHeaders === "function") ? baseHeaders({ "Content-Type": "application/json" }) : { "Content-Type": "application/json" },
       body: JSON.stringify({ to: CPG_EMAIL, name: CPG_NAME, code: CPG_CODE, purpose: "custpage" })
     });
-    return { sent: !!(res && res.ok), demo: false };
+    if (res && res.ok) return { sent: true, demo: false };
+    var data = null;
+    try { data = await res.json(); } catch(e){}
+    if (res && res.status === 404) return { sent: false, demo: false, notConfigured: true };
+    if (data && data.error === "not_configured") return { sent: false, demo: false, notConfigured: true };
+    if (data && data.detail === "gmail_auth_failed") return { sent: false, demo: false, authFailed: true };
+    if (data && data.error === "rate_limited") return { sent: false, demo: false, rateLimited: true };
+    return { sent: false, demo: false };
   } catch(e){ return { sent: false, demo: false }; }
+}
+function custPageMailErr(r){
+  if (r && r.notConfigured) return "خدمة إرسال الإيميل لسه متربطتش على السيرفر — الكود مبيتبعتش في الحالة دي. الربط خطوة نشر واحدة من صاحب التطبيق (دالة send-mail + سرّ Gmail على Supabase)، جرّب بعد ما يتعمل";
+  if (r && r.authFailed) return "السيرفر رفض بيانات دخول Gmail — كلمة سر التطبيق على السيرفر محتاجة مراجعة من صاحب التطبيق، فالكود ماتبعتش";
+  if (r && r.rateLimited) return "اتبعت أكواد كتير للإيميل ده في وقت قصير — استنى شوية وجرّب تاني";
+  return "";
 }
 async function custPageSendCode(){
   var nameEl = document.getElementById("cpg-name"), phoneEl = document.getElementById("cpg-phone"), emailEl = document.getElementById("cpg-email");
@@ -34590,7 +34608,7 @@ async function custPageSendCode(){
   CPG_CODE = String(Math.floor(1000 + Math.random() * 9000));
   CPG_ATTEMPTS = 0;
   var r = await custPageSendMailCode();
-  if (!r.demo && !r.sent) { custPageErr("تعذّر إرسال الكود على الإيميل دلوقتي — اتأكد من النت وحاول تاني"); return; }
+  if (!r.demo && !r.sent) { custPageErr(custPageMailErr(r) || "تعذّر إرسال الكود على الإيميل دلوقتي — اتأكد من النت وحاول تاني"); return; }
   CPG_SENT = r.sent;
   CPG_RESEND_AT = Date.now() + 30000;
   gregSetJson("inv-custpage-otp", { phone: phone, email: email, code: CPG_CODE, at: Date.now() });
@@ -34663,7 +34681,7 @@ async function custPageResendCode(){
   CPG_CODE = String(Math.floor(1000 + Math.random() * 9000));
   CPG_ATTEMPTS = 0;
   var r = await custPageSendMailCode();
-  if (!r.demo && !r.sent) { custPageErr("تعذّر إرسال الكود على الإيميل دلوقتي — حاول تاني"); return; }
+  if (!r.demo && !r.sent) { custPageErr(custPageMailErr(r) || "تعذّر إرسال الكود على الإيميل دلوقتي — حاول تاني"); return; }
   CPG_SENT = r.sent;
   CPG_RESEND_AT = Date.now() + 30000;
   gregSetJson("inv-custpage-otp", { phone: CPG_PHONE, email: CPG_EMAIL, code: CPG_CODE, at: Date.now() });
