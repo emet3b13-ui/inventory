@@ -8502,11 +8502,34 @@ async function joinTeam(){
 }
 
 /* ---------- الإشعارات المشتقة من الحالة (زي النسخة الأصلية) ---------- */
+/* وجهة ضغطة إشعار جاي من السيرفر (جدول notices): بتتستنتج من نص الإشعار نفسه — مخزن مذكور بالاسم (طلب إعادة تعيين → قسم الطلبات في تبويب المخازن، اكتمال/تقرير → التقرير، غير كده تبويب المخازن)، صنف مذكور بالاسم → شاشة عدّه، مساعدة → تبويب العدّ (صندوق طلبات المساعدة هناك)، عضو مذكور بالاسم أو انضمام → تبويب الفريق، تعريف → طلبات التعريف، راكد/صلاحية → التقارير. من غير وجهة كانت الضغطة ميتة (act فاضي) رغم إن الزرار مكتوب عليه «اضغط للفتح» */
+function noticeActFor(text){
+  var t = String(text || "");
+  var wh = null;
+  (S.warehouses || []).forEach(function(w){ if (w.name && t.indexOf(w.name) >= 0 && (!wh || w.name.length > wh.name.length)) wh = w; });
+  if (wh) {
+    if (t.indexOf("إعادة تعيين") >= 0) return "whreq:" + wh.id;
+    if (t.indexOf("اكتمل") >= 0 || t.indexOf("انتهى") >= 0 || t.indexOf("التقرير النهائي") >= 0) return "report";
+    return "tab:warehouses";
+  }
+  var it = null;
+  (S.items || []).forEach(function(i){ if (i.name && t.indexOf(i.name) >= 0 && (!it || i.name.length > it.name.length)) it = i; });
+  if (it) return "item:" + it.id;
+  if (t.indexOf("مساعدة") >= 0) return "tab:count";
+  var mem = null;
+  (S.members || []).forEach(function(m){ if (m.name && t.indexOf(m.name) >= 0 && (!mem || m.name.length > mem.name.length)) mem = m; });
+  if (mem) return "tab:team";
+  if (t.indexOf("انضمام") >= 0) return "tab:team";
+  if (t.indexOf("تعريف") >= 0) return "tab:requests";
+  if (t.indexOf("راكد") >= 0 || t.indexOf("صلاحية") >= 0) return "tab:reports";
+  if (t.indexOf("التقرير") >= 0) return "report";
+  return "tab:home";
+}
 function deriveNotifications(){
   var out = [];
   if (!S) return out;
   var today = todayCairo();
-  if (me) S.notices.filter(function(n){ return n.target_name === me.name; }).slice(0, 15).forEach(function(n){ var cm = /كود الدخول: ([A-Z0-9][A-Z0-9-]*)/.exec(n.text || ""); out.push({ id: "n-" + n.id, icon: n.icon, text: n.text, tone: n.tone, act: "", at: n.created_at, code: cm ? cm[1] : "" }); });
+  if (me) S.notices.filter(function(n){ return n.target_name === me.name; }).slice(0, 15).forEach(function(n){ var cm = /كود الدخول: ([A-Z0-9][A-Z0-9-]*)/.exec(n.text || ""); out.push({ id: "n-" + n.id, icon: n.icon, text: n.text, tone: n.tone, act: noticeActFor(n.text), at: n.created_at, code: cm ? cm[1] : "" }); });
   if (hasPerm("approveMembers")) S.members.filter(function(m){ return m.status === "pending"; }).forEach(function(m){ out.push({ id: "pm-" + m.id, icon: "🙋", text: "طلب انضمام جديد: «" + m.name + "» (" + rolesLabel(m) + ") مستني الموافقة", tone: "info", act: "tab:team", at: m.created_at }); });
   var canSeeAll = hasPerm("viewDashboard");
   sectorWarehousesS().forEach(function(w){
@@ -8561,7 +8584,7 @@ function deriveNotifications(){
       if (zeros.length === 1 && avail.length >= 2) out.push({ id: "size1-" + zeros[0].id, icon: "👕", text: "مقاس واحد خلص من موديل بيتباع كويس: «" + zeros[0].name + "» لون " + (zeros[0].color || "—") + " مقاس " + zeros[0].size + " كميته صفر وباقي مقاساته متاحة — اطلبوه لوحده بسرعة", tone: "warn", act: "tab:reports", at: null });
     });
   }
-  if (tempC != null && tempC >= 40) out.push({ id: "heat-" + today, icon: "🥵", text: "حرارة القاهرة النهاردة " + num(tempC) + "° — خلوا بالكم من الفريق في المخازن وخلوا مية قريبة", tone: "warn", act: "", at: null });
+  if (tempC != null && tempC >= 40) out.push({ id: "heat-" + today, icon: "🥵", text: "حرارة القاهرة النهاردة " + num(tempC) + "° — خلوا بالكم من الفريق في المخازن وخلوا مية قريبة", tone: "warn", act: "tab:warehouses", at: null });
   return out.slice(0, 30);
 }
 /* نسخ كود الشركة من إشعار «كود الدخول»: الكود بيتنسخ لوحده جاهز للصق في خانة كود الشركة في شاشة الدخول */
@@ -8575,6 +8598,7 @@ function toggleBell(){ bellOpen = !bellOpen; render(); }
 /* جدول أفعال الإشعارات المسموحة: الفعل نص بصيغة «اسم:معامل» بس — مفيش تنفيذ كود من نص جاي من قاعدة البيانات أبدًا، وأي اسم مش في الجدول بيتم تجاهله بهدوء */
 var NOTIF_ACTIONS = {
   "tab": function(p){ if (p) goTab(p); },
+  "whreq": function(){ goTab("warehouses"); setTimeout(function(){ var el = document.getElementById("reset-requests-card"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150); },
   "report": function(){ goReport(); },
   "item": function(p){ var id = Number(p); if (id) openCountItem(id); },
   "approve": function(p){ var id = Number(p); if (id) approveMember(id); },
@@ -11065,7 +11089,7 @@ function homeHtml(){
   h += guideBanner;
   /* تنبيهات ذكية */
   var alerts = deriveNotifications().filter(function(n){ return n.tone === "danger" || n.tone === "warn"; }).slice(0, 6);
-  if (alerts.length) h += '<div class="card"><h3>🚨 تنبيهات ذكية</h3>' + alerts.map(function(a){ return '<button type="button" class="nitem" style="border-bottom:1px solid var(--border);width:100%;text-align:right;background:none;border-top:0;border-left:0;border-right:0;padding:8px 4px" onclick="notifClick(\'' + a.id + '\',\'' + jsq(a.act || "") + '\')">' + a.icon + ' ' + esc(a.text) + ' <span class="small" style="color:var(--accent);font-weight:700">اضغط للفتح ←</span></button>'; }).join("") + '</div>';
+  if (alerts.length) h += '<div class="card"><h3>🚨 تنبيهات ذكية</h3>' + alerts.map(function(a){ return '<button type="button" class="nitem" style="border-bottom:1px solid var(--border);width:100%;text-align:right;background:none;border-top:0;border-left:0;border-right:0;padding:8px 4px" onclick="notifClick(\'' + a.id + '\',\'' + jsq(a.act || "") + '\')">' + a.icon + ' ' + esc(a.text) + '' + (a.act ? ' <span class="small" style="color:var(--accent);font-weight:700">اضغط للفتح ←</span>' : '') + '</button>'; }).join("") + '</div>';
   /* تقدم المخازن */
   if (!curWh) h += '<div class="card"><h3>🏭 تقدم المخازن وترتيبها</h3>' + (sectorWarehousesS().length ? sectorWarehousesS().map(function(w){
     var s2 = whStats(w.id);
@@ -12923,7 +12947,7 @@ async function decideResetRequest(id, approve){
 function resetRequestsHtml(){
   var rows = S.resetRequests || [];
   if (!rows.length) return "";
-  var h = '<div class="card"><h3>↩️ طلبات إعادة تعيين أرصدة المخازن</h3><p class="small mut">الطلب المعلّق مينفّذش أي مسح — التنفيذ بيحصل لحظة الموافقة بس، والرفض بيسيب الأرصدة زي ما هي. الموافقة لمدير مخازن قطاع المخزن، ولو مفيش مدير قطاع فلمشرف الجرد.</p>';
+  var h = '<div class="card" id="reset-requests-card"><h3>↩️ طلبات إعادة تعيين أرصدة المخازن</h3><p class="small mut">الطلب المعلّق مينفّذش أي مسح — التنفيذ بيحصل لحظة الموافقة بس، والرفض بيسيب الأرصدة زي ما هي. الموافقة لمدير مخازن قطاع المخزن، ولو مفيش مدير قطاع فلمشرف الجرد.</p>';
   h += rows.map(function(r){
     var w = whById(r.warehouse_id);
     var approvers = resetApproversS(w);
