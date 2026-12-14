@@ -5690,6 +5690,9 @@ var myCountsListOpenS = false;
 function toggleMyCountsListS(){ myCountsListOpenS = !myCountsListOpenS; render(); }
 var uncountedWhOpenS = false;
 function toggleUncountedWhS(){ uncountedWhOpenS = !uncountedWhOpenS; render(); }
+/* طيّ مجموعات «اللي لسه متعدّش» في شاشة يوم الجرد: كل مجموعة (مخزن + منطقة) بتبدأ مطوية بشريط شيك فيه اسم المخزن والمنطقة وعدد الأصناف ومعاينة صغيرة، والدوس بيفتح الأصناف كشرائح مرتبة — الحالة في الجلسة بس بمفتاح ترتيبي ثابت طول العرض */
+var cdUncOpenS = {};
+function toggleCdUncS(k){ cdUncOpenS[k] = !cdUncOpenS[k]; render(); }
 var popsExpanded = false;
 var readNotifs = {};
 var justReg = "";        /* كود شركة اتسجلت دلوقتي — عشان شاشة نجاح التسجيل بكودها وزر نسخه */
@@ -10015,6 +10018,12 @@ async function remindUncountedS(name){
 function countDayHtml(){
   var items = scopedItems();
   var h = '<div class="card"><h3 style="margin-top:0">🗓️ يوم الجرد — متابعة حية</h3><p class="small mut" style="margin:0">الشاشة دي بتتحدث تلقائيًا مع كل تحديث للبيانات — تقدم المخازن، العدّادين النشطين والواقفين، والتعارضات اللي مستنية حسم، واللي لسه متعدّش.</p></div>';
+  /* رفع خطة الجرد من نفس شاشة يوم الجرد: زرار واضح بعرض الكارت بيفتح منتقي شيت الخطة، والمعاينة والتطبيق وإنشاء حسابات أعضاء المخازن والعضو الفني بيشتغلوا من هنا بنفس دوال قسم الخطة في «المخازن والأصناف» — حاوي المعاينة وتاريخ البداية بنفس المعرفات (plan-preview/plan-start) عشان onPlanFile وpaintPlanPreview يشتغلوا هنا زي هناك بالظبط */
+  h += '<div class="card" style="border:2px solid var(--accent);box-shadow:0 6px 22px rgba(194,65,12,.13)"><h3 style="margin-top:0">🗓️ خطة الجرد من شيت Excel</h3><p class="small mut" style="margin:0 0 10px">ارفع شيت «مدة الجرد المتوقعة» من هنا على طول — الشيت بيضيف تواريخ جرد المخازن، وبيعرض معاينة فيها «اعضاء المخازن» (أمين مخزن) و«العضو الفنى» عشان تطبّق التواريخ وتنشئ حساباتهم من نفس الشاشة، من غير ما تسيب شاشة يوم الجرد.</p>' +
+    '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:1.05rem;padding:12px 16px" onclick="document.getElementById(\'plan-file-cd\').click()">📤 ارفع شيت خطة الجرد</button>' +
+    '<input type="file" id="plan-file-cd" class="hidden" style="display:none" accept=".xlsx,.xls,.csv" aria-label="اختار شيت خطة الجرد (Excel أو CSV)" />' +
+    '<div class="rowflex" style="margin-top:10px"><label class="small" for="plan-start">بداية الجدول من</label><input type="date" id="plan-start" class="inp" style="max-width:180px" value="' + (planStartS || todayCairo()) + '" onchange="if(planDataS)paintPlanPreview()" /></div>' +
+    '<div id="plan-preview"></div>' + planLiveHtmlS() + '</div>';
   /* تقدم المخازن */
   h += '<div class="card"><h3 style="margin-top:0">🏭 تقدم المخازن</h3>' + (sectorWarehousesS().length ? sectorWarehousesS().map(function(w){
     var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
@@ -10042,6 +10051,7 @@ function countDayHtml(){
   else {
     var byCounter = {};
     uncounted.forEach(function(i){ var k = i.assigned_to || ""; if (!byCounter[k]) byCounter[k] = []; byCounter[k].push(i); });
+    var cdGrp = 0;
     Object.keys(byCounter).sort().forEach(function(name){
       var list = byCounter[name];
       var member = S.members.find(function(m){ return m.name === name; });
@@ -10050,7 +10060,20 @@ function countDayHtml(){
       h += '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px"><div class="rowflex"><b>' + esc(name || "غير مُسند لعدّاد") + '</b><span class="chip warn">' + num(list.length) + ' صنف</span><span class="spacer"></span>' + (name ? '<button type="button" class="ghost" onclick="remindUncountedS(\'' + esc(name).replace(/'/g, "\\'") + '\')">🔔 تذكير داخل التطبيق</button>' : '') + (wa ? '<a class="btn" href="' + esc(wa) + '" target="_blank" rel="noreferrer">📲 تذكير واتساب</a>' : '') + '</div>';
       var byWh = {};
       list.forEach(function(i){ var wk = (whById(i.warehouse_id) || {}).name || "—"; var zk = i.zone || "من غير منطقة"; var k2 = wk + "||" + zk; if (!byWh[k2]) byWh[k2] = []; byWh[k2].push(i); });
-      Object.keys(byWh).sort().forEach(function(k2){ var parts = k2.split("||"); h += '<div class="small" style="margin-top:6px"><b>' + esc(parts[0]) + ' · ' + esc(parts[1]) + ':</b> ' + byWh[k2].map(function(i){ return esc(i.name); }).join("، ") + '</div>'; });
+      Object.keys(byWh).sort().forEach(function(k2){
+        var parts = k2.split("||");
+        var grp = byWh[k2];
+        var gk = "cd" + (cdGrp++);
+        var open = !!cdUncOpenS[gk];
+        var preview = grp.slice(0, 3).map(function(i){ return esc(i.name); }).join("، ") + (grp.length > 3 ? "، …" : "");
+        h += '<div style="border:1px solid var(--border);border-radius:14px;margin-top:8px;overflow:hidden;background:var(--surface)">' +
+          '<button type="button" style="width:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--accent-soft);border:0;padding:10px 12px;cursor:pointer;text-align:right;font:inherit" aria-expanded="' + (open ? "true" : "false") + '" aria-label="أصناف ' + esc(parts[0]) + ' — ' + esc(parts[1]) + '" onclick="toggleCdUncS(\'' + gk + '\')">' +
+          '<b>🏭 ' + esc(parts[0]) + '</b><span class="chip grey">' + esc(parts[1]) + '</span><span class="chip danger">' + num(grp.length) + ' صنف لسه متعدّش</span><span class="spacer"></span><span class="small" style="font-weight:700;color:var(--accent)">' + (open ? "🔼 طيّ الأصناف" : "🔽 عرض الأصناف") + '</span></button>' +
+          (open
+            ? '<div style="padding:10px 12px 4px">' + grp.map(function(i){ return '<span style="display:inline-block;border:1px solid var(--border);background:var(--bg);border-radius:999px;padding:3px 10px;margin:0 0 6px 6px;font-size:13px">' + esc(i.name) + (i.sku ? ' <span class="mut" dir="ltr">' + esc(i.sku) + '</span>' : "") + '</span>'; }).join("") + '</div>'
+            : '<p class="small mut" style="margin:0;padding:8px 12px">القايمة مطوية عشان الشاشة متطولش — أول أصناف: ' + preview + ' — دوس «🔽 عرض الأصناف» فوق عشان تشوف الـ' + num(grp.length) + ' صنف كلهم.</p>') +
+          '</div>';
+      });
       h += '</div>';
     });
   }
@@ -17221,6 +17244,7 @@ function afterRender(){
   if (tab === "products" || (tab === "shop" && shopViewS === "products")) prodRenderListS();
   if (tab === "count") afterCountRender();
   if (tab === "warehouses"){ renderItemsOnly(); var imp = $("imp-file"); if (imp) imp.addEventListener("change", function(){ if (imp.files[0]) onImportFile(imp.files[0]); }); var arr = $("arr-file"); if (arr) arr.addEventListener("change", function(){ if (arr.files[0]) onArrivalsFile(arr.files[0]); }); var pf = $("plan-file"); if (pf) pf.addEventListener("change", function(){ if (pf.files[0]) onPlanFile(pf.files[0]); }); }
+  if (tab === "countday"){ var pfc = $("plan-file-cd"); if (pfc) pfc.addEventListener("change", function(){ if (pfc.files[0]) onPlanFile(pfc.files[0]); }); }
   if (tab === "distribute") renderDistList();
   if (tab === "reports"){ bindSigPads(); }
   if (tab === "home" && me) maybeMarkReminderSeen();
