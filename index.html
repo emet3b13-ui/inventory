@@ -5985,14 +5985,20 @@ function sectorBarHtmlS(){
   if (nm === null) return "";
   return '<div class="sector-bar"><span>' + (nm ? '🏢 ' + divisionWord() + ': <b>' + esc(nm) + '</b>' : '🌐 كل ' + divisionWordPl() + ' — إجمالي الشركة') + '</span></div>';
 }
+/* نطاق أمين المخزن المقيّد بيتحسب من مصدرين: مخزنه المُسند إليه (warehouse_id) + أي مخزن فيه أصناف
+   مُسندة إليه بالاسم — توزيع الأصناف بالاسم هو نظام إسناد الشغل نفسه، فلو اتسندت له أصناف في مخزن تاني
+   (أحمد سعيد: ١٦٢ صنفًا في «مستلزمات تركيب» بينما مخزنه المُسند «كبائن» خلص واتقفل «done») لازم المخزن
+   ده يظهر له ويقدر يعدّ أصنافه — بقيد المخزن الواحد بس بيختفي المخزن من كل قوائمه، و«اللي لسه متعدّش»
+   بيقرأ صفر، و«ابدأ العدّ» مبيظهرش له أصلًا رغم إن الشغل مُسند إليه فعلًا */
+function skHasAssignedInWhS(whId){ if (!S || !me || !S.items) return false; return S.items.some(function(i){ return i.warehouse_id === whId && i.assigned_to === me.name; }); }
 function sectorWarehousesS(){
   if (!S || !S.warehouses) return [];
   var pool = S.warehouses.filter(function(w){ return whInScope(w); });
   if (divisionFilter) pool = pool.filter(function(w){ return Number(w.division_id) === Number(divisionFilter); });
-  /* أمين المخزن المُسند لمخزن بعينه: قوائم مخازنه = مخزنه بس (نفس قيد scopedItems على الأصناف) —
-     من غير القيد ده شريط العدّ وبوب أب الدخول كانوا بيوجّهوه لأول مخزن «نشط» في القطاع حتى لو مش مخزنه،
-     فتتظبط شاشة العدّ على مخزن تاني وتفضى قائمة أصنافه خالص (انحدار جولة القطاعات) */
-  if (me && isStorekeeperScoped(me) && me.warehouse_id) pool = pool.filter(function(w){ return w.id === me.warehouse_id; });
+  /* أمين المخزن المُسند لمخزن بعينه: قوائم مخازنه = مخزنه + أي مخزن فيه أصناف مُسندة إليه بالاسم
+     (نفس قيد scopedItems على الأصناف) — من غير القيد ده شريط العدّ وبوب أب الدخول كانوا بيوجّهوه
+     لأول مخزن «نشط» في القطاع حتى لو مش مخزنه، فتتظبط شاشة العدّ على مخزن تاني وتفضى قائمة أصنافه خالص (انحدار جولة القطاعات) */
+  if (me && isStorekeeperScoped(me) && me.warehouse_id) pool = pool.filter(function(w){ return w.id === me.warehouse_id || skHasAssignedInWhS(w.id); });
   return pool;
 }
 function drawerSectorHtmlS(){
@@ -6008,7 +6014,7 @@ function drawerSectorHtmlS(){
 function scopedItems(){
   if (!S) return [];
   var items = S.items;
-  if (me && isStorekeeperScoped(me) && me.warehouse_id) items = items.filter(function(i){ return i.warehouse_id === me.warehouse_id; });
+  if (me && isStorekeeperScoped(me) && me.warehouse_id) items = items.filter(function(i){ return i.warehouse_id === me.warehouse_id || i.assigned_to === me.name; });
   var sc = myDivisionScope();
   if (sc) { var okWh = {}; S.warehouses.forEach(function(w){ if (whInScope(w)) okWh[w.id] = 1; }); items = items.filter(function(i){ return okWh[i.warehouse_id]; }); }
   var df = divFilterWhIds();
@@ -6018,7 +6024,7 @@ function scopedItems(){
 function canCountItem(it){
   if (!hasPerm("count")) return false;
   if (!me) return true;
-  if (isStorekeeperScoped(me) && me.warehouse_id && it.warehouse_id !== me.warehouse_id) return false;
+  if (isStorekeeperScoped(me) && me.warehouse_id && it.warehouse_id !== me.warehouse_id && it.assigned_to !== me.name) return false;
   var wh = whById(it.warehouse_id);
   if (wh && wh.work_mode === "together") return true;
   /* استثناء العدّ المزدوج (V30): صنف غالي عليه عدّة أولى من عدّاد تاني ومستنية تأكيد — أي عدّاد تاني يقدر يسجّل عدّته المؤكِّدة حتى لو الصنف مش مُسند له */
@@ -6576,7 +6582,7 @@ function applyPendingWh(){
     setTimeout(function(){ setMsg(errMsg(new Error("المخزن اللي في الباركود اللي مسحته مش موجود في الشركة دي — ممكن يكون اتمسح أو الباركود قديم. فتحنا لك الصفحة الرئيسية عادي."))); }, 80);
     return;
   }
-  if (isStorekeeperScoped(me) && me.warehouse_id && wh.id !== me.warehouse_id){
+  if (isStorekeeperScoped(me) && me.warehouse_id && wh.id !== me.warehouse_id && !skHasAssignedInWhS(wh.id)){
     tab = "home"; render();
     setTimeout(function(){ setMsg(errMsg(new Error("المخزن اللي في الباركود اللي مسحته مش من المخازن المسندة ليك — فتحنا لك الصفحة الرئيسية عادي. لو شايف إن ده غلط، كلّم مشرف الجرد."))); }, 80);
     return;
@@ -14933,7 +14939,7 @@ function handleScanResult(raw){
     if (cM && cM[1]) { try { scannedCo = decodeURIComponent(cM[1]).toUpperCase(); } catch(e){ scannedCo = cM[1].toUpperCase(); } }
     if (scannedCo && S && scannedCo !== String(S.company.code || "").toUpperCase()){ setMsg(errMsg(new Error("باركود المخزن ده تابع لشركة تانية — امسحه بكاميرا الموبايل من برّه التطبيق عشان يفتح شركته"))); return; }
     var whU = whById(Number(whUrlM[1]));
-    if (whU && !(isStorekeeperScoped(me) && me.warehouse_id && whU.id !== me.warehouse_id)){
+    if (whU && !(isStorekeeperScoped(me) && me.warehouse_id && whU.id !== me.warehouse_id && !skHasAssignedInWhS(whU.id))){
       countFilter.wh = String(whU.id); countFilter.zone = ""; countFilter.q = ""; selItemId = null; tab = "count"; render();
       setMsg(okMsg("📍 تم فتح أصناف مخزن «" + whU.name + "» من باركود المخزن"));
     } else setMsg(errMsg(new Error("باركود المخزن ده لا يطابق مخزنًا متاحًا لك في الشركة دي")));
@@ -14943,7 +14949,7 @@ function handleScanResult(raw){
     var parts = code.split("|");
     var wh = whById(Number(parts[1]));
     var zonePart = parts[2] || "-";
-    if (wh && !(isStorekeeperScoped(me) && me.warehouse_id && wh.id !== me.warehouse_id)){
+    if (wh && !(isStorekeeperScoped(me) && me.warehouse_id && wh.id !== me.warehouse_id && !skHasAssignedInWhS(wh.id))){
       countFilter.wh = String(wh.id); countFilter.zone = zonePart === "-" ? "" : zonePart; countFilter.q = ""; selItemId = null; tab = "count"; render();
       setMsg(okMsg("📍 تم فتح أصناف " + wh.name + (zonePart === "-" ? " — بدون منطقة" : " — منطقة " + zonePart) + " للعدّ مباشرة"));
     } else setMsg(errMsg(new Error("كود المكان «" + code + "» لا يطابق مخزنًا متاحًا لك")));
