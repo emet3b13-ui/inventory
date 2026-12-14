@@ -5636,6 +5636,11 @@ var countSuggestItems = [];
 var distFilter = { wh: "", q: "", status: "all" };
 var bellOpen = false;
 var mobileMenuOpen = false;
+/* طيّ قائمتي العدّات الأخيرة: بيبدأوا مطويين (أول ٥ بس) و«المزيد» بيفتح الكل — الحالة في الجلسة بس */
+var latestCountsOpenS = false;
+var myCountsOpenS = false;
+function toggleLatestCountsS(){ latestCountsOpenS = !latestCountsOpenS; render(); }
+function toggleMyCountsS(){ myCountsOpenS = !myCountsOpenS; render(); }
 var popsExpanded = false;
 var readNotifs = {};
 var justReg = "";        /* كود شركة اتسجلت دلوقتي — عشان شاشة نجاح التسجيل بكودها وزر نسخه */
@@ -10931,12 +10936,13 @@ function homeHtml(){
     var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول ' + esc(w.planned_date || "") + '</span>';
     return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' / ' + num(denom2) + ' (' + num(dpct2) + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + dpct2 + '%"></i></div></div>';
   }).join("") : '<p class="mut">لسه مفيش مخازن — ضيف أول مخزن من تبويب «المخازن والأصناف».</p>') + '</div>';
-  /* آخر العدّات */
-  var latest = countedItems.slice().sort(function(a, b){ return Number(b.counted_at || 0) - Number(a.counted_at || 0); }).slice(0, 10);
+  /* آخر العدّات — مطوية: أول ٥ بس، و«المزيد» بيفتح كل العدّات */
+  var latestAll = countedItems.slice().sort(function(a, b){ return Number(b.counted_at || 0) - Number(a.counted_at || 0); });
+  var latest = latestCountsOpenS ? latestAll : latestAll.slice(0, 5);
   if (latest.length) h += '<div class="card"><h3>🕐 آخر العدّات</h3><div class="tblwrap"><table><thead><tr><th>الصنف</th><th>المخزن</th><th>دفتري</th><th>معدود</th><th>الفرق</th><th>مين عدّه</th><th>إمتى</th></tr></thead><tbody>' + latest.map(function(i){
     var d = Number(i.counted_qty) - Number(i.book_qty);
     return '<tr><td><b>' + esc(i.name) + '</b>' + (i.diff_photo_key ? ' <a href="' + esc(pubUrl("photos", i.diff_photo_key)) + '" target="_blank" rel="noreferrer">📷</a>' : "") + '</td><td>' + esc((whById(i.warehouse_id) || {}).name || "") + '</td><td>' + num(i.book_qty) + '</td><td>' + num(i.counted_qty) + '</td><td>' + (d === 0 ? '<span class="chip ok">مطابق</span>' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span>' : '<span class="chip danger">عجز ' + num(-d) + '</span>') + '</td><td>' + avatarHtmlByName(i.counted_by, 24) + ' ' + esc(i.counted_by) + '</td><td class="small mut">' + fmtDT(i.counted_at) + '</td></tr>';
-  }).join("") + '</tbody></table></div></div>';
+  }).join("") + '</tbody></table></div>' + (latestAll.length > 5 ? '<div style="margin-top:10px"><button type="button" class="ghost" aria-expanded="' + (latestCountsOpenS ? "true" : "false") + '" onclick="toggleLatestCountsS()">' + (latestCountsOpenS ? "طيّ ▲" : "المزيد ▼ — عرض كل العدّات (" + num(latestAll.length) + ")") + '</button></div>' : "") + '</div>';
   /* مشكلات الطوارئ */
   h += '<div class="card" id="issues-panel"><h3>🚨 مشكلات الطوارئ أثناء الجرد</h3>';
   if (hasPerm("issues")) h += '<div class="rowflex"><input id="iss-title" class="inp" style="flex:2;min-width:180px" placeholder="عنوان المشكلة (نقص مفاجئ، تلف، صنف مش لاقيينه…)" maxlength="120" /><select id="iss-wh" class="inp" style="flex:1;min-width:140px">' + S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select><button type="button" class="btn" onclick="addIssue()">تسجيل مشكلة</button></div>';
@@ -12979,7 +12985,7 @@ function myCountsHtml(){
   var mine = (S.countRecords || []).filter(function(r){ return r.counted_by === me.name && r.status !== "rejected"; }).slice().sort(function(a, b){ return Number(b.created_at) - Number(a.created_at) || b.id - a.id; });
   var h = '<div class="card"><h3>🧮 عدّاتي الأخيرة' + (mine.length ? ' (' + num(mine.length) + ')' : '') + '</h3><p class="small mut">دي عدّاتك أنت بس — تقدر تعدّل عدد أي واحدة أو تمسح تسجيلها، والتعديل أو المسح بيحدّث إجماليات الصنف وفروقاته على طول.</p>';
   if (!mine.length) return h + '<p class="mut small">لسه معملتش أي عدّ باسمك — أول عدّة تسجلها هتظهر هنا على طول.</p></div>';
-  h += mine.slice(0, 30).map(function(r){
+  h += (myCountsOpenS ? mine : mine.slice(0, 5)).map(function(r){
     var it = itemById(r.item_id); if (!it) return "";
     var d = Number(r.counted_qty) - Number(it.book_qty);
     var wh = whById(it.warehouse_id);
@@ -12988,7 +12994,7 @@ function myCountsHtml(){
       '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + r.id + ')">✏️ تعديل العدد</button>' +
       '<button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + r.id + ')">🗑 مسح</button></div>';
   }).join("");
-  if (mine.length > 30) h += '<p class="small mut">بيظهر آخر ٣٠ عدّة بس هنا — باقي عدّاتك موجودة في سجل العدّ والتقارير.</p>';
+  if (mine.length > 5) h += '<div style="margin-top:8px"><button type="button" class="ghost" aria-expanded="' + (myCountsOpenS ? "true" : "false") + '" onclick="toggleMyCountsS()">' + (myCountsOpenS ? "طيّ ▲" : "المزيد ▼ — عرض كل عدّاتي (" + num(mine.length) + ")") + '</button></div>';
   return h + '</div>';
 }
 function editMyRecordPrompt(recId){
@@ -13046,6 +13052,8 @@ function countHtml(){
   var abc = abcClasses();
   var h = "";
   if (simpleModeS()) h += '<div class="simple-count">';
+  /* إيقاف الجرد للصلاة — راجع ظاهرًا في أول شاشة العدّ زي ما كان: زرار عريض على طول الشاشة فوق كل حاجة (زرار كارت المستخدم اللي كان بيحمله مخفي على الموبايل)، وبنفس شرط الصلاحية ونفس مودال pausePrompt */
+  if (hasPerm("pause") && !S.paused) h += '<div class="card" style="padding:10px 14px;border:1.5px dashed var(--warn);background:var(--warn-soft)"><button type="button" class="ghost" style="width:100%;font-weight:800;font-size:15px;color:var(--warn)" onclick="pausePrompt()">⏸️ إيقاف الجرد للصلاة</button></div>';
   h += '<div class="card"><div class="rowflex"><b>وضع العرض</b><span class="spacer"></span><button type="button" class="ghost" onclick="toggleSimpleS()">' + (simpleModeS() ? "الوضع المبسط شغال — دوس للرجوع للوضع العادي" : "تفعيل الوضع المبسط (أزرار وخط كبير)") + '</button></div>' + (simpleModeS() ? '<p class="small mut" style="margin:6px 0 0">الخطوات بس: ١) اختار الصنف ← ٢) اكتب العدد ← ٣) سجّل. كل قواعد العدّ (التحذيرات، الإضافة/الإجمالي، صورة التلفيات) شغالة زي ما هي.</p>' : "") + '</div>';
   /* طلبات المساعدة المفتوحة للمستلمين */
   var recips = S.helpRecipients.length ? S.helpRecipients : S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).indexOf("manager") >= 0; }).map(function(m){ return m.name; });
