@@ -1370,6 +1370,11 @@ var EN = {
   "متأكد إنك عايز تخرج؟": "Are you sure you want to exit?",
   "أيوه، خروج": "Yes, exit",
   "ابدأ العدّ": "Start counting",
+  "👋 تحب تبدأ بإيه؟": "👋 What would you like to start with?",
+  "اختار خطوتك الأولى من الاختيارات دي، أو دوس «تخطي» وكمّل براحتك من غير ما تختار.": "Pick your first step, or tap Skip and carry on without choosing.",
+  "📥 رفع شيت المخزن": "📥 Upload the warehouse sheet",
+  "🔍 البحث عن صنف": "🔍 Search for an item",
+  "تخطي": "Skip",
   "كمّل العدّ": "Continue counting",
   "جدول الجرد": "Count schedule",
   "توزيع المهام": "Task assignment",
@@ -9733,6 +9738,7 @@ function render(){
   showPopups();
   maybeShowGuide();
   maybeStartTour();
+  maybeShowEntryChoicesS();
   navSync();
   applyPendingWh();
   syncTopPad();
@@ -13129,7 +13135,7 @@ function countHtml(){
   h += myCountsHtml();
   var trialWhS = countFilter.wh ? S.warehouses.find(function(w){ return String(w.id) === String(countFilter.wh) && Number(w.trial_mode) === 1; }) : null;
   if (trialWhS) h += '<div class="warnmsg" style="font-weight:700">🧪 وضع البروفة مفعّل على مخزن «' + esc(trialWhS.name) + '» — العدّ هنا تدريبي (بروفة قبل الجرد الرسمي). المشرف يقدر يصفّر المخزن ويبدأ على نضيف من تبويب «المخازن والأصناف» بزر «♻️ إعادة تعيين المخزن» — وقبل أي حذف بتتنزّل نسخة احتياطية إجباريًا.</div>';
-  h += '<div class="card"><h3>🧮 أصناف العدّ</h3><div class="rowflex">' +
+  h += '<div class="card"><h3>🧮 أصناف العدّ — اختار الصنف وسجّل عدّه هنا</h3><p class="mut" style="margin:2px 0 10px">دي شاشة العدّ نفسها: اختار المخزن والمنطقة، دوّر على الصنف بالاسم أو الكود أو امسح باركوده، ودوس على الصنف عشان تسجّل العدد الفعلي اللي لقيته في المخزن.</p><div class="rowflex">' +
     '<select id="cf-wh" class="inp" style="max-width:200px" onchange="countFilter.wh=this.value;countFilter.zone=\'\';render()">' + whOpts + '</select>' +
     '<select id="cf-zone" class="inp" style="max-width:170px" onchange="countFilter.zone=this.value;renderCountList()"><option value="">كل المناطق</option>' + zones.map(function(z){ return '<option value="' + esc(z) + '"' + (countFilter.zone === z ? " selected" : "") + '>منطقة ' + esc(z) + '</option>'; }).join("") + '</select>' +
     '<input id="cf-q" class="inp" style="max-width:240px" placeholder="🔍 اسم / كود / OEM / اسم شائع…" value="' + esc(countFilter.q) + '" oninput="countFilter.q=this.value;renderCountList()" />' +
@@ -22620,6 +22626,8 @@ function drawerHtmlS(){
   var groups = [["الشغل", ["count", "countday", "distribute"]], ["المخزون", ["warehouses", "products"]], ["المتابعة", ["reports-hub", "analytics"]], ["الحساب", ["settings", "requests"]]];
   var used = {};
   var nav = "";
+  /* «الرئيسية» أول حاجة فوق في قسم لوحدها (طلب محمود) — قبل كل المجموعات، وبتتعلم مستخدمة عشان متتكررش في «المزيد» */
+  if (vis["home"]){ used["home"] = true; nav += '<div class="drawer-group">' + drawerRowS("home") + '</div>'; }
   groups.forEach(function(g){
     var rows = g[1].filter(function(id){ return !!vis[id]; });
     if (!rows.length) return;
@@ -22633,7 +22641,7 @@ function drawerHtmlS(){
     '<aside class="drawer-panel" aria-label="قائمة التنقل">' +
     '<div class="drawer-head"><div class="drawer-brand">' +
     '<img class="drawer-logo" src="' + (c.logo_blob_key ? esc(pubUrl("company-logos", c.logo_blob_key)) : "icon-512.png") + '" alt="" />' +
-    '<div class="drawer-brand-tx"><b>Inventory</b><span>' + esc(c.name) + '</span></div>' +
+    '<div class="drawer-brand-tx"><b>' + esc(c.name) + '</b></div>' +
     '<button type="button" class="drawer-x" onclick="toggleMobileMenu()" aria-label="إغلاق القائمة">' + navIconS("x", 20) + '</button></div>' +
     '<div class="drawer-user">' + (me ? (adminMode ? '<b class="drawer-uname">' + esc(me.name) + '</b>' : '<button type="button" class="drawer-uname-btn" onclick="openMyProfile()" aria-label="إعدادات ملفي الشخصي">' + esc(me.name) + '</button>') + '<span class="drawer-role">' + esc(roleTxt) + '</span>' + (Number(me.temporary) === 1 ? '<span class="drawer-role">مساعد مؤقت</span>' : "") : '<b class="drawer-uname">وضع الإعداد الأولي</b>') + '</div></div>' +
     '<nav class="drawer-nav" aria-label="شاشات التطبيق">' + nav + '</nav>' +
@@ -22664,6 +22672,42 @@ function countBarWhS(){
   var w = countFilter.wh ? whById(Number(countFilter.wh)) : null;
   if (!w) w = S.warehouses.find(function(x){ return x.status === "active"; }) || S.warehouses.find(function(x){ return x.status === "paused"; }) || S.warehouses.find(function(x){ return x.status !== "done"; }) || null;
   return w;
+}
+/* بوب أب اختيارات الدخول: بيظهر مرة واحدة في الجلسة بعد ما العضو يدخل ويشوف التحية والتنبيهات —
+   ٣ اختيارات (بدء الجرد / رفع شيت المخزن / البحث عن صنف) و«تخطي» بيقفله من غير أي اختيار */
+var entryChoicesShownS = false;
+function maybeShowEntryChoicesS(){
+  if (entryChoicesShownS) return;
+  if (!S || !me || adminMode || bootstrapMode) return;
+  if (!hasPerm("count")) return;
+  entryChoicesShownS = true;
+  setTimeout(function(){
+    var tries = 0;
+    (function tryShow(){
+      var mr = $("modal-root");
+      if (mr && mr.innerHTML){ if (++tries < 4) setTimeout(tryShow, 1500); return; }
+      entryChoicesOpenS();
+    })();
+  }, 1200);
+}
+function entryChoicesOpenS(){
+  var w = countBarWhS();
+  var h = '<h3 style="margin-top:0">👋 تحب تبدأ بإيه؟</h3>' +
+    '<p class="mut">اختار خطوتك الأولى من الاختيارات دي، أو دوس «تخطي» وكمّل براحتك من غير ما تختار.</p>' +
+    '<div style="display:grid;gap:8px;margin-top:10px">' +
+    (w ? '<button type="button" class="btn" onclick="entryChoiceStartS()">🧮 بدء الجرد — ' + esc(w.name) + '</button>' : "") +
+    (hasPerm("import") ? '<button type="button" class="ghost" onclick="entryChoiceImportS()">📥 رفع شيت المخزن</button>' : "") +
+    '<button type="button" class="ghost" onclick="entryChoiceSearchS()">🔍 البحث عن صنف</button>' +
+    '<button type="button" class="ghost" onclick="closeModal()">تخطي</button>' +
+    '</div>';
+  openModal(h);
+}
+function entryChoiceStartS(){ var w = countBarWhS(); closeModal(); if (w) startCount(w.id); }
+function entryChoiceImportS(){ closeModal(); goImportFromCount(); }
+function entryChoiceSearchS(){
+  closeModal();
+  goTab("count");
+  setTimeout(function(){ var q = $("cf-q"); if (q){ q.focus(); if (q.scrollIntoView) q.scrollIntoView({ behavior: "smooth", block: "center" }); } }, 150);
 }
 function countBarHtmlS(){
   if (!hasPerm("count")) return "";
