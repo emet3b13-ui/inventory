@@ -5953,6 +5953,10 @@ function sectorWarehousesS(){
   if (!S || !S.warehouses) return [];
   var pool = S.warehouses.filter(function(w){ return whInScope(w); });
   if (divisionFilter) pool = pool.filter(function(w){ return Number(w.division_id) === Number(divisionFilter); });
+  /* أمين المخزن المُسند لمخزن بعينه: قوائم مخازنه = مخزنه بس (نفس قيد scopedItems على الأصناف) —
+     من غير القيد ده شريط العدّ وبوب أب الدخول كانوا بيوجّهوه لأول مخزن «نشط» في القطاع حتى لو مش مخزنه،
+     فتتظبط شاشة العدّ على مخزن تاني وتفضى قائمة أصنافه خالص (انحدار جولة القطاعات) */
+  if (me && isStorekeeperScoped(me) && me.warehouse_id) pool = pool.filter(function(w){ return w.id === me.warehouse_id; });
   return pool;
 }
 function drawerSectorHtmlS(){
