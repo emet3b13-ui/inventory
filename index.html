@@ -1315,9 +1315,17 @@ var EN = {
   "🔽 عرض الأصناف": "🔽 Show items",
   "🗑️ مسح كل أصناف المخزن": "🗑️ Delete all warehouse items",
   "🗑️ أيوه، امسح كل الأصناف نهائيًا": "🗑️ Yes, delete all items permanently",
+  "⬇️ تنزيل النسخة الاحتياطية والمسح نهائيًا": "⬇️ Download the backup & delete permanently",
+  "مسح كل الأصناف للمشرف والمدير بس — دورك الحالي مايقدرش يمسح أصناف مخزن كاملة": "Deleting all items is for the supervisor and the manager only — your current role cannot wipe a whole warehouse's items",
   "المخزن المستهدف مش متاح في القطاع المفتوح دلوقتي — افتح تبويب «المخازن» واختار مخزن من القطاع الحالي الأول، وبعدين أكّد الشيت. مفيش حاجة اتكتبت ولا اتغيّرت.": "The target warehouse is not available in the currently open sector — open the Warehouses tab and pick a warehouse from the current sector first, then confirm the sheet. Nothing was written or changed.",
   "🔼 طيّ الأصناف": "🔼 Collapse items",
   "قايمة الأصناف مطوية عشان الشاشة متطولش — دوس «🔽 عرض الأصناف» فوق عشان تفتحها.": "The items list is collapsed so the screen stays short — tap “🔽 Show items” above to open it.",
+  "🔽 عرض العدّات": "🔽 Show counts",
+  "🔼 طيّ العدّات": "🔼 Collapse counts",
+  "قايمة عدّاتك مطوية عشان الشاشة متطولش — دوس «🔽 عرض العدّات» فوق عشان تفتحها.": "Your counts list is collapsed so the screen stays short — tap “🔽 Show counts” above to open it.",
+  "🔽 عرض اللي لسه متعدّش": "🔽 Show what's not counted yet",
+  "🔼 طيّ اللي لسه متعدّش": "🔼 Collapse what's not counted yet",
+  "القايمة مطوية عشان الشاشة متطولش — دوس «🔽 عرض اللي لسه متعدّش» فوق عشان تشوف الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن.": "The list is collapsed so the screen stays short — tap “🔽 Show what's not counted yet” above to see the items that are not counted yet and which warehouses they are in.",
   "✖ اتلغى الشيت المختار — مفيش حاجة اتطبقت ولا اتحفظت، وتقدر تختار شيت تاني وقت ما تحب.": "✖ The selected sheet was cancelled — nothing was applied or saved, and you can pick another sheet any time.",
   "✖ اتلغى شيت إذن الإضافة المختار — مفيش حاجة اتسجلت، وتقدر تختار شيت تاني وقت ما تحب.": "✖ The selected addition-permit sheet was cancelled — nothing was recorded, and you can pick another sheet any time.",
   "حذف كل البيانات…": "Delete all data…",
@@ -5664,6 +5672,11 @@ var latestCountsOpenS = false;
 var myCountsOpenS = false;
 function toggleLatestCountsS(){ latestCountsOpenS = !latestCountsOpenS; render(); }
 function toggleMyCountsS(){ myCountsOpenS = !myCountsOpenS; render(); }
+/* طيّ كارت «عدّاتي الأخيرة» كله وقايمة «اللي لسه متعدّش حسب المخزن» في صفحة العدّ: بيبدأوا مطويين عشان الشاشة متطولش — الحالة في الجلسة بس */
+var myCountsListOpenS = false;
+function toggleMyCountsListS(){ myCountsListOpenS = !myCountsListOpenS; render(); }
+var uncountedWhOpenS = false;
+function toggleUncountedWhS(){ uncountedWhOpenS = !uncountedWhOpenS; render(); }
 var popsExpanded = false;
 var readNotifs = {};
 var justReg = "";        /* كود شركة اتسجلت دلوقتي — عشان شاشة نجاح التسجيل بكودها وزر نسخه */
@@ -11383,7 +11396,7 @@ function warehousesHtml(){
   /* الأصناف */
   h += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
     '<div class="cs-wrap" style="flex:1;max-width:260px"><input id="wh-q" class="inp" style="width:100%" placeholder="🔍 بحث بالاسم أو الكود…" autocomplete="off" oninput="whQ=this.value;renderItemsOnly();renderWhSuggest()" onfocus="renderWhSuggest()" /><div id="wh-suggest"></div></div>' +
-    '<span class="small mut" id="wh-count"></span><button type="button" class="ghost" id="wh-items-toggle" onclick="toggleWhItemsS()">🔽 عرض الأصناف</button>' + (hasPerm("manageItems") ? '<button type="button" class="danger-btn" onclick="deleteAllWhItemsPrompt()">🗑️ مسح كل أصناف المخزن</button>' : "") + '</div><div id="wh-items"></div></div>';
+    '<span class="small mut" id="wh-count"></span><button type="button" class="ghost" id="wh-items-toggle" onclick="toggleWhItemsS()">🔽 عرض الأصناف</button>' + (canWipeWhItemsS() ? '<button type="button" class="danger-btn" onclick="deleteAllWhItemsPrompt()">🗑️ مسح كل أصناف المخزن</button>' : "") + '</div><div id="wh-items"></div></div>';
   if (hasPerm("manageItems")){
     h += '<div class="card" id="add-item-card"><h3>➕ إضافة صنف يدويًا</h3><div class="grid g3">' +
       '<div><label class="lbl" for="it-name">اسم الصنف</label><input id="it-name" class="inp" maxlength="160" /></div>' +
@@ -11786,25 +11799,41 @@ async function doDeleteItem(id){
 }
 /* مسح كل أصناف مخزن نهائيًا (بطلب محمود: «وعايز اقدر امسح اصناف المخزن كلها» — عشان ينزّل الشيت من الأول):
    غير «إعادة تعيين الأرصدة» اللي بتسيب الأصناف موجودة وبتصفّر أرصدتها بس — هنا الأصناف نفسها بتتمسح
-   بصفوفها وعدّاتها، والمخزن نفسه بيفضل موجود فاضي. بصلاحية إدارة الأصناف manageItems (نفس صلاحية حذف
-   الصنف الواحد وتعديله)، وبتأكيد صريح بعدد الأصناف من مودال، والمسح على دفعات ٢٠٠ (سجلات العدّ الأول
-   وبعدين الأصناف — نفس ترتيب التصفير الجماعي) وأي دفعة تفشل بتوقف برسالة دقيقة فيها رقم الدفعة والخطأ
-   الحرفي، وإعادة الدوسة بتكمّل مسح الباقي بأمان (اللي اتمسح مش بيرجع ولا بيتكرر) */
+   بصفوفها وعدّاتها، والمخزن نفسه بيفضل موجود فاضي. وبتأكيد صريح بعدد الأصناف من مودال، والمسح على دفعات
+   ٢٠٠ (سجلات العدّ الأول وبعدين الأصناف — نفس ترتيب التصفير الجماعي) وأي دفعة تفشل بتوقف برسالة دقيقة
+   فيها رقم الدفعة والخطأ الحرفي، وإعادة الدوسة بتكمّل مسح الباقي بأمان (اللي اتمسح مش بيرجع ولا بيتكرر).
+   قيود محمود (٢٠٢٦-١٢-١٤): المسح للمشرف والمدير بس (أدوار مشرف الجرد manager ومشرف البرنامج supervisor
+   ومدير مخازن القطاع division_manager — أمين المخزن والعدّاد والمحاسب برّه مهما كانت صلاحيات أصنافهم)،
+   ومفيش مسح قبل نسخة احتياطية إجبارية: الزرار الواحد بينزّل ملف JSON فيه أصناف المخزن وسجلات عدّها
+   الأول وبعدين بينفّذ المسح على طول (نفس نمط إعادة تعيين المخزن بزر المشرف) */
+function canWipeWhItemsS(){
+  if (!me) return bootstrapMode || adminMode;
+  if (adminMode && !adminRole) return true;
+  var rs = myRoles();
+  return rs.indexOf("manager") >= 0 || rs.indexOf("supervisor") >= 0 || rs.indexOf("division_manager") >= 0;
+}
 function deleteAllWhItemsPrompt(){
+  if (!canWipeWhItemsS()){ setMsg(errMsg(new Error("مسح كل الأصناف للمشرف والمدير بس — دورك الحالي مايقدرش يمسح أصناف مخزن كاملة"))); return; }
   var w = whById(whSel);
   if (!w){ setMsg(errMsg(new Error("اختار مخزن الأول"))); return; }
   var items = S.items.filter(function(i){ return i.warehouse_id === w.id; });
   if (!items.length){ setMsg(errMsg(new Error("مخزن «" + w.name + "» فاضي أصلًا — مفيش أصناف تتمسح"))); return; }
   openModal('<h3 style="margin-top:0">🗑️ مسح كل أصناف مخزن «' + esc(w.name) + '»؟</h3>' +
     '<p class="mut">هيتمسح <b style="color:var(--danger)">' + num(items.length) + ' صنف</b> نهائيًا — الأصناف نفسها بأكوادها وأرصدتها وعدّاتها — والمخزن نفسه هيفضل موجود فاضي، وتقدر تنزّل عليه شيت من الأول بعدها. المسح <b>مش بيترجع</b>، وهو غير «↩️ طلب إعادة تعيين الأصناف» اللي بيصفّر الأرصدة بس ويسيب الأصناف موجودة.</p>' +
+    '<p class="warnmsg">⬇️ <b>نسخة احتياطية إجبارية:</b> مفيش مسح من غير ما تتنزّل على جهازك الأول نسخة احتياطية (ملف JSON) فيها أصناف المخزن بعدّها الحالي وسجلات العدّ — الزرار اللي تحت بينزّلها وبعدين بينفّذ المسح على طول.</p>' +
     '<p id="daw-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
-    '<div class="rowflex" style="margin-top:10px"><button type="button" class="danger-btn" onclick="doDeleteAllWhItems(' + w.id + ')">🗑️ أيوه، امسح كل الأصناف نهائيًا</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="danger-btn" onclick="doDeleteAllWhItems(' + w.id + ')">⬇️ تنزيل النسخة الاحتياطية والمسح نهائيًا</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 async function doDeleteAllWhItems(wid){
+  if (!canWipeWhItemsS()){ closeModal(); setMsg(errMsg(new Error("مسح كل الأصناف للمشرف والمدير بس — دورك الحالي مايقدرش يمسح أصناف مخزن كاملة"))); return; }
   var w = whById(wid); if (!w){ closeModal(); return; }
   var ids = S.items.filter(function(i){ return i.warehouse_id === wid; }).map(function(x){ return x.id; });
   if (!ids.length){ closeModal(); setMsg(errMsg(new Error("مخزن «" + w.name + "» فاضي أصلًا — مفيش أصناف تتمسح"))); return; }
   try {
+    var bkItems = S.items.filter(function(i){ return i.warehouse_id === wid; });
+    var bkIds = {}; bkItems.forEach(function(x){ bkIds[x.id] = true; });
+    var backup = { app: "Inventory", kind: "warehouse-backup-before-wipe", exportedAt: new Date().toISOString(), company: S.company.name, warehouse: w, items: bkItems, countRecords: (S.countRecords || []).filter(function(r){ return bkIds[r.item_id]; }) };
+    download("نسخة-مخزن-" + w.name + "-قبل-المسح.json", JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
     for (var s = 0; s < ids.length; s += 200){
       var chunk = ids.slice(s, s + 200);
       try {
@@ -11814,13 +11843,13 @@ async function doDeleteAllWhItems(wid){
         throw new Error("فشل مسح الدفعة " + (Math.floor(s / 200) + 1) + " من " + Math.ceil(ids.length / 200) + " (أصناف " + (s + 1) + "–" + (s + chunk.length) + " من " + ids.length + ") — الخطأ بالحرف: " + ((e && e.message) || e));
       }
     }
-    logAudit("مسح كل أصناف مخزن 🗑️", "اتمسح " + ids.length + " صنف نهائيًا من مخزن «" + w.name + "» بطلب «" + (me ? me.name : "") + "» — المخزن نفسه فاضي وموجود");
+    logAudit("مسح كل أصناف مخزن 🗑️", "اتمسح " + ids.length + " صنف نهائيًا من مخزن «" + w.name + "» بطلب «" + (me ? me.name : "") + "» بعد تنزيل نسخة احتياطية إجبارية — المخزن نفسه فاضي وموجود");
     closeModal();
     await refresh(true);
     renderItemsOnly();
-    setMsg(okMsg("🗑️ اتمسح " + ids.length + " صنف من مخزن «" + w.name + "» نهائيًا — المخزن فاضي دلوقتي وتقدر تنزّل عليه شيت من الأول"));
+    setMsg(okMsg("🗑️ اتمسح " + ids.length + " صنف من مخزن «" + w.name + "» نهائيًا — النسخة الاحتياطية اتنزّلت على جهازك، والمخزن فاضي دلوقتي وتقدر تنزّل عليه شيت من الأول"));
   } catch(e){
-    var msg = "المسح ما كملش: " + ((e && e.message) || e) + " — اللي اتمسح خلاص اتمسح، ودوس «أيوه، امسح كل الأصناف نهائيًا» تاني بيكمّل مسح الباقي بأمان.";
+    var msg = "المسح ما كملش: " + ((e && e.message) || e) + " — اللي اتمسح خلاص اتمسح، ودوس «تنزيل النسخة الاحتياطية والمسح نهائيًا» تاني بيكمّل مسح الباقي بأمان.";
     var errEl = $("daw-err");
     if (errEl) errEl.textContent = msg; else setMsg(errMsg(new Error(msg)));
   }
@@ -13182,8 +13211,10 @@ function backToCountEntry(){
 function myCountsHtml(){
   if (!me) return "";
   var mine = (S.countRecords || []).filter(function(r){ return r.counted_by === me.name && r.status !== "rejected"; }).slice().sort(function(a, b){ return Number(b.created_at) - Number(a.created_at) || b.id - a.id; });
-  var h = '<div class="card"><h3>🧮 عدّاتي الأخيرة' + (mine.length ? ' (' + num(mine.length) + ')' : '') + '</h3><p class="small mut">دي عدّاتك أنت بس — تقدر تعدّل عدد أي واحدة أو تمسح تسجيلها، والتعديل أو المسح بيحدّث إجماليات الصنف وفروقاته على طول.</p>';
-  if (!mine.length) return h + '<p class="mut small">لسه معملتش أي عدّ باسمك — أول عدّة تسجلها هتظهر هنا على طول.</p></div>';
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">🧮 عدّاتي الأخيرة' + (mine.length ? ' (' + num(mine.length) + ')' : '') + '</h3>' + (mine.length ? '<span class="spacer"></span><button type="button" class="ghost" aria-expanded="' + (myCountsListOpenS ? "true" : "false") + '" onclick="toggleMyCountsListS()">' + (myCountsListOpenS ? "🔼 طيّ العدّات" : "🔽 عرض العدّات") + '</button>' : "") + '</div>';
+  if (!mine.length) return h + '<p class="mut small" style="margin:8px 0 0">لسه معملتش أي عدّ باسمك — أول عدّة تسجلها هتظهر هنا على طول.</p></div>';
+  if (!myCountsListOpenS) return h + '<p class="small mut" style="margin:8px 0 0">قايمة عدّاتك مطوية عشان الشاشة متطولش — دوس «🔽 عرض العدّات» فوق عشان تفتحها.</p></div>';
+  h += '<p class="small mut">دي عدّاتك أنت بس — تقدر تعدّل عدد أي واحدة أو تمسح تسجيلها، والتعديل أو المسح بيحدّث إجماليات الصنف وفروقاته على طول.</p>';
   h += (myCountsOpenS ? mine : mine.slice(0, 5)).map(function(r){
     var it = itemById(r.item_id); if (!it) return "";
     var d = Number(r.counted_qty) - Number(it.book_qty);
@@ -13194,6 +13225,28 @@ function myCountsHtml(){
       '<button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + r.id + ')">🗑 مسح</button></div>';
   }).join("");
   if (mine.length > 5) h += '<div style="margin-top:8px"><button type="button" class="ghost" aria-expanded="' + (myCountsOpenS ? "true" : "false") + '" onclick="toggleMyCountsS()">' + (myCountsOpenS ? "طيّ ▲" : "المزيد ▼ — عرض كل عدّاتي (" + num(mine.length) + ")") + '</button></div>';
+  return h + '</div>';
+}
+/* اللي لسه متعدّش حسب المخزن (في صفحة العدّ): كارت مطوي افتراضيًا بيقول الأصناف اللي لسه متعدتش موجودة في أنهي مخازن — من نفس بركة أصناف شاشة العدّ (scopedItems) فاللي بيظهر هو اللي المستخدم يقدر يعدّه فعلًا، وبيشمل الأصناف اللي رصيدها الدفتري صفر (اللي ممكن تكون مخفية من قايمة العدّ نفسها باختيار إخفاء اللي بصفر) */
+function uncountedByWhHtml(items){
+  var unc = items.filter(function(i){ return i.counted_qty == null; });
+  if (!unc.length) return "";
+  var byWh = {}, keys = [];
+  unc.forEach(function(i){ var k = String(i.warehouse_id); if (!byWh[k]) { byWh[k] = []; keys.push(k); } byWh[k].push(i); });
+  var order = sectorWarehousesS().map(function(w){ return String(w.id); });
+  keys.sort(function(a, b){ var ia = order.indexOf(a), ib = order.indexOf(b); if (ia < 0) ia = 9999; if (ib < 0) ib = 9999; return ia - ib; });
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 اللي لسه متعدّش — فاضل ' + num(unc.length) + ' صنف في ' + num(keys.length) + (keys.length === 1 ? ' مخزن' : ' مخازن') + '</h3><span class="spacer"></span><button type="button" class="ghost" aria-expanded="' + (uncountedWhOpenS ? "true" : "false") + '" onclick="toggleUncountedWhS()">' + (uncountedWhOpenS ? "🔼 طيّ اللي لسه متعدّش" : "🔽 عرض اللي لسه متعدّش") + '</button></div>';
+  if (!uncountedWhOpenS) return h + '<p class="small mut" style="margin:8px 0 0">القايمة مطوية عشان الشاشة متطولش — دوس «🔽 عرض اللي لسه متعدّش» فوق عشان تشوف الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن.</p></div>';
+  keys.forEach(function(k){
+    var list = byWh[k];
+    var wh = whById(list[0].warehouse_id);
+    h += '<h4 style="margin:12px 0 4px">🏭 ' + esc(wh ? wh.name : "مخزن") + ' — فاضل ' + num(list.length) + ' صنف متعدّش</h4>';
+    h += list.slice(0, 200).map(function(i){
+      return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : '') + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.assigned_to ? ' · مُسند إلى ' + esc(i.assigned_to) : '') + '</div></div>' +
+        (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
+    }).join("");
+    if (list.length > 200) h += '<p class="small mut">بيتعرض أول ٢٠٠ صنف في المخزن ده — كمّل عدّهم والقايمة هتقصّر.</p>';
+  });
   return h + '</div>';
 }
 function editMyRecordPrompt(recId){
@@ -13468,8 +13521,10 @@ function countHtml(){
   var zonePool = countFilter.wh ? items.filter(function(i){ return String(i.warehouse_id) === String(countFilter.wh); }) : items;
   var zones = []; zonePool.forEach(function(i){ if (i.zone && zones.indexOf(i.zone) < 0) zones.push(i.zone); });
   var printWh = countFilter.wh ? Number(countFilter.wh) : ((sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0] || {}).id || 0);
-  /* عدّاتي الأخيرة (V36): اتنقلت هنا — تحت في صفحة العدّ فوق قسم «أصناف العدّ» مباشرة */
+  /* عدّاتي الأخيرة (V36): اتنقلت هنا — تحت في صفحة العدّ فوق قسم «أصناف العدّ» مباشرة — وبقت مطوية افتراضيًا */
   h += myCountsHtml();
+  /* اللي لسه متعدّش حسب المخزن — كارت مطوي افتراضيًا فوق قسم «أصناف العدّ» على طول */
+  h += uncountedByWhHtml(items);
   var trialWhS = countFilter.wh ? S.warehouses.find(function(w){ return String(w.id) === String(countFilter.wh) && Number(w.trial_mode) === 1; }) : null;
   if (trialWhS) h += '<div class="warnmsg" style="font-weight:700">🧪 وضع البروفة مفعّل على مخزن «' + esc(trialWhS.name) + '» — العدّ هنا تدريبي (بروفة قبل الجرد الرسمي). المشرف يقدر يصفّر المخزن ويبدأ على نضيف من تبويب «المخازن والأصناف» بزر «♻️ إعادة تعيين المخزن» — وقبل أي حذف بتتنزّل نسخة احتياطية إجباريًا.</div>';
   h += '<div class="card"><h3>🧮 أصناف العدّ — اختار الصنف وسجّل عدّه هنا</h3><p class="mut" style="margin:2px 0 10px">دي شاشة العدّ نفسها: اختار المخزن والمنطقة، دوّر على الصنف بالاسم أو الكود أو امسح باركوده، ودوس على الصنف عشان تسجّل العدد الفعلي اللي لقيته في المخزن.</p><div class="rowflex">' +
