@@ -11714,7 +11714,7 @@ function paintPlanPreview(){
   var notInPlan = sectorWarehousesS().filter(function(w){ return !inPlan[w.id]; });
   var recs = [];
   unspecified.forEach(function(r){ recs.push("⚠️ «" + esc(r.name) + "» مدته «غير محددة» في الشيت — حدّد له مدة تقديرية" + (r.wh ? " (أصنافه المسجلة " + num(r.items) + " صنف — تقدير مبدئي بمعدل ١٥٠ صنف/يوم لفريق عدّ نموذجي: " + num(Math.max(1, Math.ceil(r.items / 150))) + " يوم)" : "") + " قبل ما الجدول يبقى نهائي."); });
-  unmatched.forEach(function(r){ recs.push("🏭 «" + esc(r.name) + "» موجود في الشيت ومش موجود في مخازن التطبيق — أنشئه من كارت «إضافة مخزن جديد» فوق أو صحّح اسمه في الشيت."); });
+  unmatched.forEach(function(r){ recs.push("🏭 «" + esc(r.name) + "» موجود في الشيت ومش موجود في مخازن التطبيق — دوس «إنشاء مخازن " + divisionWord() + " الناقصة من الشيت» تحت عشان يتنشئ في " + divisionWord() + "ه على طول، أو صحّح اسمه في الشيت."); });
   notInPlan.forEach(function(w){ recs.push("📦 مخزن «" + esc(w.name) + "» موجود في التطبيق ومش موجود في شيت الخطة — ضيفه للخطة أو اتأكد إنه برّه جرد السنة دي."); });
   if (totalDays >= 20) recs.push("📅 إجمالي المدد المحددة " + num(totalDays) + " يوم ورا بعض — فكّر في تقسيم الفريق لمجموعتين يشتغلوا بالتوازي على مخزنين في نفس الوقت، أو راجع مدد المخازن الطويلة.");
   rows.forEach(function(r){ if (r.days && r.wh && r.items / r.days > 200) recs.push("🔥 كثافة عدّ عالية في «" + esc(r.name) + "»: " + num(r.items) + " صنف على " + num(r.days) + " يوم (≈" + num(Math.round(r.items / r.days)) + " صنف/يوم) — زوّد عدّادين للمخزن ده أو زوّد أيامه."); });
@@ -11736,6 +11736,12 @@ function paintPlanPreview(){
       rows.map(function(r, i){ return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b>' + (r.note ? '<div class="small mut">' + esc(r.note) + '</div>' : "") + '</td><td>' + (r.days == null ? '<span class="chip warn">غير محددة</span>' : num(r.days)) + '</td><td dir="ltr">' + esc(r.from) + '</td><td dir="ltr">' + esc(r.to || "—") + '</td><td>' + (r.wh ? num(r.items) : "—") + '</td><td>' + (r.keepers.length ? esc(r.keepers.join("، ")) : "—") + '</td><td>' + (r.techs.length ? esc(r.techs.join("، ")) : "—") + (r.suggest && r.suggest.length ? '<div class="small mut">اقتراح بالاسماء: ' + esc(r.suggest.join("، ")) + '</div>' : "") + '</td><td>' + (r.wh ? '<span class="chip ok">✅ مطابق: ' + esc(r.wh.name) + '</span>' : '<span class="chip warn">مش موجود في التطبيق</span>') + '</td></tr>'; }).join("") +
       '</tbody></table></div>' +
       '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="planApplyDates()">🗓️ تطبيق التواريخ المقترحة على المخازن المطابقة</button><span class="small mut">بيظبط «تاريخ الجرد المخطط» لكل مخزن مطابق على تاريخ بدايته المقترح، وبيحفظ الجدول للمتابعة: لو مخزن خلص بدري أو متأخر عن معاده، التطبيق بيرحّل اللي بعده تلقائيًا وبيوريك الانحراف في «متابعة الجدول المطبّق» تحت.</span></div>';
+  }
+  if (unmatched.length){
+    h += '<div class="rowflex" style="margin-top:8px">' +
+      ((S.divisions && S.divisions.length) ? '<label class="lbl" style="margin:0" for="plan-new-wh-div">' + divisionWord() + ' المخازن الجديدة:</label><select id="plan-new-wh-div" class="inp" style="max-width:260px" aria-label="' + divisionWord() + ' المخازن الجديدة من الشيت">' + S.divisions.filter(function(d){ return Number(d.active) === 1; }).map(function(d){ return '<option value="' + d.id + '"' + (Number(divisionFilter) === Number(d.id) ? " selected" : "") + '>' + esc(d.name) + '</option>'; }).join("") + '</select>' : "") +
+      '<button type="button" class="btn" onclick="planCreateWarehouses()">🏭 إنشاء مخازن ' + divisionWord() + ' الناقصة من الشيت (' + num(unmatched.length) + ')</button>' +
+      '<span class="small mut">بينشئ المخازن اللي في الشيت ومش موجودة في التطبيق وبيسندها لل' + divisionWord() + ' المختار، وبتاريخ بدء كل مخزن من الشيت نفسه — عشان الخطة وأعضاء المخازن يلاقوها جاهزة من غير ما تنشئها واحد واحد من فوق.</span></div>';
   }
   h += '<h4 style="margin:14px 0 6px">💡 توصيات التحليل</h4><ul style="margin:0;padding-inline-start:18px;line-height:1.9">' + recs.map(function(x){ return '<li>' + x + '</li>'; }).join("") + '</ul>';
   if (planDataS.members.length){
@@ -11784,6 +11790,38 @@ async function planApplyDates(){
   var ps = $("plan-start"); if (ps && planStartS) ps.value = planStartS;
   paintPlanPreview();
   setMsg(done ? okMsg("🗓️ اتطبّقت تواريخ الخطة على " + num(done) + " مخزن" + (failed ? " — وتعذّر تحديث " + num(failed) : "") + (sched.length ? " — واتحفظ الجدول للمتابعة: أي مخزن يخلص بدري أو متأخر هيترحّل اللي بعده تلقائيًا وهيبان الانحراف في «متابعة الجدول المطبّق» تحت." : "")) : errMsg(new Error("مفيش مخازن مطابقة لتطبيق التواريخ عليها")));
+}
+/* إنشاء مخازن القطاع الناقصة من شيت الخطة بالمرة مع رفع الخطة (طلب محمود): المخازن اللي في الشيت
+   ومش موجودة في التطبيق بتتنشئ جاهزة في القطاع المختار من المعاينة (والافتراضي القطاع المفتوح في
+   المرشّح)، وبتاريخ بدء كل مخزن من الشيت نفسه وبنفس تسلسل الجدول — بنفس حقول «إضافة مخزن جديد»
+   ونفس حدّ الباقة ونفس خطة بديلة الإدراج من غير الحقول الاختيارية، وبتتسجل في التدقيق بالأسماء */
+async function planCreateWarehouses(){
+  if (!planDataS || !planDataS.rows.length) return;
+  var missing = planDataS.rows.filter(function(r){ return !planMatchWh(r.name); });
+  if (!missing.length) { setMsg(errMsg(new Error("كل مخازن الشيت موجودة في التطبيق أصلًا — مفيش مخازن ناقصة تتنشئ"))); return; }
+  var lim = planInfo(S.company).def.warehouses;
+  if (!companyGrandfatheredS(S.company) && S.warehouses.length + missing.length > lim) { setMsg(errMsg(new Error("إنشاء المخازن الناقصة (" + missing.length + ") هيعدّي حد باقتك في المخازن (" + lim + ") — راجع الباقة أو قلّل مخازن الشيت"))); return; }
+  var divId = null, divName = "";
+  var divSel = $("plan-new-wh-div");
+  if (divSel) divId = Number(divSel.value) || null;
+  else if (divisionFilter) divId = Number(divisionFilter);
+  if (divId) { var dv = (S.divisions || []).find(function(d){ return d.id === divId; }); if (dv) divName = dv.name; else divId = null; }
+  /* تاريخ بدء كل مخزن بنفس تسلسل المعاينة: تاريخ الشيت نفسه لو موجود، وإلا التسلسل من بداية الخطة */
+  var cur = planStartS || todayCairo(), fromOf = {};
+  planDataS.rows.forEach(function(r){ var from = r.start || cur; fromOf[r.name] = from; if (r.days) cur = planDateAdd(from, r.days); else if (r.end) cur = planDateAdd(r.end, 1); });
+  var created = [], failed = [];
+  for (var i = 0; i < missing.length; i++){
+    var r = missing[i];
+    var nw = { company_id: S.company.id, name: r.name, location: "", planned_date: fromOf[r.name] || todayCairo(), planned_time: "09:00", planned_items: 0, sort_order: S.warehouses.length + created.length, status: "scheduled", work_mode: "split", started_at: null, created_at: Date.now(), double_threshold: sectorDoubleDefaultS(divName) };
+    if (divId) nw.division_id = divId;
+    try { await sbInsert("warehouses", [nw]); created.push(r.name); }
+    catch(eIns){ var hadOpt = false; if (nw.division_id) { delete nw.division_id; hadOpt = true; } if ("double_threshold" in nw) { delete nw.double_threshold; hadOpt = true; } if (hadOpt) { try { await sbInsert("warehouses", [nw]); created.push(r.name); } catch(e2){ failed.push(r.name); } } else failed.push(r.name); }
+  }
+  if (created.length) logAudit("إضافة مخازن من شيت خطة الجرد", "اتنشئ " + created.length + " مخزن من شيت الخطة" + (divName ? " — " + divisionWord() + " «" + divName + "»" : "") + ": " + created.join("، "));
+  await refresh(true);
+  var ps = $("plan-start"); if (ps && planStartS) ps.value = planStartS;
+  paintPlanPreview();
+  setMsg(created.length ? okMsg("🏭 اتنشئ " + num(created.length) + " مخزن من شيت الخطة" + (divName ? " في " + divisionWord() + " «" + divName + "»" : "") + (failed.length ? " — وتعذّر إنشاء " + num(failed.length) + ": " + failed.join("، ") : "") + " — ودلوقتي تقدر تطبّق تواريخ الخطة عليهم وتعمل حسابات أعضاء المخازن من نفس الكارت.") : errMsg(new Error("تعذّر إنشاء أي مخزن من الشيت" + (failed.length ? " — " + failed.join("، ") : ""))));
 }
 async function planCreateCommittee(){
   if (!planDataS || !planDataS.members.length) return;
@@ -35110,10 +35148,13 @@ function portalDemoPayload(code){
      «Ahmed El Maghawry» بسلوجان Since 1999 وتلات فروع حقيقية العناوين
      وبطاقة عرض GV Golden Friday — عشان الشكل النهائي يتشاف شغال */
   var demoName = company.name, demoSlogan = settings.slogan || "";
+  var demoLogo = company.logo_blob_key ? pubUrl("company-logos", company.logo_blob_key) : null;
   if (!social.tiktok) social.tiktok = "https://www.tiktok.com/@algwahrgy_value1";
   if (!branches.length){
     demoName = "Ahmed El Maghawry";
     if (!demoSlogan) demoSlogan = "Since 1999";
+    /* مثال الديمو هو محل GV نفسه: لوجو GV الحقيقي بيبقى فوق في الغلاف بدل بديل الألماسة 💎 (طلب محمود) */
+    if (!demoLogo) demoLogo = pubUrl("company-logos", "logos/15-1796679571833.png");
     branches = [
       { id: -1, name: "فرع مدينتي", address: "مدينتي — كرافت زون، بين بلوك 2 و3، بجانب Mobi", phone: "", whatsapp: "", hours: "", mapUrl: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Madinaty Craft Zone Block 3"), lat: null, lng: null, warehouseId: null },
       { id: -2, name: "فرع الشروق — تراس مول", address: "الشروق — تراس مول، بجانب ساليه سوكريه", phone: "", whatsapp: "", hours: "", mapUrl: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Terrace Mall Al Shorouk"), lat: null, lng: null, warehouseId: null },
@@ -35126,7 +35167,7 @@ function portalDemoPayload(code){
   }
   var attribution = st.source === "goldapi" && !(Number(settings.goldapi_paid || 0) === 1 && Number(settings.goldapi_hide_attr || 0) === 1);
   return {
-    shop: { name: demoName, logoUrl: company.logo_blob_key ? pubUrl("company-logos", company.logo_blob_key) : null, whatsapp: settings.whatsapp || company.contact_phone || "", color: String(company.invoice_color || company.accent_color || ""), welcome: settings.welcome_msg || "", slogan: demoSlogan },
+    shop: { name: demoName, logoUrl: demoLogo, whatsapp: settings.whatsapp || company.contact_phone || "", color: String(company.invoice_color || company.accent_color || ""), welcome: settings.welcome_msg || "", slogan: demoSlogan },
     social: social, ads: ads, playlists: playlists, branches: branches, recos: recos, gated: portalGatedList(settings),
     reservationPct: Number(settings.reservation_pct == null ? 20 : settings.reservation_pct),
     prices: prices, prevPrices: prevPrices, sourcePrice24: st.price24 > 0 ? st.price24 : null, priceDay: st.sourceDay || "", updatedAt: st.updatedAt || 0, stale: stale, pricesHidden: hidePrices, source: st.source || "manual", attribution: attribution, items: items, products: products
