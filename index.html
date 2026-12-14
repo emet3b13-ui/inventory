@@ -5461,8 +5461,8 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
 
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
-var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "supervisor"];
-var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", supervisor: "مشرف البرنامج" };
+var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "supervisor"];
+var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", supervisor: "مشرف البرنامج" };
 var PLANS = {
   trial: { label: "تجربة مجانية (٣٠ يوم)", priceMonthly: 0, warehouses: 2, members: 5, items: 500 },
   basic: { label: "الأساسية", priceMonthly: 300, warehouses: 3, members: 3, items: 1000 },
@@ -5491,7 +5491,9 @@ var DEFAULT_PERMS = {
   /* مدير مخازن القطاع: مدير مخازن خاص بقطاعه — هو بس اللي يضيف مخزن جديد (في قطاعه)، ويدير مخازن وأصناف وأصول قطاعه */
   division_manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, manageWarehouses:true, addWarehouse:true, manageItems:true, import:true, manageAssets:true, issues:true, pause:true, parts_view:true, parts_sell:true, parts_return:true, parts_order:true }),
   storekeeper: P({ count:true, viewDashboard:true, print:true, manageItems:true, import:true, manageAssets:true, verifyAssets:true, issues:true, attendance:true, pause:true, parts_view:true, parts_return:true, parts_order:true }),
-  counter: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true, parts_view:true, parts_sell:true })
+  counter: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true, parts_view:true, parts_sell:true }),
+  /* مهندس فني (طلب محمود): دور العضو الفني في لجان الجرد — بيعدّ وبيتحقق من الأصول وبيسجل حضور ومشاكل وبيوقف/يستأنف، من غير بيع قطع غيار */
+  tech_engineer: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true })
 };
 var WRONG_ITEM_REASON = "صرف من صنف خطأ";
 
@@ -11682,6 +11684,7 @@ function planRoleMap(text){
   if (t.indexOf("مشرف") >= 0 || t.indexOf("مسوول") >= 0) return "manager";
   if (t.indexOf("محاسب") >= 0 || t.indexOf("مراجع") >= 0 || t.indexOf("مالي") >= 0) return "accountant";
   if (t.indexOf("امين") >= 0) return "storekeeper";
+  if (t.indexOf("مهندس") >= 0 || t.indexOf("فني") >= 0) return "tech_engineer";
   return "counter";
 }
 async function onPlanFile(file){
@@ -11763,15 +11766,15 @@ function paintPlanPreview(){
     h += '<div style="margin-top:14px;background:var(--accent-soft);border:1px solid var(--border);border-radius:14px;padding:12px">' +
       '<p style="margin:0 0 6px;font-weight:800">👤 أسماء في الشيت مش موجودة في التطبيق — بنقترح إضافتهم بأسمائهم (' + num(unknownPeople.length) + '):</p>' +
       '<div class="rowflex">' + unknownPeople.map(function(p){ return '<span class="chip">➕ ' + esc(p.name) + ' — ' + esc(p.kind) + (p.whs.length ? ' · ' + esc(p.whs.join("، ")) : '') + '</span>'; }).join("") + '</div>' +
-      '<p class="small mut" style="margin:8px 0 0">الأسماء دي موجودة في شيت الخطة بس ملهمش حسابات في التطبيق — ضيفهم من أزرار إنشاء الحسابات اللي تحت (لجنة الجرد / أعضاء المخازن والفنيين) بالرقم السري الموحّد المؤقت، وكل واحد هيغيّره بنفسه عند أول دخول.</p></div>';
+      '<p class="small mut" style="margin:8px 0 0">الأسماء دي موجودة في شيت الخطة بس ملهمش حسابات في التطبيق — ضيفهم من أزرار إنشاء الحسابات اللي تحت (لجنة الجرد / أعضاء المخازن والفنيين) بالرقم السري الموحّد المؤقت، وكل واحد هيغيّره بنفسه عند أول دخول. وتقدر تعدّل اسم أي واحد ومسماه الوظيفي ودوره من الجداول اللي تحت قبل ما تدوس إنشاء.</p></div>';
   }
   if (planDataS.members.length){
     h += '<h4 style="margin:16px 0 6px">👥 لجنة الجرد من الشيت (' + num(planDataS.members.length) + ')</h4>' +
-      '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الدور في الشيت</th><th>الدور المقترح في التطبيق</th><th>الموبايل</th><th>الحالة</th></tr></thead><tbody>' +
+      '<div class="tblwrap"><table><thead><tr><th>الاسم (قابل للتعديل)</th><th>الدور في الشيت</th><th>الدور المقترح في التطبيق</th><th>المسمى الوظيفي</th><th>الموبايل</th><th>الحالة</th></tr></thead><tbody>' +
       planDataS.members.map(function(mb, i){
         var exists = S.members.some(function(m){ return m.name === mb.name; });
         var mapped = planRoleMap(mb.roleText);
-        return '<tr><td><b>' + esc(mb.name) + '</b></td><td>' + esc(mb.roleText || "—") + '</td><td><select id="plan-role-' + i + '" class="inp" style="min-width:170px" aria-label="دور ' + esc(mb.name) + '">' + Object.keys(ROLE_AR).map(function(k){ return '<option value="' + k + '"' + (k === mapped ? " selected" : "") + '>' + esc(ROLE_AR[k]) + '</option>'; }).join("") + '</select></td><td dir="ltr">' + esc(mb.phone || "—") + '</td><td>' + (exists ? '<span class="chip warn">موجود في الفريق أصلًا</span>' : '<span class="chip ok">جديد</span>') + '</td></tr>';
+        return '<tr><td><input id="plan-name-' + i + '" class="inp" style="min-width:150px" value="' + esc(mb.name) + '" aria-label="اسم ' + esc(mb.name) + ' — قابل للتعديل قبل إنشاء الحساب" /></td><td>' + esc(mb.roleText || "—") + '</td><td><select id="plan-role-' + i + '" class="inp" style="min-width:170px" aria-label="دور ' + esc(mb.name) + '">' + Object.keys(ROLE_AR).map(function(k){ return '<option value="' + k + '"' + (k === mapped ? " selected" : "") + '>' + esc(ROLE_AR[k]) + '</option>'; }).join("") + '</select></td><td><input id="plan-title-' + i + '" class="inp" style="min-width:130px" value="لجنة الجرد" aria-label="المسمى الوظيفي لـ' + esc(mb.name) + '" /></td><td dir="ltr">' + esc(mb.phone || "—") + '</td><td>' + (exists ? '<span class="chip warn">موجود في الفريق أصلًا</span>' : '<span class="chip ok">جديد</span>') + '</td></tr>';
       }).join("") + '</tbody></table></div>' +
       '<div style="margin-top:10px"><label class="lbl" for="plan-pin">الرقم السري الموحّد المؤقت (PIN — ٤ أرقام)</label>' + pinFieldHtml("plan-pin", "max-width:240px") +
       '<p class="small mut" style="margin-top:4px">🔒 أمان: الرقم الموحّد مؤقت وبيتبعت كبصمة مشفّرة بس — مش بيتحفظ كنص ولا بيظهر في أي سجل أو تدقيق، وكل عضو هيتفرض عليه تغييره بنفسه عند أول دخول قبل ما يكمل. بلّغ الرقم للأعضاء بنفسك، وبعد تغيير كل واحد رقمه محدش هيعرفه غيره. (فرض التغيير بيشتغل بعد تشغيل ترحيل <button type="button" class="linkbtn" style="font-weight:800" onclick="download(\'supabase-migration-committee.sql\', COMMITTEE_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ supabase-migration-committee.sql</button> مرة واحدة في SQL Editor.)</p></div>' +
@@ -11780,12 +11783,13 @@ function paintPlanPreview(){
   var wgroups = planWhMemberGroupsS();
   if (wgroups.length){
     h += '<h4 style="margin:16px 0 6px">🏭 أعضاء المخازن والفنيون من الشيت (' + num(wgroups.length) + ')</h4>' +
-      '<p class="small mut" style="margin:0 0 8px">«اعضاء المخازن» بيتنشئ لهم حساب «أمين مخزن»، و«العضو الفنى» حساب «عضو فني» (دور عدّاد) — واللي مخزنه واحد بس في الشيت بيتربط بيه على طول، واللي مسؤول عن أكتر من مخزن حسابه بيبقى عام على مخازن الخطة (من غير تقييد بمخزن واحد). الأسماء الموجودة أصلًا بتتخطى، والموجود من غير مخزن بيتربط بمخزنه.</p>' +
-      '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>النوع في الشيت</th><th>المخزن / المخازن</th><th>الدور في التطبيق</th><th>الحالة</th></tr></thead><tbody>' +
+      '<p class="small mut" style="margin:0 0 8px">«اعضاء المخازن» بيتنشئ لهم حساب «أمين مخزن»، و«العضو الفنى» حساب بدور «مهندس فني» — واللي مخزنه واحد بس في الشيت بيتربط بيه على طول، واللي مسؤول عن أكتر من مخزن حسابه بيبقى عام على مخازن الخطة (من غير تقييد بمخزن واحد). الاسم والمسمى الوظيفي والدور لكل واحد قابلين للتعديل من الجدول قبل الإنشاء. الأسماء الموجودة أصلًا بتتخطى، والموجود من غير مخزن بيتربط بمخزنه.</p>' +
+      '<div class="tblwrap"><table><thead><tr><th>الاسم (قابل للتعديل)</th><th>النوع في الشيت</th><th>المخزن / المخازن</th><th>الدور في التطبيق</th><th>المسمى الوظيفي</th><th>الحالة</th></tr></thead><tbody>' +
       wgroups.map(function(g, i){
         var exists = S.members.some(function(m){ return m.name === g.name; });
-        var defRole = g.kind === "keeper" ? "storekeeper" : "counter";
-        return '<tr><td><b>' + esc(g.name) + '</b></td><td>' + (g.kind === "keeper" ? "أمين مخزن" : "عضو فني") + '</td><td>' + (g.whs.length ? esc(g.whs.map(function(w){ return w.name; }).join("، ")) : '<span class="chip warn">مخزنه مش مطابق</span>') + '</td><td><select id="plan-wrole-' + i + '" class="inp" style="min-width:170px" aria-label="دور ' + esc(g.name) + '">' + Object.keys(ROLE_AR).map(function(k){ return '<option value="' + k + '"' + (k === defRole ? " selected" : "") + '>' + esc(ROLE_AR[k]) + '</option>'; }).join("") + '</select></td><td>' + (exists ? '<span class="chip warn">موجود في الفريق أصلًا</span>' : '<span class="chip ok">جديد</span>') + '</td></tr>';
+        var defRole = g.kind === "keeper" ? "storekeeper" : "tech_engineer";
+        var defTitle = g.kind === "keeper" ? "أمين مخزن" : "عضو فني";
+        return '<tr><td><input id="plan-wname-' + i + '" class="inp" style="min-width:150px" value="' + esc(g.name) + '" aria-label="اسم ' + esc(g.name) + ' — قابل للتعديل قبل إنشاء الحساب" /></td><td>' + (g.kind === "keeper" ? "أمين مخزن" : "عضو فني") + '</td><td>' + (g.whs.length ? esc(g.whs.map(function(w){ return w.name; }).join("، ")) : '<span class="chip warn">مخزنه مش مطابق</span>') + '</td><td><select id="plan-wrole-' + i + '" class="inp" style="min-width:170px" aria-label="دور ' + esc(g.name) + '">' + Object.keys(ROLE_AR).map(function(k){ return '<option value="' + k + '"' + (k === defRole ? " selected" : "") + '>' + esc(ROLE_AR[k]) + '</option>'; }).join("") + '</select></td><td><input id="plan-wtitle-' + i + '" class="inp" style="min-width:130px" value="' + esc(defTitle) + '" aria-label="المسمى الوظيفي لـ' + esc(g.name) + '" /></td><td>' + (exists ? '<span class="chip warn">موجود في الفريق أصلًا</span>' : '<span class="chip ok">جديد</span>') + '</td></tr>';
       }).join("") + '</tbody></table></div>' +
       '<div style="margin-top:10px"><label class="lbl" for="plan-wh-pin">الرقم السري الموحّد المؤقت (PIN — ٤ أرقام)</label>' + pinFieldHtml("plan-wh-pin", "max-width:240px") +
       '<p class="small mut" style="margin-top:4px">🔒 نفس نظام أمان لجنة الجرد: الرقم الموحّد مؤقت وبيتبعت كبصمة مشفّرة بس — مش بيتحفظ كنص ولا بيظهر في أي سجل، وكل عضو هيتفرض عليه تغييره بنفسه عند أول دخول.</p></div>' +
@@ -11854,14 +11858,19 @@ async function planCreateCommittee(){
   var created = [], skipped = [];
   for (var i = 0; i < planDataS.members.length; i++){
     var mb = planDataS.members[i];
+    /* الاسم والمسمى الوظيفي بييجوا من حقول الجدول القابلة للتعديل (طلب محمود) — والفاضي بيرجع لاسم الشيت والمسمى الافتراضي */
+    var nameEl = $("plan-name-" + i);
+    var name = nameEl && nameEl.value.trim() ? nameEl.value.trim() : mb.name;
+    var titleEl = $("plan-title-" + i);
+    var title = titleEl && titleEl.value.trim() ? titleEl.value.trim() : "لجنة الجرد";
     var sel = $("plan-role-" + i);
     var role = sel ? sel.value : planRoleMap(mb.roleText);
-    if (S.members.some(function(m){ return m.name === mb.name; }) || created.some(function(c){ return c.name === mb.name; })) { skipped.push(mb.name + " (موجود أصلًا)"); continue; }
-    if (!companyGrandfatheredS(S.company) && nonTemp + created.length >= lim) { skipped.push(mb.name + " (حد أعضاء الباقة " + lim + ")"); continue; }
-    var row = { company_id: S.company.id, name: mb.name, role: role, roles: JSON.stringify([role]), status: "approved", temporary: 0, title: "لجنة الجرد", warehouse_id: null, whatsapp: mb.phone || "", pin: hash, created_at: Date.now() };
+    if (S.members.some(function(m){ return m.name === name; }) || created.some(function(c){ return c.name === name; })) { skipped.push(name + " (موجود أصلًا)"); continue; }
+    if (!companyGrandfatheredS(S.company) && nonTemp + created.length >= lim) { skipped.push(name + " (حد أعضاء الباقة " + lim + ")"); continue; }
+    var row = { company_id: S.company.id, name: name, role: role, roles: JSON.stringify([role]), status: "approved", temporary: 0, title: title, warehouse_id: null, whatsapp: mb.phone || "", pin: hash, created_at: Date.now() };
     try { await sbInsert("members", [Object.assign({}, row, { must_change_pin: 1 })]); }
     catch(e) { await sbInsert("members", [row]); }
-    created.push({ name: mb.name, role: role });
+    created.push({ name: name, role: role });
   }
   var pinEl = $("plan-pin"); if (pinEl) pinEl.value = "";
   /* سجل التدقيق بيقول عدد الحسابات بس — الرقم السري ممنوع يظهر في أي سجل */
@@ -11895,21 +11904,26 @@ async function planCreateWhMembers(){
   var created = [], skipped = [], linked = [];
   for (var i = 0; i < groups.length; i++){
     var g = groups[i];
+    /* الاسم والمسمى الوظيفي بييجوا من حقول الجدول القابلة للتعديل (طلب محمود) — والفاضي بيرجع لاسم الشيت والمسمى الافتراضي لنوعه */
+    var wnameEl = $("plan-wname-" + i);
+    var name = wnameEl && wnameEl.value.trim() ? wnameEl.value.trim() : g.name;
+    var wtitleEl = $("plan-wtitle-" + i);
+    var title = wtitleEl && wtitleEl.value.trim() ? wtitleEl.value.trim() : (g.kind === "keeper" ? "أمين مخزن" : "عضو فني");
     var sel = $("plan-wrole-" + i);
-    var role = sel ? sel.value : (g.kind === "keeper" ? "storekeeper" : "counter");
+    var role = sel ? sel.value : (g.kind === "keeper" ? "storekeeper" : "tech_engineer");
     var whId = g.whs.length === 1 ? g.whs[0].id : null;
-    var existing = S.members.find(function(m){ return m.name === g.name; });
+    var existing = S.members.find(function(m){ return m.name === name; });
     if (existing) {
-      if (whId && !existing.warehouse_id) { try { await sbUpdate("members", { id: "eq." + existing.id, company_id: "eq." + S.company.id }, { warehouse_id: whId }); linked.push(g.name); } catch(e){ skipped.push(g.name + " (موجود — تعذّر ربطه بمخزنه)"); } }
-      else skipped.push(g.name + " (موجود أصلًا)");
+      if (whId && !existing.warehouse_id) { try { await sbUpdate("members", { id: "eq." + existing.id, company_id: "eq." + S.company.id }, { warehouse_id: whId }); linked.push(name); } catch(e){ skipped.push(name + " (موجود — تعذّر ربطه بمخزنه)"); } }
+      else skipped.push(name + " (موجود أصلًا)");
       continue;
     }
-    if (!g.whs.length) { skipped.push(g.name + " (مخزنه مش مطابق في التطبيق)"); continue; }
-    if (!companyGrandfatheredS(S.company) && nonTemp + created.length >= lim) { skipped.push(g.name + " (حد أعضاء الباقة " + lim + ")"); continue; }
-    var row = { company_id: S.company.id, name: g.name, role: role, roles: JSON.stringify([role]), status: "approved", temporary: 0, title: g.kind === "keeper" ? "أمين مخزن" : "عضو فني", warehouse_id: whId, whatsapp: "", pin: hash, created_at: Date.now() };
+    if (!g.whs.length) { skipped.push(name + " (مخزنه مش مطابق في التطبيق)"); continue; }
+    if (!companyGrandfatheredS(S.company) && nonTemp + created.length >= lim) { skipped.push(name + " (حد أعضاء الباقة " + lim + ")"); continue; }
+    var row = { company_id: S.company.id, name: name, role: role, roles: JSON.stringify([role]), status: "approved", temporary: 0, title: title, warehouse_id: whId, whatsapp: "", pin: hash, created_at: Date.now() };
     try { await sbInsert("members", [Object.assign({}, row, { must_change_pin: 1 })]); }
     catch(e) { await sbInsert("members", [row]); }
-    created.push({ name: g.name, role: role });
+    created.push({ name: name, role: role });
   }
   var pinEl = $("plan-wh-pin"); if (pinEl) pinEl.value = "";
   /* سجل التدقيق بيقول الأعداد بس — الرقم السري ممنوع يظهر في أي سجل */
