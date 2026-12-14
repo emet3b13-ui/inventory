@@ -12900,7 +12900,8 @@ async function confirmSyncSheet(){
   if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
   var wh = importData.targetWh;
   var bySku = {};
-  S.items.forEach(function(x){ if (x.warehouse_id === wh && x.sku) bySku[x.sku] = x; });
+  /* مطابقة الكود بتاخد النسخة الأصلية (أصغر id) لو الكود متكرر في نفس المخزن: حصل قبل كده على الإنتاج إن استيراد كرّر أكواد مخزن «مستلزمات تركيب» (١٦٢ كود بنسختين)، والنسخة الأحدث كانت بتكسب الخريطة فتحديث الشيت يروح لها، والنسخة الأصلية — اللي عليها إسناد العدّاد وبيشوفها في شاشة العدّ — تفضل بصفر التصفير مهما الشيت اترفع. أصغر id هو الصنف الأصلي صاحب الإسناد والعدّ، فهو اللي يتحدّث من الشيت، وأي نسخة تانية بنفس الكود مبتتحدّثش */
+  S.items.forEach(function(x){ if (x.warehouse_id === wh && x.sku && (!bySku[x.sku] || Number(x.id) < Number(bySku[x.sku].id))) bySku[x.sku] = x; });
   var toUpdate = [], toAdd = [], sheetDupes = 0, seenSkuSync = {};
   importData.rows.forEach(function(i){
     if (i.sku){ if (seenSkuSync[i.sku]) { sheetDupes++; return; } seenSkuSync[i.sku] = true; }
