@@ -1314,6 +1314,8 @@ var EN = {
   "✖ إلغاء الشيت المختار": "✖ Cancel selected sheet",
   "🔽 عرض الأصناف": "🔽 Show items",
   "🗑️ مسح كل أصناف المخزن": "🗑️ Delete all warehouse items",
+  "🧹 دمج الأصناف المكررة": "🧹 Merge duplicate items",
+  "🧹 فتح معاينة الدمج": "🧹 Open the merge preview",
   "🗑️ أيوه، امسح كل الأصناف نهائيًا": "🗑️ Yes, delete all items permanently",
   "⬇️ تنزيل النسخة الاحتياطية والمسح نهائيًا": "⬇️ Download the backup & delete permanently",
   "مسح كل الأصناف للمشرف والمدير بس — دورك الحالي مايقدرش يمسح أصناف مخزن كاملة": "Deleting all items is for the supervisor and the manager only — your current role cannot wipe a whole warehouse's items",
@@ -11107,6 +11109,7 @@ async function setWhWorkMode(id, mode){
 /* ---------- المخازن والأصناف ---------- */
 var whSel = 0;
 var importData = null;   /* { rows:[...], targetWh, kind: 'items'|'arrivals', meta } */
+var impAllowSameName = false;   /* خانة «اسمح بإضافة أصناف بنفس الاسم» في معاينة الاستيراد — مقفولة افتراضيًا، وفتحها بيتسجل في سجل التدقيق */
 
 /* ---------- ملف النشاط: خانات وتقارير وتنبيهات حسب نوع نشاط الشركة ---------- */
 function bizBatch(){ var bt = S.company.business_type; return bt === "pharmacy" || bt === "food_store"; }
@@ -11422,7 +11425,8 @@ function warehousesHtml(){
       '<div class="rowflex"><input type="file" id="imp-file" data-flabel="📁 اختار ملف Excel أو CSV أو Word أو PDF" accept=".xlsx,.xls,.csv,.docx,.pdf" class="inp" style="max-width:320px" aria-label="اختار ملف Excel أو CSV أو Word أو PDF لاستيراد الأصناف" /><label class="switchrow" style="border:0"><input type="checkbox" id="imp-skipzero" class="big" checked /> تخطي الأصناف اللي رصيدها الختامي صفر</label>' + zeroToggleHtml("") +
       '<button type="button" class="ghost" onclick="downloadTemplate()">📋 تحميل نموذج الشيت الجاهز لنشاطك</button></div>' +
       '<p class="small mut">💡 أو اسحب ملف Excel/CSV/Word/PDF وأفلته هنا.</p>' +
-      '<div id="imp-preview"></div></details>';
+      '<div id="imp-preview"></div>' +
+      '<div style="margin-top:10px;border-top:1px dashed var(--border);padding-top:10px"><button type="button" class="ghost" onclick="openMergeDupesS(whSel)">🧹 دمج الأصناف المكررة</button> <span class="small mut">لو المخزن المختار فيه أصناف مكررة بنفس الاسم والوحدة (من رفعات قديمة)، الزرار ده بيوريك معاينة الدمج الأول — وبعد نسخة احتياطية بيجمع أرصدتها وعدّاتها على صف واحد ويمسح النسخ.</span></div></details>';
     h += '<details class="card" style="border-style:dashed"><summary style="cursor:pointer;font-size:1.05rem"><b>📥 قسم ٣ — بضاعة وصلت أثناء الجرد (شيت إذن إضافة)</b> <span class="small mut">— دوس هنا للفتح أو القفل</span></summary>' +
       '<p class="warnmsg">⚠️ الكارت ده لرفع شيت «إذن الإضافة» بس — بضاعة وصلت وانتوا بتجردوا. مش لرفع ميزان المراجعة: الميزان بيترفع من كارت «استيراد الأصناف — من أي مصدر» اللي فوق.</p>' +
       '<p class="small mut">شيت بأعمدة: كود، اسم، وحدة قياس، كمية، سعر، تاريخ الوصول، رقم إذن الإضافة. صنف جديد بيضاف كـ«اضافة جديدة»، وكود موجود لنفس الصنف بيزوّد كميته الدفترية، وكود بتاع صنف تاني بيترفض.</p>' +
@@ -12109,6 +12113,32 @@ function sheetCellDateS(v){
   if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
   return v == null ? "" : String(v).trim().slice(0, 10);
 }
+/* صف ملخص/إجماليات؟ اسمه فيه كلمات الملخص والإجمالي عربي أو إنجليزي — الصفوف دي مش أصناف أبدًا حتى لو شكلها صف بيانات */
+function isSummaryRowNameS(name){
+  var n = normAr(name || "");
+  if (n.indexOf("ملخص") >= 0 || n.indexOf("اجمال") >= 0 || n.indexOf("مجموع") >= 0) return true;
+  var l = String(name || "").toLowerCase();
+  if (l.indexOf("summary") >= 0 || l.indexOf("grand total") >= 0) return true;
+  if (/(^|[^a-z])total([^a-z]|$)/.test(l)) return true;
+  return false;
+}
+/* صف اسمه نفس اسم مخزن موجود عند الشركة وكوده فاضي = صف من قسم ملخص المخازن (زي شيت «ملخص المخازن») مش صنف — ميدخلش المخزن أبدًا */
+function isWarehouseNameRowS(name, sku){
+  if (sku) return false;
+  if (typeof S === "undefined" || !S || !S.warehouses) return false;
+  var n = normAr(name || "");
+  if (!n) return false;
+  return S.warehouses.some(function(w){ return normAr(w.name) === n; });
+}
+/* صف عناوين جديد في نص الشيت (قسم تاني بيبدأ): خلية الاسم فيه كلمة عنوان معروفة وفيه خلية كود — القارئ بيبدأ قراءة جديدة من عنده بدل ما يضيفه كصنف */
+function isHeaderLikeRowS(row, m){
+  if (!m || m.name < 0 || !row) return false;
+  var nameCell = row[m.name] != null ? normAr(String(row[m.name]).trim()) : "";
+  var nameSyns = ["اسم الصنف", "الاسم", "اسم", "الصنف", "اسم المنتج", "المنتج", "بيان الصنف", "وصف الصنف", "name", "item name", "item", "product", "product name", "description", "item description"];
+  if (nameSyns.indexOf(nameCell) < 0) return false;
+  var skuSyns = ["كود", "الكود", "كود الصنف", "رقم الصنف", "كود المنتج", "رمز الصنف", "sku", "code", "item code", "item no", "item number"];
+  return row.some(function(c){ return skuSyns.indexOf(normAr(c == null ? "" : String(c).trim())) >= 0; });
+}
 function buildItemsFromLayoutS(rows, layout){
   var m = layout.mapping;
   var out = [];
@@ -12124,8 +12154,10 @@ function buildItemsFromLayoutS(rows, layout){
       var row = rows[r] || [];
       var name = m.name >= 0 && row[m.name] != null ? String(row[m.name]).trim() : "";
       if (!name) continue;
-      if (normAr(name).indexOf("اجمال") >= 0) continue;
+      if (isHeaderLikeRowS(row, m)){ var nmTb = matchSheetColumnsS(row.map(function(c){ return normAr(c == null ? "" : String(c).trim()); })); if (nmTb.name >= 0){ m = nmTb; var nhTb = row.map(function(c){ return normAr(c == null ? "" : String(c).trim()); }); closingIdx = -1; nhTb.forEach(function(hh, ii){ if (closingIdx < 0 && hh.indexOf("ختام") >= 0) closingIdx = ii; }); if (closingIdx < 0) return out; } continue; }
+      if (isSummaryRowNameS(name)) continue;
       if (m.sku >= 0 && row[m.sku] != null && normAr(String(row[m.sku])).indexOf("اجمال") >= 0) continue;
+      if (isWarehouseNameRowS(name, m.sku >= 0 && row[m.sku] != null ? String(row[m.sku]).trim() : "")) continue;
       var qty = Math.max(0, sheetNumS(row[closingIdx]));
       var val = Math.max(0, sheetNumS(row[closingIdx + 1]));
       var open = grp(row, closingIdx - 6), inw = grp(row, closingIdx - 4), outw = grp(row, closingIdx - 2);
@@ -12140,7 +12172,9 @@ function buildItemsFromLayoutS(rows, layout){
     var row2 = rows[r2] || [];
     var name2 = m.name >= 0 && row2[m.name] != null ? String(row2[m.name]).trim() : "";
     if (!name2) continue;
-    if (normAr(name2).indexOf("اجمال") >= 0 && !(m.sku >= 0 && row2[m.sku] != null && String(row2[m.sku]).trim())) continue;
+    if (isHeaderLikeRowS(row2, m)){ var nmG = matchSheetColumnsS(row2.map(function(c){ return normAr(c == null ? "" : String(c).trim()); })); if (nmG.name >= 0) m = nmG; continue; }
+    if (isSummaryRowNameS(name2)) continue;
+    if (isWarehouseNameRowS(name2, m.sku >= 0 && row2[m.sku] != null ? String(row2[m.sku]).trim() : "")) continue;
     var bq = Math.max(0, sheetNumS(m.book_qty >= 0 ? row2[m.book_qty] : undefined));
     var pr = Math.max(0, sheetNumS(m.price >= 0 ? row2[m.price] : undefined));
     out.push({ name: name2, sku: m.sku >= 0 ? skuText(row2[m.sku]) : "", unit: cs(row2, "unit") || "قطعة", zone: cs(row2, "zone"), book_qty: bq, price: pr, open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, close_value: bq * pr,
@@ -12221,19 +12255,71 @@ function importDupeBarcodes(rows){
   });
   return dupes;
 }
-/* منع تكرار الأكواد عند رفع شيت أصناف مخزن: أي صف في الشيت كوده موجود أصلًا في المخزن المستهدف (existing = الصنف الموجود) أو الكود نفسه مكرر جوه الشيت (existing = null) بيتصنّف «مكرر» — الاستيراد العادي بيتخطاه ومش بيكرر الكود أبدًا، وتحديث الموجود بالكود شغل زرار «تحديث المخزن من الشيت (دمج)» */
-function importSkuDupesS(rows, wh){
-  var taken = {};
-  S.items.forEach(function(x){ if (x.warehouse_id === wh && x.sku) taken[String(x.sku).trim()] = x; });
-  var seen = {}, out = [];
-  rows.forEach(function(r){
-    var k = String(r.sku || "").trim();
-    if (!k) return;
-    if (taken[k]) out.push({ row: r, existing: taken[k] });
-    else if (seen[k]) out.push({ row: r, existing: null });
-    else seen[k] = true;
+/* مفتاح الاسم المطبع لصنف: نفس تطبيع normAr المستخدم في مطابقة العناوين (توحيد الهمزات والألف المقصورة والتاء المربوطة والمسافات المفردة وحروف لاتينية صغيرة) + شيل التشكيل والتطويل، والوحدة جزء من المفتاح — صنفان بنفس الاسم بوحدتين مختلفتين مش توأم */
+function itemNameKeyS(name, unit){
+  var strip = /[\u064B-\u065F\u0670\u0640]/g;
+  return normAr(name || "").replace(strip, "") + "|" + normAr(unit || "").replace(strip, "");
+}
+/* تصنيف صفوف شيت الاستيراد ضد قايمة أصناف مخزن موجودة فعلًا (بتتعدّي صراحة — من قراءة حديثة من السيرفر عند التأكيد، أو من الحالة عند المعاينة): كل صف بياخد kind واضح:
+   "new" جديد فعلًا · "same_code" كوده موجود (existing = الصنف الموجود، أو null لو الكود مكرر جوه الشيت نفسه) · "same_name" اسمه المطبع + وحدته موجودين بكود مختلف (existing = الصنف الموجود، أو null لو الاسم مكرر جوه الشيت نفسه بنفسه) */
+function classifyImportRowsS(rows, existingItems){
+  var bySku = {}, byName = {};
+  (existingItems || []).forEach(function(x){
+    var k = String(x.sku || "").trim();
+    if (k && !bySku[k]) bySku[k] = x;
+    var nk = itemNameKeyS(x.name, x.unit);
+    if (!byName[nk]) byName[nk] = x;
   });
-  return out;
+  var seenSku = {}, seenName = {};
+  return (rows || []).map(function(r){
+    var k = String(r.sku || "").trim();
+    if (k && bySku[k]) return { row: r, kind: "same_code", existing: bySku[k] };
+    if (k && seenSku[k]) return { row: r, kind: "same_code", existing: null };
+    var nk = itemNameKeyS(r.name, r.unit);
+    if (byName[nk]) return { row: r, kind: "same_name", existing: byName[nk] };
+    if (seenName[nk]) return { row: r, kind: "same_name", existing: null };
+    if (k) seenSku[k] = true;
+    seenName[nk] = true;
+    return { row: r, kind: "new", existing: null };
+  });
+}
+/* تصنيف صفوف الشيت ضد أصناف المخزن المستهدف من الحالة الحالية — ده بتاع المعاينة بس؛ التأكيد نفسه بيعيد التصنيف على قراءة حديثة من السيرفر (confirmImport) */
+function importClassifyS(rows, wh){
+  return classifyImportRowsS(rows, S.items.filter(function(x){ return x.warehouse_id === wh; }));
+}
+/* منع تكرار الأكواد عند رفع شيت أصناف مخزن: صفوف «نفس الكود» من التصنيف الكامل فوق — الاستيراد العادي بيتخطاها ومش بيكرر الكود أبدًا، وتحديث الموجود بالكود شغل زرار «تحديث المخزن من الشيت (دمج)» */
+function importSkuDupesS(rows, wh){
+  return importClassifyS(rows, wh).filter(function(c){ return c.kind === "same_code"; }).map(function(c){ return { row: c.row, existing: c.existing }; });
+}
+/* مجموعات الأسماء المكررة جوه قايمة أصناف واحدة (نفس الاسم المطبع + الوحدة في أكتر من صف) — أساس فحص ما بعد الاستيراد ومعاينة دمج المكررات */
+function dupNameGroupsInS(items){
+  var map = {}, order = [];
+  (items || []).forEach(function(x){
+    var k = itemNameKeyS(x.name, x.unit);
+    if (!map[k]) { map[k] = []; order.push(k); }
+    map[k].push(x);
+  });
+  return order.filter(function(k){ return map[k].length > 1; }).map(function(k){ return { key: k, items: map[k].slice().sort(function(a, b){ return Number(a.id) - Number(b.id); }) }; });
+}
+/* توأم الصفر: صنف دفتريه صفر وفيه صنف تاني في نفس مخزنه بنفس الاسم المطبع + الوحدة وعليه رصيد أكبر من صفر — علامة إن الأرصدة اتفرقت على نسختين من نفس الصنف */
+function zeroTwinS(it){
+  if (!it || Number(it.book_qty) !== 0) return null;
+  var k = itemNameKeyS(it.name, it.unit);
+  return S.items.find(function(x){ return x.id !== it.id && x.warehouse_id === it.warehouse_id && Number(x.book_qty) > 0 && itemNameKeyS(x.name, x.unit) === k; }) || null;
+}
+function zeroTwinHtmlS(it){
+  var twin = zeroTwinS(it);
+  if (!twin) return "";
+  return '<div class="warnmsg" style="margin-top:8px;text-align:start">⚠️ فيه صنف تاني بنفس الاسم في المخزن ده وعليه رصيد — «' + esc(twin.name) + '» (الكود <span dir="ltr">' + esc(twin.sku || "—") + '</span>) دفتري <b>' + num(twin.book_qty) + ' ' + esc(twin.unit) + '</b> — راجع الدمج قبل ما تعدّ <button type="button" class="ghost" onclick="openMergeDupesS(' + it.warehouse_id + ')">🧹 فتح معاينة الدمج</button></div>';
+}
+/* قراءة حديثة لأصناف مخزن من السيرفر لحظة التأكيد (مش من ذاكرة المتصفح): تاب تاني اتفتح أو داتا اتغيرت من جهاز تاني مبتعملش تكرار — ولو القراءة فشلت بنرجع لأصناف الحالة الحالية كاحتياط */
+async function fetchWarehouseItemsS(wh){
+  try {
+    var rows = await sbSelectAll("items", { select: "*", company_id: "eq." + S.company.id, warehouse_id: "eq." + wh, order: "id.asc" });
+    return Array.isArray(rows) ? rows : [];
+  } catch(e){
+    return S.items.filter(function(x){ return x.warehouse_id === wh; });
+  }
 }
 
 var importBook = null, importAllItems = [], importLayout = null, importRawRows = [], impReplaceArm = false, impSheetError = "";
@@ -12335,6 +12421,7 @@ function applyImportSheet(idx){
 }
 function onImpSheetChange(v){ applyImportSheet(Number(v)); }
 function applyImportRows(rows){
+  impAllowSameName = false;
   importRawRows = rows;
   var layout = detectSheetLayoutS(rows);
   if (layout.error){ importLayout = null; importAllItems = []; importData = null; impSheetError = layout.error; renderImportPreview(); return; }
@@ -12357,6 +12444,12 @@ function onImpMapChange(key, v){
   rebuildImportData();
   renderImportPreview();
 }
+/* خانة «اسمح بإضافة أصناف بنفس الاسم» في المعاينة: مقفولة افتراضيًا، وفتحها بيتسجل في سجل التدقيق باسم المخزن — السماح استثناء واعي مش الوضع العادي */
+function impAllowSameNameToggle(el){
+  impAllowSameName = !!(el && el.checked);
+  if (impAllowSameName && importData) logAudit("سماح بإضافة أصناف بنفس الاسم ⚠️", "المستخدم فعّل خانة السماح في معاينة الاستيراد لمخزن «" + ((whById(importData.targetWh) || {}).name || "") + "» — الأصناف اللي بنفس اسم أصناف موجودة هتتضاف كنسخ لو أكّد الاستيراد");
+  renderImportPreview();
+}
 function renderImportPreview(){
   var box = $("imp-preview"); if (!box) return;
   var h = "";
@@ -12367,8 +12460,13 @@ function renderImportPreview(){
   if (!importData){ box.innerHTML = h; return; }
   var toImport = importData.rows;
   var dupes = importDupeBarcodes(toImport);
-  var skuDupes = importSkuDupesS(toImport, importData.targetWh);
+  var impCls = importClassifyS(toImport, importData.targetWh);
+  var skuDupes = impCls.filter(function(c){ return c.kind === "same_code"; });
+  var nameDupes = impCls.filter(function(c){ return c.kind === "same_name"; });
   var skuDupeRows = skuDupes.map(function(d){ return d.row; });
+  var nameDupeRows = nameDupes.map(function(d){ return d.row; });
+  var impNewCount = impCls.filter(function(c){ return c.kind === "new"; }).length;
+  var impEffCount = impNewCount + (impAllowSameName ? nameDupes.length : 0);
   var totVal = toImport.reduce(function(sum, i){ return sum + i.close_value; }, 0);
   var totQty = toImport.reduce(function(sum, i){ return sum + i.book_qty; }, 0);
   var withBarcode = toImport.filter(function(i){ return i.barcode; }).length;
@@ -12383,8 +12481,15 @@ function renderImportPreview(){
   }
   if (dupes.length) h += '<p class="warnmsg">⚠️ تنبيه تكرار باركود: ' + dupes.length + ' باركود مكرر (مربوط بصنف موجود أو متكرر في الشيت) — الأصناف دي هتتستورد من غير باركود، وكل باركود بيتربط بصنف واحد بس.</p>';
   if (skuDupes.length) h += '<p class="warnmsg">🚫 منع تكرار الأكواد: ' + skuDupes.length + ' صنف في الشيت كودهم موجود أصلًا في مخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '» — الاستيراد العادي <b>هيتخطاهم ومش هيكررهم</b>: ' + skuDupes.slice(0, 8).map(function(d){ return '<span dir="ltr">' + esc(String(d.row.sku)) + '</span>' + (d.existing ? ' (موجود باسم «' + esc(d.existing.name) + '»)' : ' (مكرر في الشيت نفسه)'); }).join(' · ') + (skuDupes.length > 8 ? ' · و' + (skuDupes.length - 8) + ' كمان' : '') + '. لو عايز تحدّث أرصدة الأكواد الموجودة من الشيت، استخدم زرار «🔄 تحديث المخزن من الشيت (دمج)» اللي تحت.</p>';
-  h += '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>السعر</th><th>بيانات إضافية</th></tr></thead><tbody>' + toImport.slice(0, 8).map(function(i){ var extra = activityLabelS(i); var isDupe = dupes.indexOf(i) >= 0; var isSkuDupe = skuDupeRows.indexOf(i) >= 0; return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + esc(i.name) + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (hasPerm("viewMoney") ? num(i.price) : "—") + '</td><td class="small">' + esc(extra) + (isDupe ? ' <span class="chip danger">⚠️ باركود مكرر — هيتلغي ربطه</span>' : '') + (isSkuDupe ? ' <span class="chip danger">🚫 الكود موجود في المخزن — هيتخطى</span>' : '') + '</td></tr>'; }).join("") + '</tbody></table></div>';
-  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()">✅ تأكيد استيراد ' + (toImport.length - skuDupes.length) + ' صنف لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + skuDupes.length + ' صنف كودهم موجود أصلًا)' : '') + '</button> <button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>';
+  if (nameDupes.length){
+    h += '<div class="err" style="text-align:start">⚠️ <b>نفس الاسم بكود مختلف — ده الخطر:</b> ' + nameDupes.length + ' صنف في الشيت اسمهم موجود بالفعل في مخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '» بس بكود مختلف. <b>الصنف ده موجود بالفعل في المخزن باسمه — لو كمّلت هيتعمل نسخة تانية والأرصدة هتتفرق بين النسختين.</b> الاستيراد العادي هيتخطاهم (إلا لو فعّلت خانة السماح تحت عن قصد):<br>' +
+      nameDupes.slice(0, 8).map(function(d){ return '• «' + esc(d.row.name) + '» — الكود الجديد: <span dir="ltr">' + esc(d.row.sku || "—") + '</span>' + (d.existing ? ' · الكود الموجود: <span dir="ltr">' + esc(d.existing.sku || "—") + '</span> · صاحب الصنف الموجود: ' + esc(d.existing.assigned_to || "غير مُسند") : ' · (الاسم مكرر في الشيت نفسه)'); }).join('<br>') +
+      (nameDupes.length > 8 ? '<br>… وكمان ' + (nameDupes.length - 8) + ' صنف بنفس الحالة' : '') +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:700"><input type="checkbox" id="imp-allow-samename" class="big"' + (impAllowSameName ? ' checked' : '') + ' onchange="impAllowSameNameToggle(this)" /> اسمح بإضافة أصناف بنفس الاسم (عن قصد — هيتعمل نسخة تانية، وفتح الخانة بيتسجل في سجل التدقيق)</label></div>';
+  }
+  h += '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>السعر</th><th>بيانات إضافية</th></tr></thead><tbody>' + toImport.slice(0, 8).map(function(i){ var extra = activityLabelS(i); var isDupe = dupes.indexOf(i) >= 0; var isSkuDupe = skuDupeRows.indexOf(i) >= 0; var isNameDupe = nameDupeRows.indexOf(i) >= 0; return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + esc(i.name) + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (hasPerm("viewMoney") ? num(i.price) : "—") + '</td><td class="small">' + esc(extra) + (isDupe ? ' <span class="chip danger">⚠️ باركود مكرر — هيتلغي ربطه</span>' : '') + (isSkuDupe ? ' <span class="chip danger">🚫 الكود موجود في المخزن — هيتخطى</span>' : '') + (isNameDupe ? ' <span class="chip danger">⚠️ نفس الاسم بكود مختلف — ' + (impAllowSameName ? 'هيتضاف كنسخة بسماحك' : 'هيتخطى') + '</span>' : '') + '</td></tr>'; }).join("") + '</tbody></table></div>';
+  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()"' + (impEffCount === 0 ? ' disabled style="opacity:.55"' : '') + '>✅ تأكيد استيراد ' + impEffCount + ' صنف لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + skuDupes.length + ' صنف كودهم موجود أصلًا)' : '') + (nameDupes.length && !impAllowSameName ? ' (وهيتخطى ' + nameDupes.length + ' صنف نفس الاسم بكود مختلف)' : '') + '</button> <button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>';
+  if (impEffCount === 0 && nameDupes.length && !impAllowSameName) h += '<p class="warnmsg">🚫 كل صفوف الشيت أسماء موجودة أصلًا في المخزن بكود مختلف — الاستيراد العادي مش هيضيف حاجة. لو عايز تحدّث أرصدة الأصناف دي من الشيت، استخدم زرار «🔄 تحديث المخزن من الشيت (دمج)» اللي تحت.</p>';
   h += '<div style="margin-top:8px"><button type="button" class="btn" style="background:var(--accent-deep)" onclick="confirmSyncSheet()">🔄 تحديث المخزن من الشيت (دمج) — مطابقة بالكود: يحدّث الموجود ويضيف الجديد، واللي مش في الشيت والعدّ المسجّل يفضلوا زي ما هم</button></div>';
   var existing = S.items.filter(function(x){ return x.warehouse_id === importData.targetWh; }).length;
   if (existing > 0){
@@ -12397,7 +12502,7 @@ function renderImportPreview(){
 }
 /* إلغاء الشيت المختار قبل أي تطبيق: بيمسح المعاينة وكل حالة الاستيراد (الملف المقروء وورقته والتطابق والصفوف) وبيفضّي خانة اختيار الملف — الاختيار كأنه محصلش ومفيش أي حفظ أو تطبيق بيحصل، ونفس الملف يقدر يتختار تاني بعدها عادي */
 function cancelImportSelection(){
-  importData = null; importBook = null; importAllItems = []; importLayout = null; importRawRows = []; impReplaceArm = false; impSheetError = "";
+  importData = null; importBook = null; importAllItems = []; importLayout = null; importRawRows = []; impReplaceArm = false; impSheetError = ""; impAllowSameName = false;
   var f = $("imp-file"); if (f) f.value = "";
   var box = $("imp-preview");
   if (box) box.innerHTML = '<p class="okmsg">✖ اتلغى الشيت المختار — مفيش حاجة اتطبقت ولا اتحفظت، وتقدر تختار شيت تاني وقت ما تحب.</p>';
@@ -12856,12 +12961,28 @@ async function confirmImport(){
   if (!importData) return;
   importData.targetWh = whSel; /* التأكيد بيروح للمخزن المختار حاليًا مهما حصل — مش للمخزن اللي كان مختار لحظة قراءة الملف */
   if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
-  /* منع تكرار الأكواد: أي صف كوده موجود أصلًا في المخزن المستهدف (أو مكرر في الشيت نفسه) بيتم تخطيه قبل أي حاجة — الاستيراد العادي مش بيكرر كود موجود أبدًا، وتحديث الموجود بالكود شغل زرار الدمج */
-  var skuDupes = importSkuDupesS(importData.rows, importData.targetWh);
-  var skuDupeRows = skuDupes.map(function(d){ return d.row; });
-  var newRows = importData.rows.filter(function(r){ return skuDupeRows.indexOf(r) < 0; });
+  var targetWhC = importData.targetWh;
+  var whNameC = (whById(targetWhC) || {}).name || "";
+  var allowSame = !!impAllowSameName;
+  /* حراسة الاستيراد بالترتيب — مفيش خطوة بتتقفر:
+     (أ) قراءة حديثة لأصناف المخزن المستهدف من السيرفر لحظة التأكيد، مش من ذاكرة المتصفح */
+  var freshItems = await fetchWarehouseItemsS(targetWhC);
+  var beforeCount = freshItems.length;
+  /* (ب) تصنيف كل صفوف الشيت على القراءة الحديثة: جديد / نفس الكود / نفس الاسم بكود مختلف */
+  var clsC = classifyImportRowsS(importData.rows, freshItems);
+  var skuDupes = clsC.filter(function(c){ return c.kind === "same_code"; });
+  var nameDupesC = clsC.filter(function(c){ return c.kind === "same_name"; });
+  /* (ج) أي صف «نفس الاسم بكود مختلف» بيوقف الاستيراد كله قبل أي كتابة — ممنوع يدخل حتى لو المستخدم داس تأكيد تاني، إلا لو خانة السماح في المعاينة مفعّلة عن قصد (وبتتسجل في التدقيق) */
+  if (nameDupesC.length && !allowSame){
+    logAudit("استيراد اتوقف ⛔", "شيت على مخزن «" + whNameC + "»: " + nameDupesC.length + " صف نفس الاسم بكود مختلف — مفيش أي صنف اتكتب");
+    setMsg('<div class="err" style="text-align:start">⛔ <b>الاستيراد وقف قبل أي كتابة:</b> ' + nameDupesC.length + ' صف في الشيت اسمهم موجود أصلًا في مخزن «' + esc(whNameC) + '» بكود مختلف — دول لو دخلوا هيعملوا نسخة تانية من أصناف موجودة والأرصدة هتتفرق:<br>' + nameDupesC.slice(0, 10).map(function(c){ return '• «' + esc(c.row.name) + '» — الكود الجديد: <span dir="ltr">' + esc(c.row.sku || "—") + '</span>' + (c.existing ? ' · الكود الموجود: <span dir="ltr">' + esc(c.existing.sku || "—") + '</span>' : ' · (الاسم مكرر في الشيت نفسه)'); }).join('<br>') + (nameDupesC.length > 10 ? '<br>… وكمان ' + (nameDupesC.length - 10) + ' صف بنفس الحالة' : '') + '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" onclick="confirmSyncSheet()">🔄 افتح شيت الميزان (دمج)</button><button type="button" class="ghost" onclick="var b=$(\'imp-preview\'); if(b) b.scrollIntoView({behavior:\'smooth\',block:\'start\'})">👀 راجع المعاينة</button></div></div>');
+    return;
+  }
+  if (nameDupesC.length && allowSame) logAudit("سماح بإضافة أصناف بنفس الاسم ⚠️", "المستخدم أكّد الاستيراد وخانة السماح مفعّلة: " + nameDupesC.length + " صف بنفس اسم أصناف موجودة في مخزن «" + whNameC + "» هيتضافوا كنسخ عن قصد (" + nameDupesC.slice(0, 5).map(function(c){ return c.row.name; }).join("، ") + ")");
+  /* (د) الإدخال للصفوف الجديدة بس (واللي بنفس الاسم لو فيه سماح صريح) — بنفس الدفعات والحقول الاحتياطية اللي تحت */
+  var newRows = clsC.filter(function(c){ return c.kind === "new" || (allowSame && c.kind === "same_name"); }).map(function(c){ return c.row; });
   if (!newRows.length){
-    setMsg('<div class="warnmsg">🚫 مفيش أصناف جديدة اتضافت: كل أكواد الشيت (' + skuDupes.length + ') موجودة أصلًا في مخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '» — والاستيراد مش بيكرر كود موجود. لو عايز تحدّث أرصدة الأكواد دي من الشيت، استخدم زرار «🔄 تحديث المخزن من الشيت (دمج)».</div>');
+    setMsg('<div class="warnmsg">🚫 مفيش أصناف جديدة اتضافت: كل أكواد الشيت (' + skuDupes.length + ') موجودة أصلًا في مخزن «' + esc(whNameC) + '» — والاستيراد مش بيكرر كود موجود. لو عايز تحدّث أرصدة الأكواد دي من الشيت، استخدم زرار «🔄 تحديث المخزن من الشيت (دمج)».</div>');
     return;
   }
   var lim = planInfo(S.company).def.items;
@@ -12889,8 +13010,19 @@ async function confirmImport(){
     }
     var skippedZero = importAllItems.length - importData.rows.length;
     importData = null;
-    logAudit("استيراد أصناف", "اتستورد " + rows.length + " صنف من ملف" + (skuDupes.length ? " واتتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن (منع تكرار)" : "")); await refresh(true);
-    setMsg(okMsg("📥 اتستورد " + rows.length + " صنف بنجاح" + (skuDupes.length ? " — واتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن ومش هيتكرروا (" + skuDupes.slice(0, 10).map(function(d){ return String(d.row.sku); }).join("، ") + (skuDupes.length > 10 ? "، و" + (skuDupes.length - 10) + " كمان" : "") + ")" : "") + (skippedZero > 0 ? " — واتخطى " + skippedZero + " سطر (رصيد ختامي صفر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر (كل باركود لصنف واحد بس)" : "") + (stripped ? " — ملحوظة: حقول النشاط والباركود وحقول الذهب متخزنتش لأن ترحيل supabase-migration-activity-fields.sql أو supabase-migration-gold-fields.sql لسه متشغّلش في قاعدة البيانات" : "")));
+    impAllowSameName = false;
+    logAudit("استيراد أصناف", "اتستورد " + rows.length + " صنف من ملف" + (skuDupes.length ? " واتتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن (منع تكرار)" : "") + (nameDupesC.length && allowSame ? " واتضاف " + nameDupesC.length + " صنف بنفس الاسم بسماح صريح من المستخدم" : "")); await refresh(true);
+    /* (هـ) فحص ما بعد الاستيراد (شبكة أمان): إعادة قراءة أصناف المخزن من السيرفر — أي اسم مطبع بقى له أكتر من صف، أو عدد أصناف المخزن زاد أكتر من الضعف بعد ما الاستيراد ضاف صفوف، بيطلع تحذير كبير فوق الشاشة وبيتسجل في التدقيق، ومفيش أي حفظ إضافي غير اللي اتكتب فعلًا */
+    var afterItems = await fetchWarehouseItemsS(targetWhC);
+    var postDupGroups = dupNameGroupsInS(afterItems);
+    var doubledWarn = beforeCount > 0 && rows.length > 0 && afterItems.length > beforeCount * 2;
+    logAudit("فحص ما بعد الاستيراد 🔍", "مخزن «" + whNameC + "»: الأصناف " + beforeCount + " ← " + afterItems.length + (postDupGroups.length ? " — فيه " + postDupGroups.length + " اسم مكرر (" + postDupGroups.slice(0, 5).map(function(g){ return g.items[0].name; }).join("، ") + ")" : " — مفيش أسماء مكررة"));
+    var postLine = postDupGroups.length ? " — ⚠️ فيه " + postDupGroups.length + " اسم مكرر في المخزن — استخدم «🧹 دمج الأصناف المكررة»" : " — ✔ اتأكد: مفيش أسماء مكررة في المخزن";
+    var postWarn = "";
+    if (doubledWarn || postDupGroups.length){
+      postWarn = '<div class="err" style="text-align:start;margin-top:8px">⚠️ <b>تحذير ما بعد الاستيراد:</b> أصناف مخزن «' + esc(whNameC) + '» بقت ' + num(afterItems.length) + ' صنف (كانت ' + num(beforeCount) + ')' + (postDupGroups.length ? ' — وفيه ' + num(postDupGroups.length) + ' اسم مكرر: ' + postDupGroups.slice(0, 8).map(function(g){ return '«' + esc(g.items[0].name) + '» ×' + g.items.length; }).join(" · ") : '') + '<div style="margin-top:8px"><button type="button" class="btn" onclick="openMergeDupesS(' + targetWhC + ')">🧹 دمج الأصناف المكررة</button></div></div>';
+    }
+    setMsg(okMsg("📥 اتستورد " + rows.length + " صنف بنجاح" + (skuDupes.length ? " — واتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن ومش هيتكرروا (" + skuDupes.slice(0, 10).map(function(d){ return String(d.row.sku); }).join("، ") + (skuDupes.length > 10 ? "، و" + (skuDupes.length - 10) + " كمان" : "") + ")" : "") + (skippedZero > 0 ? " — واتخطى " + skippedZero + " سطر (رصيد ختامي صفر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر (كل باركود لصنف واحد بس)" : "") + (stripped ? " — ملحوظة: حقول النشاط والباركود وحقول الذهب متخزنتش لأن ترحيل supabase-migration-activity-fields.sql أو supabase-migration-gold-fields.sql لسه متشغّلش في قاعدة البيانات" : "") + postLine) + postWarn);
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* تحديث المخزن كله من شيت الميزان (لايف): مطابقة بالكود مع أصناف المخزن المستهدف الحاليين — الموجود يتحدّث رصيده الدفتري وقيمته وسعر وحدته (قيمة الختامي ÷ كمية الختامي) وحركته من الشيت، والعدّ المسجّل والإسناد وسبب الفرق والباركود يفضلوا زي ما هم؛ والجديد في الشيت يتضاف للمخزن؛ واللي في المخزن ومش في الشيت يفضل زي ما هو من غير ما يتمسح */
@@ -12950,8 +13082,107 @@ async function confirmSyncSheet(){
     importData = null;
     logAudit("تحديث مخزن من شيت ميزان", "اتحدّث " + updated + " صنف واتضاف " + toAdd.length + " صنف جديد في مخزن «" + whName + "» بالمطابقة بالكود");
     await refresh(true);
-    setMsg(okMsg("🔄 اتحدّث مخزن «" + whName + "» من الشيت: " + updated + " صنف اتحدّث بالمطابقة بالكود و" + toAdd.length + " صنف اتضاف جديد — الكميات الدفترية في العدّ والتقارير بقت مطابقة للشيت، والعدّ المسجّل قبل كده زي ما هو" + (sheetDupes ? " — واتتخطى " + sheetDupes + " صف مكرر في الشيت نفسه (نفس الكود متكرر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر من الأصناف الجديدة" : "")));
+    var syncDupGroups = dupNameGroupsInS(S.items.filter(function(x){ return x.warehouse_id === wh; }));
+    if (syncDupGroups.length) logAudit("فحص ما بعد الاستيراد 🔍", "مخزن «" + whName + "» بعد تحديث الشيت (دمج): فيه " + syncDupGroups.length + " اسم مكرر (" + syncDupGroups.slice(0, 5).map(function(g){ return g.items[0].name; }).join("، ") + ")");
+    setMsg(okMsg("🔄 اتحدّث مخزن «" + whName + "» من الشيت: " + updated + " صنف اتحدّث بالمطابقة بالكود و" + toAdd.length + " صنف اتضاف جديد — الكميات الدفترية في العدّ والتقارير بقت مطابقة للشيت، والعدّ المسجّل قبل كده زي ما هو" + (sheetDupes ? " — واتتخطى " + sheetDupes + " صف مكرر في الشيت نفسه (نفس الكود متكرر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر من الأصناف الجديدة" : "") + (syncDupGroups.length ? " — ⚠️ فيه " + syncDupGroups.length + " اسم مكرر في المخزن — استخدم «🧹 دمج الأصناف المكررة» من كارت الاستيراد" : " — ✔ اتأكد: مفيش أسماء مكررة في المخزن")));
   } catch(e){ setMsg(errMsg(new Error("التحديث ما كملش: " + ((e && e.message) || e) + " — اللي اتحدّث خلاص اتحفظ زي ما هو، ودوس الزرار تاني بيكمّل الباقي بأمان من غير ما يكرر اللي اتعمل"))); }
+}
+/* ---------- 🧹 دمج الأصناف المكررة: معاينة (dry run) الأول من غير أي كتابة، ونسخة احتياطية متأكدة قبل التنفيذ، وبعدين تجميع الأرصدة والحركات ونقل سجلات العدّ للصف المحفوظ وحذف النسخ ----------
+   الصف المحفوظ في كل مجموعة: اللي عليه إسناد عدّاد، وإلا اللي عليه عدّ مسجّل، وإلا الأقدم (أصغر id).
+   مجموعة عليها عدّات مسجلة بكميات مختلفة بتتستبعد من التنفيذ التلقائي — دي قرار مستخدم مش قرار تطبيق. */
+function mergePlanS(wh){
+  var items = S.items.filter(function(x){ return x.warehouse_id === wh; });
+  return dupNameGroupsInS(items).map(function(g){
+    var arr = g.items;
+    var keeper = arr.find(function(x){ return x.assigned_to; }) || arr.find(function(x){ return x.counted_qty != null || itemRecords(x.id).length; }) || arr[0];
+    var countedVals = {};
+    arr.forEach(function(x){ if (x.counted_qty != null) countedVals[String(x.counted_qty)] = true; });
+    return { key: g.key, keeper: keeper, dupes: arr.filter(function(x){ return x.id !== keeper.id; }), all: arr, conflict: Object.keys(countedVals).length > 1, totalBook: arr.reduce(function(s, x){ return s + Number(x.book_qty || 0); }, 0) };
+  });
+}
+function openMergeDupesS(wh){
+  if (!hasPerm("manageItems")){ setMsg(errMsg(new Error("دمج الأصناف المكررة محتاج صلاحية «إدارة الأصناف»"))); return; }
+  var w = whById(wh);
+  if (!w){ setMsg(errMsg(new Error("اختار المخزن المستهدف الأول من تبويب المخازن"))); return; }
+  var plan = mergePlanS(wh);
+  var whItems = S.items.filter(function(x){ return x.warehouse_id === wh; });
+  var h = '<h3 style="margin-top:0">🧹 دمج الأصناف المكررة — مخزن «' + esc(w.name) + '»</h3>';
+  if (!plan.length){
+    h += '<p class="okmsg">✔ مفيش أسماء مكررة في المخزن ده — كل اسم مطبع + وحدة له صف واحد بس من ' + num(whItems.length) + ' صنف.</p><div style="margin-top:10px"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>';
+    openModal(h);
+    return;
+  }
+  var mergeable = plan.filter(function(p){ return !p.conflict; });
+  h += '<p class="small mut">دي معاينة (قراءة بس — مفيش حاجة اتكتبت لسه): ' + num(plan.length) + ' مجموعة أسماء مكررة في المخزن ده. الصف اللي هيتحفظ في كل مجموعة: اللي عليه إسناد عدّاد، أو اللي عليه عدّ مسجّل، أو الأقدم. أرصدة النسخ وحركاتها وسجلات عدّها هتتجمع على الصف المحفوظ والنسخ هتتمسح، والأكواد هتفضل فريدة جوه المخزن. قبل التنفيذ هتتاخد نسخة احتياطية تلقائيًا (بتتحفظ على الجهاز وبيتنزّل ملفها) — ومفيش دمج من غير ما النسخة تتأكد.</p>';
+  plan.forEach(function(p){
+    h += '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:8px">' +
+      '<b>«' + esc(p.keeper.name) + '»</b> <span class="small mut">(' + esc(p.keeper.unit) + ')</span>' +
+      (p.conflict ? ' <span class="chip danger">⚠️ تعارض عدّات — مش هتتدمج تلقائيًا</span>' : '') +
+      '<div class="small" style="margin-top:4px">✅ هيتحفظ: <b>' + esc(p.keeper.name) + '</b> <span dir="ltr">' + esc(p.keeper.sku || "—") + '</span> · دفتري ' + num(p.keeper.book_qty) + (p.keeper.assigned_to ? ' · مُسند لـ' + esc(p.keeper.assigned_to) : '') + (p.keeper.counted_qty != null ? ' · معدود ' + num(p.keeper.counted_qty) : '') + '</div>' +
+      p.dupes.map(function(d){ return '<div class="small">🧹 هيتدمج فيه: <b>' + esc(d.name) + '</b> <span dir="ltr">' + esc(d.sku || "—") + '</span> · دفتري ' + num(d.book_qty) + (d.assigned_to ? ' · مُسند لـ' + esc(d.assigned_to) : '') + (d.counted_qty != null ? ' · معدود ' + num(d.counted_qty) : '') + '</div>'; }).join("") +
+      '<div class="small mut">إجمالي الدفتري للمجموعة: ' + num(p.totalBook) + ' — بعد الدمج هيبقى متجمع على الصف المحفوظ لوحده.</div>' +
+      (p.conflict ? '<div class="small" style="color:var(--danger);font-weight:700">الصفوف دي عليها عدّات مسجلة بكميات مختلفة — الدمج التلقائي ممكن يضيّع عدّة صح، فالمجموعة دي مستبعدة من التنفيذ: راجع العدّات واعتمد الصح من شاشة العدّ/التقارير الأول، وبعدين شغّل الدمج تاني.</div>' : '') +
+      '</div>';
+  });
+  h += '<p class="err" id="merge-err" style="display:none"></p>';
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+    (mergeable.length ? '<button type="button" class="btn" onclick="doMergeDupesS(' + wh + ')">⬇️ أخد النسخة الاحتياطية وتنفيذ دمج ' + num(mergeable.length) + ' مجموعة</button>' : '') +
+    '<button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
+  if (!mergeable.length) h += '<p class="warnmsg">كل المجموعات المكررة عليها تعارض عدّات — مفيش حاجة هتتدمج لحد ما التعارضات تتحسم.</p>';
+  openModal(h);
+}
+async function doMergeDupesS(wh){
+  var errEl = $("merge-err");
+  function fail(m){ if (errEl){ errEl.style.display = "block"; errEl.textContent = "⚠️ " + m; } else setMsg(errMsg(new Error(m))); }
+  if (!hasPerm("manageItems")){ fail("دمج الأصناف المكررة محتاج صلاحية «إدارة الأصناف»"); return; }
+  var w = whById(wh);
+  if (!w){ fail("المخزن مش موجود"); return; }
+  try {
+    var plan = mergePlanS(wh).filter(function(p){ return !p.conflict; });
+    if (!plan.length){ fail("مفيش مجموعات قابلة للدمج دلوقتي"); return; }
+    /* النسخة الاحتياطية الأول — الدمج مبيبدأش غير لما تتأكد: بتتحفظ على الجهاز بآلية النسخ المحفوظة (storeLocalBackup) وبيتنزّل ملف JSON فيه كل أصناف المخزن وسجلات عدّها قبل أي كتابة */
+    var whItems = S.items.filter(function(x){ return x.warehouse_id === wh; });
+    var ids = {}; whItems.forEach(function(x){ ids[x.id] = true; });
+    var backup = { app: "Inventory", kind: "warehouse-backup-before-merge", exportedAt: new Date().toISOString(), company: S.company.name, warehouse: w, items: whItems, countRecords: (S.countRecords || []).filter(function(r){ return ids[r.item_id]; }) };
+    storeLocalBackup("pre-merge", backup);
+    var stored = localBackups().some(function(b){ return b.kind === "pre-merge" && (Date.now() - b.at) < 30000; });
+    if (!stored) throw new Error("النسخة الاحتياطية ما اتحفظتش على الجهاز — الدمج وقف قبل أي كتابة. حرّر مساحة تخزين على الجهاز وجرّب تاني");
+    download("نسخة-مخزن-" + w.name + "-قبل-دمج-المكررات.json", JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
+    var countBefore = whItems.length;
+    var totalBookBefore = whItems.reduce(function(s, x){ return s + Number(x.book_qty || 0); }, 0);
+    var removed = 0, movedRecords = 0;
+    for (var gi = 0; gi < plan.length; gi++){
+      var p = plan[gi], keeper = p.keeper;
+      var sum = { book_qty: 0, open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, close_value: 0 };
+      p.all.forEach(function(x){ for (var k in sum) sum[k] += Number(x[k] || 0); });
+      var patch = { book_qty: Math.round(sum.book_qty * 1000) / 1000, open_qty: Math.round(sum.open_qty * 1000) / 1000, open_value: Math.round(sum.open_value * 100) / 100, in_qty: Math.round(sum.in_qty * 1000) / 1000, in_value: Math.round(sum.in_value * 100) / 100, out_qty: Math.round(sum.out_qty * 1000) / 1000, out_value: Math.round(sum.out_value * 100) / 100, close_value: Math.round(sum.close_value * 100) / 100 };
+      if (!(Number(keeper.price) > 0)){ var pd = p.dupes.find(function(d){ return Number(d.price) > 0; }); if (pd) patch.price = pd.price; }
+      if (!keeper.zone){ var zd = p.dupes.find(function(d){ return d.zone; }); if (zd) patch.zone = zd.zone; }
+      if (!keeper.barcode){ var bd = p.dupes.find(function(d){ return d.barcode; }); if (bd) patch.barcode = bd.barcode; }
+      if (keeper.counted_qty == null){
+        var cd = p.dupes.find(function(d){ return d.counted_qty != null; });
+        if (cd){ patch.counted_qty = cd.counted_qty; patch.counted_by = cd.counted_by || ""; patch.counted_at = cd.counted_at || null; patch.method = cd.method || null; patch.weight_note = cd.weight_note || ""; patch.diff_reason = cd.diff_reason || ""; patch.diff_counterpart_id = cd.diff_counterpart_id || null; patch.diff_permit_no = cd.diff_permit_no || ""; patch.diff_pending = cd.diff_pending || 0; }
+      }
+      await sbUpdate("items", { id: "eq." + keeper.id, company_id: "eq." + S.company.id }, patch);
+      for (var di = 0; di < p.dupes.length; di++){
+        var dupe = p.dupes[di];
+        var recs = itemRecords(dupe.id);
+        if (recs.length){ await sbUpdate("count_records", { company_id: "eq." + S.company.id, item_id: "eq." + dupe.id }, { item_id: keeper.id }); movedRecords += recs.length; }
+        var cps = S.items.filter(function(x){ return Number(x.diff_counterpart_id) === Number(dupe.id); });
+        for (var ci = 0; ci < cps.length; ci++) await sbUpdate("items", { id: "eq." + cps[ci].id, company_id: "eq." + S.company.id }, { diff_counterpart_id: keeper.id });
+      }
+      var dupeIds = p.dupes.map(function(d){ return d.id; });
+      await sbDelete("items", { company_id: "eq." + S.company.id, id: "in.(" + dupeIds.join(",") + ")" });
+      removed += dupeIds.length;
+    }
+    logAudit("دمج الأصناف المكررة 🧹", "مخزن «" + w.name + "»: اتاخدت نسخة احتياطية قبل الدمج (اتحفظت على الجهاز واتنزّل ملفها)، واتدمجت " + plan.length + " مجموعة أسماء مكررة — اتشال " + removed + " صف مكرر واتنقل " + movedRecords + " سجل عدّ للصفوف المحفوظة. عدد أصناف المخزن " + countBefore + " ← " + (countBefore - removed) + "، وإجمالي الكمية الدفترية قبل الدمج " + totalBookBefore + " واتجمعت على الصفوف المحفوظة");
+    closeModal();
+    await refresh(true);
+    var afterItems = S.items.filter(function(x){ return x.warehouse_id === wh; });
+    var totalBookAfter = afterItems.reduce(function(s, x){ return s + Number(x.book_qty || 0); }, 0);
+    var leftGroups = dupNameGroupsInS(afterItems).length;
+    setMsg(okMsg("🧹 اتنفذ دمج الأصناف المكررة في مخزن «" + w.name + "»: " + num(plan.length) + " مجموعة اتدمجت و" + num(removed) + " نسخة اتشالت — أصناف المخزن " + num(countBefore) + " ← " + num(afterItems.length) + "، وإجمالي الدفتري " + num(totalBookBefore) + " ← " + num(totalBookAfter) + (leftGroups ? " — لسه فيه " + num(leftGroups) + " اسم مكرر (مجموعات تعارض العدّات المستبعدة)" : " — ✔ اتأكد: مفيش أسماء مكررة في المخزن دلوقتي")));
+  } catch(e){ fail("الدمج ما كملش: " + ((e && e.message) || e) + " — النسخة الاحتياطية اتاخدت قبل أي كتابة، وإعادة المحاولة آمنة"); }
 }
 function parseArrivalsSheet(rows){
   var hi = -1;
@@ -13622,7 +13853,7 @@ function renderCountList(){
       '<div style="flex:1;min-width:170px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + '<div class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + (i.expiry_date ? ' · صلاحية ' + esc(i.expiry_date) : "") + (i.size || i.color ? ' · ' + esc(i.size) + ' ' + esc(i.color) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + '</div></div>' +
       '<span class="small">دفتري <b>' + num(i.book_qty) + '</b> ' + esc(i.unit) + (i.counted_qty != null ? ' · معدود <b>' + num(i.counted_qty) + '</b>' : "") + '</span>' + chips +
       (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") +
-      '</div></div>';
+      '</div>' + zeroTwinHtmlS(i) + '</div>';
   };
   /* قسما القائمة (V36): «اللي لسه متعدّش» فوق و«اللي اتعدّ» تحته — الأولوية دايمًا للي لسه */
   var capped = items.slice(0, 250);
@@ -13651,6 +13882,7 @@ function countFormHtml(abc){
   h += '<div class="rowflex"><b style="font-size:18px">' + esc(it.name) + '</b> <span class="small mut" dir="ltr">' + esc(it.sku) + '</span>' + (abc[it.id] ? ' <span class="chip grey">فئة ' + abc[it.id] + '</span>' : "") + '<span class="spacer"></span><button type="button" class="ghost" onclick="selItemId=null;render()">✖ إغلاق</button></div>';
   if (it.photo_blob_key) h += '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="max-height:130px;border-radius:12px;margin:8px 0" />';
   h += '<div class="grid g2" style="margin:10px 0"><div class="kpi"><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b><span>الكمية الدفترية</span></div><div class="kpi"><b>' + (it.counted_qty != null ? num(it.counted_qty) + ' ' + esc(it.unit) : "—") + '</b><span>المعدود حتى الآن' + (it.counted_by ? ' — ' + esc(it.counted_by) : "") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : "") + '</span></div></div>';
+  h += zeroTwinHtmlS(it);
   if (isGoldCompany()){
     var gm0 = goldNormMaterial(it.metal_type || "ذهب");
     var goldInfo = goldIsDiamond(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.carat_weight || 0)) + ' قيراط</b>' + (Number(it.stone_count) > 0 ? ' · ' + num(Number(it.stone_count)) + ' حجر' : '') + (it.certificate ? ' · شهادة ' + esc(it.certificate) : '')) : goldIsGram(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.weight_book_g || 0)) + ' جم</b> · الصافي الدفتري: <b>' + num(goldNet(it, false) || 0) + ' جم</b>' + (Number(it.stone_weight_g) > 0 ? ' · وزن الحجر: ' + num(Number(it.stone_weight_g)) + ' جم' : '')) : 'العدّ بالقطعة — سعر القطعة مسجل.';
