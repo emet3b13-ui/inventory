@@ -13051,6 +13051,148 @@ async function doDeleteMyRecord(recId){
     setMsg(okMsg("🗑 اتمسح تسجيل عدّ «" + it.name + "» واتحدثت الإجماليات والفروقات"));
   } catch(e){ setMsg(errMsg(e)); }
 }
+/* ---------- مواعيد العمل الرسمية للشركة + «فاضل قد إيه على انتهاء العمل» ----------
+   المشرف بيحددها من الإعدادات ← «🕗 مواعيد العمل الرسمية»: وقت البداية
+   والنهاية + أيام العمل + الإجازات الرسمية (تاريخ واسم اختياري)، وبتتحفظ في
+   إعدادات الشركة (company_settings.workSchedule) فكل أجهزة الشركة بتمشي عليها —
+   دي مواعيد العمل الرسمية للشركة كلها، مش مواعيد جرد مخزن معيّن. الافتراضي لو
+   المشرف لسه محددش حاجة: أحد–خميس ٠٩:٠٠–١٦:٣٠ من غير إجازات مسجلة. شاشة العدّ
+   بتعرض الشريط ده فوق وبيتحدث في مكانه كل ٣٠ ثانية من غير إعادة رسم، والحساب
+   كله بتوقيت القاهرة. التعديل للمشرف بس (canEditWorkHoursS: مشرف جرد
+   manager أو مشرف البرنامج supervisor) وغيره متابعة بس حتى لو معاه تعديل
+   أصناف أو إدارة صلاحيات، ورسالة نجاح الحفظ بتظهر بس بعد ما السيرفر يأكّد
+   الحفظ فعليًا وأي فشل بيظهر بخطئه الحرفي من السيرفر (workSaveScheduleS) */
+var WORK_DAY_NAMES_S = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+var workTickTimerS = null;
+function workScheduleS(){
+  var raw = (typeof companySettingsS !== "undefined" && companySettingsS && companySettingsS.workSchedule) || {};
+  var hm = function(v, def){ var m = String(v == null ? "" : v).match(/^(\d{1,2}):(\d{2})$/); if (!m) return def; var hh = Number(m[1]), mm = Number(m[2]); if (hh > 23 || mm > 59) return def; return hh * 60 + mm; };
+  var startMin = hm(raw.start, 9 * 60), endMin = hm(raw.end, 16 * 60 + 30);
+  if (endMin <= startMin) { startMin = 9 * 60; endMin = 16 * 60 + 30; }
+  var days = Array.isArray(raw.days) ? raw.days.map(function(d){ return Number(d); }).filter(function(d){ return d >= 0 && d <= 6; }) : null;
+  if (!days || !days.length) days = [0, 1, 2, 3, 4];
+  var hols = [];
+  if (Array.isArray(raw.holidays)) raw.holidays.forEach(function(x){ if (x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || ""))) hols.push({ date: String(x.date), name: String(x.name || "") }); });
+  hols.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  return { startMin: startMin, endMin: endMin, days: days, holidays: hols };
+}
+function workFmtMinS(mins){ return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0"); }
+function workCairoNowS(nowMs){
+  var d = new Date(nowMs || Date.now());
+  var dateStr = "", hh = 0, mm = 0, ss = 0;
+  try {
+    var parts = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(d);
+    var p = {}; for (var i = 0; i < parts.length; i++) p[parts[i].type] = parts[i].value;
+    dateStr = p.year + "-" + p.month + "-" + p.day; hh = Number(p.hour) % 24; mm = Number(p.minute); ss = Number(p.second);
+  } catch(e) { dateStr = todayCairo(); hh = d.getHours(); mm = d.getMinutes(); ss = d.getSeconds(); }
+  return { date: dateStr, dow: new Date(dateStr + "T12:00:00Z").getUTCDay(), mins: hh * 60 + mm, secs: ss };
+}
+function workFmtLeftS(totalSec){
+  var s = Math.max(0, Math.floor(totalSec));
+  if (s >= 86400) { var dd = Math.floor(s / 86400), rh = Math.floor((s % 86400) / 3600); return num(dd) + " يوم" + (rh ? " و" + num(rh) + " ساعة" : ""); }
+  var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (h) return num(h) + " ساعة" + (m ? " و" + num(m) + " دقيقة" : "");
+  if (m) return num(m) + " دقيقة" + (sec ? " و" + num(sec) + " ثانية" : "");
+  return num(sec) + " ثانية";
+}
+function workStatusS(nowMs){
+  var sch = workScheduleS();
+  var t = nowMs || Date.now();
+  var now = workCairoNowS(t);
+  var hol = null; sch.holidays.forEach(function(x){ if (x.date === now.date) hol = x; });
+  var startTxt = workFmtMinS(sch.startMin), endTxt = workFmtMinS(sch.endMin);
+  var nextWork = null;
+  for (var i = 1; i <= 14 && !nextWork; i++) {
+    var ds = addDaysStrS(now.date, i);
+    var dw = new Date(ds + "T12:00:00Z").getUTCDay();
+    var isHol = sch.holidays.some(function(x){ return x.date === ds; });
+    if (sch.days.indexOf(dw) >= 0 && !isHol) nextWork = { date: ds, dow: dw, startMs: cairoDayStartMs(ds) + sch.startMin * 60000 };
+  }
+  var nextTxt = nextWork ? "العمل الرسمي يرجع " + WORK_DAY_NAMES_S[nextWork.dow] + " " + nextWork.date + " الساعة " + startTxt + " — فاضل " + workFmtLeftS((nextWork.startMs - t) / 1000) : "";
+  if (hol) return { main: "النهاردة إجازة رسمية" + (hol.name ? " — " + hol.name : ""), sub: nextTxt };
+  if (sch.days.indexOf(now.dow) < 0) return { main: "النهاردة مش يوم عمل رسمي", sub: nextTxt };
+  var dayStart = cairoDayStartMs(now.date);
+  var startMs = dayStart + sch.startMin * 60000, endMs = dayStart + sch.endMin * 60000;
+  if (t < startMs) return { main: "العمل الرسمي لسه مبدأش — بيبدأ الساعة " + startTxt, sub: "فاضل " + workFmtLeftS((startMs - t) / 1000) + " على بداية العمل · وينتهي الساعة " + endTxt };
+  if (t < endMs) return { main: "فاضل " + workFmtLeftS((endMs - t) / 1000) + " على انتهاء العمل", sub: "العمل الرسمي النهاردة من " + startTxt + " لـ " + endTxt };
+  return { main: "انتهى العمل الرسمي النهاردة (خلص الساعة " + endTxt + ")", sub: nextTxt };
+}
+function workTickS(){
+  var m = $("work-left-main"), s = $("work-left-sub");
+  if (!m && !s) return;
+  var st = workStatusS();
+  if (m) m.textContent = st.main;
+  if (s) s.textContent = st.sub;
+}
+function workTickEnsureS(){ if (workTickTimerS) return; workTickTimerS = setInterval(workTickS, 30000); }
+function workLeftHtmlS(){
+  ensurePlusDataS();
+  workTickEnsureS();
+  var st = workStatusS();
+  var sch = workScheduleS();
+  return '<div class="card" style="padding:10px 14px" role="status"><div class="rowflex"><span style="font-size:19px" aria-hidden="true">🕗</span><div style="flex:1;min-width:200px"><b id="work-left-main" style="font-size:15.5px">' + esc(st.main) + '</b><div class="small mut" id="work-left-sub">' + esc(st.sub) + '</div></div><span class="chip grey">العمل الرسمي <span dir="ltr">' + workFmtMinS(sch.startMin) + "–" + workFmtMinS(sch.endMin) + '</span></span></div></div>';
+}
+/* تعديل مواعيد العمل الرسمية والإجازات للمشرف بس: مشرف جرد (manager) أو مشرف البرنامج (supervisor) — غيرهم متابعة بس حتى لو معاهم تعديل أصناف أو إدارة صلاحيات */
+function canEditWorkHoursS(){ var r = myRoles(); return r.indexOf("manager") >= 0 || r.indexOf("supervisor") >= 0; }
+/* حفظ جدول العمل: رسالة النجاح بتتقال بس بعد ما السيرفر يأكّد الحفظ فعليًا (saveSettingsS رجّعت true) — وأي فشل بيظهر بخطئه الحرفي من السيرفر */
+async function workSaveScheduleS(schedule){
+  var okSave = await saveSettingsS({ workSchedule: schedule }, true);
+  render();
+  if (!okSave) { setMsg(errMsg(new Error("مواعيد العمل الرسمية متحفظتش على السيرفر فمش هتوصل لباقي الأجهزة" + (settingsSaveErrS ? " — الخطأ: " + settingsSaveErrS : "")))); return false; }
+  return true;
+}
+async function workSaveTimesS(){
+  if (!canEditWorkHoursS()) return;
+  var s = val("wh-start"), e = val("wh-end");
+  var toMin = function(v){ var p = String(v || "").split(":"); return Number(p[0]) * 60 + Number(p[1] || 0); };
+  if (!/^\d{1,2}:\d{2}$/.test(s) || !/^\d{1,2}:\d{2}$/.test(e) || !(toMin(e) > toMin(s))) { setMsg(errMsg(new Error("راجع المواعيد: وقت انتهاء العمل لازم يكون بعد وقت البداية"))); return; }
+  var sch = workScheduleS();
+  if (await workSaveScheduleS({ start: s, end: e, days: sch.days, holidays: sch.holidays }))
+    setMsg(okMsg("✅ اتحفظت مواعيد العمل الرسمية — شاشة العدّ هتمشي عليها على كل الأجهزة"));
+}
+async function workToggleDayS(){
+  if (!canEditWorkHoursS()) return;
+  var days = [];
+  for (var d = 0; d < 7; d++) { var cb = $("wh-day-" + d); if (cb && cb.checked) days.push(d); }
+  if (!days.length) { setMsg(errMsg(new Error("لازم تختار يوم عمل رسمي واحد على الأقل"))); render(); return; }
+  var sch = workScheduleS();
+  if (await workSaveScheduleS({ start: workFmtMinS(sch.startMin), end: workFmtMinS(sch.endMin), days: days, holidays: sch.holidays }))
+    setMsg(okMsg("✅ اتحفظت أيام العمل الرسمية"));
+}
+async function workAddHolidayS(){
+  if (!canEditWorkHoursS()) return;
+  var date = val("wh-hol-date"), name = val("wh-hol-name").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { setMsg(errMsg(new Error("اختار تاريخ الإجازة الأول"))); return; }
+  var sch = workScheduleS();
+  if (sch.holidays.some(function(x){ return x.date === date; })) { setMsg(errMsg(new Error("التاريخ ده متسجل إجازة رسمية أصلًا"))); return; }
+  if (await workSaveScheduleS({ start: workFmtMinS(sch.startMin), end: workFmtMinS(sch.endMin), days: sch.days, holidays: sch.holidays.concat([{ date: date, name: name }]) }))
+    setMsg(okMsg("🌴 اتضافت الإجازة الرسمية — كل الأجهزة هتمشي عليها"));
+}
+async function workRemoveHolidayS(date){
+  if (!canEditWorkHoursS()) return;
+  var sch = workScheduleS();
+  if (await workSaveScheduleS({ start: workFmtMinS(sch.startMin), end: workFmtMinS(sch.endMin), days: sch.days, holidays: sch.holidays.filter(function(x){ return x.date !== date; }) }))
+    setMsg(okMsg("✅ اتشالت الإجازة الرسمية"));
+}
+function workHoursSettingsHtmlS(canEdit){
+  var sch = workScheduleS();
+  var dis = canEdit ? "" : " disabled";
+  var daysHtml = [0, 1, 2, 3, 4, 5, 6].map(function(d){
+    return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:10px"><input type="checkbox" class="big" id="wh-day-' + d + '"' + (sch.days.indexOf(d) >= 0 ? " checked" : "") + dis + ' onchange="workToggleDayS()" /> ' + WORK_DAY_NAMES_S[d] + "</label>";
+  }).join("");
+  var holHtml = sch.holidays.length ? sch.holidays.map(function(x){
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><span>🌴 <b dir="ltr">' + esc(x.date) + "</b>" + (x.name ? " — " + esc(x.name) : "") + '</span><span class="spacer"></span>' + (canEdit ? '<button type="button" class="danger-btn" onclick="workRemoveHolidayS(\'' + x.date + '\')">حذف</button>' : "") + "</div>";
+  }).join("") : '<p class="small mut">مفيش إجازات رسمية متسجلة — ضيف إجازة من تحت وهتظهر في شاشة العدّ كيوم إجازة.</p>';
+  var body = '<p class="small mut">دي مواعيد العمل الرسمية للشركة كلها (مش مواعيد جرد مخزن معيّن) — المشرف بيحددها هنا، وشاشة العدّ بتعرض للعدّاد فاضل قد إيه على انتهاء العمل على أساسها، والأيام اللي برّه أيام العمل أو في الإجازات بتظهر كده على طول.</p>' +
+    '<div class="rowflex"><label class="small" for="wh-start">بداية العمل <input id="wh-start" type="time" class="inp" style="width:auto" value="' + workFmtMinS(sch.startMin) + '"' + dis + ' /></label>' +
+    '<label class="small" for="wh-end">انتهاء العمل <input id="wh-end" type="time" class="inp" style="width:auto" value="' + workFmtMinS(sch.endMin) + '"' + dis + ' /></label>' +
+    (canEdit ? '<button type="button" class="btn" onclick="workSaveTimesS()">حفظ المواعيد</button>' : "") + "</div>" +
+    '<div style="margin-top:10px"><b class="small">أيام العمل الرسمية</b><div>' + daysHtml + "</div></div>" +
+    '<div style="margin-top:12px"><b class="small">الإجازات الرسمية</b>' + holHtml +
+    (canEdit ? '<div class="rowflex" style="margin-top:8px"><input id="wh-hol-date" type="date" class="inp" style="width:auto" aria-label="تاريخ الإجازة" /><input id="wh-hol-name" class="inp" style="flex:1;min-width:160px" maxlength="80" placeholder="اسم الإجازة (اختياري) — مثال: عيد الفطر" aria-label="اسم الإجازة" /><button type="button" class="btn" onclick="workAddHolidayS()">إضافة إجازة</button></div>' : "") + "</div>" +
+    (canEdit ? "" : '<p class="small mut">دورك بيتابع بس — تحديد مواعيد العمل الرسمية والإجازات للمشرف (المدير).</p>');
+  return '<div class="card set-sec">' + setSecHeadS("workhours", '<h3 style="margin-top:0">🕗 مواعيد العمل الرسمية</h3>') + '<div class="set-sec-body"' + setSecBodyAttrS("workhours") + ">" + body + "</div></div>";
+}
 function countHtml(){
   loadZeroPref();
   if (isGoldCounter()) return goldCounterCountHtml();
@@ -13060,6 +13202,8 @@ function countHtml(){
   if (simpleModeS()) h += '<div class="simple-count">';
   /* إيقاف الجرد للصلاة — راجع ظاهرًا في أول شاشة العدّ زي ما كان: زرار عريض على طول الشاشة فوق كل حاجة (زرار كارت المستخدم اللي كان بيحمله مخفي على الموبايل)، وبنفس شرط الصلاحية ونفس مودال pausePrompt */
   if (hasPerm("pause") && !S.paused) h += '<div class="card" style="padding:10px 14px;border:1.5px dashed var(--warn);background:var(--warn-soft)"><button type="button" class="ghost" style="width:100%;font-weight:800;font-size:15px;color:var(--warn)" onclick="pausePrompt()">⏸️ إيقاف الجرد للصلاة</button></div>';
+  /* فاضل قد إيه على انتهاء العمل الرسمي — على مواعيد الشركة اللي المشرف محددها في الإعدادات */
+  h += workLeftHtmlS();
   h += '<div class="card"><div class="rowflex"><b>وضع العرض</b><span class="spacer"></span><button type="button" class="ghost" onclick="toggleSimpleS()">' + (simpleModeS() ? "الوضع المبسط شغال — دوس للرجوع للوضع العادي" : "تفعيل الوضع المبسط (أزرار وخط كبير)") + '</button></div>' + (simpleModeS() ? '<p class="small mut" style="margin:6px 0 0">الخطوات بس: ١) اختار الصنف ← ٢) اكتب العدد ← ٣) سجّل. كل قواعد العدّ (التحذيرات، الإضافة/الإجمالي، صورة التلفيات) شغالة زي ما هي.</p>' : "") + '</div>';
   /* طلبات المساعدة المفتوحة للمستلمين */
   var recips = S.helpRecipients.length ? S.helpRecipients : S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).indexOf("manager") >= 0; }).map(function(m){ return m.name; });
@@ -18345,7 +18489,7 @@ async function loadPlusDataS(){
     plusMigNeededS = true;
   }
   plusLoadedS = true; plusForCompanyS = cid; plusLoadingS = false;
-  if (["products", "reports-hub", "analytics", "settings", "home", "shop"].indexOf(tab) >= 0) render();
+  if (["products", "reports-hub", "analytics", "settings", "home", "shop", "count"].indexOf(tab) >= 0) render();
 }
 function ensurePlusDataS(){
   if (isGoldCompany()) return;
@@ -18353,16 +18497,20 @@ function ensurePlusDataS(){
   if (!plusLoadedS && !plusLoadingS) loadPlusDataS();
   if (isShopBizS() && !shopLoadedS && !shopLoadingS) loadShopDataS();
 }
+/* آخر خطأ حفظ إعدادات حرفيًا من السيرفر — بيتملى في saveSettingsS عند أي فشل عشان اللي بيحفظ بهدوء (quiet) يقدر يورّي الخطأ الحقيقي بدل نجاح وهمي */
+var settingsSaveErrS = "";
 async function saveSettingsS(patch, quiet){
   if (!companySettingsS) companySettingsS = {};
   for (var k in patch) companySettingsS[k] = patch[k];
   try {
     await sbInsert("company_settings", [{ company_id: S.company.id, settings: companySettingsS, updated_at: Date.now() }], { upsert: true, onConflict: "company_id" });
     plusMigNeededS = false;
+    settingsSaveErrS = "";
     if (!quiet) setMsg(okMsg("✅ اتحفظت الإعدادات — كل أجهزة الشركة هتشوف نفس القيم"));
     return true;
   } catch(e) {
     plusMigNeededS = true;
+    settingsSaveErrS = e && e.message ? e.message : String(e);
     if (!quiet) setMsg(errMsg(new Error("الإعدادات متحفظتش في قاعدة البيانات — غالبًا ترحيل supabase-migration-shop-plus.sql لسه متشغّلش: شغّله مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. القيمة شغالة على الجهاز ده لحد ما الصفحة تتقفل بس. (" + (e && e.message ? e.message : e) + ")")));
     return false;
   }
@@ -20836,6 +20984,7 @@ function settingsHtmlS(){
   }
   h += '<div class="rowflex"><button type="button" class="ghost" onclick="setupReopenFromSettingsS()">🚀 فتح كارت استيراد البيانات القديمة والرصيد الافتتاحي</button></div></div>';
   h += '<div class="card set-sec">' + setSecHeadS("appearance", '<h3 style="margin-top:0">المظهر</h3>') + '<div class="set-sec-body"' + setSecBodyAttrS("appearance") + '><p class="small mut">وضع العرض على جهازك — نهاري أو ليلي أو بهوية شركتك لو متاحة.</p><div class="rowflex">' + themeBtnHtml("") + '</div></div></div>';
+  h += workHoursSettingsHtmlS(canEditWorkHoursS());
   var lastSection = "";
   SET_DEFS_S.forEach(function(d){
     if (d.section !== lastSection) {
