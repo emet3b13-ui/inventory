@@ -13075,6 +13075,115 @@ function printBarcodes(){
   var hasQr = pa.querySelectorAll("[data-qr]").length > 0;
   setTimeout(function(){ window.print(); }, hasQr ? 400 : 60);
 }
+/* ---------- باركود الصنف من شاشة العدّ: العدّاد وهو بيعدّ يقدر يطلع باركود الصنف المفتوح في نموذج العدّ —
+   يطبعه على طول والزقه على الصنف/الرف، أو يحفظه في قائمة «طباعة بعد الجرد» المحفوظة على الجهاز نفسه
+   (localStorage بمفتاح الشركة — مش بتتبعت للسيرفر)، وبعد ما الجرد يخلص يفتح القائمة من «⋯ المزيد»
+   في شاشة العدّ ويطبعها كلها مرة واحدة. الملصق والرسم والطباعة بيعيدوا استخدام bcLabelHtml وbcDraw
+   و#printarea بتوع ملصقات باركود المخازن زي ما هي ---------- */
+var bcOneId = 0;
+function bcLaterKeyS(){ return "inv-bc-print-later-" + (S && S.company ? S.company.id : "x"); }
+function bcLaterLoadS(){ try { var v = JSON.parse(localStorage.getItem(bcLaterKeyS()) || "[]"); return Array.isArray(v) ? v.map(function(x){ return Number(x); }).filter(function(x){ return x > 0; }) : []; } catch(e){ return []; } }
+function bcLaterSaveS(l){ try { localStorage.setItem(bcLaterKeyS(), JSON.stringify(l)); } catch(e){} }
+function bcLaterHasS(id){ return bcLaterLoadS().indexOf(Number(id)) >= 0; }
+function bcLaterItemsS(){ return bcLaterLoadS().map(function(id){ return itemById(id); }).filter(function(i){ return !!i; }); }
+function bcLabelsForItemsS(list){
+  var s = BC_SIZES[bcSize];
+  var sheets = "";
+  for (var p = 0; p < list.length; p += s.perPage){
+    sheets += '<div class="bcsheet" style="grid-template-columns:repeat(' + s.cols + ',' + s.w + ')">' + list.slice(p, p + s.perPage).map(function(i){ return bcLabelHtml(i, s); }).join("") + '</div>';
+  }
+  return sheets;
+}
+function bcOneSizesHtmlS(){ return Object.keys(BC_SIZES).map(function(k){ var s = BC_SIZES[k]; return '<button type="button" class="chip' + (bcSize === k ? "" : " grey") + '" onclick="setBcOneSizeS(\'' + k + '\')">' + s.label + ' (' + s.dims + ')</button>'; }).join(" "); }
+function setBcOneSizeS(k){
+  bcSize = k;
+  var sz = $("bco-sizes"); if (sz) sz.innerHTML = bcOneSizesHtmlS();
+  var it = itemById(bcOneId);
+  var pv = $("bco-preview"); if (pv && it && bcCodeOf(it)) pv.innerHTML = bcLabelsForItemsS([it]);
+  bcDraw(document);
+}
+function bcOneLaterBtnHtmlS(){
+  var it = itemById(bcOneId); if (!it) return "";
+  if (!bcCodeOf(it)) return '<button type="button" class="ghost" disabled>📌 احفظه للطباعة بعد الجرد</button>';
+  return bcLaterHasS(bcOneId)
+    ? '<button type="button" class="ghost" onclick="toggleBcLaterS()">✅ محفوظ في قائمة بعد الجرد — دوس للإلغاء</button>'
+    : '<button type="button" class="ghost" onclick="toggleBcLaterS()">📌 احفظه للطباعة بعد الجرد</button>';
+}
+function toggleBcLaterS(){
+  var l = bcLaterLoadS();
+  var ix = l.indexOf(Number(bcOneId));
+  if (ix >= 0) l.splice(ix, 1); else l.push(Number(bcOneId));
+  bcLaterSaveS(l);
+  var sp = $("bco-later"); if (sp) sp.innerHTML = bcOneLaterBtnHtmlS();
+  var qb = $("bco-queue-n"); if (qb) qb.textContent = num(l.length);
+  render();
+}
+function openCountItemBarcodeS(id){
+  var it = itemById(id); if (!it) return;
+  bcOneId = id;
+  var code = bcCodeOf(it);
+  var w = whById(it.warehouse_id);
+  openModal('<h3 style="margin-top:0">🏷️ باركود الصنف — ' + esc(it.name) + '</h3>' +
+    '<p class="small mut">ده ملصق باركود الصنف اللي في إيدك' + (w ? ' (مخزن «' + esc(w.name) + '»)' : "") + ': اطبعه دلوقتي والزقه على الصنف أو الرف، أو احفظه في قائمة «طباعة بعد الجرد» واطبعه مع باقي القائمة بعد ما تخلص عدّ — القائمة بتتفتح من زرار «🏷️ باركود الصنف» نفسه أو من «⋯ المزيد» في شاشة العدّ.</p>' +
+    (code ? "" : '<p class="warnmsg">⚠️ الصنف ده ملوش كود خالص (لا باركود ولا كود صنف SKU) — مش هيتطبع. كوّده الأول من بطاقة الصنف وبعدين ارجع اطبعه.</p>') +
+    '<div class="rowflex" id="bco-sizes">' + bcOneSizesHtmlS() + '</div>' +
+    '<h4 style="margin:12px 0 6px">المعاينة</h4><div id="bco-preview">' + (code ? bcLabelsForItemsS([it]) : '<p class="small mut">مفيش ملصق للمعاينة — الصنف ملوش كود.</p>') + '</div>' +
+    '<div class="rowflex" style="margin-top:12px">' +
+      '<button type="button" class="btn" onclick="printCountItemBarcodeS()"' + (code ? "" : " disabled") + '>🖨 اطبع دلوقتي</button>' +
+      '<span id="bco-later">' + bcOneLaterBtnHtmlS() + '</span>' +
+      '<button type="button" class="ghost" onclick="closeModal();openBcLaterS()">🖨 قائمة طباعة بعد الجرد (<span id="bco-queue-n">' + num(bcLaterLoadS().length) + '</span>)</button>' +
+    '</div>' +
+    '<div style="margin-top:12px"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
+  bcDraw(document);
+}
+function printCountItemBarcodeS(){
+  var it = itemById(bcOneId); if (!it || !bcCodeOf(it)) return;
+  var pa = $("printarea"); if (!pa) return;
+  pa.innerHTML = '<h2 style="color:#000">🏷️ باركود الصنف — ' + esc(it.name) + ' · ' + esc(S.company.name) + '</h2>' + bcLabelsForItemsS([it]);
+  bcDraw(pa);
+  var hasQr = pa.querySelectorAll("[data-qr]").length > 0;
+  setTimeout(function(){ window.print(); }, hasQr ? 400 : 60);
+}
+function openBcLaterS(){
+  var items = bcLaterItemsS();
+  var coded = items.filter(function(i){ return bcCodeOf(i); });
+  var h = '<h3 style="margin-top:0">🖨 قائمة طباعة الباركود بعد الجرد (' + num(items.length) + ')</h3>' +
+    '<p class="small mut">دي الأصناف اللي حفظتها من شاشة العدّ عشان تتطبع بعد الجرد — القائمة محفوظة على الجهاز ده بس. اختار المقاس واطبع الكل مرة واحدة، وبعد الطباعة امسح القائمة لو خلاص مش محتاجها.</p>';
+  if (!items.length){
+    h += '<p class="mut">القائمة فاضية — وانت بتعدّ، افتح أي صنف في نموذج العدّ ودوس «🏷️ باركود الصنف» وبعدين «📌 احفظه للطباعة بعد الجرد».</p>';
+  } else {
+    h += '<div class="rowflex">' + Object.keys(BC_SIZES).map(function(k){ var s = BC_SIZES[k]; return '<button type="button" class="chip' + (bcSize === k ? "" : " grey") + '" onclick="bcSize=\'' + k + '\';openBcLaterS()">' + s.label + ' (' + s.dims + ')</button>'; }).join(" ") + '</div>' +
+      '<div style="max-height:180px;overflow:auto;margin-top:8px">' + items.map(function(i){
+        var nc = !bcCodeOf(i);
+        return '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--border)"><span style="flex:1">' + esc(i.name) + ' <span class="small mut">(' + esc((whById(i.warehouse_id) || {}).name || "") + ')</span></span>' + (nc ? '<span class="chip warn">⚠️ بدون كود — مش هيتطبع</span>' : '<span dir="ltr" class="small mut">' + esc(i.barcode || i.sku) + '</span>') + '<button type="button" class="ghost" onclick="removeBcLaterS(' + i.id + ')">✖ إزالة</button></div>';
+      }).join("") + '</div>' +
+      '<h4 style="margin:12px 0 6px">المعاينة</h4><div>' + (coded.length ? bcLabelsForItemsS(coded) : '<p class="small mut">مفيش ملصقات قابلة للطباعة في القائمة.</p>') + '</div>' +
+      '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="printBcLaterS()"' + (coded.length ? "" : " disabled") + '>🖨 اطبع الكل (' + num(coded.length) + ')</button><button type="button" class="danger-btn" onclick="clearBcLaterS()">🗑 إفراغ القائمة</button></div>';
+  }
+  h += '<div style="margin-top:12px"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>';
+  openModal(h);
+  bcDraw(document);
+}
+function removeBcLaterS(id){
+  bcLaterSaveS(bcLaterLoadS().filter(function(x){ return x !== Number(id); }));
+  openBcLaterS();
+  render();
+}
+function clearBcLaterS(){
+  bcLaterSaveS([]);
+  closeModal();
+  render();
+  setMsg(okMsg("🗑 اتفرّغت قائمة طباعة الباركود بعد الجرد"));
+}
+function printBcLaterS(){
+  var coded = bcLaterItemsS().filter(function(i){ return bcCodeOf(i); });
+  if (!coded.length){ setMsg(errMsg(new Error("مفيش ملصقات قابلة للطباعة في القائمة — حدّد صنف ليه كود الأول"))); return; }
+  var pa = $("printarea"); if (!pa) return;
+  pa.innerHTML = '<h2 style="color:#000">🏷️ باركود الأصناف — قائمة الطباعة بعد الجرد · ' + esc(S.company.name) + '</h2>' + bcLabelsForItemsS(coded);
+  bcDraw(pa);
+  var hasQr = pa.querySelectorAll("[data-qr]").length > 0;
+  setTimeout(function(){ window.print(); }, hasQr ? 400 : 60);
+}
 /* ---------- ملصق باركود المخزن: ملصق واحد لكل مخزن من بطاقته نفسه — لوجو التطبيق واسم المخزن واسم الشركة وكود QR برابط
    عميق (?code= كود الشركة و ?wh= رقم المخزن)؛ مسحه بكاميرا الموبايل من برّه التطبيق بيفتح التطبيق على شاشة تسجيل الدخول
    الأول، وبعد ما الدخول يخلص بيروح على أصناف المخزن ده على طول، ومسحه من ماسح شاشة العدّ بيفتح نفس المخزن من جوه.
@@ -13525,6 +13634,7 @@ function countMoreMenuS(){
   if (hasPerm("count")) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();toggleContScan()">' + (contScanS ? "⏹ إيقاف العدّ المتتابع بالمسح" : "🔁 عدّ متتابع بالمسح") + '</button>';
   if (hasPerm("import")) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();goImportFromCount()">📥 استيراد أصناف من ملف</button>';
   if (hasPerm("print") && printWh) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();printLabels(' + printWh + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();printSheets(' + printWh + ')">🧾 كشوف العدّ</button>';
+  rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();openBcLaterS()">🖨 قائمة طباعة الباركود بعد الجرد (' + num(bcLaterLoadS().length) + ')</button>';
   if (me) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();helpPrompt()">🆘 محتاج مساعدة</button>';
   rows += '<div style="margin-top:10px">' + zeroToggleHtml("closeModal();render()") + '</div>';
   if (queue.length && onlineNow) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();flushQueue()">🔄 مزامنة العدّات المحفوظة الآن (' + num(queue.length) + ')</button>';
@@ -14202,6 +14312,7 @@ function countFormHtml(abc){
   if (it.photo_blob_key) h += '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="max-height:130px;border-radius:12px;margin:8px 0" />';
   h += '<div class="grid g2" style="margin:10px 0"><div class="kpi"><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b><span>الكمية الدفترية</span></div><div class="kpi"><b>' + (it.counted_qty != null ? num(it.counted_qty) + ' ' + esc(it.unit) : "—") + '</b><span>المعدود حتى الآن' + (it.counted_by ? ' — ' + esc(it.counted_by) : "") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : "") + '</span></div></div>';
   h += zeroTwinHtmlS(it);
+  h += '<div class="rowflex" style="margin:8px 0"><button type="button" class="ghost" onclick="openCountItemBarcodeS(' + it.id + ')">🏷️ باركود الصنف — اطبعه دلوقتي أو احفظه لبعد الجرد</button>' + (bcLaterHasS(it.id) ? '<span class="chip ok">📌 محفوظ في قائمة طباعة بعد الجرد</span>' : "") + '</div>';
   if (isGoldCompany()){
     var gm0 = goldNormMaterial(it.metal_type || "ذهب");
     var goldInfo = goldIsDiamond(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.carat_weight || 0)) + ' قيراط</b>' + (Number(it.stone_count) > 0 ? ' · ' + num(Number(it.stone_count)) + ' حجر' : '') + (it.certificate ? ' · شهادة ' + esc(it.certificate) : '')) : goldIsGram(gm0) ? ('الوزن الدفتري: <b>' + num(Number(it.weight_book_g || 0)) + ' جم</b> · الصافي الدفتري: <b>' + num(goldNet(it, false) || 0) + ' جم</b>' + (Number(it.stone_weight_g) > 0 ? ' · وزن الحجر: ' + num(Number(it.stone_weight_g)) + ' جم' : '')) : 'العدّ بالقطعة — سعر القطعة مسجل.';
