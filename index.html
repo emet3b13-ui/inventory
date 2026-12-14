@@ -12334,9 +12334,20 @@ async function resetWarehouseWithBackupS(id){
 /* إعادة تعيين أرصدة مخزن: بيشيل أرصدة أصنافه (الدفتري والمعدود والقيم والحركات) بس — الأصناف بأسمائها وأكوادها والمخزن نفسه ما بيتمسوش أبدًا، وبيتسجل في السجل */
 async function resetWarehouseBalancesS(whId){
   var items = S.items.filter(function(x){ return x.warehouse_id === whId; });
-  for (var i = 0; i < items.length; i++){
-    await sbUpdate("items", { id: "eq." + items[i].id, company_id: "eq." + S.company.id }, { book_qty: 0, price: 0, close_value: 0, open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, counted_at: null });
-    await sbDelete("count_records", { item_id: "eq." + items[i].id, company_id: "eq." + S.company.id });
+  /* تصفير جماعي على دفعات ٢٠٠ (نفس نمط إسناد الأصناف): طلب تحديث واحد لكل دفعة بدل طلبين لكل صنف —
+     الحلقة القديمة كانت بتعمل ٦٤٨ طلبًا متسلسلًا لمخزن ٣٢٤ صنف فأي انقطاع في النص كان بيوقف التنفيذ
+     ويخلّي الطلب معلّق وأصناف متصفّرة وأصناف لأ. الدفعة الواحدة بتتنفذ بطلب واحد (الكل أو لا شيء)،
+     وأي فشل بيوقف برقم الدفعة وبالخطأ الحرفي، وإعادة الموافقة بتكمّل بأمان لأن التصفير تكراره آمن */
+  var patch = { book_qty: 0, price: 0, close_value: 0, open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, counted_at: null };
+  var ids = items.map(function(x){ return x.id; });
+  for (var s = 0; s < ids.length; s += 200){
+    var chunk = ids.slice(s, s + 200);
+    try {
+      await sbUpdate("items", { company_id: "eq." + S.company.id, id: "in.(" + chunk.join(",") + ")" }, patch);
+      await sbDelete("count_records", { company_id: "eq." + S.company.id, item_id: "in.(" + chunk.join(",") + ")" });
+    } catch(e){
+      throw new Error("فشل تصفير الدفعة " + (Math.floor(s / 200) + 1) + " من " + Math.ceil(ids.length / 200) + " (أصناف " + (s + 1) + "–" + (s + chunk.length) + " من " + ids.length + ") — الخطأ بالحرف: " + ((e && e.message) || e));
+    }
   }
   logAudit("إعادة تعيين أرصدة الأصناف ↩️", "اتشالت أرصدة " + items.length + " صنف في مخزن «" + ((whById(whId) || {}).name || "") + "» — الأصناف بأسمائها وأكوادها والمخزن نفسه زي ما هم، جاهز لشيت ميزان جديد");
   return items.length;
@@ -12424,7 +12435,7 @@ async function decideResetRequest(id, approve){
       await refresh(true);
       setMsg(okMsg("✋ اترفض طلب إعادة تعيين أرصدة مخزن «" + req.warehouse_name + "» — الأرصدة زي ما هي من غير أي تغيير"));
     }
-  } catch(e){ setMsg(errMsg(e)); }
+  } catch(e){ setMsg(errMsg(new Error((approve ? "الموافقة على إعادة تعيين أرصدة مخزن «" + req.warehouse_name + "» ما اتنفذتش" : "رفض طلب إعادة تعيين أرصدة مخزن «" + req.warehouse_name + "» ما اتسجلش") + " — الطلب لسه معلّق زي ما هو، ودوسة «موافقة وتنفيذ إعادة التعيين» تاني بتكمّل بأمان (اللي اتصفّر بيتصفّر تاني من غير ضرر). الخطأ بالحرف: " + ((e && e.message) || e)))); }
 }
 function resetRequestsHtml(){
   var rows = S.resetRequests || [];
