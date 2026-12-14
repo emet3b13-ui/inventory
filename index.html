@@ -1311,6 +1311,12 @@ var EN = {
   "يحذف كل مخازن شركتك وأصنافها وأعضاءها وبلاغاتها وسجل تدقيقها نهائيًا — ولا يمس أي شركة تانية. مفيد لإزالة البيانات التجريبية قبل بدء الاستخدام الحقيقي.": "Permanently deletes all your company's warehouses, items, members, reports and audit log — and never touches any other company. Useful for removing demo data before real use.",
   "نعم، احذف كل شيء نهائيًا": "Yes, delete everything permanently",
   "إلغاء": "Cancel",
+  "✖ إلغاء الشيت المختار": "✖ Cancel selected sheet",
+  "🔽 عرض الأصناف": "🔽 Show items",
+  "🔼 طيّ الأصناف": "🔼 Collapse items",
+  "قايمة الأصناف مطوية عشان الشاشة متطولش — دوس «🔽 عرض الأصناف» فوق عشان تفتحها.": "The items list is collapsed so the screen stays short — tap “🔽 Show items” above to open it.",
+  "✖ اتلغى الشيت المختار — مفيش حاجة اتطبقت ولا اتحفظت، وتقدر تختار شيت تاني وقت ما تحب.": "✖ The selected sheet was cancelled — nothing was applied or saved, and you can pick another sheet any time.",
+  "✖ اتلغى شيت إذن الإضافة المختار — مفيش حاجة اتسجلت، وتقدر تختار شيت تاني وقت ما تحب.": "✖ The selected addition-permit sheet was cancelled — nothing was recorded, and you can pick another sheet any time.",
   "حذف كل البيانات…": "Delete all data…",
   "المخزن:": "Warehouse:",
   "توقيع العدّاد:": "Counter's signature:",
@@ -11359,7 +11365,7 @@ function warehousesHtml(){
   /* الأصناف */
   h += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
     '<div class="cs-wrap" style="flex:1;max-width:260px"><input id="wh-q" class="inp" style="width:100%" placeholder="🔍 بحث بالاسم أو الكود…" autocomplete="off" oninput="whQ=this.value;renderItemsOnly();renderWhSuggest()" onfocus="renderWhSuggest()" /><div id="wh-suggest"></div></div>' +
-    '<span class="small mut" id="wh-count"></span></div><div id="wh-items"></div></div>';
+    '<span class="small mut" id="wh-count"></span><button type="button" class="ghost" id="wh-items-toggle" onclick="toggleWhItemsS()">🔽 عرض الأصناف</button></div><div id="wh-items"></div></div>';
   if (hasPerm("manageItems")){
     h += '<div class="card" id="add-item-card"><h3>➕ إضافة صنف يدويًا</h3><div class="grid g3">' +
       '<div><label class="lbl" for="it-name">اسم الصنف</label><input id="it-name" class="inp" maxlength="160" /></div>' +
@@ -11657,6 +11663,9 @@ async function submitForcePinChange(id){
   setMsg(okMsg("🔑 اتعيّن رقمك السري الجديد — محدش يعرفه غيرك"));
 }
 var whQ = "";
+/* قايمة أصناف المخزن مطوية افتراضيًا: الجدول كان بيترسم كاملًا (لحد ٢٠٠ صف) فبيطوّل شاشة المخازن جدًا وبيزقّ أقسام الاستيراد لتحت — الطيّ هو الافتراضي عند فتح الشاشة، والفتح بزر «عرض الأصناف»، والبحث أو اختيار اقتراح بيفتحها لوحده عشان النتايج تبان */
+var whItemsOpenS = false;
+function toggleWhItemsS(){ whItemsOpenS = !whItemsOpenS; renderItemsOnly(); }
 /* اختيار المخزن المستهدف (المخزن الحالي لتبويب المخازن): كل محددات المخزن (الشريط العلوي، محدد قائمة الأصناف، محدد كارت الاستيراد) بتكتب هنا، وأي استيراد معلّق بيتنقل للمخزن الجديد فورًا. قبل الإصلاح ده كارت الاستيراد ماكانش فيه محدد خاص بيه، والمخزن المستهدف كان بيتجمّد لحظة قراءة الملف على أول/أنشط مخزن — فالشيت كان بيقع في أول مخزن مهما كان قصد الرافع */
 function setWhSelS(v){
   whSel = Number(v) || whSel;
@@ -11674,6 +11683,9 @@ function renderItemsOnly(){
   var items = scopedItems().filter(function(i){ return i.warehouse_id === whSel; });
   if (whQ) { var q = normAr(whQ); items = items.filter(function(i){ return normAr(i.name).indexOf(q) >= 0 || normAr(i.sku).indexOf(q) >= 0 || normAr(i.common_name).indexOf(q) >= 0; }); }
   var cnt = $("wh-count"); if (cnt) cnt.textContent = items.length + " صنف";
+  if (whQ) whItemsOpenS = true; /* البحث أو اختيار اقتراح بيفتح القايمة لوحده عشان النتيجة تبان */
+  var tg = $("wh-items-toggle"); if (tg) tg.textContent = whItemsOpenS ? "🔼 طيّ الأصناف" : "🔽 عرض الأصناف";
+  if (!whItemsOpenS){ box.innerHTML = items.length ? '<p class="small mut">قايمة الأصناف مطوية عشان الشاشة متطولش — دوس «🔽 عرض الأصناف» فوق عشان تفتحها.</p>' : '<p class="mut">مفيش أصناف في المخزن ده لسه.</p>'; return; }
   box.innerHTML = items.length ? '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>معدود</th><th>المنطقة</th><th>بيعدّه</th><th></th></tr></thead><tbody>' + items.slice(0, 200).map(function(i){
     return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td><b>' + esc(i.name) + '</b>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + (Number(i.arrived_qty) > 0 ? ' <span class="chip ok">📥 وصل +' + num(i.arrived_qty) + ' أثناء الجرد</span>' : "") + (i.origin === "found_new" ? ' <span class="chip ok">اضافة جديدة</span>' : i.origin === "found_skip" ? ' <span class="chip grey">لم يتم الإضافة</span>' : i.origin === "arrived" ? ' <span class="chip ok">📥 وصل أثناء الجرد</span>' : "") + (activityLabelS(i) ? '<div class="small mut">' + esc(activityLabelS(i)) + '</div>' : "") + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (i.counted_qty != null ? num(i.counted_qty) : '<span class="mut">—</span>') + '</td><td>' + esc(i.zone) + '</td><td>' + esc(i.assigned_to) + '</td><td>' + (hasPerm("manageItems") ? '<button type="button" class="ghost" onclick="itemEditPrompt(' + i.id + ')">✏️ تعديل</button> <button type="button" class="danger-btn" onclick="deleteItem(' + i.id + ')">حذف</button>' : "") + '</td></tr>';
   }).join("") + '</tbody></table></div>' + (items.length > 200 ? '<p class="small mut">بيتعرض أول ٢٠٠ صنف — ضيّق البحث.</p>' : "") : '<p class="mut">مفيش أصناف في المخزن ده لسه.</p>';
@@ -12257,7 +12269,7 @@ function renderImportPreview(){
   if (importBook && importBook.names.length > 1){
     h += '<div class="okmsg" style="text-align:start">📑 الملف فيه أكتر من ورقة — اختار ورقة العمل: <select class="inp" style="width:auto;display:inline-block" onchange="onImpSheetChange(this.value)">' + importBook.names.map(function(n, i){ return '<option value="' + i + '"' + (i === importBook.idx ? " selected" : "") + '>' + esc(n) + '</option>'; }).join("") + '</select> <span class="small">بيتقرأ من الورقة المختارة بس — بدّل الورقة لو الأصناف في ورقة تانية</span></div>';
   }
-  if (impSheetError){ box.innerHTML = h + errMsg(new Error(impSheetError)); return; }
+  if (impSheetError){ box.innerHTML = h + errMsg(new Error(impSheetError)) + '<div style="margin-top:8px"><button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>'; return; }
   if (!importData){ box.innerHTML = h; return; }
   var toImport = importData.rows;
   var dupes = importDupeBarcodes(toImport);
@@ -12278,7 +12290,7 @@ function renderImportPreview(){
   if (dupes.length) h += '<p class="warnmsg">⚠️ تنبيه تكرار باركود: ' + dupes.length + ' باركود مكرر (مربوط بصنف موجود أو متكرر في الشيت) — الأصناف دي هتتستورد من غير باركود، وكل باركود بيتربط بصنف واحد بس.</p>';
   if (skuDupes.length) h += '<p class="warnmsg">🚫 منع تكرار الأكواد: ' + skuDupes.length + ' صنف في الشيت كودهم موجود أصلًا في مخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '» — الاستيراد العادي <b>هيتخطاهم ومش هيكررهم</b>: ' + skuDupes.slice(0, 8).map(function(d){ return '<span dir="ltr">' + esc(String(d.row.sku)) + '</span>' + (d.existing ? ' (موجود باسم «' + esc(d.existing.name) + '»)' : ' (مكرر في الشيت نفسه)'); }).join(' · ') + (skuDupes.length > 8 ? ' · و' + (skuDupes.length - 8) + ' كمان' : '') + '. لو عايز تحدّث أرصدة الأكواد الموجودة من الشيت، استخدم زرار «🔄 تحديث المخزن من الشيت (دمج)» اللي تحت.</p>';
   h += '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>السعر</th><th>بيانات إضافية</th></tr></thead><tbody>' + toImport.slice(0, 8).map(function(i){ var extra = activityLabelS(i); var isDupe = dupes.indexOf(i) >= 0; var isSkuDupe = skuDupeRows.indexOf(i) >= 0; return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + esc(i.name) + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (hasPerm("viewMoney") ? num(i.price) : "—") + '</td><td class="small">' + esc(extra) + (isDupe ? ' <span class="chip danger">⚠️ باركود مكرر — هيتلغي ربطه</span>' : '') + (isSkuDupe ? ' <span class="chip danger">🚫 الكود موجود في المخزن — هيتخطى</span>' : '') + '</td></tr>'; }).join("") + '</tbody></table></div>';
-  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()">✅ تأكيد استيراد ' + (toImport.length - skuDupes.length) + ' صنف لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + skuDupes.length + ' صنف كودهم موجود أصلًا)' : '') + '</button></div>';
+  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()">✅ تأكيد استيراد ' + (toImport.length - skuDupes.length) + ' صنف لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + skuDupes.length + ' صنف كودهم موجود أصلًا)' : '') + '</button> <button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>';
   h += '<div style="margin-top:8px"><button type="button" class="btn" style="background:var(--accent-deep)" onclick="confirmSyncSheet()">🔄 تحديث المخزن من الشيت (دمج) — مطابقة بالكود: يحدّث الموجود ويضيف الجديد، واللي مش في الشيت والعدّ المسجّل يفضلوا زي ما هم</button></div>';
   var existing = S.items.filter(function(x){ return x.warehouse_id === importData.targetWh; }).length;
   if (existing > 0){
@@ -12288,6 +12300,13 @@ function renderImportPreview(){
         : '<div style="margin-top:6px"><b style="color:var(--danger)">متأكد؟ أرصدة وعدّ المخزن الحالي هيتشالوا ويتملوا من الشيت الجديد.</b> <button type="button" class="btn" style="background:var(--danger)" onclick="confirmReplaceSheet()">♻️ أيوه، استبدل الأرصدة</button> <button type="button" class="ghost" onclick="disarmReplaceSheet()">إلغاء</button></div>') + '</div>';
   }
   box.innerHTML = h;
+}
+/* إلغاء الشيت المختار قبل أي تطبيق: بيمسح المعاينة وكل حالة الاستيراد (الملف المقروء وورقته والتطابق والصفوف) وبيفضّي خانة اختيار الملف — الاختيار كأنه محصلش ومفيش أي حفظ أو تطبيق بيحصل، ونفس الملف يقدر يتختار تاني بعدها عادي */
+function cancelImportSelection(){
+  importData = null; importBook = null; importAllItems = []; importLayout = null; importRawRows = []; impReplaceArm = false; impSheetError = "";
+  var f = $("imp-file"); if (f) f.value = "";
+  var box = $("imp-preview");
+  if (box) box.innerHTML = '<p class="okmsg">✖ اتلغى الشيت المختار — مفيش حاجة اتطبقت ولا اتحفظت، وتقدر تختار شيت تاني وقت ما تحب.</p>';
 }
 function armReplaceSheet(){ impReplaceArm = true; renderImportPreview(); }
 function disarmReplaceSheet(){ impReplaceArm = false; renderImportPreview(); }
@@ -12359,7 +12378,7 @@ async function confirmReplaceSheet(){
     await resetWarehouseBalancesS(importData.targetWh);
     impReplaceArm = false;
     await confirmSyncSheet();
-  } catch(e){ setMsg(errMsg(e)); }
+  } catch(e){ setMsg(errMsg(new Error("الاستبدال ما كملش: وقف في خطوة تصفير أرصدة المخزن الحالي — الخطأ بالحرف: " + ((e && e.message) || e) + " — دوس «أيوه، استبدل الأرصدة» تاني عشان تكمّل، التصفير تكراره آمن"))); }
 }
 /* ---------- طلبات إعادة تعيين الأرصدة + تعديل الأصناف (طلب وموافقة — مش تنفيذ فوري) ---------- */
 function resetApproversS(wh){
@@ -12783,11 +12802,19 @@ async function confirmSyncSheet(){
   var lim = planInfo(S.company).def.items;
   if (S.company.id !== 1 && !companyGrandfatheredS(S.company) && S.items.length + toAdd.length > lim) { setMsg(errMsg(new Error("التحديث هيعدي حد باقتك في الأصناف (" + num(lim) + ")"))); return; }
   try {
+    /* تحديث الموجود على دفعات متوازية (٢٥ طلبًا معًا بنفس حمولة التحديث بالحرف لكل صنف): الحلقة المتسلسلة القديمة كانت بتعمل طلبًا لكل صنف ورا بعضه — شيت ١٦٢ صنف = ١٦٢ طلبًا متسلسلًا، فبطء الشبكة أو أي انقطاع في النص كان بيعلّق العملية والزرار يفضل بيلف من غير ما تخلص (وهو نفس مسار زرار «أيوه، استبدل الأرصدة» اللي بيصفّر وبعدين بيعدّي من هنا للملء). أي دفعة تفشل بتوقف التنفيذ برقمها ومداها والخطأ الحرفي من السيرفر، وإعادة الدوسة بتكمّل بأمان لأن تحديث نفس الصنف بنفس قيم الشيت تكراره آمن */
     var updated = 0;
-    for (var u = 0; u < toUpdate.length; u++){
-      var r = toUpdate[u], ex = bySku[r.sku];
-      await sbUpdate("items", { id: "eq." + ex.id, company_id: "eq." + S.company.id }, { name: r.name, unit: r.unit, book_qty: r.book_qty, price: r.price, open_qty: r.open_qty, open_value: r.open_value, in_qty: r.in_qty, in_value: r.in_value, out_qty: r.out_qty, out_value: r.out_value, close_value: r.close_value });
-      updated++;
+    for (var u = 0; u < toUpdate.length; u += 25){
+      var chunkU = toUpdate.slice(u, u + 25);
+      try {
+        await Promise.all(chunkU.map(function(r){
+          var ex = bySku[r.sku];
+          return sbUpdate("items", { id: "eq." + ex.id, company_id: "eq." + S.company.id }, { name: r.name, unit: r.unit, book_qty: r.book_qty, price: r.price, open_qty: r.open_qty, open_value: r.open_value, in_qty: r.in_qty, in_value: r.in_value, out_qty: r.out_qty, out_value: r.out_value, close_value: r.close_value });
+        }));
+      } catch(e){
+        throw new Error("فشل تحديث الدفعة " + (Math.floor(u / 25) + 1) + " من " + Math.ceil(toUpdate.length / 25) + " (أصناف " + (u + 1) + "–" + (u + chunkU.length) + " من " + toUpdate.length + ") — الخطأ بالحرف: " + ((e && e.message) || e));
+      }
+      updated += chunkU.length;
     }
     var conflicts = 0;
     if (toAdd.length){
@@ -12816,7 +12843,7 @@ async function confirmSyncSheet(){
     logAudit("تحديث مخزن من شيت ميزان", "اتحدّث " + updated + " صنف واتضاف " + toAdd.length + " صنف جديد في مخزن «" + whName + "» بالمطابقة بالكود");
     await refresh(true);
     setMsg(okMsg("🔄 اتحدّث مخزن «" + whName + "» من الشيت: " + updated + " صنف اتحدّث بالمطابقة بالكود و" + toAdd.length + " صنف اتضاف جديد — الكميات الدفترية في العدّ والتقارير بقت مطابقة للشيت، والعدّ المسجّل قبل كده زي ما هو" + (sheetDupes ? " — واتتخطى " + sheetDupes + " صف مكرر في الشيت نفسه (نفس الكود متكرر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر من الأصناف الجديدة" : "")));
-  } catch(e){ setMsg(errMsg(e)); }
+  } catch(e){ setMsg(errMsg(new Error("التحديث ما كملش: " + ((e && e.message) || e) + " — اللي اتحدّث خلاص اتحفظ زي ما هو، ودوس الزرار تاني بيكمّل الباقي بأمان من غير ما يكرر اللي اتعمل"))); }
 }
 function parseArrivalsSheet(rows){
   var hi = -1;
@@ -12861,8 +12888,15 @@ async function onArrivalsFile(file){
     importData = { kind: "arrivals", plan: plan, targetWh: whSel };
     box.innerHTML = '<div class="okmsg">المعاينة لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»: ' + plan.filter(function(p){ return p.act === "new"; }).length + ' صنف جديد · ' + plan.filter(function(p){ return p.act === "increase"; }).length + ' زيادة لصنف موجود · ' + plan.filter(function(p){ return p.act === "reject"; }).length + ' مرفوض</div>' +
       '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الكمية</th><th>الحالة</th></tr></thead><tbody>' + plan.slice(0, 12).map(function(p){ return '<tr><td dir="ltr" style="text-align:left">' + esc(p.a.sku) + '</td><td>' + esc(p.a.name || (p.item ? p.item.name : "")) + '</td><td>' + num(p.a.qty) + '</td><td>' + (p.act === "new" ? '<span class="chip ok">جديد — اضافة جديدة</span>' : p.act === "increase" ? '<span class="chip">زيادة: دفتري ' + num(p.item.book_qty) + ' ← ' + num(Number(p.item.book_qty) + p.a.qty) + '</span>' : '<span class="chip danger">مرفوض — ' + esc(p.why) + '</span>') + '</td></tr>'; }).join("") + '</tbody></table></div>' +
-      '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmArrivals()">✅ تأكيد تسجيل الوصول</button></div>';
+      '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmArrivals()">✅ تأكيد تسجيل الوصول</button> <button type="button" class="ghost" onclick="cancelArrivalsSelection()">✖ إلغاء الشيت المختار</button></div>';
   } catch(e){ box.innerHTML = errMsg(e); }
+}
+/* إلغاء شيت إذن الإضافة المختار قبل التأكيد: بيمسح خطة الوصول والمعاينة وبيفضّي خانة اختيار الملف — مفيش أي تسجيل وصول بيحصل، ونفس الملف يقدر يتختار تاني بعدها عادي */
+function cancelArrivalsSelection(){
+  if (importData && importData.kind === "arrivals") importData = null;
+  var f = $("arr-file"); if (f) f.value = "";
+  var box = $("arr-preview");
+  if (box) box.innerHTML = '<p class="okmsg">✖ اتلغى شيت إذن الإضافة المختار — مفيش حاجة اتسجلت، وتقدر تختار شيت تاني وقت ما تحب.</p>';
 }
 async function confirmArrivals(){
   if (!importData || importData.kind !== "arrivals") return;
