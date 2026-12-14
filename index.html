@@ -1313,6 +1313,9 @@ var EN = {
   "إلغاء": "Cancel",
   "✖ إلغاء الشيت المختار": "✖ Cancel selected sheet",
   "🔽 عرض الأصناف": "🔽 Show items",
+  "🗑️ مسح كل أصناف المخزن": "🗑️ Delete all warehouse items",
+  "🗑️ أيوه، امسح كل الأصناف نهائيًا": "🗑️ Yes, delete all items permanently",
+  "المخزن المستهدف مش متاح في القطاع المفتوح دلوقتي — افتح تبويب «المخازن» واختار مخزن من القطاع الحالي الأول، وبعدين أكّد الشيت. مفيش حاجة اتكتبت ولا اتغيّرت.": "The target warehouse is not available in the currently open sector — open the Warehouses tab and pick a warehouse from the current sector first, then confirm the sheet. Nothing was written or changed.",
   "🔼 طيّ الأصناف": "🔼 Collapse items",
   "قايمة الأصناف مطوية عشان الشاشة متطولش — دوس «🔽 عرض الأصناف» فوق عشان تفتحها.": "The items list is collapsed so the screen stays short — tap “🔽 Show items” above to open it.",
   "✖ اتلغى الشيت المختار — مفيش حاجة اتطبقت ولا اتحفظت، وتقدر تختار شيت تاني وقت ما تحب.": "✖ The selected sheet was cancelled — nothing was applied or saved, and you can pick another sheet any time.",
@@ -5898,9 +5901,10 @@ function divFilterWhIds(){
 function divisionFilterHtml(){
   if (!S || !S.divisions || !S.divisions.length) return "";
   var sc = myDivisionScope();
+  var opts = mySectorOptionsS();
   var h = '<div class="card" style="padding:10px 14px"><div class="rowflex"><b>🏢 ' + divisionWordPl() + ':</b>' +
-    '<button type="button" class="' + (!divisionFilter ? "btn" : "ghost") + '" onclick="divisionFilter=0;render()">الكل — إجمالي الشركة</button>' +
-    S.divisions.filter(function(d){ return Number(d.active) === 1; }).map(function(d){ return '<button type="button" class="' + (divisionFilter === d.id ? "btn" : "ghost") + '" onclick="divisionFilter=' + d.id + ';render()">' + esc(d.name) + '</button>'; }).join("") +
+    (!sc ? '<button type="button" class="' + (!divisionFilter ? "btn" : "ghost") + '" onclick="chooseSectorS(0)">الكل — إجمالي الشركة</button>' : "") +
+    opts.map(function(d){ return '<button type="button" class="' + (Number(divisionFilter) === Number(d.id) ? "btn" : "ghost") + '" onclick="chooseSectorS(' + d.id + ')">' + esc(d.name) + '</button>'; }).join("") +
     (sc ? '<span class="small mut">أنت شايف ' + divisionWordPl() + 'ك المسندة إليك بس</span>' : "") + '</div></div>';
   return h;
 }
@@ -5937,8 +5941,21 @@ function sectorPickHtml(){
 }
 function chooseSectorS(v){
   divisionFilter = Number(v) || 0;
+  clampSectorFilterS();
   if (S && me) sectorPickDoneFor = S.company.id + ":" + me.id;
   render();
+}
+/* اللي مسجل على قطاع واحد بيدخل قطاعه بس: مرشّح القطاع بيتلزم بنطاق العضو — عضو القطاع الواحد مرشّحه
+   بيبقى قطاعه دايمًا مهما اتظبط من أي شاشة أو من جلسة مستخدم تاني على نفس المتصفح، وعضو القطاعات
+   المتعددة مرشّحه مبيخرجش برّه قطاعاته أبدًا. من غير اللزم ده فضل عند أحمد سعيد (قطاعه الهندسي بس)
+   القطاع الصناعي مفتوح فبركة مخازنه فضيت خالص (مفيش مخازن صناعية في نطاقه) والمخزن المستهدف للشيتات
+   فضل بايظ فإدخال الأصناف ضرب قيد items_warehouse_id_fkey في Supabase (409) */
+function clampSectorFilterS(){
+  if (!S || !me) return;
+  var sc = myDivisionScope();
+  if (!sc || !sc.length) return;
+  if (sc.length === 1){ divisionFilter = Number(sc[0]); return; }
+  if (divisionFilter && sc.indexOf(Number(divisionFilter)) < 0) divisionFilter = 0;
 }
 /* ---------- مؤشر القطاع المفتوح ومخازنه: شريحة بسيطة فوق التحية بتبيّن العضو شغال على أنهي قطاع/فرع دلوقتي،
    ومبدّل قطاعات شيبس في أول القائمة، وقايمة «مخازن القطاع المفتوح» (sectorWarehousesS) هي مصدر قوائم المخازن في الشاشات والبوب أب ---------- */
@@ -9703,6 +9720,7 @@ function render(){
   try { applyInvTheme(effectiveThemeModeS(), false); } catch(e){}
   /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
   if (!me && !bootstrapMode && !adminMode) { renderPicker(); return; }
+  clampSectorFilterS(); /* اللي مسجل على قطاع واحد بيدخل قطاعه بس — اللزم بيتنفذ مع كل رسم */
   /* إشعارات الدفع (OneSignal): تهيئة الاشتراك بعد الدخول + تطبيق هدف التنقل من الإشعار المضغوط + تذكيرات الجرد — كلها مرة واحدة لكل جلسة وبهدوء */
   if (me && !pushTargetAppliedS) {
     pushTargetAppliedS = true;
@@ -11365,7 +11383,7 @@ function warehousesHtml(){
   /* الأصناف */
   h += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
     '<div class="cs-wrap" style="flex:1;max-width:260px"><input id="wh-q" class="inp" style="width:100%" placeholder="🔍 بحث بالاسم أو الكود…" autocomplete="off" oninput="whQ=this.value;renderItemsOnly();renderWhSuggest()" onfocus="renderWhSuggest()" /><div id="wh-suggest"></div></div>' +
-    '<span class="small mut" id="wh-count"></span><button type="button" class="ghost" id="wh-items-toggle" onclick="toggleWhItemsS()">🔽 عرض الأصناف</button></div><div id="wh-items"></div></div>';
+    '<span class="small mut" id="wh-count"></span><button type="button" class="ghost" id="wh-items-toggle" onclick="toggleWhItemsS()">🔽 عرض الأصناف</button>' + (hasPerm("manageItems") ? '<button type="button" class="danger-btn" onclick="deleteAllWhItemsPrompt()">🗑️ مسح كل أصناف المخزن</button>' : "") + '</div><div id="wh-items"></div></div>';
   if (hasPerm("manageItems")){
     h += '<div class="card" id="add-item-card"><h3>➕ إضافة صنف يدويًا</h3><div class="grid g3">' +
       '<div><label class="lbl" for="it-name">اسم الصنف</label><input id="it-name" class="inp" maxlength="160" /></div>' +
@@ -11765,6 +11783,47 @@ async function deleteItem(id){
 }
 async function doDeleteItem(id){
   try { await sbDelete("items", { id: "eq." + id, company_id: "eq." + S.company.id }); await refresh(true); renderItemsOnly(); setMsg(okMsg("اتحذف الصنف")); } catch(e){ setMsg(errMsg(e)); }
+}
+/* مسح كل أصناف مخزن نهائيًا (بطلب محمود: «وعايز اقدر امسح اصناف المخزن كلها» — عشان ينزّل الشيت من الأول):
+   غير «إعادة تعيين الأرصدة» اللي بتسيب الأصناف موجودة وبتصفّر أرصدتها بس — هنا الأصناف نفسها بتتمسح
+   بصفوفها وعدّاتها، والمخزن نفسه بيفضل موجود فاضي. بصلاحية إدارة الأصناف manageItems (نفس صلاحية حذف
+   الصنف الواحد وتعديله)، وبتأكيد صريح بعدد الأصناف من مودال، والمسح على دفعات ٢٠٠ (سجلات العدّ الأول
+   وبعدين الأصناف — نفس ترتيب التصفير الجماعي) وأي دفعة تفشل بتوقف برسالة دقيقة فيها رقم الدفعة والخطأ
+   الحرفي، وإعادة الدوسة بتكمّل مسح الباقي بأمان (اللي اتمسح مش بيرجع ولا بيتكرر) */
+function deleteAllWhItemsPrompt(){
+  var w = whById(whSel);
+  if (!w){ setMsg(errMsg(new Error("اختار مخزن الأول"))); return; }
+  var items = S.items.filter(function(i){ return i.warehouse_id === w.id; });
+  if (!items.length){ setMsg(errMsg(new Error("مخزن «" + w.name + "» فاضي أصلًا — مفيش أصناف تتمسح"))); return; }
+  openModal('<h3 style="margin-top:0">🗑️ مسح كل أصناف مخزن «' + esc(w.name) + '»؟</h3>' +
+    '<p class="mut">هيتمسح <b style="color:var(--danger)">' + num(items.length) + ' صنف</b> نهائيًا — الأصناف نفسها بأكوادها وأرصدتها وعدّاتها — والمخزن نفسه هيفضل موجود فاضي، وتقدر تنزّل عليه شيت من الأول بعدها. المسح <b>مش بيترجع</b>، وهو غير «↩️ طلب إعادة تعيين الأصناف» اللي بيصفّر الأرصدة بس ويسيب الأصناف موجودة.</p>' +
+    '<p id="daw-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="danger-btn" onclick="doDeleteAllWhItems(' + w.id + ')">🗑️ أيوه، امسح كل الأصناف نهائيًا</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function doDeleteAllWhItems(wid){
+  var w = whById(wid); if (!w){ closeModal(); return; }
+  var ids = S.items.filter(function(i){ return i.warehouse_id === wid; }).map(function(x){ return x.id; });
+  if (!ids.length){ closeModal(); setMsg(errMsg(new Error("مخزن «" + w.name + "» فاضي أصلًا — مفيش أصناف تتمسح"))); return; }
+  try {
+    for (var s = 0; s < ids.length; s += 200){
+      var chunk = ids.slice(s, s + 200);
+      try {
+        await sbDelete("count_records", { company_id: "eq." + S.company.id, item_id: "in.(" + chunk.join(",") + ")" });
+        await sbDelete("items", { company_id: "eq." + S.company.id, id: "in.(" + chunk.join(",") + ")" });
+      } catch(e){
+        throw new Error("فشل مسح الدفعة " + (Math.floor(s / 200) + 1) + " من " + Math.ceil(ids.length / 200) + " (أصناف " + (s + 1) + "–" + (s + chunk.length) + " من " + ids.length + ") — الخطأ بالحرف: " + ((e && e.message) || e));
+      }
+    }
+    logAudit("مسح كل أصناف مخزن 🗑️", "اتمسح " + ids.length + " صنف نهائيًا من مخزن «" + w.name + "» بطلب «" + (me ? me.name : "") + "» — المخزن نفسه فاضي وموجود");
+    closeModal();
+    await refresh(true);
+    renderItemsOnly();
+    setMsg(okMsg("🗑️ اتمسح " + ids.length + " صنف من مخزن «" + w.name + "» نهائيًا — المخزن فاضي دلوقتي وتقدر تنزّل عليه شيت من الأول"));
+  } catch(e){
+    var msg = "المسح ما كملش: " + ((e && e.message) || e) + " — اللي اتمسح خلاص اتمسح، ودوس «أيوه، امسح كل الأصناف نهائيًا» تاني بيكمّل مسح الباقي بأمان.";
+    var errEl = $("daw-err");
+    if (errEl) errEl.textContent = msg; else setMsg(errMsg(new Error(msg)));
+  }
 }
 function downloadTemplate(){
   if (!window.XLSX){ setMsg(errMsg(new Error("مكتبة Excel لسه محملتش — اتأكد من اتصال الإنترنت وحدّث الصفحة"))); return; }
@@ -12374,6 +12433,7 @@ async function resetWarehouseBalancesS(whId){
 async function confirmReplaceSheet(){
   if (!importData) return;
   importData.targetWh = whSel; /* نفس ضمان التأكيد: المخزن المختار حاليًا هو الهدف */
+  if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
   try {
     await resetWarehouseBalancesS(importData.targetWh);
     impReplaceArm = false;
@@ -12747,9 +12807,20 @@ function printWarehouseLabel(){
   bcDraw(pa);
   setTimeout(function(){ window.print(); }, 400);
 }
+/* حارس المخزن المستهدف للشيتات: تأكيد أي شيت بيكتب أصناف بـ warehouse_id = المخزن المختار حاليًا — ولو
+   الاختيار بايظ (قطاع مفتوح مفيهوش مخازن للعضو فالاختيار فضل ٠، أو مخزن قديم برّه القطاع المفتوح) الإدخال
+   بيضرب قيد المفتاح الخارجي items_warehouse_id_fkey في Supabase (409) في نص العملية و«التحديث ما يكملش».
+   الحارس بيوقف التأكيد قبل أي كتابة لو المخزن المستهدف مش موجود فعليًا في بركة مخازن القطاع المفتوح
+   للعضو دلوقتي، وبيقول السبب صراحة بدل خطأ قاعدة البيانات */
+var SHEET_TARGET_ERR_S = "المخزن المستهدف مش متاح في القطاع المفتوح دلوقتي — افتح تبويب «المخازن» واختار مخزن من القطاع الحالي الأول، وبعدين أكّد الشيت. مفيش حاجة اتكتبت ولا اتغيّرت.";
+function sheetTargetOkS(id){
+  if (!id || !whById(id)) return false;
+  return sectorWarehousesS().some(function(w){ return w.id === id; });
+}
 async function confirmImport(){
   if (!importData) return;
   importData.targetWh = whSel; /* التأكيد بيروح للمخزن المختار حاليًا مهما حصل — مش للمخزن اللي كان مختار لحظة قراءة الملف */
+  if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
   /* منع تكرار الأكواد: أي صف كوده موجود أصلًا في المخزن المستهدف (أو مكرر في الشيت نفسه) بيتم تخطيه قبل أي حاجة — الاستيراد العادي مش بيكرر كود موجود أبدًا، وتحديث الموجود بالكود شغل زرار الدمج */
   var skuDupes = importSkuDupesS(importData.rows, importData.targetWh);
   var skuDupeRows = skuDupes.map(function(d){ return d.row; });
@@ -12791,6 +12862,7 @@ async function confirmImport(){
 async function confirmSyncSheet(){
   if (!importData) return;
   importData.targetWh = whSel; /* نفس ضمان التأكيد: المخزن المختار حاليًا هو الهدف */
+  if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
   var wh = importData.targetWh;
   var bySku = {};
   S.items.forEach(function(x){ if (x.warehouse_id === wh && x.sku) bySku[x.sku] = x; });
@@ -12900,6 +12972,7 @@ function cancelArrivalsSelection(){
 }
 async function confirmArrivals(){
   if (!importData || importData.kind !== "arrivals") return;
+  if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
   try {
     var added = 0, increased = 0;
     for (var i = 0; i < importData.plan.length; i++){
