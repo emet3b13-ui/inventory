@@ -11744,6 +11744,27 @@ function paintPlanPreview(){
       '<span class="small mut">بينشئ المخازن اللي في الشيت ومش موجودة في التطبيق وبيسندها لل' + divisionWord() + ' المختار، وبتاريخ بدء كل مخزن من الشيت نفسه — عشان الخطة وأعضاء المخازن يلاقوها جاهزة من غير ما تنشئها واحد واحد من فوق.</span></div>';
   }
   h += '<h4 style="margin:14px 0 6px">💡 توصيات التحليل</h4><ul style="margin:0;padding-inline-start:18px;line-height:1.9">' + recs.map(function(x){ return '<li>' + x + '</li>'; }).join("") + '</ul>';
+  /* اقتراح إضافة الأسماء اللي في الشيت ومش موجودة في التطبيق بأسمائهم (طلب محمود): بنجمع أسماء
+     أعضاء المخازن والفنيين ولجنة الجرد من الشيت، وأي اسم مش موجود في أعضاء الشركة بنعرضه بالاسم
+     ونوعه ومخازنه في بلوك اقتراح واضح فوق أقسام إنشاء الحسابات — والإضافة نفسها بتتم من أزرار
+     إنشاء الحسابات اللي تحت زي ما هي، من غير أي تغيير في منطق الإنشاء */
+  var upMap = {}, upOrder = [];
+  ((planDataS && planDataS.whMembers) || []).forEach(function(wm){
+    var u = upMap[wm.name];
+    if (!u) { u = upMap[wm.name] = { name: wm.name, kind: wm.kind === "keeper" ? "أمين مخزن" : "عضو فني", whs: [] }; upOrder.push(u); }
+    if (wm.kind === "keeper") u.kind = "أمين مخزن";
+    if (wm.whName && u.whs.indexOf(wm.whName) < 0) u.whs.push(wm.whName);
+  });
+  ((planDataS && planDataS.members) || []).forEach(function(mb){
+    if (!upMap[mb.name]) { var u2 = { name: mb.name, kind: "لجنة الجرد", whs: [] }; upMap[mb.name] = u2; upOrder.push(u2); }
+  });
+  var unknownPeople = upOrder.filter(function(u){ return !S.members.some(function(m){ return m.name === u.name; }); });
+  if (unknownPeople.length){
+    h += '<div style="margin-top:14px;background:var(--accent-soft);border:1px solid var(--border);border-radius:14px;padding:12px">' +
+      '<p style="margin:0 0 6px;font-weight:800">👤 أسماء في الشيت مش موجودة في التطبيق — بنقترح إضافتهم بأسمائهم (' + num(unknownPeople.length) + '):</p>' +
+      '<div class="rowflex">' + unknownPeople.map(function(p){ return '<span class="chip">➕ ' + esc(p.name) + ' — ' + esc(p.kind) + (p.whs.length ? ' · ' + esc(p.whs.join("، ")) : '') + '</span>'; }).join("") + '</div>' +
+      '<p class="small mut" style="margin:8px 0 0">الأسماء دي موجودة في شيت الخطة بس ملهمش حسابات في التطبيق — ضيفهم من أزرار إنشاء الحسابات اللي تحت (لجنة الجرد / أعضاء المخازن والفنيين) بالرقم السري الموحّد المؤقت، وكل واحد هيغيّره بنفسه عند أول دخول.</p></div>';
+  }
   if (planDataS.members.length){
     h += '<h4 style="margin:16px 0 6px">👥 لجنة الجرد من الشيت (' + num(planDataS.members.length) + ')</h4>' +
       '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الدور في الشيت</th><th>الدور المقترح في التطبيق</th><th>الموبايل</th><th>الحالة</th></tr></thead><tbody>' +
