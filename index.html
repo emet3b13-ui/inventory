@@ -13548,9 +13548,8 @@ function countSaveGateS(){
   if (reason === WRONG_ITEM_REASON && !(Number(val("c-cp") || 0) > 0)) { btn.disabled = true; return; }
   if (PERMIT_REASONS.indexOf(reason) >= 0 && !val("c-permit").trim()) { btn.disabled = true; return; }
   if (reason === "سبب آخر" && !val("c-note").trim()) { btn.disabled = true; return; }
-  var photoFile = $("c-photo") && $("c-photo").files ? $("c-photo").files[0] : null;
-  var priorPhoto = it.diff_photo_key || itemRecords(it.id).some(function(r){ return r.diff_photo_key; });
-  btn.disabled = !(photoFile || priorPhoto);
+  /* الصورة اختيارية: مش بتعطّل زرار الحفظ أبدًا — سبب الفرق بس هو الإلزامي (اتحقق فوق) */
+  btn.disabled = false;
 }
 /* قائمة «محتاج مراجعة»: عدّات اتزامنت بس اترفضت أو عملت تعارض — بتفضل محفوظة على الجهاز لحد ما حد يراجعها */
 function reviewKeyS(){ return "inv-review-counts-" + (S && S.company ? S.company.id : "x"); }
@@ -14240,9 +14239,9 @@ function countFormHtml(abc){
     '<div id="c-cp-wrap" style="display:none"><label class="lbl" for="c-cp">الصنف المقابل (اللي اتصرف منه/اتسجل عليه بالغلط)</label><select id="c-cp" class="inp" onchange="countSaveGateS()"><option value="">— اختر الصنف المقابل —</option>' + S.items.filter(function(x){ return x.id !== it.id; }).map(function(x){ return '<option value="' + x.id + '">' + esc(x.name) + ' (' + esc(x.sku) + ') — دفتري ' + num(x.book_qty) + (x.counted_qty != null ? ' / معدود ' + num(x.counted_qty) : ' / لسه متعدش') + '</option>'; }).join("") + '</select><p id="c-cp-panel" class="small mut"></p></div>' +
     '<div id="c-permit-wrap" style="display:none"><label class="lbl" for="c-permit">رقم الإذن / الحركة</label><input id="c-permit" class="inp" maxlength="60" oninput="countSaveGateS()" placeholder="مثال: إذن إضافة ١٢٤" /></div>' +
     '<label class="lbl" for="c-note">ملاحظة إضافية' + '</label><input id="c-note" class="inp" maxlength="300" placeholder="تفاصيل زيادة عن الفرق (إلزامية مع سبب «سبب آخر»)" oninput="countSaveGateS()" />' +
-    '<label class="lbl" for="c-photo">📷 صورة إثبات الفرق (إلزامية عند أي فرق — زيادة أو عجز)</label><input id="c-photo" type="file" accept="image/*" capture="environment" class="inp" onchange="countSaveGateS()" />' +
+    '<label class="lbl" for="c-photo">📷 صورة إثبات الفرق (اختيارية — تقدر تحفظ من غيرها)</label><input id="c-photo" type="file" accept="image/*" capture="environment" class="inp" onchange="countSaveGateS()" />' +
     '<div class="rowflex" style="margin-top:6px"><button type="button" class="ghost" onclick="var pf=$(\'c-photo\'); if(pf) pf.click();">📷 صوّر الصنف</button><span class="small mut">بيفتح الكاميرا على طول — الصورة بتتصغّر تلقائيًا قبل الرفع وبتتحفظ في سجل الصنف.</span></div>' +
-    '<p id="c-photo-remind" class="warnmsg" style="display:none">📸 تذكير: الصورة إلزامية عند أي فرق (زيادة أو عجز) — الحفظ مش هيكمل من غير صورة إثبات للفرق.</p>' +
+    '<p id="c-photo-remind" class="warnmsg" style="display:none">📸 تذكير: صوّر الفرق لو تقدر — الصورة اختيارية وتقدر تحفظ من غيرها، بس الفرق هيتسجل في محضر الجرد إنه «بدون صورة».</p>' +
     '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="scanDiffBarcode()">📷 امسح باركود الصنف</button><span id="c-scan-status" class="small" style="font-weight:700"></span></div>' +
     (it.diff_barcode ? '<p class="small mut">🏷 باركود موثّق محفوظ مع عدّ سابق: <b dir="ltr">' + esc(it.diff_barcode) + '</b></p>' : "") +
     (it.diff_photo_key ? '<p class="small mut">فيه صورة إثبات محفوظة من عدّ سابق للصنف ده — تكفي لو معندكش صورة جديدة.</p>' : "") +
@@ -14408,12 +14407,9 @@ async function saveCount(force){
   var damageDoc = /تلف|تالف|كسر|مكسور/.test(storedReason) || reasonCode === "تلف";
   var photoFile = $("c-photo") && $("c-photo").files ? $("c-photo").files[0] : null;
   var priorPhoto = it.diff_photo_key || itemRecords(it.id).some(function(r){ return r.diff_photo_key; });
-  /* الصورة إلزامية عند أي فرق (زيادة أو عجز) — من غير صورة إثبات الحفظ بيترفض، والصورة بتتصغّر قبل الرفع وبتتحفظ في سجل الصنف */
-  var dirVal2 = (q === Number(it.book_qty) && goldDiff !== 0) ? goldDiff : (q - Number(it.book_qty));
-  var photoMandatory = hasDiff;
-  if (photoMandatory && !photoFile && !priorPhoto) { setMsg(errMsg(new Error("العدّ فيه فرق عن الدفتري — لازم صورة إثبات للفرق قبل الحفظ: صوّر الصنف من زرار «📷 صوّر الصنف»"))); return; }
-  var shortageNoPhoto = false;
-  var surplusNoPhoto = false;
+  /* الصورة اختيارية عند أي فرق (زيادة أو عجز أو تلف): الحفظ بيكمل من غيرها عادي، ولو اتصوّرت بتتصغّر قبل الرفع وبتتحفظ في سجل الصنف — والفرق من غير صورة بيتوسم «بدون صورة» في محضر الجرد. سبب الفرق بس هو الإلزامي (اتحقق فوق) */
+  var shortageNoPhoto = hasDiff && q < Number(it.book_qty) && !photoFile && !priorPhoto;
+  var surplusNoPhoto = hasDiff && q > Number(it.book_qty) && !photoFile && !priorPhoto;
   var weightNote = "";
   if (countMethod === "weight") weightNote = "وزن كلي " + val("c-wtotal") + " كجم − تارة " + (val("c-wtare") || 0) + " ÷ وزن وحدة " + val("c-wunit") + " كجم = " + rawQ + " " + it.unit;
   if (isGoldCompany()){
