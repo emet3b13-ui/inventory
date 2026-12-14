@@ -8525,11 +8525,32 @@ function noticeActFor(text){
   if (t.indexOf("التقرير") >= 0) return "report";
   return "tab:home";
 }
+/* إشعار مخزّن بيطلب قرار/تحرّك منّي (طلب إعادة تعيين أرصدة، طلب تعديل صنف، طلب مساعدة): بيظهر بس طول ما الطلب اللي وراه لسه معلّق ومستني قراري — أول ما يتحسم (موافقة/رفض/إقفال/رد) الإشعار بيختفي لوحده من كل الأسطح (طلب محمود: «اي نتفكيشن تتحل خليها متظهرش»). إشعارات النتائج والمعلومات (اتوافق/اترفض/الردود/الأكواد) مش بتتأثر وبتفضل لحد ما المستخدم يمسحها بنفسه من الجرس */
+function noticeStillActionableS(text){
+  var t = String(text || "");
+  var rm = /^طلب إعادة تعيين أرصدة مخزن «([^»]+)» من (.+?):/.exec(t);
+  if (rm) return (S.resetRequests || []).some(function(r){ return r.warehouse_name === rm[1] && r.requested_by === rm[2] && r.status === "pending"; });
+  if (t.indexOf("طلب تعديل صنف «") === 0 && t.indexOf("محتاج موافقتك") >= 0){
+    var em = /^طلب تعديل صنف «([^»]+)»/.exec(t);
+    if (em) return (S.itemEditRequests || []).some(function(r){
+      if (r.item_name !== em[1] || r.status !== "pending") return false;
+      if (!me) return true;
+      var ap = itemEditApproversS(whById(r.warehouse_id));
+      var mine = false, waiting = false;
+      if (ap.accountants.indexOf(me.name) >= 0){ mine = true; if (r.acct_status === "pending") waiting = true; }
+      if (ap.managers.indexOf(me.name) >= 0){ mine = true; if (r.mgr_status === "pending") waiting = true; }
+      return !mine || waiting;
+    });
+  }
+  var hm = /^«([^»]+)» محتاج مساعدة/.exec(t);
+  if (hm) return (S.helpRequests || []).some(function(r){ return r.requested_by === hm[1] && r.status === "open"; });
+  return true;
+}
 function deriveNotifications(){
   var out = [];
   if (!S) return out;
   var today = todayCairo();
-  if (me) S.notices.filter(function(n){ return n.target_name === me.name; }).slice(0, 15).forEach(function(n){ var cm = /كود الدخول: ([A-Z0-9][A-Z0-9-]*)/.exec(n.text || ""); out.push({ id: "n-" + n.id, icon: n.icon, text: n.text, tone: n.tone, act: noticeActFor(n.text), at: n.created_at, code: cm ? cm[1] : "" }); });
+  if (me) S.notices.filter(function(n){ return n.target_name === me.name && noticeStillActionableS(n.text); }).slice(0, 15).forEach(function(n){ var cm = /كود الدخول: ([A-Z0-9][A-Z0-9-]*)/.exec(n.text || ""); out.push({ id: "n-" + n.id, icon: n.icon, text: n.text, tone: n.tone, act: noticeActFor(n.text), at: n.created_at, code: cm ? cm[1] : "" }); });
   if (hasPerm("approveMembers")) S.members.filter(function(m){ return m.status === "pending"; }).forEach(function(m){ out.push({ id: "pm-" + m.id, icon: "🙋", text: "طلب انضمام جديد: «" + m.name + "» (" + rolesLabel(m) + ") مستني الموافقة", tone: "info", act: "tab:team", at: m.created_at }); });
   var canSeeAll = hasPerm("viewDashboard");
   sectorWarehousesS().forEach(function(w){
@@ -9498,6 +9519,8 @@ function decisionPops(){
 function showPopups(){
   var box = $("popups"); if (!box || !S) return;
   var notifs = deriveNotifications();
+  /* إشعار اتحل واختفى من القايمة المشتقة بيتمسح من البوب أب المعروض فورًا — مفيش تنبيه بيعيش بعد حل مشكلته */
+  activeInfoPops = activeInfoPops.filter(function(p){ return notifs.some(function(n){ return n.id === p.id; }); });
   if (seenPops === null){
     /* أول تحميل: كل الموجود يتبصم «اتشاف» عشان ميبقاش سيل بوب أب عند فتح التطبيق — الجديد بس بعد كده هو اللي بيطلع */
     seenPops = {};
