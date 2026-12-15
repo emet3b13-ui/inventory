@@ -7930,10 +7930,15 @@ function resetCompanyCachesS(){
   goldBuy = { material: "ذهب", karat: "18", gross: "", stone: "0", discountPct: "2", rate: "", discount: "0", partyId: 0, partyKind: "supplier", pay: "cash", outcome: "add", warehouseId: 0, kind: "كسر", name: "", newName: "", newPhone: "", collAccountId: 0 };
 }
 function clearCompanySession(){
-  resetCompanyCachesS();
-  sessionTokenClear();
+  /* الرجوع لشاشة الدخول لازم ينجح دايمًا: أي خطوة تنضيف بتفشل (كاش/جلسة/تخزين)
+     بتتخطى بهدوء ولا توقف الخروج — وقفة الخروج على خطوة فرعية كانت بتخلي زرار
+     «رجوع» يبان ميت والمستخدم محبوس في شاشة اختيار الاسم/الانضمام */
+  try { resetCompanyCachesS(); } catch(e){}
+  try { sessionTokenClear(); } catch(e){}
   LOCAL_DEMO = false;
-  localStorage.removeItem("inv-code"); companyCode = ""; S = null; me = null; myName = ""; justReg = ""; localStorage.removeItem("inv-user"); sessionUserClear();
+  try { localStorage.removeItem("inv-code"); localStorage.removeItem("inv-user"); } catch(e){}
+  companyCode = ""; S = null; me = null; myName = ""; justReg = "";
+  try { sessionUserClear(); } catch(e){}
   /* مسح حالة الجلسة كلها — خصوصًا كروت وبوب أب إشعارات الوضع التجريبي/الشركة اللي خارجين منها، عشان متفضلش عايمة على شاشة الدخول */
   bellOpen = false; mobileMenuOpen = false; seenPops = null; activeInfoPops = []; snoozedPops = {}; popsExpanded = false; sectorPickDoneFor = "";
   var pb = $("popups"); if (pb) pb.innerHTML = "";
@@ -7947,7 +7952,14 @@ function exitCompany(){
   planPreviewS = null;
   try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
   navExitFlag = true;
-  clearCompanySession();
+  try { clearCompanySession(); }
+  catch(e){
+    /* ملاذ أخير: نمسح أثر الجلسة يدويًا ونرسم شاشة الدخول على طول */
+    try { localStorage.removeItem("inv-code"); localStorage.removeItem("inv-user"); } catch(e2){}
+    companyCode = ""; S = null; me = null; myName = ""; gateLightS = null;
+    try { lastScreenClear(); } catch(e2){}
+    try { renderGate(""); } catch(e2){}
+  }
 }
 function adminBannerHtml(){
   var who = adminRole ? ('🚪 دخول مباشر من صاحب التطبيق — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' بدور «' + esc(goldRoleLabel(adminRole)) + '»' + (me && adminMemberId ? ' باسم العضو «' + esc(me.name) + '»' : ' (الدور العام — من غير عضو بعينه)')) : ('🛡️ دخول أدمن — أنت داخل شركة ' + esc(S.company ? S.company.name : "") + ' كدعم فني');
@@ -8339,6 +8351,7 @@ function joinWaitingHtml(pj){
    بتتحمّل بعد الـ PIN بس — قبل كده مفيش أي جدول بيتقرا غير أسماء المعتمدين وحالة
    الـ PIN بتاعتهم من دالة members_pin_status ---------- */
 var gateLightS = null;
+var gateNamesFailedS = false;
 /* الرقم السري الحالي اللي اتحقق منه في البوابة قبل فتح «تعيين رقم خاص» لحسابات
    الرقم الموحّد المؤقت — بيتحفظ في الذاكرة بس أثناء خطوة الدخول دي (مش بيتحفظ
    في أي تخزين أبدًا) عشان submitForcePinChange يثبت بيه الرقم الحالي للسيرفر */
@@ -8349,15 +8362,25 @@ async function gateLoadLightS(company){
      خاصة وبتظهر بعد الدخول). القراءة المباشرة على members قبل الـ PIN اتقفلت على
      السيرفر، ولو ترحيل القفل لسه متشغّلش بنرجع للقراءة المباشرة القديمة */
   var mems = null;
+  gateNamesFailedS = false;
   var lm = await sbRpcMaybe("login_members", { p_code: company.code });
   if (lm.ok) {
     mems = (lm.value || []).map(function(r){ return { id: r.id, name: r.display_name, roleLabel: r.role_label || "", temporary: 0, photo: "" }; });
   } else {
-    try { var rawMems = await sbSelect("members", { select: "id,name,status,temporary,photo", company_id: "eq." + company.id, status: "eq.approved", order: "name" }); mems = (rawMems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: "", temporary: m.temporary, photo: m.photo }; }); } catch(e){ mems = []; }
+    try { var rawMems = await sbSelect("members", { select: "id,name,status,temporary,photo", company_id: "eq." + company.id, status: "eq.approved", order: "name" }); mems = (rawMems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: "", temporary: m.temporary, photo: m.photo }; }); } catch(e){ mems = []; gateNamesFailedS = true; }
   }
+  /* فشل التحميل مش زي «الشركة فاضية»: لو الدالة مش موجودة/اترفضت والقراءة المباشرة
+     اترفضت هي كمان (قفل الدخول على السيرفر)، القايمة الفاضية كذبة — بنعلّم الفشل
+     عشان شاشة الاختيار تعرض خطأ وإعادة محاولة بدل نموذج الانضمام كأنه الطريق الوحيد */
   var pinMap = {};
   try { var ps = await sbRpc("members_pin_status", {}); (ps || []).forEach(function(r){ pinMap[r.member_id] = !!r.has_pin; }); } catch(e){}
   gateLightS = { members: (mems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: m.roleLabel || "", temporary: m.temporary, photo: m.photo, pin: pinMap[m.id] ? "__set__" : "" }; }) };
+}
+async function retryGateNamesS(){
+  if (!S || !S.company) { exitCompany(); return; }
+  showLoader("data");
+  try { await gateLoadLightS(S.company); } catch(e){ gateNamesFailedS = true; }
+  renderPicker();
 }
 function renderLightPicker(msg){
   screenName = "picker";
@@ -8368,7 +8391,17 @@ function renderLightPicker(msg){
     h += appLinkButtonsHtml(S.company.code, false);
   }
   var pj = getPendingJoin();
-  if (pj){
+  if (gateNamesFailedS && !pj){
+    /* تحميل الأسماء فشل فعلًا (مش شركة فاضية): خطأ واضح وإعادة محاولة وتحديث —
+       نموذج الانضمام مش بيظهر هنا خالص عشان عضو موجود أصلًا ميفتكرش إنه لازم
+       يسجّل من جديد، وزر الخروج ظاهر في نفس الكارت */
+    h += '<div class="card" style="border:2px solid var(--danger);text-align:center;padding:22px 16px"><div style="font-size:44px">⚠️</div>' +
+      '<h2 style="margin:8px 0">تعذّر تحميل أسماء فريق الشركة</h2>' +
+      '<p style="font-size:16px;line-height:1.9;margin:6px 0">القائمة الفاضية دي <b>مش</b> معناها إن الشركة فاضية — تحميل الأسماء فشل (اتصال ضعيف، أو نسخة قديمة من التطبيق محفوظة على الجهاز). لو أنت عضو في الشركة أصلًا <b>ما تسجّلش انضمام من جديد</b> — أعد التحميل الأول.</p>' +
+      '<div class="rowflex" style="justify-content:center;margin-top:14px"><button type="button" class="btn" onclick="retryGateNamesS()">🔄 إعادة تحميل الأسماء</button>' +
+      '<button type="button" class="ghost" onclick="hardReloadAppS(this)">⬆️ تحديث التطبيق</button>' +
+      '<button type="button" class="danger-btn" onclick="exitCompany()">🚪 خروج لشاشة الدخول</button></div></div>';
+  } else if (pj){
     h += '<div class="card" style="border:2px solid var(--accent);text-align:center;padding:22px 16px"><div style="font-size:44px">⏳</div>' +
       '<h2 style="margin:8px 0">✅ اتبعت طلب انضمامك</h2>' +
       '<p style="font-size:17px;line-height:1.9;margin:6px 0">طلب انضمامك باسم <b>«' + esc(pj.member.name) + '»</b> اتبعت لمشرف الجرد — مستني موافقته.</p>' +
