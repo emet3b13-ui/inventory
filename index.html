@@ -5953,6 +5953,22 @@ function memberVisibleInScopeS(m){
   if (!ms) return true;
   return ms.some(function(id){ return sc.indexOf(id) >= 0; });
 }
+/* فصل القطاعات مع مرشّح القطاع المفتوح كمان (طلب محمود ٢٠٢٦-١٢-١٥: «ليه ده ظاهر في القطاع
+   الصناعي مش قولنا نفصل في كله»): الفلترة القديمة كانت بتحترم نطاق المشاهد بس، فاللي شايف
+   القطاعين (مدير/رئيس مجلس إدارة…) لما يفتح قطاعًا بعينه من المرشّح كانت قوائم الأشخاص
+   بتفضل مخلوطة بالقطاع التاني (أحمد سعيد الهندسي ظاهر في عدّادي يوم الجرد والقطاع الصناعي
+   مفتوح). القاعدة الموحّدة memberShownS = نطاق المشاهد + مرشّح القطاع معًا: العضو المقيّد
+   بقطاع بيظهر بس لو القطاع المفتوح من قطاعاته، والعابر للقطاعات وغير المربوط بيظهر في الكل
+   (زي المخازن العامة بالظبط). بتتطبق على كل قوائم الأشخاص: عدّادو يوم الجرد، جدول الفريق،
+   تقدّم العدّادين، وبركة التوزيع — والاستثناء المتعمّد الوحيد: محرّر تعيين القطاعات نفسه
+   ومختار مستلمي المساعدة (أدوات إعداد للمدير بتحفظ اختيارات، وإخفاء صف منها كان هيضيّع حفظه) */
+function memberInFilterS(m){
+  if (!divisionFilter) return true;
+  var ms = memberScopeOfS(m);
+  if (!ms) return true;
+  return ms.indexOf(Number(divisionFilter)) >= 0;
+}
+function memberShownS(m){ return memberVisibleInScopeS(m) && memberInFilterS(m); }
 function whInScope(w){
   var sc = myDivisionScope();
   if (!sc) return true;
@@ -8760,7 +8776,8 @@ function deriveNotifications(){
   if (me && memberRoles(me).indexOf("manager") >= 0) S.identifyRequests.filter(function(r){ return r.status === "pending"; }).slice(0, 5).forEach(function(r){ out.push({ id: "idn-" + r.id, icon: "📸", text: "طلب تعريف صنف من «" + r.asked_by + "» مستني الرد", tone: "info", act: "tab:requests", at: r.created_at }); });
   if (canSeeAll && S.warehouses.some(function(w){ return w.status === "active"; })){
     var twoH = Date.now() - 2 * 3600000;
-    S.attendance.filter(function(a){ return !a.check_out_at && Number(a.check_in_at) < twoH; }).forEach(function(a){
+    var okAttWh = {}; sectorWarehousesS().forEach(function(w){ okAttWh[w.id] = 1; });
+    S.attendance.filter(function(a){ return !a.check_out_at && Number(a.check_in_at) < twoH && (!a.warehouse_id || okAttWh[a.warehouse_id]); }).forEach(function(a){
       var recent = S.items.some(function(i){ return String(i.counted_by || "").indexOf(a.member_name) >= 0 && i.counted_at && Number(i.counted_at) > twoH; });
       if (!recent) out.push({ id: "idle-" + a.member_name, icon: "😴", text: "العدّاد «" + a.member_name + "» حاضر من أكتر من ساعتين ولسه مسجلش عدّ من ساعتين — تابعوا معاه", tone: "warn", act: "tab:team", at: a.check_in_at });
     });
@@ -10323,7 +10340,7 @@ function countDayHtml(){
   var IDLE_MS = 45 * 60000, now = Date.now();
   var lastBy = {};
   S.countRecords.forEach(function(r){ var t = Number(r.created_at || 0); if (!lastBy[r.counted_by] || t > lastBy[r.counted_by].at) lastBy[r.counted_by] = { at: t, itemId: r.item_id }; });
-  var counters = S.members.filter(function(m){ return m.status === "approved" && memberVisibleInScopeS(m) && (memberRoles(m).indexOf("counter") >= 0 || memberRoles(m).indexOf("accountant") >= 0 || memberRoles(m).indexOf("storekeeper") >= 0); });
+  var counters = S.members.filter(function(m){ return m.status === "approved" && memberShownS(m) && (memberRoles(m).indexOf("counter") >= 0 || memberRoles(m).indexOf("accountant") >= 0 || memberRoles(m).indexOf("storekeeper") >= 0); });
   var active = [], idle = [];
   counters.forEach(function(m){ var lb = lastBy[m.name]; if (lb && now - lb.at <= IDLE_MS) active.push({ m: m, lb: lb }); else idle.push({ m: m, lb: lb }); });
   active.sort(function(a, b){ return b.lb.at - a.lb.at; });
@@ -11162,7 +11179,7 @@ function goldHomeHtml(){
   if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
   if (conflicts.length) h += conflictsHtml(conflicts);
   if (isGoldSupervisor()){
-    h += '<div class="card"><h3>👥 تقدم العدّادين</h3>' + S.members.filter(function(m){ return m.status === "approved" && memberEffPerms(m).count; }).map(function(m){
+    h += '<div class="card"><h3>👥 تقدم العدّادين</h3>' + S.members.filter(function(m){ return m.status === "approved" && memberShownS(m) && memberEffPerms(m).count; }).map(function(m){
       var mine = items.filter(function(i){ return i.assigned_to === m.name; });
       var done = mine.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
       return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><b>' + esc(m.name) + '</b><span class="spacer"></span><span class="small mut">عدّ ' + num(done) + ' من ' + num(mine.length) + ' مُسند</span></div>';
@@ -12074,7 +12091,7 @@ function paintPlanPreview(){
   var longest = null;
   rows.forEach(function(r){ if (r.days && (!longest || r.days > longest.days)) longest = r; });
   if (longest && longest.days >= 5) recs.push("🏁 «" + esc(longest.name) + "» هو أطول مخزن (" + num(longest.days) + " يوم) — خليه في أول الجدول زي ما هو مقترح، وأي تأخير فيه بيرحّل باقي الخطة فجهّزه بدري.");
-  var counters = S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).some(function(x){ return x === "counter" || x === "accountant" || x === "manager"; }); }).length;
+  var counters = S.members.filter(function(m){ return m.status === "approved" && memberShownS(m) && memberRoles(m).some(function(x){ return x === "counter" || x === "accountant" || x === "manager"; }); }).length;
   if (rows.length && counters < 3) recs.push("👥 فريق العدّ المعتمد الحالي " + num(counters) + " بس — الخطة دي محتاجة عدّادين أكتر" + (planDataS.members.length ? "، ولجنة الجرد موجودة في الشيت: أنشئ حساباتهم من قسم اللجنة تحت." : "."));
   rows.forEach(function(r){ if (r.days && r.days >= 4 && !r.note) recs.push("📝 «" + esc(r.name) + "» مدته " + num(r.days) + " يوم ومن غير ملاحظات تجهيز في الشيت — أضف ملاحظات (إيقاف صرف، تجهيزات، مسؤول المخزن) قبل يومه."); });
   if (!recs.length) recs.push("✅ الخطة متوازنة — مفيش ملاحظات جوهرية. راجع التواريخ المقترحة وطبّقها لما تجهز.");
@@ -15312,6 +15329,7 @@ var distPeople = null;   /* Set أسماء المشمولين في التوزي�
 function countingPeople(){
   return S.members.filter(function(m){
     if (m.status !== "approved") return false;
+    if (!memberShownS(m)) return false;
     return memberEffPerms(m).count;
   });
 }
@@ -15507,7 +15525,7 @@ async function saveHelpRecipients(){
 function teamHtml(){
   var hideMembersGold = isGoldCompany() && (isGoldCounter() || isGoldAccountant());
   var pending = S.members.filter(function(m){ return m.status === "pending"; });
-  var approved = S.members.filter(function(m){ return m.status === "approved"; });
+  var approved = S.members.filter(function(m){ return m.status === "approved" && memberShownS(m); });
   var h = "";
   if (pending.length && !hideMembersGold){
     h += '<div class="card" style="border-color:var(--warn)"><h3>🙋 طلبات انضمام مستنية الموافقة (' + pending.length + ')</h3><p class="small mut" style="margin-top:0">الدور اللي العضو اختاره وقت التسجيل طلب بس — الدور النهائي هو اللي تحدده هنا عند الموافقة (عدّل الاختيارات قبل ما تدوس موافقة).</p>' + pending.map(function(m){
