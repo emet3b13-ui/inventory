@@ -4957,6 +4957,15 @@ async function sbRpc(name, args){
   if (!res.ok) throw await apiErr(res);
   var t = await res.text(); return t ? JSON.parse(t) : null;
 }
+/* استدعاء RPC «اختياري» لدوال ترحيل قفل الدخول (login_company_info / login_members /
+   login_name_taken / public_companies / pin_reset_contact): بيرجّع {ok:true, value} لو
+   الدالة موجودة وردّت (حتى لو ردّها null)، و{ok:false} لو الدالة مش موجودة أو الاستدعاء
+   فشل — فالبوابة ترجع للقراءة المباشرة القديمة على القواعد اللي لسه ما اتشغّلش عليها
+   الترحيل، وبمجرد تشغيله بيبقى القفل فعّال والمسارات القديمة بتقفل لوحدها بسياسات RLS */
+async function sbRpcMaybe(name, args){
+  try { var v = await sbRpc(name, args || {}); return { ok: true, value: v }; }
+  catch(e){ return { ok: false, value: null }; }
+}
 async function sbUpload(bucket, key, file){
   if (LOCAL_DEMO) return ldbStoreBlob(key, file);
   var upHeaders = baseHeaders(); delete upHeaders["Content-Type"];
@@ -5481,6 +5490,9 @@ var BUSINESS_TYPES = [
   ["workshop", "🔧 ورشة"], ["gold", "💍 محل ذهب وفضة"], ["other", "📦 أخرى"]
 ];
 function bizLabel(k){ for (var i = 0; i < BUSINESS_TYPES.length; i++) if (BUSINESS_TYPES[i][0] === k) return BUSINESS_TYPES[i][1]; return k; }
+/* وصف نوع الشركة (kind) في البوابة الخفيفة: خطوة الكود بترجّع النوع بس من
+   login_company_info (مش نوع النشاط التفصيلي) فالوصف بيبقى من النوع نفسه */
+function kindLabelS(k){ return k === "shop" ? "🏪 محل" : k === "gold" ? "💍 ذهب ومجوهرات" : "🏢 شركة"; }
 var PERM_KEYS = ["count","viewDashboard","viewReports","viewMoney","export","print","manageWarehouses","addWarehouse","manageItems","manageMembers","approveMembers","import","manageAssets","verifyAssets","issues","attendance","pause","backup","viewAudit","managePermissions","parts_view","parts_sell","parts_cost","parts_price","parts_bulk_price","parts_return","parts_order","parts_settings","pos_sell","pos_void","pos_discount","pos_return","pos_shift","pos_cash","pos_cost","pos_reports"];
 var PERM_LABEL_AR = { count: "العدّ", viewDashboard: "عرض لوحة المتابعة", viewReports: "عرض التقارير والقيمة النهائية", viewMoney: "عرض القيمة المالية والأسعار", export: "التصدير", print: "الطباعة", manageWarehouses: "إضافة وتعديل المخازن", addWarehouse: "إضافة مخزن جديد", manageItems: "إضافة وتعديل الأصناف", manageMembers: "إضافة وتعديل الأعضاء", approveMembers: "الموافقة على الأعضاء", import: "الاستيراد", manageAssets: "إدارة الأصول الثابتة", verifyAssets: "التحقق من الأصول", issues: "تسجيل وحسم المشكلات", attendance: "تسجيل الحضور والمغادرة", pause: "إيقاف واستئناف الجرد", backup: "النسخة الاحتياطية والاستعادة", viewAudit: "عرض سجل التدقيق", managePermissions: "إدارة الصلاحيات", parts_view: "عرض موديول قطع الغيار (الأرقام والتوافق والوحدات والطلبيات والضمانات)", parts_sell: "البيع في موديول قطع الغيار", parts_cost: "عرض التكلفة والهامش في قطع الغيار", parts_price: "تعديل سعر صنف في قطع الغيار", parts_bulk_price: "التسعير الجماعي في قطع الغيار", parts_return: "عمل مرتجع في قطع الغيار", parts_order: "الطلبيات الخاصة وأوامر الشراء في قطع الغيار", parts_settings: "إعدادات موديول قطع الغيار", pos_sell: "البيع من الكاشير", pos_void: "إلغاء فاتورة كاشير بعد الدفع", pos_discount: "خصم في الكاشير", pos_return: "مرتجعات الكاشير", pos_shift: "فتح وتقفيل وردية الكاشير", pos_cash: "حركات نقدية (توريد/سحب/مصروف)", pos_cost: "عرض التكلفة وتعديل الأسعار في الكاشير", pos_reports: "تقارير الكاشير والورديات" };
 function P(o){ var base = { count:false, viewDashboard:false, viewReports:false, viewMoney:false, export:false, print:false, manageWarehouses:false, addWarehouse:false, manageItems:false, manageMembers:false, approveMembers:false, import:false, manageAssets:false, verifyAssets:false, issues:false, attendance:false, pause:false, backup:false, viewAudit:false, managePermissions:false, parts_view:false, parts_sell:false, parts_cost:false, parts_price:false, parts_bulk_price:false, parts_return:false, parts_order:false, parts_settings:false }; for (var k in o) base[k] = o[k]; return base; }
@@ -7235,8 +7247,16 @@ function gateLogoRestart(){
 }
 async function loadGateExtras(){
   try {
-    var pubParams = { select: "name,business_type,logo_blob_key,created_at,code,module_portal", show_public: "eq.1", active: "eq.1", order: "id.asc", limit: "60" };
-    var pubs = await sbSelect("companies", pubParams).catch(function(){ pubParams.select = "name,business_type,logo_blob_key,created_at,code"; return sbSelect("companies", pubParams); });
+    /* حائط الشركات العامة من دالة public_companies (أعمدة العرض بس) — القراءة
+       المباشرة على companies اتقفلت على السيرفر، ولو ترحيل القفل لسه متشغّلش
+       على القاعدة بنرجع للاستعلام المباشر القديم */
+    var pubs = null;
+    var pco = await sbRpcMaybe("public_companies", {});
+    if (pco.ok) pubs = pco.value || [];
+    if (!pubs) {
+      var pubParams = { select: "name,business_type,logo_blob_key,created_at,code,module_portal", show_public: "eq.1", active: "eq.1", order: "id.asc", limit: "60" };
+      pubs = await sbSelect("companies", pubParams).catch(function(){ pubParams.select = "name,business_type,logo_blob_key,created_at,code"; return sbSelect("companies", pubParams); });
+    }
     gateLogoPubs = pubs || [];
     gateLogoIdx = 0;
     renderGateLogoStrip();
@@ -7328,17 +7348,28 @@ async function enterWithCode(){
   try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
   companyCode = code;
   try {
-    var rows = await sbSelect("companies", { select: "*", code: "eq." + code });
-    var c = rows[0];
-    if (!c) { companyCode = ""; setMsg(errMsg(new Error("الكود مش صحيح — اتأكد إنك نسخته كامل من الإشعار"))); return; }
-    if (Number(c.waitlisted) === 1) {
-      try { await sbRpc("accept_waitlisted", {}); var rows2 = await sbSelect("companies", { select: "*", code: "eq." + code }); if (rows2[0]) c = rows2[0]; } catch(e2){}
-      if (Number(c.waitlisted) === 1) { companyCode = ""; setMsg(errMsg(new Error("شركة «" + c.name + "» لسه في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، وشركتك هتتقبل الأسبوع اللي جاي. جرّب تدخل بالكود الأسبوع الجاي."))); return; }
+    /* قفل الدخول على السيرفر (بنود ٩٩–١٠٣): خطوة الكود بقت من دالة login_company_info
+       اللي بترجّع الاسم واللوجو والنوع بس — وفحوص الحالة (انتظار/تفعيل/تجربة منتهية)
+       بتتم بعد الـ PIN على صف الشركة الكامل في submitPinGate. لو ترحيل القفل لسه
+       متشغّلش على القاعدة بنرجع للقراءة المباشرة القديمة وفحوصها هنا زي ما كانت */
+    var c = null;
+    var lci = await sbRpcMaybe("login_company_info", { p_code: code });
+    if (lci.ok) {
+      if (!lci.value) { companyCode = ""; setMsg(errMsg(new Error("الكود مش صحيح — اتأكد إنك نسخته كامل من الإشعار"))); return; }
+      c = { id: 0, name: lci.value.name, logo_blob_key: lci.value.logo_url || null, business_type: "", company_kind: lci.value.kind || "", code: code, _lightOnly: true };
+    } else {
+      var rows = await sbSelect("companies", { select: "*", code: "eq." + code });
+      c = rows[0];
+      if (!c) { companyCode = ""; setMsg(errMsg(new Error("الكود مش صحيح — اتأكد إنك نسخته كامل من الإشعار"))); return; }
+      if (Number(c.waitlisted) === 1) {
+        try { await sbRpc("accept_waitlisted", {}); var rows2 = await sbSelect("companies", { select: "*", code: "eq." + code }); if (rows2[0]) c = rows2[0]; } catch(e2){}
+        if (Number(c.waitlisted) === 1) { companyCode = ""; setMsg(errMsg(new Error("شركة «" + c.name + "» لسه في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، وشركتك هتتقبل الأسبوع اللي جاي. جرّب تدخل بالكود الأسبوع الجاي."))); return; }
+      }
+      if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error(!c.activated_at ? "شركة «" + c.name + "» لسه قيد المراجعة من صاحب التطبيق — التفعيل بيتم يدويًا، وهنبلّغكم على وسيلة التواصل اللي سجلتوها أول ما تتفعّل" : "شركة «" + c.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
+      /* إيقاف التجربة المنتهية: الدخول نفسه بيتمنع بعد انتهاء التجربة (مش تنبيه أحمر وبس)، والعدّ كمان مقفول
+         على مستوى قاعدة البيانات نفسها (ترحيل الإنفاذ) — البيانات محفوظة وصاحب التطبيق يقدر يفعّل باقة في أي وقت */
+      if (planInfo(c).trialExpired) { companyCode = ""; setMsg(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + c.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي وهترجع تشتغل فور التفعيل."))); return; }
     }
-    if (Number(c.active) !== 1) { companyCode = ""; setMsg(errMsg(new Error(!c.activated_at ? "شركة «" + c.name + "» لسه قيد المراجعة من صاحب التطبيق — التفعيل بيتم يدويًا، وهنبلّغكم على وسيلة التواصل اللي سجلتوها أول ما تتفعّل" : "شركة «" + c.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
-    /* إيقاف التجربة المنتهية: الدخول نفسه بيتمنع بعد انتهاء التجربة (مش تنبيه أحمر وبس)، والعدّ كمان مقفول
-       على مستوى قاعدة البيانات نفسها (ترحيل الإنفاذ) — البيانات محفوظة وصاحب التطبيق يقدر يفعّل باقة في أي وقت */
-    if (planInfo(c).trialExpired) { companyCode = ""; setMsg(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + c.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي وهترجع تشتغل فور التفعيل."))); return; }
     localStorage.setItem("inv-code", code);
     rememberCompanyCodeS(code, c.name);
     resetCompanyCachesS();
@@ -8308,17 +8339,30 @@ function joinWaitingHtml(pj){
    بتتحمّل بعد الـ PIN بس — قبل كده مفيش أي جدول بيتقرا غير أسماء المعتمدين وحالة
    الـ PIN بتاعتهم من دالة members_pin_status ---------- */
 var gateLightS = null;
+/* الرقم السري الحالي اللي اتحقق منه في البوابة قبل فتح «تعيين رقم خاص» لحسابات
+   الرقم الموحّد المؤقت — بيتحفظ في الذاكرة بس أثناء خطوة الدخول دي (مش بيتحفظ
+   في أي تخزين أبدًا) عشان submitForcePinChange يثبت بيه الرقم الحالي للسيرفر */
+var forcePinOldS = "";
 async function gateLoadLightS(company){
-  var mems = [];
-  try { mems = await sbSelect("members", { select: "id,name,status,temporary,photo", company_id: "eq." + company.id, status: "eq.approved", order: "name" }); } catch(e){ mems = []; }
+  /* قفل الدخول على السيرفر (بند ١٠١): الأسماء بتيجي من دالة login_members — الاسم
+     والدور بالعربي بس، من غير صورة ولا أي عمود تاني (الصورة الشخصية أصلًا في حاوية
+     خاصة وبتظهر بعد الدخول). القراءة المباشرة على members قبل الـ PIN اتقفلت على
+     السيرفر، ولو ترحيل القفل لسه متشغّلش بنرجع للقراءة المباشرة القديمة */
+  var mems = null;
+  var lm = await sbRpcMaybe("login_members", { p_code: company.code });
+  if (lm.ok) {
+    mems = (lm.value || []).map(function(r){ return { id: r.id, name: r.display_name, roleLabel: r.role_label || "", temporary: 0, photo: "" }; });
+  } else {
+    try { var rawMems = await sbSelect("members", { select: "id,name,status,temporary,photo", company_id: "eq." + company.id, status: "eq.approved", order: "name" }); mems = (rawMems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: "", temporary: m.temporary, photo: m.photo }; }); } catch(e){ mems = []; }
+  }
   var pinMap = {};
   try { var ps = await sbRpc("members_pin_status", {}); (ps || []).forEach(function(r){ pinMap[r.member_id] = !!r.has_pin; }); } catch(e){}
-  gateLightS = { members: (mems || []).map(function(m){ return { id: m.id, name: m.name, temporary: m.temporary, photo: m.photo, pin: pinMap[m.id] ? "__set__" : "" }; }) };
+  gateLightS = { members: (mems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: m.roleLabel || "", temporary: m.temporary, photo: m.photo, pin: pinMap[m.id] ? "__set__" : "" }; }) };
 }
 function renderLightPicker(msg){
   screenName = "picker";
   var approved = gateLightS.members;
-  var h = '<div class="wrap">' + demoBannerHtml() + planPreviewBarHtmlS() + gateTopBarHtmlS("exitCompany()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
+  var h = '<div class="wrap">' + demoBannerHtml() + planPreviewBarHtmlS() + gateTopBarHtmlS("exitCompany()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(S.company._lightOnly ? kindLabelS(S.company.company_kind) : bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
   if (justReg && S.company.code === justReg){
     h += '<div class="card" style="border-color:var(--ok);text-align:center"><h2 style="margin-top:0">🎉 اتسجلت شركتك بنجاح</h2><p class="mut">ده كود دخول شركتك — احفظه وشاركه مع فريقك (أو انسخه من هنا). أي حد معاه الكود يقدر يطلب الانضمام، والدخول الفعلي باسم وبرقم سري (PIN) وبموافقة المشرف.</p><p style="font-size:30px;font-weight:900;letter-spacing:2px;margin:8px 0" dir="ltr">' + esc(S.company.code) + '</p><div class="rowflex" style="justify-content:center"><button type="button" class="btn" onclick="copyCode()">📋 نسخ الكود</button><span id="copy-msg" class="small" style="color:var(--ok);font-weight:700"></span></div><p class="small mut" style="margin-top:10px">حمولة باركود الشركة (للطباعة والمسح من نسخة Hatch): <b dir="ltr">INVENTORY://company/' + esc(S.company.code) + '</b></p></div>';
     h += appLinkButtonsHtml(S.company.code, false);
@@ -8337,7 +8381,7 @@ function renderLightPicker(msg){
   var pickCard = '<div class="card"><h2>👤 أنت مين؟</h2>';
   if (approved.length){
     /* الأسماء بس — الأدوار وبيانات الفريق بتظهر بعد الدخول بالـ PIN بس */
-    pickCard += '<div class="grid g2" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? '<span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px"><span class="chip warn">🧑‍🔧 مساعد مؤقت</span></span>' : "") + '</button>'; }).join("") + '</div>';
+    pickCard += '<div class="grid g2" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b>' + ((m.roleLabel || Number(m.temporary) === 1) ? '<span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px">' + (m.roleLabel ? '<span class="chip" style="max-width:100%">' + esc(m.roleLabel) + '</span>' : "") + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + '</span>' : "") + '</button>'; }).join("") + '</div>';
   } else {
     pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
   }
@@ -8405,12 +8449,19 @@ async function joinTeamLight(name){
   for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) roles.push(boxes[i].value);
   if (!roles.length) roles = ["counter"];
   try {
-    var ex = await sbSelect("members", { select: "id,name,status,roles,role", company_id: "eq." + S.company.id, name: "eq." + name });
-    var existing = ex && ex[0];
-    if (existing) {
-      if (existing.status === "pending") { setPendingJoin(name, memberRoles(existing)); renderPicker(); return; }
-      setMsg(errMsg(new Error("الاسم ده موجود في فريق الشركة بالفعل — اختر اسمك من القائمة لو أنت صاحبه"))); return;
+    /* فحص الاسم المكرر من دالة login_name_taken (القراءة المباشرة على members
+       اتقفلت على السيرفر) — ولو ترحيل القفل لسه متشغّلش بنرجع للاستعلام المباشر القديم */
+    var takenSt = null;
+    var lnt = await sbRpcMaybe("login_name_taken", { p_code: S.company.code, p_name: name });
+    if (lnt.ok) { takenSt = lnt.value || ""; }
+    else {
+      var ex = await sbSelect("members", { select: "id,name,status,roles,role", company_id: "eq." + S.company.id, name: "eq." + name });
+      var existing0 = ex && ex[0];
+      if (existing0 && existing0.status === "pending") { setPendingJoin(name, memberRoles(existing0)); renderPicker(); return; }
+      takenSt = existing0 ? existing0.status : "";
     }
+    if (takenSt === "pending") { setPendingJoin(name, roles); renderPicker(); return; }
+    if (takenSt) { setMsg(errMsg(new Error("الاسم ده موجود في فريق الشركة بالفعل — اختر اسمك من القائمة لو أنت صاحبه"))); return; }
     var photoKey = "";
     var jf = $("join-photo");
     if (jf && jf.files && jf.files[0]) { try { photoKey = await uploadMemberPhoto(jf.files[0]); } catch(e) { photoKey = ""; } }
@@ -8481,12 +8532,19 @@ async function forgotPinFlow(memberId){
   function fail(t){ if (errEl) errEl.textContent = t; }
   var m = gateLightS ? gateLightS.members.find(function(x){ return x.id === memberId; }) : S.members.find(function(x){ return x.id === memberId; });
   if (!m) return;
-  /* في البوابة الخفيفة رقم الواتساب بييجي باستعلام موجّه للعضو نفسه بس وقت الطلب */
-  if (gateLightS && !m.whatsapp) { try { var wr = await sbSelect("members", { select: "whatsapp", id: "eq." + memberId }); if (wr && wr[0]) m.whatsapp = wr[0].whatsapp; } catch(e){} }
-  if (!m.whatsapp) { fail("ملوش رقم واتساب مسجّل في الشركة — اطلب من مشرف الجرد يضيف رقمك أو يعيد تعيين رقمك السري من تبويب «الفريق»."); return; }
   try {
+    /* مع قفل الدخول الترتيب بقى: بنطلب رمز إعادة التعيين الأول (الدالة نفسها بتشترط
+       عضوًا معتمدًا له رقم واتساب مسجّل)، ورقم الواتساب بييجي بعدها من pin_reset_contact
+       مربوطًا بالرمز الساري نفسه — القراءة المباشرة على members اتقفلت. ولو ترحيل
+       القفل لسه متشغّلش بنرجع لقراءة الرقم المباشرة القديمة */
     var token = await sbRpc("request_pin_reset", { p_member_id: memberId });
-    if (!token) { fail("تعذّر تجهيز رابط إعادة التعيين — لو دي قاعدة بيانات جديدة، شغّل ملف supabase-migration-pin-reset.sql الأول (موجود في حزمة النشر من لوحة صاحب التطبيق)."); return; }
+    if (!token) { fail("تعذّر تجهيز رابط إعادة التعيين — غالبًا العضو ده ملوش رقم واتساب مسجّل في الشركة، اطلب من مشرف الجرد يضيف رقمك أو يعيد تعيين رقمك السري من تبويب «الفريق»."); return; }
+    if (!m.whatsapp) {
+      var pc = await sbRpcMaybe("pin_reset_contact", { p_member_id: memberId, p_token: token });
+      if (pc.ok) { m.whatsapp = pc.value || ""; }
+      else { try { var wr = await sbSelect("members", { select: "whatsapp", id: "eq." + memberId }); if (wr && wr[0]) m.whatsapp = wr[0].whatsapp; } catch(e){} }
+    }
+    if (!m.whatsapp) { fail("ملوش رقم واتساب مسجّل في الشركة — اطلب من مشرف الجرد يضيف رقمك أو يعيد تعيين رقمك السري من تبويب «الفريق»."); return; }
     var digits = String(m.whatsapp).replace(/\D/g, "");
     if (digits.charAt(0) === "0") digits = "2" + digits;
     var link = appEntryUrl(S.company.code) + "&resetpin=" + token;
@@ -8638,16 +8696,33 @@ async function submitPinGate(id, setup){
   if (gateLightS) {
     gateLightS = null;
     showLoader("data");
+    /* رمز الجلسة بيتصدر قبل تحميل البيانات: مع قفل الدخول، قراءة members على
+       السيرفر بقت مشروطة برمز عضو صالح (caller_member) فالرمز لازم يسبق loadState —
+       ولو ترحيل الإنفاذ لسه متشغّلش الدالة دي بتفشل بهدوء والتحميل بيكمل زي ما كان */
+    await issueSessionToken(m, v);
     await loadState();
     m = S.members.find(function(x){ return x.id === id; });
     if (!m) { closeModal(); renderPicker(); return; }
+    /* فحوص حالة الشركة (قائمة انتظار/تفعيل/تجربة منتهية) بقت هنا بعد الـ PIN:
+       خطوة الكود بقت بترجّع الاسم واللوجو والنوع بس من login_company_info، فالحالة
+       بتتفحص على صف الشركة الكامل بعد الدخول — بنفس رسائل البوابة القديمة بالحرف */
+    var coS = S.company;
+    if (Number(coS.waitlisted) === 1) {
+      try { await sbRpc("accept_waitlisted", {}); await loadState(); coS = S.company; m = S.members.find(function(x){ return x.id === id; }) || m; } catch(e){}
+      if (Number(coS.waitlisted) === 1) { clearEntryIdentity(); renderGate(errMsg(new Error("شركة «" + coS.name + "» لسه في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، وشركتك هتتقبل الأسبوع اللي جاي. جرّب تدخل بالكود الأسبوع الجاي."))); return; }
+    }
+    if (Number(coS.active) !== 1) { clearEntryIdentity(); renderGate(errMsg(new Error(!coS.activated_at ? "شركة «" + coS.name + "» لسه قيد المراجعة من صاحب التطبيق — التفعيل بيتم يدويًا، وهنبلّغكم على وسيلة التواصل اللي سجلتوها أول ما تتفعّل" : "شركة «" + coS.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
+    if (planInfo(coS).trialExpired) { clearEntryIdentity(); renderGate(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + coS.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي وهترجع تشتغل فور التفعيل."))); return; }
+    maybeActivationNoticeS(coS);
   }
   /* حساب برقم موحّد مؤقت (لجنة الجرد): ممنوع يكمل من غير ما يعيّن رقمه الخاص الأول */
-  if (!setup && Number(m.must_change_pin) === 1) { openForcePinChange(m); return; }
+  if (!setup && Number(m.must_change_pin) === 1) { forcePinOldS = v; openForcePinChange(m); return; }
   closeModal();
   myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
   sessionUserSave(m.name);
-  await issueSessionToken(m, v);
+  /* في مسار البوابة الخفيفة الرمز اتصدر قبل loadState خلاص — منعيدش إصداره
+     (إعادة الإصدار بتلف الرمز وتبطّل اللي اتحفظ في الجلسة الحالية) */
+  if (!mySessionToken) await issueSessionToken(m, v);
   rememberSavePinIfChecked(m, v);
   playLoginChimeS();
   retryIntroSoundAfterLoginS();
@@ -12389,7 +12464,17 @@ async function submitForcePinChange(id){
   if (!/^\d{4}$/.test(v)) { fail("الرقم السري لازم يكون ٤ أرقام بالظبط"); return; }
   if (v !== val("force-pin-2")) { fail("الرقم السري وتأكيده مش زي بعض — اكتبهم تاني"); return; }
   try {
-    await sbRpc("reset_member_pin", { p_member_id: id, p_pin: v });
+    /* التغيير بدالة change_own_pin: بتثبت الرقم الحالي اللي البوابة اتحققت منه من
+       لحظات — reset_member_pin بقت مقصورة على المشرفين برمز جلسة (قفل الدخول بند
+       ١٠٣) فالعضو نفسه ما يقدرش يستخدمها قبل ما يبقى له جلسة. ولو ترحيل القفل لسه
+       متشغّلش على القاعدة بنرجع لمسار reset_member_pin القديم */
+    var cop = await sbRpcMaybe("change_own_pin", { p_member_id: id, p_old_pin: forcePinOldS || "", p_new_pin: v });
+    if (cop.ok) {
+      if (!cop.value) { fail("تعذّر تغيير الرقم السري — الرقم الحالي مش مطابق، اخرج وادخل من الأول."); return; }
+    } else {
+      await sbRpc("reset_member_pin", { p_member_id: id, p_pin: v });
+    }
+    forcePinOldS = "";
     try { await sbUpdate("members", { id: "eq." + id, company_id: "eq." + S.company.id }, { must_change_pin: 0 }); } catch(e2){}
     m.must_change_pin = 0; m.pin = "__set__";
   } catch(e){ fail(e && e.message ? e.message : String(e)); return; }
@@ -38802,10 +38887,20 @@ async function boot(){
     try { var cleanU = new URL(location.href); cleanU.searchParams.delete("code"); history.replaceState(null, "", cleanU.toString()); } catch(e){}
     showLoader("data");
     try {
-      var urows = await sbSelect("companies", { select: "*", code: "eq." + urlCode });
-      var uc = urows[0];
-      if (uc && Number(uc.active) === 1 && planInfo(uc).trialExpired){ renderGate(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + uc.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي."))); return; }
-      if (uc && Number(uc.active) === 1){
+      /* نفس قفل الدخول: الكود اللي في الرابط بيتحل من login_company_info (الاسم
+         واللوجو والنوع بس) وفحوص الحالة بعد الـ PIN — ولو الترحيل لسه متشغّلش
+         بنرجع للقراءة المباشرة القديمة وفحوصها هنا زي ما كانت */
+      var uc = null;
+      var ulci = await sbRpcMaybe("login_company_info", { p_code: urlCode });
+      if (ulci.ok) {
+        if (ulci.value) uc = { id: 0, name: ulci.value.name, logo_blob_key: ulci.value.logo_url || null, business_type: "", company_kind: ulci.value.kind || "", code: urlCode, _lightOnly: true };
+      } else {
+        var urows = await sbSelect("companies", { select: "*", code: "eq." + urlCode });
+        uc = urows[0];
+        if (uc && Number(uc.active) === 1 && planInfo(uc).trialExpired){ renderGate(errMsg(new Error("🎁 انتهت التجربة المجانية لشركة «" + uc.name + "» — الدخول والعدّ متوقفين لحد ما صاحب التطبيق يفعّل لكم باقة مدفوعة. بياناتكم محفوظة كما هي."))); return; }
+        if (uc && Number(uc.active) !== 1){ renderGate(errMsg(new Error(!uc.activated_at ? "شركة «" + uc.name + "» لسه قيد المراجعة من صاحب التطبيق — التفعيل بيتم يدويًا، وهنبلّغكم على وسيلة التواصل اللي سجلتوها أول ما تتفعّل" : "شركة «" + uc.name + "» موقوفة حاليًا من صاحب التطبيق"))); return; }
+      }
+      if (uc){
         companyCode = urlCode;
         localStorage.setItem("inv-code", urlCode);
         rememberCompanyCodeS(urlCode, uc.name);
@@ -38817,7 +38912,7 @@ async function boot(){
         maybeShowInstallCard();
         return;
       }
-      renderGate(errMsg(new Error(uc ? (!uc.activated_at ? "شركة «" + uc.name + "» لسه قيد المراجعة من صاحب التطبيق — التفعيل بيتم يدويًا، وهنبلّغكم على وسيلة التواصل اللي سجلتوها أول ما تتفعّل" : "شركة «" + uc.name + "» موقوفة حاليًا من صاحب التطبيق") : "الكود اللي في الرابط مش معروف — تأكد منه أو اكتب كود شركتك")));
+      renderGate(errMsg(new Error("الكود اللي في الرابط مش معروف — تأكد منه أو اكتب كود شركتك")));
     } catch(e){ renderGate(errMsg(e)); }
     var gci = $("gate-code"); if (gci) gci.value = urlCode;
     drawGateQr();
