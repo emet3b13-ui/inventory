@@ -429,6 +429,23 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
   .gate-more.open{display:block}
   .gate-more-btn{display:inline-flex!important;width:100%;justify-content:center;margin-bottom:12px}
 }
+/* الشريط السفلي للتنقّل على الموبايل (مراجعة ٢٠٢٦-١٢-١٥): التبويبات بتختفي تحت ٦٠٠ بكسل
+   وكل حاجة كانت بتستخبى في قائمة ☰ — دلوقتي أهم الشاشات (الرئيسية/العدّ/المخازن/التقارير)
+   بأزرار ثابتة تحت + زرار القائمة الكاملة، والعناصر العائمة التانية بتترفع فوقه */
+.mnav{display:none}
+@media(max-width:599px){
+  .mnav{display:flex;position:fixed;bottom:0;inset-inline:0;z-index:46;background:var(--surface);border-top:1.5px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px;box-shadow:0 -6px 18px rgba(29,39,51,.08)}
+  .mnav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border:0;background:transparent;border-radius:12px;font-family:inherit;font-size:12px;font-weight:700;color:var(--dim);cursor:pointer;padding:4px 2px}
+  .mnav button .mn-ic{font-size:21px;line-height:1}
+  .mnav button.on{background:var(--accent-soft);color:var(--accent-deep)}
+  main#view{padding-bottom:84px}
+  .count-bar{bottom:calc(70px + env(safe-area-inset-bottom))}
+  .support-fab{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .home-fab{bottom:calc(150px + env(safe-area-inset-bottom))}
+  body.cp-on .support-fab{bottom:calc(150px + env(safe-area-inset-bottom))}
+  .popups{bottom:86px}
+}
+@media print{.mnav{display:none!important}}
 /* شاشة التحميل بهوية Inventory: اللوجو بينبض بهدوء، وعدّاد صناديق بيتملى ورا بعضه، وشريط تقدّم بيتحرك — نفس هوية التطبيق (الأورنج الغامق) */
 #boot-splash{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5}
 #boot-splash .boot-box{display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px}
@@ -4849,7 +4866,26 @@ function showToastS(text){
   if (savedToastTimer) clearTimeout(savedToastTimer);
   savedToastTimer = setTimeout(function(){ el.classList.remove("on"); }, 3000);
 }
-function errMsg(e){ return '<div class="err">' + esc(e && e.message ? e.message : String(e)) + '</div>'; }
+/* رسائل الخطأ الودودة (مراجعة ٢٠٢٦-١٢-١٥): أخطاء الخادم الخام (نصوص PostgREST/Postgres
+   الإنجليزية أو «خطأ من Supabase (400): …») ما ينفعش توصل للمستخدم زي ما هي — بتتترجم هنا
+   لرسالة عربية قصيرة مفهومة، ورسائل التطبيق العربية ورسائل التريجرات العربية بتعدي زي ما هي */
+function friendlyErrText(e){
+  var raw = e && e.message ? String(e.message) : String(e || "");
+  var m = raw.replace(/^خطأ من Supabase \(\d+\):\s*/, "");
+  if (/integer out of range/i.test(m)) return "الخادم رفض العملية بخطأ داخلي — جرّب تاني بعد شوية، ولو اتكررت بلّغ صاحب التطبيق.";
+  if (/failed to fetch|networkerror|load failed|net::|timeout|timed out/i.test(m)) return "مفيش اتصال بالخادم — اتأكد من الإنترنت وجرّب تاني.";
+  if (/duplicate key|unique constraint|already exists/i.test(m)) return "البيانات دي مسجلة أصلًا — اتأكد إنها مش مكررة قبل ما تحفظ.";
+  if (/row-level security|violates row-level|permission denied/i.test(m)) return "العملية دي مش مسموحة من جلستك الحالية — حدّث الصفحة وادخل من جديد، ولو اتكررت بلّغ صاحب التطبيق.";
+  if (/صلاحية مرفوضة من قاعدة البيانات/.test(m)) return "العملية دي مش مسموحة من جلستك الحالية — حدّث الصفحة وادخل من جديد، ولو اتكررت بلّغ صاحب التطبيق.";
+  if (/غير موجودة — اتأكد إن ملف/.test(m)) return "جزء من بيانات الخادم مش متاح دلوقتي — بلّغ صاحب التطبيق.";
+  if (/jwt|PGRST301|token.*(expired|invalid)/i.test(m)) return "جلستك انتهت — حدّث الصفحة وادخل من جديد.";
+  if (/[؀-ۿ]/.test(m)) return m;
+  if (m.length > 24 && !/[؀-ۿ]/.test(m)) return "الخادم رفض العملية — جرّب تاني بعد شوية، ولو اتكررت بلّغ صاحب التطبيق.";
+  return m;
+}
+function errMsg(e){ return '<div class="err">' + esc(friendlyErrText(e)) + '</div>'; }
+/* نفس الرسالة الودودة + زرار «جرّب تاني» بيعيد تنفيذ نفس العملية (بوابة الدخول والتسجيل) */
+function errRetryMsg(e, fnCall){ return '<div class="err">' + esc(friendlyErrText(e)) + '<div style="margin-top:8px"><button type="button" class="ghost" onclick="' + fnCall + '">🔁 جرّب تاني</button></div></div>'; }
 function okMsg(t){ return '<div class="okmsg">' + esc(t) + '</div>'; }
 function download(name, content, type){ var b = new Blob([content], { type: type || "text/plain;charset=utf-8" }); var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000); }
 function fileToBase64(file){ return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ var s = String(r.result || ""); res({ dataBase64: s.slice(s.indexOf(",") + 1), mimeType: file.type }); }; r.onerror = rej; r.readAsDataURL(file); }); }
@@ -6423,7 +6459,7 @@ function configMissing(){
 /* بانر الوضع التجريبي البرتقالي: بيظهر فوق طول ما الشركة الحالية هي DEMO، مع زر خروج واضح */
 function demoBannerHtml(){
   if (!S || !S.company || S.company.code !== "DEMO") return "";
-  return '<div role="status" style="background:#ea580c;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700">🧪 <span style="flex:1;min-width:200px">وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.</span><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="resetDemoPrompt()">🔄 إعادة ضبط الديمو</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="exitCompany()">الخروج من الوضع التجريبي</button></div>';
+  return '<div role="status" style="background:#ea580c;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700">🧪 <span style="flex:1;min-width:200px">وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.</span><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="renderDemoPicker()">🏷️ غيّر النشاط</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="resetDemoPrompt()">🔄 إعادة ضبط الديمو</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="exitCompany()">الخروج من الوضع التجريبي</button></div>';
 }
 /* سلايدشو غلاف الدخول: صور الأنشطة العشرة من مجلد images/ بمسار نسبي (بيشتغل تحت /inventory/ على GitHub Pages) — تبديل تلقائي كل ٥ ثوانٍ، والضغط على شيب نشاط بينقل لصورته، وبتوقف الحركة مع تقليل الحركة في الجهاز */
 var GATE_SLIDES = [
@@ -7046,7 +7082,7 @@ function renderGate(msg){
   h += '<p id="gate-trial-pill" style="text-align:center;margin:0 auto 12px;width:fit-content;max-width:100%;background:var(--accent-soft);color:var(--accent);font-weight:800;border-radius:999px;padding:7px 16px;font-size:14px">تجربة مجانية ٣٠ يوم</p>';
   h += '<div id="flash">' + (msg || "") + '</div>';
   /* زرار الوضع التجريبي الكبير: فوق كارت الدخول مباشرة — أول زرار في الصفحة بعد العنوان، ظاهر من غير سكرول، ودوسة واحدة بتفتح التجربة بحساب «منى خالد» من غير تسجيل ولا PIN */
-  h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%;background:#ea580c;font-size:17px;padding:14px 12px" onclick="renderDemoPicker()">🧪 جرّب الوضع التجريبي — من غير تسجيل</button><p class="small mut" style="margin:6px 0 0">بيفتح شركة تجريبية جاهزة ويدخلك بحساب «منى خالد» على طول — جرّب كل حاجة براحتك وبيانات شركتك الحقيقية مش هتتأثر.</p></div>';
+  h += '<div class="card" style="text-align:center"><button type="button" class="btn" style="width:100%;background:#ea580c;font-size:17px;padding:14px 12px" onclick="enterDemo(\'company\')">🧪 جرّب الديمو — من غير تسجيل</button><p class="small mut" style="margin:6px 0 0">بيانات وهمية جاهزة للتجربة — مش هتلمس شركتك ولا بياناتك الحقيقية، ويدخلك بحساب «منى خالد» على طول.</p><button type="button" class="ghost" style="margin-top:8px" onclick="renderDemoPicker()">🏷️ أو جرّب حسب نشاطك (سوبر ماركت، صيدلية، دهب…)</button></div>';
   h += '<div class="card"><h2>🔑 الدخول بكود الشركة</h2><p class="mut small">اكتب كود شركتك (زي «<b dir="ltr">DEMO-2026</b>») وهتدخل مساحة عمل شركتك على طول — بيانات كل شركة معزولة تمامًا عن غيرها.</p>' +
     '<label class="lbl" for="gate-code">كود الشركة</label><div style="position:relative"><input id="gate-code" class="inp" dir="ltr" style="text-align:center;font-weight:700;letter-spacing:1px" placeholder="DEMO-2026" autocomplete="off" oninput="drawGateQr();renderGateCodeSugg()" onfocus="showGateCodeSugg()" onblur="setTimeout(hideGateCodeSugg,150)" onpaste="gateCodePaste(event)" onkeydown="enterKeySubmit(event,function(){enterWithCode()})" /><div id="gate-sugg" style="display:none"></div></div>' +
     '<p id="gate-paste-hint" style="margin:8px 0 0"></p>' +
@@ -7342,7 +7378,7 @@ async function enterWithCode(){
   var code = extractGateCode(val("gate-code"));
   if (!code) { setMsg(errMsg(new Error("اكتب كود الشركة الأول"))); return; }
   var ginp = $("gate-code"); if (ginp && ginp.value !== code) ginp.value = code;
-  if (code === "DEMO") { enterDemo(); return; }
+  if (code === "DEMO" || code === "DEMO-2026") { enterDemo(); return; }
   /* المعاينة محصورة في الوضع التجريبي بس: دخول أي شركة حقيقية بالكود بينهيها تلقائيًا */
   planPreviewS = null;
   try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
@@ -7385,7 +7421,7 @@ async function enterWithCode(){
     await gateLoadLightS(c);
     renderPicker();
     maybeActivationNoticeS(c);
-  } catch(e){ companyCode = ""; if (S) { S = null; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
+  } catch(e){ companyCode = ""; if (S) { S = null; renderGate(errRetryMsg(e, "enterWithCode()")); } else setMsg(errRetryMsg(e, "enterWithCode()")); }
 }
 /* ---------- الوضع التجريبي: شركة DEMO معزولة ببيانات جاهزة، تُزرع مرة واحدة بس ---------- */
 function b64ToBlob(b64, type){
@@ -7415,7 +7451,7 @@ async function enterDemo(btype){
     playLoginChimeS();
     retryIntroSoundAfterLoginS();
     render();
-    setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا."));
+    setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا. ملحوظة: الديمو المحلي بيخفي تجربة النت والمزامنة بين أجهزة الفريق — دي بتشوفها في شركتك الحقيقية بعد التسجيل والتفعيل."));
     guestVisitPing();
   } catch(e){ LOCAL_DEMO = false; companyCode = ""; S = null; renderGate(errMsg(e)); }
 }
@@ -7897,7 +7933,7 @@ async function registerCompany(){
       ? "⏳ شركة «" + name + "» اتحطت في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، وشركتك هتتقبل الأسبوع اللي جاي. كود الدخول: " + code + " — احفظه وجرّب تدخل بيه الأسبوع الجاي."
       : "🎉 اتسجلت شركة «" + name + "» — كود الدخول: " + code + " — احفظه. الشركة مستنية تفعيل صاحب التطبيق، وبعد التفعيل ادخل بالكود وقدّم طلب انضمام بحسابك." + " 🎁 تجربتك المجانية ٣٠ يوم.";
     renderGate(okMsg(regNote));
-  } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
+  } catch(e){ companyCode = ""; if (S) { S = null; justReg = ""; renderGate(errRetryMsg(e, "registerCompany()")); } else setMsg(errRetryMsg(e, "registerCompany()")); }
 }
 /* تصفير كاشات الشركة في الذاكرة (محل/دهب/حسابات تحصيل/إعدادات وحركات مخزون ومسودات الشاشات):
    كل أنواع الديمو بنفس معرّف الشركة المحلي، فالكاشات المفتاحية بالمعرّف كانت بتفضل شايلة
@@ -10017,7 +10053,7 @@ var TABS = [
   ["coportal", "🌐 صفحة العملاء", function(){ return !isGoldCompany() && modulePortalEnabled() && (hasPerm("manageItems") || hasPerm("viewDashboard")); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("managePermissions"); }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
-  ["pos", "🛒 الكاشير", function(){ return modulePosOnS() && (hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost")); }],
+  ["pos", "🛒 الكاشير", function(){ if (modulePosOnS()) return hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost"); return !isGoldCompany() && isShopBizS() && (hasPerm("viewDashboard") || hasPerm("count")); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
@@ -10130,6 +10166,18 @@ function goTab(t){
   tab = t; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 });
 }
 function toggleMobileMenu(){ mobileMenuOpen = !mobileMenuOpen; render(); }
+/* الشريط السفلي للتنقّل على الموبايل: أهم الشاشات المرئية للمستخدم الحالي بس
+   (نفس شروط ظهور التبويبات بالظبط) + زرار القائمة الكاملة اللي فيها الباقي */
+function mobileNavHtmlS(){
+  function vis(id){ var t = null; for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === id) t = TABS[i]; return !!t && t[2]() && screenAllowedS(id) && !planScreenHiddenS(id); }
+  var defs = [["home", "🏠", "الرئيسية"], ["count", "🧮", "العدّ"], ["warehouses", "🏭", "المخازن"], ["reports-hub", "📊", "التقارير"]];
+  var btns = defs.filter(function(d){ return vis(d[0]); }).map(function(d){
+    var on = tab === d[0] || (d[0] === "reports-hub" && tab === "reports");
+    return '<button type="button" class="' + (on ? "on" : "") + '" onclick="goTab(\'' + d[0] + '\')" aria-label="' + d[2] + '"><span class="mn-ic">' + d[1] + '</span>' + d[2] + '</button>';
+  }).join("");
+  btns += '<button type="button" onclick="toggleMobileMenu()" aria-label="القائمة الكاملة"><span class="mn-ic">☰</span>القائمة</button>';
+  return '<nav class="mnav" aria-label="التنقل السفلي">' + btns + '</nav>';
+}
 function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scrollTo({ top: 0 }); }
 /* حقول رفع الملفات: الليبل عربي «اختار صورة»/«اختار ملف» بدل كلام المتصفح الإنجليزي (Choose File / No file chosen)،
    واسم الملف نفسه مش بيظهر — بيظهر بس تأكيد عربي إن الاختيار تم. الحقل الأصلي بيضل في مكانه مخفي فكل الأكواد اللي بتقراه بتشتغل زي ما هي. */
@@ -10262,13 +10310,18 @@ function render(){
     (bellOpen ? '<span class="drop">' + '<span class="rowflex"><b>الإشعارات</b><span class="spacer"></span><button type="button" class="ghost" onclick="markAllRead()">تعليم الكل كمقروء</button></span>' +
       (notifs.length ? notifs.map(function(n){ return '<button type="button" class="nitem" onclick="notifClick(\'' + n.id + '\',\'' + jsq(n.act || "") + '\')">' + (readNotifs[n.id] ? "" : "🔵 ") + n.icon + " " + esc(n.text) + (n.at ? '<span class="small mut" style="display:block">' + fmtDT(n.at) + '</span>' : "") + '</button>' + (n.code ? '<button type="button" class="ghost" style="margin:0 10px 8px" onclick="copyNoticeCode(\'' + n.code + '\')">📋 نسخ الكود: <b dir="ltr">' + esc(n.code) + "</b></button>" : ""); }).join("") : '<p class="mut small" style="padding:8px">مفيش إشعارات دلوقتي</p>') + '</span>' : "") +
     '</span>' +
+    /* إيقاف/استئناف الجرد (الصلاة) من الشريط العلوي نفسه على الموبايل (مراجعة ٢٠٢٦-١٢-١٥):
+       الزرار الأساسي كان جوه كارت المستخدم المخفي على الموبايل أصلًا — هنا نسخة مضغوطة
+       ظاهرة دايمًا في الهيدر على الشاشات الصغيرة بس (monly)، وبنفس الصلاحية والدوال */
+    (hasPerm("pause") && !S.paused ? '<button type="button" class="ghost monly" onclick="pausePrompt()" aria-label="إيقاف الجرد (صلاة)" title="إيقاف الجرد (صلاة)">⏸️</button>' : "") +
+    (hasPerm("pause") && S.paused ? '<button type="button" class="ghost monly" onclick="setPaused(false)" aria-label="استئناف الجرد" title="استئناف الجرد">▶️</button>' : "") +
     themeBtnHtml("") +
     '<button type="button" class="ghost hidesm" onclick="refresh()" aria-label="تحديث البيانات">🔄 تحديث البيانات</button>' +
-    (tab === "home" ? '<button type="button" class="ghost" id="wx-badge" onclick="wxBadgeTapS()" aria-label="موقعي ودرجة الحرارة — اضغط لاستخدام موقعك" title="موقعي ودرجة الحرارة — الافتراضي القاهرة، اضغط لاستخدام موقعك">📍 ' + (langIsEn() ? "Cairo" : "القاهرة") + ' · 🌡️ …</button>' : "") +
+    (tab === "home" ? '<button type="button" class="ghost hidesm" id="wx-badge" onclick="wxBadgeTapS()" aria-label="موقعي ودرجة الحرارة — اضغط لاستخدام موقعك" title="موقعي ودرجة الحرارة — الافتراضي القاهرة، اضغط لاستخدام موقعك">📍 ' + (langIsEn() ? "Cairo" : "القاهرة") + ' · 🌡️ …</button>' : "") +
     '<button type="button" class="ghost reload-btn" style="min-height:44px" onclick="hardReloadAppS(this)" aria-label="تحديث التطبيق" title="بيجيب أحدث نسخة من التطبيق لو فيه تحديث نزل — من غير ما يخرّجك من حسابك">🔄<span class="reload-lbl"> تحديث التطبيق</span></button>' +
     '<img class="logo hidesm" src="icon-512.png" alt="Inventory" style="margin-inline-start:4px" />' +
     '</div>' +
-    (me ? sectorBarHtmlS() + '<div class="hello-bar">' + greetWordS() + '، <b>' + esc(me.name) + '</b> 👋</div>' : "") +
+    (me ? sectorBarHtmlS() + '<div class="hello-bar hidesm">' + greetWordS() + '، <b>' + esc(me.name) + '</b> 👋</div>' : "") +
     '</header>' + (mobileMenuOpen ? drawerHtmlS() : "");
   var ticks = tickerItems();
   if (ticks.length) h += '<div class="ticker"><div class="track">' + ticks.concat(ticks).map(function(t){ return '<span>' + esc(t) + '</span>'; }).join("") + '</div></div>';
@@ -10297,7 +10350,7 @@ function render(){
   h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + navTabsHtmlS() + '</nav>';
   var goldClassicCls = (isGoldCompany() && (tab === "home" || tab === "market" || tab === "goldmodule")) ? ' class="gold-classic"' : "";
   h += '<main id="view"' + goldClassicCls + '>' + panelHtml() + '</main>';
-  h += '</div>' + homeFabHtml() + tourCardHtml() + '<div id="printarea" class="printonly"></div>';
+  h += '</div>' + homeFabHtml() + tourCardHtml() + mobileNavHtmlS() + '<div id="printarea" class="printonly"></div>';
   $("app").innerHTML = h;
   renderSupport("app");
   loadLiveChips();
@@ -11441,6 +11494,7 @@ function homeHtml(){
       h += '<div class="card"><div class="rowflex"><h3 style="margin:0">💰 صافي الفرق عن القيمة الدفترية</h3><span class="spacer"></span>' +
         (curNet < 0 ? '<span class="chip danger">عجز صافي</span>' : curNet > 0 ? '<span class="chip warn">زيادة صافية</span>' : '<span class="chip ok">متطابق تمامًا</span>') + '</div>' +
         '<div style="font-size:34px;font-weight:800;margin-top:8px" dir="ltr">' + moneyZ(Math.abs(curNet)) + '</div>' +
+        '<p class="small" style="margin-top:2px">📌 الرقم ده لمخزن «' + esc(curWh.name) + '» بس — المخزن المفتوح حاليًا. صافي فروقات كل المخازن مع بعض بيظهر في المحضر والتقرير النهائي.</p>' +
         '<p class="small mut">' + (curBookVal > 0 ? 'يمثل ' + pctFmtS(Math.abs(curNet), curBookVal) + '٪ من القيمة الدفترية للمعدود' : 'لسه مفيش قيمة دفترية للمعدود') + (curVarItems.length === 1 ? ' · الفرق كله في صنف واحد' : curVarItems.length > 1 ? ' · الفرق موزّع على ' + num(curVarItems.length) + ' صنف' : '') + '</p>' +
         '<div class="grid g2" style="margin-top:8px"><div class="kpi"><b style="color:var(--danger)">' + moneyZ(curShortageVal) + '</b><span>عجز — ' + numZ(curShortageItems.length) + ' صنف</span></div><div class="kpi"><b style="color:#b45309">' + moneyZ(curSurplusVal) + '</b><span>زيادة — ' + numZ(curSurplusItems.length) + ' صنف</span></div></div>' +
         '<div style="margin-top:10px"><div class="rowflex"><span class="small mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(curBookVal) + '</b></div>' +
@@ -15038,6 +15092,7 @@ function renderCountList(){
     if (abc[i.id]) chips += '<span class="chip grey">' + abc[i.id] + '</span> ';
     if (conflict) chips += '<span class="chip danger">⚖️ تعارض عدّات — لسه متقفلش</span> ';
     else if (i.counted_qty != null) chips += '<span class="chip ok">✅ اتعدّ</span> ' + (d === 0 ? '<span class="chip ok">مطابق</span> ' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span> ' : '<span class="chip danger">عجز ' + num(-d) + '</span> ');
+    else if (itemAwaitingSecondS(i)) chips += '<span class="chip warn">🔂 مستني تأكيد</span> ';
     else chips += '<span class="chip warn">⏳ لسه متعدّش</span> ';
     if (Number(i.diff_pending) === 1) chips += '<span class="chip warn">⏳ فرق معلّق</span> ';
     if (itemNeedsDoubleS(i)) chips += '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span> ';
@@ -15055,12 +15110,16 @@ function renderCountList(){
       (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") +
       '</div>' + zeroTwinHtmlS(i) + '</div>';
   };
-  /* قسما القائمة (V36): «اللي لسه متعدّش» فوق و«اللي اتعدّ» تحته — الأولوية دايمًا للي لسه */
+  /* أقسام القائمة (V36): «اللي لسه متعدّش» فوق و«اللي اتعدّ» تحته — الأولوية دايمًا للي لسه.
+     وعدّات العدّ المزدوج الأولى المعلّقة (مراجعة ٢٠٢٦-١٢-١٥) ليها قسم لوحده «مستني تأكيد»:
+     الصنف اتعدّ فعلًا من عدّاد أول، فمينفعش يفضل محسوب «لسه متعدّش» كأن شغله ضاع */
   var capped = items.slice(0, 250);
-  var uncList = capped.filter(function(i){ return i.counted_qty == null; });
+  var uncList = capped.filter(function(i){ return i.counted_qty == null && !itemAwaitingSecondS(i); });
+  var awtList = capped.filter(function(i){ return i.counted_qty == null && itemAwaitingSecondS(i); });
   var cntList = capped.filter(function(i){ return i.counted_qty != null; });
   var sectionsHtml = "";
   if (uncList.length) sectionsHtml += '<h4 style="margin:8px 0 6px">⏳ اللي لسه متعدّش (' + num(uncList.length) + ')</h4>' + uncList.map(rowHtmlS).join("");
+  if (awtList.length) sectionsHtml += '<h4 style="margin:14px 0 6px">🔂 مستني تأكيد العدّ المزدوج (' + num(awtList.length) + ')</h4>' + awtList.map(rowHtmlS).join("");
   if (cntList.length) sectionsHtml += '<h4 style="margin:14px 0 6px">✅ اللي اتعدّ (' + num(cntList.length) + ')</h4>' + cntList.map(rowHtmlS).join("");
   box.innerHTML = zeroNote + (items.length ? sectionsHtml + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ صنف — ضيّق البحث أو الفلاتر.</p>' : "") : '<p class="mut">مفيش أصناف مطابقة للفلاتر دي.</p>');
 }
@@ -15088,10 +15147,18 @@ var ICS_STALE_MSG = "⚠️ <b>الجرد واقف من أكتر من ربع س�
 var ICS_PRAYER = '<p class="small" style="margin:8px 0">🕌 <b>تذكير الصلاة:</b> لو الصلاة جت وانت بتجرد، دوس «⏸️ إيقاف الجرد (صلاة)» من الشريط العلوي — الجرد بيقف على الكل وبيستأنف بضغطة واحدة بعد الصلاة.</p>';
 function itemSessionBoxS(it, sess){
   if (!sess){
+    /* تناقض «بدء الجرد» (مراجعة ٢٠٢٦-١٢-١٥): الرئيسية بتقول «العدّ شغّال» على مستوى المخزن،
+       فلو المخزن شغّال أصلًا النص هنا لازم يقول كده صراحة — الزرار ده بيبدأ توقيت عدّ
+       الصنف ده باسمك بس، مش بيبدأ جرد المخزن من الصفر */
+    var whCountedN = S.items.filter(function(x){ return x.warehouse_id === it.warehouse_id && x.counted_qty != null; }).length;
+    var gateTxt = whCountedN > 0
+      ? '<b style="font-size:16px">▶️ عدّ المخزن شغّال أصلًا — دوس «بدء جرد الصنف» عشان تبدأ عدّ الصنف ده</b>' +
+        '<p class="small" style="margin:6px 0">اتعدّ في المخزن ده ' + num(whCountedN) + ' صنف لحد دلوقتي. الزرار ده بيبدأ توقيت عدّ الصنف ده باسمك بس (عشان يبقى معروف مين بدأه وإمتى)، ونموذج العدّ بيفتح بعده على طول.</p>'
+      : '<b style="font-size:16px">▶️ عشان تبدأ جرد الصنف ده لازم تدوس «بدء الجرد» الأول</b>' +
+        '<p class="small" style="margin:6px 0">نموذج العدّ وكل أدوات الشغل على الصنف مش هتتفتح غير بعد بدء الجرد — كده بداية عدّ كل صنف معروف وقتها ومين اللي بدأها.</p>';
     return '<div style="border:2px solid var(--accent);background:var(--accent-soft);border-radius:14px;padding:14px;margin-top:12px">' +
-      '<b style="font-size:16px">▶️ عشان تبدأ جرد الصنف ده لازم تدوس «بدء الجرد» الأول</b>' +
-      '<p class="small" style="margin:6px 0">نموذج العدّ وكل أدوات الشغل على الصنف مش هتتفتح غير بعد بدء الجرد — كده بداية عدّ كل صنف معروف وقتها ومين اللي بدأها.</p>' + ICS_PRAYER +
-      '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px" onclick="itemSessionStartS(' + it.id + ')">▶️ بدء الجرد</button></div>';
+      gateTxt + ICS_PRAYER +
+      '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px" onclick="itemSessionStartS(' + it.id + ')">▶️ بدء جرد الصنف</button></div>';
   }
   var now = Date.now();
   if (sess.pausedAt){
@@ -15371,12 +15438,16 @@ async function saveCount(force){
       } catch(e2){}
     }
     itemSessionTouchS(it.id);
+    /* العدّة الأولى في العدّ المزدوج بتقفل جلسة صاحبها لوحدها (مراجعة ٢٠٢٦-١٢-١٥):
+       شغله خلص والصنف بقى «مستني تأكيد» عدّاد تاني — الجلسة المفتوحة كانت بتخليه
+       يحس إن عدّته لسه متعلّقة/ضاعت. بنمسح الجلسة من غير render إضافي (اللي تحت بيكفي) */
+    if (outcome === "pending") itemSessionSetS(it.id, null);
     lastSavedCount = { itemId: it.id, qty: q, at: Date.now(), offline: false };
     await refresh(true);
     tab = "count"; render();
     if (outcome === "conflict") pushSendS({ roles: ["manager", "accountant"], title: "⚖️ تعارض عدّ محتاج حسم", body: "صنف «" + it.name + "» اتسجلت عليه كميات مختلفة من أكتر من عدّاد — العدّ الرسمي واقف لحد اعتماد التسجيل الصح من شاشة يوم الجرد.", url: "./?push=countday", dedupeKey: "conflict-" + S.company.id + "-" + it.id });
     if (outcome === "conflict") setMsg(errMsg(new Error("⚖️ اتسجل عدّك بس فيه تعارض مع تسجيل تاني لنفس الصنف بكميات مختلفة — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب")));
-    else if (outcome === "pending") setMsg(okMsg("🔂 اتسجلت عدّتك — بس الصنف ده عدّ مزدوج إجباري: لسه محتاج عدّاد تاني مختلف يسجّل نفس الرقم عشان العدّ يتقفل، ولو سجّل رقم مختلف هيبقى تعارض يستنى حسم المشرف أو المحاسب"));
+    else if (outcome === "pending") setMsg(okMsg("🔂 اتسجلت عدّتك الأولى واتقفلت — الصنف دلوقتي «مستني تأكيد»: عدّاد تاني مختلف يسجّل رقمه بنفسه، ولو طابق رقمك العدّ بيتقفل، ولو اختلف بيبقى تعارض يستنى حسم المشرف أو المحاسب"));
     else if (outcome === "unified") setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + " (اتوحّد مع تسجيلات متفقة)"));
     else setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + (shortageNoPhoto ? " — 📷 تنبيه: العجز اتسجل من غير صورة توثيقية وهيتسجل في محضر الجرد إنه «بدون صورة»" : "") + (surplusNoPhoto ? " — 📷 تنبيه: الزيادة اتسجلت من غير صورة توثيقية وهتتسجل في محضر الجرد إنها «بدون صورة»" : "")));
     diffScannedBarcode = "";
@@ -23597,8 +23668,18 @@ function posSupBlockHtmlS(reason){
 }
 function posSetViewS(v){ posViewS = v; render(); if (v === "sell") posFocusScanS(); }
 function posFocusScanS(){ setTimeout(function(){ var el = $("pos-scan"); if (el) el.focus(); }, 40); }
+/* طلب تفعيل الكاشير (مراجعة ٢٠٢٦-١٢-١٥): شاشة «مش مفعّل» كانت نهاية مسدودة —
+   الزرار ده بيفتح محادثة الدعم الفني (بتوصل لصاحب التطبيق) وبيجهّز نص الطلب
+   باسم الشركة وكودها، والمستخدم يدوس إرسال بنفسه */
+function posRequestActivationS(){
+  if (!supOpen) toggleSupport();
+  setTimeout(function(){
+    var inp = $("sup-input");
+    if (inp) { inp.value = "عايز أفعّل موديول الكاشير والورديات (POS) لشركة «" + (S && S.company ? S.company.name : "") + "» — كود الشركة: " + (S && S.company ? S.company.code : ""); inp.focus(); }
+  }, 80);
+}
 function posHtml(){
-  if (!modulePosOnS()) return '<div class="card"><h2 style="margin-top:0">🛒 الكاشير</h2><p class="mut">موديول الكاشير مش مفعّل لشركتك — التفعيل بيتم من لوحة صاحب التطبيق بس، ولو شركتك دهب فالموديول مقفول لها في الشريحة دي لأن مسار الدهب له حساباته بالجرام.</p></div>';
+  if (!modulePosOnS()) return '<div class="card"><h2 style="margin-top:0">🛒 الكاشير</h2><p class="mut">موديول الكاشير والورديات مش مفعّل لشركتك لسه — التفعيل بيتم من صاحب التطبيق، وتقدر تطلب التفعيل من هنا وهيوصله طلبك باسم شركتك وكودها على طول. (لو شركتك دهب فالموديول مقفول لها في الشريحة دي لأن مسار الدهب له حساباته بالجرام.)</p><div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="posRequestActivationS()">📩 طلب تفعيل موديول الكاشير</button></div></div>';
   if (posForCompanyS !== S.company.id && posLoadedS){ posLoadedS = false; posCartS = []; posReceiptS = null; posTillIdS = 0; }
   if (!posLoadedS && !posLoadingS) loadPosDataS();
   if (!posLoadedS) return '<div class="card"><h2 style="margin-top:0">🛒 الكاشير</h2>' + (posLoadErrS ? '<p class="err">' + esc(posLoadErrS) + '</p><div class="rowflex"><button type="button" class="btn" onclick="posReloadS()">🔄 إعادة المحاولة</button></div>' : '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل بيانات الكاشير…</p>') + '</div>';
@@ -30764,10 +30845,10 @@ begin
   select count(*) into founders_taken from public.companies where founders = 1;
   if founders_taken < 10 then
     NEW.founders := 1;
-    NEW.trial_ends_at := now_ms + 180 * 86400000;
+    NEW.trial_ends_at := now_ms + 180::bigint * 86400000;
   else
     NEW.founders := 0;
-    NEW.trial_ends_at := now_ms + 30 * 86400000;
+    NEW.trial_ends_at := now_ms + 30::bigint * 86400000;
   end if;
   select count(*) into accepted_week from public.companies
     where code <> 'DEMO' and waitlisted = 0 and created_at > now_ms - 7 * 86400000;
@@ -34413,7 +34494,7 @@ alter table if exists public.shop_documents
 create index if not exists shop_documents_collection_account_idx
   on public.shop_documents(company_id, collection_account_id);
 `;
-var APP_SETTINGS_MIGRATION_SQL = "-- ============================================================================\n-- ترحيل تخصيص التطبيق من لوحة صاحب التطبيق — Inventory — شغّله مرة واحدة في SQL Editor\n-- ----------------------------------------------------------------------------\n-- بيضيف دالتين: get_app_settings (قراءة إعدادات التخصيص العامة للعملاء —\n-- JSON واحد محفوظ في app_meta المقفول بمفتاح app_settings) و\n-- owner_set_app_settings (حفظها من لوحة صاحب التطبيق بس)، وبيستبدل حارس\n-- التسجيل companies_registration_guard بنسخة بتقرأ شروط التجربة من نفس\n-- الإعدادات (أيام التجربة، أيام العرض التأسيسي وحدّ شركاته، وحد قبول\n-- الأسبوع) — ولو مفيش إعدادات محفوظة بيستخدم الافتراضيات الحالية بالظبط\n-- (٣٠ يوم / ١٨٠ يوم لأول ١٠ شركات / ٥ شركات في الأسبوع)، فمفيش أي تغيير\n-- في السلوك قبل ما صاحب التطبيق يعدّل حاجة من اللوحة.\n-- آمن للتشغيل المتكرر.\n-- ============================================================================\n\ncreate or replace function public.get_app_settings()\nreturns jsonb\nlanguage sql\nstable\nsecurity definer\nset search_path = public\nas $$\n  select coalesce((select value::jsonb from public.app_meta where key = 'app_settings'), '{}'::jsonb)\n$$;\ngrant execute on function public.get_app_settings() to anon, authenticated;\n\ncreate or replace function public.owner_set_app_settings(p_settings jsonb)\nreturns boolean\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\nbegin\n  if not public.is_owner() then return false; end if;\n  insert into public.app_meta (key, value) values ('app_settings', coalesce(p_settings, '{}'::jsonb)::text)\n  on conflict (key) do update set value = excluded.value;\n  return true;\nend;\n$$;\ngrant execute on function public.owner_set_app_settings(jsonb) to anon, authenticated;\n\n-- حارس التسجيل: نفس القواعد الحالية بالظبط، لكن شروط التجربة بتتقرأ من\n-- إعدادات التخصيص (app_settings) مع الافتراضيات الحالية عند غيابها\ncreate or replace function public.companies_registration_guard()\nreturns trigger\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\ndeclare\n  dev text := coalesce(public.req_device_id(), '');\n  now_ms bigint := (extract(epoch from now()) * 1000)::bigint;\n  founders_taken int;\n  accepted_week int;\n  cfg jsonb := '{}'::jsonb;\n  f_limit int := 10;\n  f_days int := 180;\n  t_days int := 30;\n  w_cap int := 5;\nbegin\n  if NEW.code = 'DEMO' then return NEW; end if;\n  begin\n    select coalesce(value::jsonb, '{}'::jsonb) into cfg from public.app_meta where key = 'app_settings';\n    if cfg is null then cfg := '{}'::jsonb; end if;\n  exception when others then cfg := '{}'::jsonb;\n  end;\n  f_limit := coalesce(nullif(cfg->>'foundersLimit', '')::int, 10);\n  f_days := coalesce(nullif(cfg->>'foundersDays', '')::int, 180);\n  t_days := coalesce(nullif(cfg->>'trialDays', '')::int, 30);\n  w_cap := coalesce(nullif(cfg->>'weeklyCap', '')::int, 5);\n  if f_limit < 1 then f_limit := 10; end if;\n  if f_days < 1 then f_days := 180; end if;\n  if t_days < 1 then t_days := 30; end if;\n  if w_cap < 1 then w_cap := 5; end if;\n  if dev <> '' then\n    if exists (select 1 from public.registration_log where device_key = dev and created_at > now_ms - 3600000) then\n      raise exception 'اتسجلت شركة من الجهاز ده في آخر ساعة — حدّ التسجيل شركة واحدة في الساعة من نفس الجهاز عشان نحمي قاعدة البيانات من التسجيلات الوهمية. جرّب تاني بعد شوية';\n    end if;\n    if (select count(*) from public.registration_log where device_key = dev) >= 3 then\n      raise exception 'وصلت لحدّ الشركات المسجلة من المتصفح ده (٣ شركات) — سجّل من جهاز تاني أو تواصل مع صاحب التطبيق';\n    end if;\n  end if;\n  if (select count(*) from public.registration_log where created_at > now_ms - 3600000) >= 10 then\n    raise exception 'وصلنا لحدّ التسجيلات في الساعة دي — جرّب تاني بعد شوية';\n  end if;\n  NEW.plan := 'trial';\n  select count(*) into founders_taken from public.companies where founders = 1;\n  if founders_taken < f_limit then\n    NEW.founders := 1;\n    NEW.trial_ends_at := now_ms + f_days * 86400000;\n  else\n    NEW.founders := 0;\n    NEW.trial_ends_at := now_ms + t_days * 86400000;\n  end if;\n  select count(*) into accepted_week from public.companies\n    where code <> 'DEMO' and waitlisted = 0 and created_at > now_ms - 7 * 86400000;\n  if accepted_week >= w_cap then\n    NEW.waitlisted := 1;\n    NEW.active := 0;\n  else\n    NEW.waitlisted := 0;\n    NEW.active := coalesce(NEW.active, 1);\n  end if;\n  insert into public.registration_log (device_key, created_at) values (dev, now_ms);\n  return NEW;\nend $$;";
+var APP_SETTINGS_MIGRATION_SQL = "-- ============================================================================\n-- ترحيل تخصيص التطبيق من لوحة صاحب التطبيق — Inventory — شغّله مرة واحدة في SQL Editor\n-- ----------------------------------------------------------------------------\n-- بيضيف دالتين: get_app_settings (قراءة إعدادات التخصيص العامة للعملاء —\n-- JSON واحد محفوظ في app_meta المقفول بمفتاح app_settings) و\n-- owner_set_app_settings (حفظها من لوحة صاحب التطبيق بس)، وبيستبدل حارس\n-- التسجيل companies_registration_guard بنسخة بتقرأ شروط التجربة من نفس\n-- الإعدادات (أيام التجربة، أيام العرض التأسيسي وحدّ شركاته، وحد قبول\n-- الأسبوع) — ولو مفيش إعدادات محفوظة بيستخدم الافتراضيات الحالية بالظبط\n-- (٣٠ يوم / ١٨٠ يوم لأول ١٠ شركات / ٥ شركات في الأسبوع)، فمفيش أي تغيير\n-- في السلوك قبل ما صاحب التطبيق يعدّل حاجة من اللوحة.\n-- آمن للتشغيل المتكرر.\n-- ============================================================================\n\ncreate or replace function public.get_app_settings()\nreturns jsonb\nlanguage sql\nstable\nsecurity definer\nset search_path = public\nas $$\n  select coalesce((select value::jsonb from public.app_meta where key = 'app_settings'), '{}'::jsonb)\n$$;\ngrant execute on function public.get_app_settings() to anon, authenticated;\n\ncreate or replace function public.owner_set_app_settings(p_settings jsonb)\nreturns boolean\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\nbegin\n  if not public.is_owner() then return false; end if;\n  insert into public.app_meta (key, value) values ('app_settings', coalesce(p_settings, '{}'::jsonb)::text)\n  on conflict (key) do update set value = excluded.value;\n  return true;\nend;\n$$;\ngrant execute on function public.owner_set_app_settings(jsonb) to anon, authenticated;\n\n-- حارس التسجيل: نفس القواعد الحالية بالظبط، لكن شروط التجربة بتتقرأ من\n-- إعدادات التخصيص (app_settings) مع الافتراضيات الحالية عند غيابها\ncreate or replace function public.companies_registration_guard()\nreturns trigger\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\ndeclare\n  dev text := coalesce(public.req_device_id(), '');\n  now_ms bigint := (extract(epoch from now()) * 1000)::bigint;\n  founders_taken int;\n  accepted_week int;\n  cfg jsonb := '{}'::jsonb;\n  f_limit int := 10;\n  f_days int := 180;\n  t_days int := 30;\n  w_cap int := 5;\nbegin\n  if NEW.code = 'DEMO' then return NEW; end if;\n  begin\n    select coalesce(value::jsonb, '{}'::jsonb) into cfg from public.app_meta where key = 'app_settings';\n    if cfg is null then cfg := '{}'::jsonb; end if;\n  exception when others then cfg := '{}'::jsonb;\n  end;\n  f_limit := coalesce(nullif(cfg->>'foundersLimit', '')::int, 10);\n  f_days := coalesce(nullif(cfg->>'foundersDays', '')::int, 180);\n  t_days := coalesce(nullif(cfg->>'trialDays', '')::int, 30);\n  w_cap := coalesce(nullif(cfg->>'weeklyCap', '')::int, 5);\n  if f_limit < 1 then f_limit := 10; end if;\n  if f_days < 1 then f_days := 180; end if;\n  if t_days < 1 then t_days := 30; end if;\n  if w_cap < 1 then w_cap := 5; end if;\n  if dev <> '' then\n    if exists (select 1 from public.registration_log where device_key = dev and created_at > now_ms - 3600000) then\n      raise exception 'اتسجلت شركة من الجهاز ده في آخر ساعة — حدّ التسجيل شركة واحدة في الساعة من نفس الجهاز عشان نحمي قاعدة البيانات من التسجيلات الوهمية. جرّب تاني بعد شوية';\n    end if;\n    if (select count(*) from public.registration_log where device_key = dev) >= 3 then\n      raise exception 'وصلت لحدّ الشركات المسجلة من المتصفح ده (٣ شركات) — سجّل من جهاز تاني أو تواصل مع صاحب التطبيق';\n    end if;\n  end if;\n  if (select count(*) from public.registration_log where created_at > now_ms - 3600000) >= 10 then\n    raise exception 'وصلنا لحدّ التسجيلات في الساعة دي — جرّب تاني بعد شوية';\n  end if;\n  NEW.plan := 'trial';\n  select count(*) into founders_taken from public.companies where founders = 1;\n  if founders_taken < f_limit then\n    NEW.founders := 1;\n    NEW.trial_ends_at := now_ms + f_days::bigint * 86400000;\n  else\n    NEW.founders := 0;\n    NEW.trial_ends_at := now_ms + t_days::bigint * 86400000;\n  end if;\n  select count(*) into accepted_week from public.companies\n    where code <> 'DEMO' and waitlisted = 0 and created_at > now_ms - 7 * 86400000;\n  if accepted_week >= w_cap then\n    NEW.waitlisted := 1;\n    NEW.active := 0;\n  else\n    NEW.waitlisted := 0;\n    NEW.active := coalesce(NEW.active, 1);\n  end if;\n  insert into public.registration_log (device_key, created_at) values (dev, now_ms);\n  return NEW;\nend $$;";
 var PUSH_MIGRATION_SQL = `-- ============================================================================
 -- ترحيل إشعارات الدفع (OneSignal) — Inventory — شغّله مرة واحدة في SQL Editor
 -- ----------------------------------------------------------------------------
