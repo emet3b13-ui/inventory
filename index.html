@@ -8376,6 +8376,23 @@ async function gateLoadLightS(company){
   try { var ps = await sbRpc("members_pin_status", {}); (ps || []).forEach(function(r){ pinMap[r.member_id] = !!r.has_pin; }); } catch(e){}
   gateLightS = { members: (mems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: m.roleLabel || "", temporary: m.temporary, photo: m.photo, pin: pinMap[m.id] ? "__set__" : "" }; }) };
 }
+/* حلّ صف الشركة الكامل من الكود: في البوابة الخفيفة S.company صف خفيف متعمّد
+   (id = 0 وبلا أي بيانات تانية) — وأي loadState كامل بيستعلم بـ company_id =
+   S.company.id، فمن غير الحل ده كل البيانات بترجع فاضية والعضو «بيختفي» بعد ما
+   رقمه السري اتحقق فعلًا، والدخول يرتدّ لشاشة الاختيار ونموذج الانضمام كأن
+   الشركة فاضية (العطل المُبلّغ ٢٠٢٦-١٢-١٥: «بعد ما اسجل الباسورد واختار اسمي
+   بتظهر شاشة انضم لفريق الشركة ومش بيدخلني»). القراءة دي مسموحة بسياسة
+   «companies read own» (شركة الكود اللي في الترويسة بس) حتى من غير رمز جلسة،
+   ولو ترحيل القفل لسه متشغّلش القراءة المباشرة بالكود شغالة أصلًا */
+async function gateResolveCompanyS(){
+  if (!S || !S.company) return false;
+  if (!S.company._lightOnly && Number(S.company.id) > 0) return true;
+  try {
+    var rows = await sbSelect("companies", { select: "*", code: "eq." + S.company.code });
+    if (rows && rows[0]) { S.company = rows[0]; return true; }
+  } catch(e){}
+  return false;
+}
 async function retryGateNamesS(){
   if (!S || !S.company) { exitCompany(); return; }
   showLoader("data");
@@ -8606,6 +8623,11 @@ async function submitPinReset(token){
   try {
     var mid = await sbRpc("reset_pin_by_token", { p_token: token, p_new_pin: p1 });
     if (!mid) { fail("الرابط ده منتهي أو اتستخدم قبل كده — اطلب رابطًا جديدًا من «نسيت الـ PIN»."); return; }
+    /* صف الشركة الخفيف لازم يتحلّ لصفها الحقيقي قبل التحديث الكامل — وإلا
+       العضو مش هيتلاقى في البيانات المحمّلة والدخول التلقائي بعد إعادة
+       التعيين مش هيتم */
+    var resolvedCo4 = await gateResolveCompanyS();
+    if (!resolvedCo4) { fail("اتعيّن رقمك السري الجديد ✅ — بس تعذّر تحميل بيانات الشركة دلوقتي، فاقفل النافذة دي واختر اسمك وادخل برقمك الجديد"); return; }
     gateLightS = null;
     await refresh(true);
     var m = S.members.find(function(x){ return x.id === mid; });
@@ -8663,11 +8685,17 @@ async function autoEnterWithToken(id, token){
   if (!ok) { rememberedClear(); sessionTokenClear(); return; }
   /* الرمز اتحقق منه: دلوقتي بس البيانات الكاملة بتتحمّل */
   if (gateLightS) {
-    gateLightS = null;
     showLoader("data");
+    /* الرمز بيتحط قبل التحميل (قراءة members مقفولة بيه مع قفل الدخول) وصف
+       الشركة الخفيف بيتحلّ لصفها الحقيقي الأول — من غير الخطوتين التحميل بيرجع
+       فاضي والدخول التلقائي يرتدّ لشاشة الاختيار ونموذج الانضمام */
+    mySessionToken = token;
+    var resolvedCo2 = await gateResolveCompanyS();
+    if (!resolvedCo2) { renderPicker(errMsg(new Error("تعذّر تحميل بيانات شركتك دلوقتي — أنت عضو أصلًا، ما تسجّلش انضمام من جديد: اختر اسمك وجرّب تاني أو حدّث التطبيق"))); return; }
+    gateLightS = null;
     await loadState();
     m = S.members.find(function(x){ return x.id === id; });
-    if (!m) { renderPicker(); return; }
+    if (!m) { try { await gateLoadLightS(S.company); } catch(e){} renderPicker(errMsg(new Error("حسابك مش ظاهر ضمن أعضاء الشركة المعتمدين دلوقتي — كلّم مشرف الجرد يراجع حالة حسابك"))); return; }
   }
   mySessionToken = token;
   closeModal();
@@ -8727,15 +8755,31 @@ async function submitPinGate(id, setup){
   /* الـ PIN اتحقق منه على السيرفر: في البوابة الخفيفة البيانات الكاملة بتتحمّل
      دلوقتي بس، وبنكمل بنفس خطوات الدخول العادية بعضو الشركة الكامل */
   if (gateLightS) {
-    gateLightS = null;
     showLoader("data");
+    /* صف الشركة الخفيف (id = 0) لازم يتحلّ لصف الشركة الحقيقي قبل أي تحميل كامل —
+       من غير الحل ده loadState بيستعلم بـ company_id = 0 فبيرجع كل حاجة فاضية،
+       والعضو اللي رقمه اتحقق فعلًا «مش بيتلاقى» والدخول يرتدّ لشاشة الاختيار
+       ونموذج الانضمام. ولو الحل فشل (اتصال/خادم) بنرجع لمنتقي الأسماء الخفيف
+       نفسه برسالة واضحة — نموذج الانضمام مش هو الرد على دخول ناجح أبدًا */
+    var resolvedCo = await gateResolveCompanyS();
+    if (!resolvedCo) {
+      closeModal();
+      renderPicker(errMsg(new Error("رقمك السري صح ✅ — بس تعذّر تحميل بيانات شركتك دلوقتي (اتصال ضعيف أو الخادم مش بيرد). أنت عضو أصلًا، ما تسجّلش انضمام من جديد — اختر اسمك وجرّب تدخل تاني، ولو اتكررت حدّث التطبيق")));
+      return;
+    }
+    gateLightS = null;
     /* رمز الجلسة بيتصدر قبل تحميل البيانات: مع قفل الدخول، قراءة members على
        السيرفر بقت مشروطة برمز عضو صالح (caller_member) فالرمز لازم يسبق loadState —
        ولو ترحيل الإنفاذ لسه متشغّلش الدالة دي بتفشل بهدوء والتحميل بيكمل زي ما كان */
     await issueSessionToken(m, v);
     await loadState();
     m = S.members.find(function(x){ return x.id === id; });
-    if (!m) { closeModal(); renderPicker(); return; }
+    if (!m) {
+      closeModal();
+      try { await gateLoadLightS(S.company); } catch(e){}
+      renderPicker(errMsg(new Error("حسابك مش ظاهر ضمن أعضاء الشركة المعتمدين دلوقتي — لو أنت عضو أصلًا ما تسجّلش انضمام من جديد، وكلّم مشرف الجرد يراجع حالة حسابك")));
+      return;
+    }
     /* فحوص حالة الشركة (قائمة انتظار/تفعيل/تجربة منتهية) بقت هنا بعد الـ PIN:
        خطوة الكود بقت بترجّع الاسم واللوجو والنوع بس من login_company_info، فالحالة
        بتتفحص على صف الشركة الكامل بعد الدخول — بنفس رسائل البوابة القديمة بالحرف */
@@ -8767,8 +8811,12 @@ async function enterBootstrap(){
   /* في البوابة الخفيفة: وضع الإعداد بيتحمّل بياناته بس لو مفيش أي عضو معتمد فعلًا */
   if (gateLightS) {
     if (gateLightS.members.length) { renderPicker(errMsg(new Error("وضع الإعداد الأولي اتقفل — بقى فيه أعضاء معتمدين في الشركة. اختر اسمك وادخل برقمك السري (PIN)."))); return; }
-    gateLightS = null;
     showLoader("data");
+    /* نفس حلّ صف الشركة الحقيقي قبل التحميل الكامل — بصف الـ id = 0 الخفيف
+       وضع الإعداد كان هيفتح على بيانات فاضية */
+    var resolvedCo3 = await gateResolveCompanyS();
+    if (!resolvedCo3) { renderPicker(errMsg(new Error("تعذّر تحميل بيانات الشركة — جرّب تاني أو حدّث التطبيق"))); return; }
+    gateLightS = null;
     await loadState();
   }
   if (S && S.members.some(function(m){ return m.status === "approved"; })) { renderPicker(errMsg(new Error("وضع الإعداد الأولي اتقفل — بقى فيه أعضاء معتمدين في الشركة. اختر اسمك وادخل برقمك السري (PIN)."))); return; }
