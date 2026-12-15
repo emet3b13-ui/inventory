@@ -916,6 +916,10 @@ body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-ba
 .gold-tag svg.gold-bc{display:block;width:92%;max-height:34px;background:#fff}
 .gold-tag-code{font-size:8px;line-height:1.1}
 .goldshop-receipt{max-width:100%;overflow-x:auto}
+/* شاشة الكاشير: عمود الفاتورة وعمود الإجمالي/الدفع جنب بعض على الشاشات الواسعة وبيتكوموا على الموبايل */
+@media(min-width:900px){
+  .pos-cols{grid-template-columns:1.35fr 1fr !important}
+}
 @media(max-width:520px){
   .gold-hub-grid{grid-template-columns:1fr 1fr;gap:9px}
   .gold-hub-card{min-height:126px;padding:13px}
@@ -5240,7 +5244,7 @@ function ldbDefaults(table){
     case "custom_roles": return { key: "", name: "", description: "", perms: "{}", created_at: 0 };
     case "campaign_state": return { paused: 0, pause_reason: "", paused_at: null };
     case "audit_log": return { detail: "" };
-    case "companies": return { business_type: "company", logo_blob_key: null, show_public: 0, help_recipients: "[]", accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: null, expiry_alert_days: 0, module_accounts: 0, module_inventory: 1, module_portal: 0, module_parts: 0, website: "" };
+    case "companies": return { business_type: "company", logo_blob_key: null, show_public: 0, help_recipients: "[]", accent_color: "#c2410c", active: 1, plan: "trial", trial_ends_at: null, expiry_alert_days: 0, module_accounts: 0, module_inventory: 1, module_portal: 0, module_parts: 0, module_pos: 0, module_pos_plan: null, company_kind: "company", website: "" };
     case "divisions": return { name: "", active: 1 };
     case "reset_requests": return { warehouse_name: "", requested_by: "", items_count: 0, total_book_qty: 0, total_book_value: 0, status: "pending", decided_by: "", decision_reason: "", decided_at: null };
     case "item_edit_requests": return { warehouse_id: 0, item_name: "", item_sku: "", changes: "[]", requested_by: "", status: "pending", acct_status: "pending", acct_by: "", acct_reason: "", acct_at: null, mgr_status: "pending", mgr_by: "", mgr_reason: "", mgr_at: null, applied_at: null };
@@ -5461,8 +5465,8 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
 
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
-var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "supervisor"];
-var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", supervisor: "مشرف البرنامج" };
+var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
+var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
   trial: { label: "تجربة مجانية (٣٠ يوم)", priceMonthly: 0, warehouses: 2, members: 5, items: 500 },
   basic: { label: "الأساسية", priceMonthly: 300, warehouses: 3, members: 3, items: 1000 },
@@ -5477,8 +5481,8 @@ var BUSINESS_TYPES = [
   ["workshop", "🔧 ورشة"], ["gold", "💍 محل ذهب وفضة"], ["other", "📦 أخرى"]
 ];
 function bizLabel(k){ for (var i = 0; i < BUSINESS_TYPES.length; i++) if (BUSINESS_TYPES[i][0] === k) return BUSINESS_TYPES[i][1]; return k; }
-var PERM_KEYS = ["count","viewDashboard","viewReports","viewMoney","export","print","manageWarehouses","addWarehouse","manageItems","manageMembers","approveMembers","import","manageAssets","verifyAssets","issues","attendance","pause","backup","viewAudit","managePermissions","parts_view","parts_sell","parts_cost","parts_price","parts_bulk_price","parts_return","parts_order","parts_settings"];
-var PERM_LABEL_AR = { count: "العدّ", viewDashboard: "عرض لوحة المتابعة", viewReports: "عرض التقارير والقيمة النهائية", viewMoney: "عرض القيمة المالية والأسعار", export: "التصدير", print: "الطباعة", manageWarehouses: "إضافة وتعديل المخازن", addWarehouse: "إضافة مخزن جديد", manageItems: "إضافة وتعديل الأصناف", manageMembers: "إضافة وتعديل الأعضاء", approveMembers: "الموافقة على الأعضاء", import: "الاستيراد", manageAssets: "إدارة الأصول الثابتة", verifyAssets: "التحقق من الأصول", issues: "تسجيل وحسم المشكلات", attendance: "تسجيل الحضور والمغادرة", pause: "إيقاف واستئناف الجرد", backup: "النسخة الاحتياطية والاستعادة", viewAudit: "عرض سجل التدقيق", managePermissions: "إدارة الصلاحيات", parts_view: "عرض موديول قطع الغيار (الأرقام والتوافق والوحدات والطلبيات والضمانات)", parts_sell: "البيع في موديول قطع الغيار", parts_cost: "عرض التكلفة والهامش في قطع الغيار", parts_price: "تعديل سعر صنف في قطع الغيار", parts_bulk_price: "التسعير الجماعي في قطع الغيار", parts_return: "عمل مرتجع في قطع الغيار", parts_order: "الطلبيات الخاصة وأوامر الشراء في قطع الغيار", parts_settings: "إعدادات موديول قطع الغيار" };
+var PERM_KEYS = ["count","viewDashboard","viewReports","viewMoney","export","print","manageWarehouses","addWarehouse","manageItems","manageMembers","approveMembers","import","manageAssets","verifyAssets","issues","attendance","pause","backup","viewAudit","managePermissions","parts_view","parts_sell","parts_cost","parts_price","parts_bulk_price","parts_return","parts_order","parts_settings","pos_sell","pos_void","pos_discount","pos_return","pos_shift","pos_cash","pos_cost","pos_reports"];
+var PERM_LABEL_AR = { count: "العدّ", viewDashboard: "عرض لوحة المتابعة", viewReports: "عرض التقارير والقيمة النهائية", viewMoney: "عرض القيمة المالية والأسعار", export: "التصدير", print: "الطباعة", manageWarehouses: "إضافة وتعديل المخازن", addWarehouse: "إضافة مخزن جديد", manageItems: "إضافة وتعديل الأصناف", manageMembers: "إضافة وتعديل الأعضاء", approveMembers: "الموافقة على الأعضاء", import: "الاستيراد", manageAssets: "إدارة الأصول الثابتة", verifyAssets: "التحقق من الأصول", issues: "تسجيل وحسم المشكلات", attendance: "تسجيل الحضور والمغادرة", pause: "إيقاف واستئناف الجرد", backup: "النسخة الاحتياطية والاستعادة", viewAudit: "عرض سجل التدقيق", managePermissions: "إدارة الصلاحيات", parts_view: "عرض موديول قطع الغيار (الأرقام والتوافق والوحدات والطلبيات والضمانات)", parts_sell: "البيع في موديول قطع الغيار", parts_cost: "عرض التكلفة والهامش في قطع الغيار", parts_price: "تعديل سعر صنف في قطع الغيار", parts_bulk_price: "التسعير الجماعي في قطع الغيار", parts_return: "عمل مرتجع في قطع الغيار", parts_order: "الطلبيات الخاصة وأوامر الشراء في قطع الغيار", parts_settings: "إعدادات موديول قطع الغيار", pos_sell: "البيع من الكاشير", pos_void: "إلغاء فاتورة كاشير بعد الدفع", pos_discount: "خصم في الكاشير", pos_return: "مرتجعات الكاشير", pos_shift: "فتح وتقفيل وردية الكاشير", pos_cash: "حركات نقدية (توريد/سحب/مصروف)", pos_cost: "عرض التكلفة وتعديل الأسعار في الكاشير", pos_reports: "تقارير الكاشير والورديات" };
 function P(o){ var base = { count:false, viewDashboard:false, viewReports:false, viewMoney:false, export:false, print:false, manageWarehouses:false, addWarehouse:false, manageItems:false, manageMembers:false, approveMembers:false, import:false, manageAssets:false, verifyAssets:false, issues:false, attendance:false, pause:false, backup:false, viewAudit:false, managePermissions:false, parts_view:false, parts_sell:false, parts_cost:false, parts_price:false, parts_bulk_price:false, parts_return:false, parts_order:false, parts_settings:false }; for (var k in o) base[k] = o[k]; return base; }
 var DEFAULT_PERMS = {
   chairman: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
@@ -5493,7 +5497,19 @@ var DEFAULT_PERMS = {
   storekeeper: P({ count:true, viewDashboard:true, print:true, manageItems:true, import:true, manageAssets:true, verifyAssets:true, issues:true, attendance:true, pause:true, parts_view:true, parts_return:true, parts_order:true }),
   counter: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true, parts_view:true, parts_sell:true }),
   /* مهندس فني (طلب محمود): دور العضو الفني في لجان الجرد — بيعدّ وبيتحقق من الأصول وبيسجل حضور ومشاكل وبيوقف/يستأنف، من غير بيع قطع غيار */
-  tech_engineer: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true })
+  tech_engineer: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true }),
+  /* كاشير (موديول الكاشير): بيبيع ويعلّق ويخصم لحد الحد وبيفتح/يقفل ورديته وبيطبع — من غير pos_cash وpos_cost (نفس pos_builtin_perm على السيرفر) */
+  cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_return:true, pos_shift:true, pos_reports:true })
+};
+/* صلاحيات الكاشير المدمجة في الواجهة — مرآة pos_builtin_perm على السيرفر: بتتطبق
+   على مفاتيح pos_* حتى لو جدول role_permissions المحفوظ أقدم من الموديول، وتجاوزات
+   العضو الفردية (perm_overrides) بتتكتب فوقها بعدها في memberEffPerms */
+var POS_PERM_KEYS = ["pos_sell","pos_void","pos_discount","pos_return","pos_shift","pos_cash","pos_cost","pos_reports"];
+var POS_BUILTIN_UI = {
+  cashier: { pos_sell:true, pos_void:true, pos_discount:true, pos_return:true, pos_shift:true, pos_reports:true },
+  manager: { pos_sell:true, pos_void:true, pos_discount:true, pos_return:true, pos_shift:true, pos_cash:true, pos_cost:true, pos_reports:true },
+  accountant: { pos_return:true, pos_cost:true, pos_reports:true },
+  chairman: { pos_reports:true }, cfo: { pos_reports:true }, finance_sector_manager: { pos_reports:true }, division_manager: { pos_reports:true }
 };
 var WRONG_ITEM_REASON = "صرف من صنف خطأ";
 
@@ -5741,6 +5757,8 @@ function memberEffPerms(m){
     return out;
   }
   for (var i = 0; i < PERM_KEYS.length; i++){ var k = PERM_KEYS[i]; out[k] = roles.some(function(r){ return S.permissions[r] && S.permissions[r][k]; }); }
+  /* مفاتيح الكاشير: الافتراضي المدمج بيملأ اللي مش متسجل في صلاحيات الدور المحفوظة */
+  for (var pi = 0; pi < POS_PERM_KEYS.length; pi++){ var pk = POS_PERM_KEYS[pi]; if (!out[pk]) out[pk] = roles.some(function(r){ return POS_BUILTIN_UI[r] && POS_BUILTIN_UI[r][pk]; }); }
   var ov = memberPermOverrides(m);
   for (var k2 in ov) out[k2] = ov[k2];
   if (roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0) out.managePermissions = true;
@@ -7300,7 +7318,8 @@ async function enterWithCode(){
        لسه جوّه نافذة لمسة زر الدخول */
     playLoginChimeS();
     showLoader("data");
-    await loadState();
+    /* البوابة الخفيفة: الكود بيجيب اسم الشركة والأسماء بس — البيانات الكاملة بعد الـ PIN */
+    await gateLoadLightS(c);
     renderPicker();
     maybeActivationNoticeS(c);
   } catch(e){ companyCode = ""; if (S) { S = null; renderGate(errMsg(e)); } else setMsg(errMsg(e)); }
@@ -7321,7 +7340,7 @@ async function enterDemo(btype){
     /* الوضع التجريبي المحلي (الحل أ): نسخة نضيفة من بيانات الزرع بتتجهز على جهاز الزائر نفسه في localStorage — مفيش أي قراءة أو كتابة في قاعدة البيانات، وكل زائر يبدأ من الزرع الأصلي النضيف مهما عمل اللي قبله */
     LOCAL_DEMO = true;
     ldbReset();
-    var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: bt === "gold" ? 1 : 0, module_parts: bt === "car_parts" ? 1 : 0, created_at: Date.now() };
+    var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: bt === "gold" ? 1 : 0, module_parts: bt === "car_parts" ? 1 : 0, module_pos: 0, module_pos_plan: null, company_kind: bt === "gold" ? "gold" : (["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"].indexOf(bt) >= 0 ? "shop" : "company"), created_at: Date.now() };
     ldbLoad().tables.companies = [c];
     ldbSave();
     localStorage.setItem("inv-code", "DEMO");
@@ -7860,6 +7879,7 @@ function clearCompanySession(){
 /* الخروج الصريح من أزرار الخروج/تبديل الشركة: بينهي الجلسة وبيرجّع سجل التنقّل لنقطة البداية، فزر الرجوع بعدها بيخرج من التطبيق فعلًا */
 function exitCompany(){
   if (adminMode){ adminExitCompany(); return; }
+  gateLightS = null;
   /* الخروج من الشركة بينهي أي معاينة باقات شغالة — العرض الطبيعي بيرجع زي ما كان */
   planPreviewS = null;
   try { localStorage.removeItem("inv-plan-preview"); } catch(e){}
@@ -8238,7 +8258,7 @@ function getPendingJoin(){
 }
 function setPendingJoin(name, roles){ try { localStorage.setItem(joinPendingKey(), JSON.stringify({ name: name, roles: roles, at: Date.now() })); } catch(e){} }
 function clearPendingJoin(){ try { localStorage.removeItem(joinPendingKey()); } catch(e){} }
-async function refreshJoinStatus(){ await refresh(true); renderPicker(); }
+async function refreshJoinStatus(){ if (gateLightS) { await gateLoadLightS(S.company); renderPicker(); return; } await refresh(true); renderPicker(); }
 function joinWaitingHtml(pj){
   var m = pj.member;
   var approvedN = S.members.filter(function(x){ return x.status === "approved"; }).length;
@@ -8251,7 +8271,131 @@ function joinWaitingHtml(pj){
     (approvedN ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') +
     '<button type="button" class="danger-btn" onclick="exitCompany()">🚪 خروج لشاشة الدخول</button></div></div>';
 }
+/* ---------- البوابة الخفيفة (نظام إنستنكت المعتمد ٢٠٢٦-١٢-١٥): الكود بيرجّع اسم الشركة
+   ولوجوها بس، وبعدين الأسماء بس (من غير أدوار ولا أي بيانات)، والبيانات الكاملة
+   بتتحمّل بعد الـ PIN بس — قبل كده مفيش أي جدول بيتقرا غير أسماء المعتمدين وحالة
+   الـ PIN بتاعتهم من دالة members_pin_status ---------- */
+var gateLightS = null;
+async function gateLoadLightS(company){
+  var mems = [];
+  try { mems = await sbSelect("members", { select: "id,name,status,temporary,photo", company_id: "eq." + company.id, status: "eq.approved", order: "name" }); } catch(e){ mems = []; }
+  var pinMap = {};
+  try { var ps = await sbRpc("members_pin_status", {}); (ps || []).forEach(function(r){ pinMap[r.member_id] = !!r.has_pin; }); } catch(e){}
+  gateLightS = { members: (mems || []).map(function(m){ return { id: m.id, name: m.name, temporary: m.temporary, photo: m.photo, pin: pinMap[m.id] ? "__set__" : "" }; }) };
+}
+function renderLightPicker(msg){
+  screenName = "picker";
+  var approved = gateLightS.members;
+  var h = '<div class="wrap">' + demoBannerHtml() + planPreviewBarHtmlS() + gateTopBarHtmlS("exitCompany()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
+  if (justReg && S.company.code === justReg){
+    h += '<div class="card" style="border-color:var(--ok);text-align:center"><h2 style="margin-top:0">🎉 اتسجلت شركتك بنجاح</h2><p class="mut">ده كود دخول شركتك — احفظه وشاركه مع فريقك (أو انسخه من هنا). أي حد معاه الكود يقدر يطلب الانضمام، والدخول الفعلي باسم وبرقم سري (PIN) وبموافقة المشرف.</p><p style="font-size:30px;font-weight:900;letter-spacing:2px;margin:8px 0" dir="ltr">' + esc(S.company.code) + '</p><div class="rowflex" style="justify-content:center"><button type="button" class="btn" onclick="copyCode()">📋 نسخ الكود</button><span id="copy-msg" class="small" style="color:var(--ok);font-weight:700"></span></div><p class="small mut" style="margin-top:10px">حمولة باركود الشركة (للطباعة والمسح من نسخة Hatch): <b dir="ltr">INVENTORY://company/' + esc(S.company.code) + '</b></p></div>';
+    h += appLinkButtonsHtml(S.company.code, false);
+  }
+  var pj = getPendingJoin();
+  if (pj){
+    h += '<div class="card" style="border:2px solid var(--accent);text-align:center;padding:22px 16px"><div style="font-size:44px">⏳</div>' +
+      '<h2 style="margin:8px 0">✅ اتبعت طلب انضمامك</h2>' +
+      '<p style="font-size:17px;line-height:1.9;margin:6px 0">طلب انضمامك باسم <b>«' + esc(pj.member.name) + '»</b> اتبعت لمشرف الجرد — مستني موافقته.</p>' +
+      '<p class="mut">بعد الموافقة ارجع بنفس كود الشركة، اختر اسمك من القائمة، وعيّن رقمك السري (PIN) بتاعك — من غير موافقة المشرف مفيش دخول.</p>' +
+      '<div class="rowflex" style="justify-content:center;margin-top:14px"><button type="button" class="btn" onclick="refreshJoinStatus()">🔄 تحديث الحالة</button>' +
+      '<button type="button" class="ghost" onclick="clearPendingJoin();renderPicker()">اطلب باسم تاني</button>' +
+      (approved.length ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') +
+      '<button type="button" class="danger-btn" onclick="exitCompany()">🚪 خروج لشاشة الدخول</button></div></div>';
+  } else {
+  var pickCard = '<div class="card"><h2>👤 أنت مين؟</h2>';
+  if (approved.length){
+    /* الأسماء بس — الأدوار وبيانات الفريق بتظهر بعد الدخول بالـ PIN بس */
+    pickCard += '<div class="grid g2" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b>' + (Number(m.temporary) === 1 ? '<span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px"><span class="chip warn">🧑‍🔧 مساعد مؤقت</span></span>' : "") + '</button>'; }).join("") + '</div>';
+  } else {
+    pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
+  }
+  pickCard += '</div>';
+  var joinCardHtml = '<div class="card" id="join-card" style="border:2px solid var(--accent)"><div style="background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:-4px -4px 10px"><b style="font-size:17px">🙋 انضم لفريق الشركة</b><div class="small mut">أول مرة تدخل بالكود ده؟ املأ بياناتك واطلب الانضمام — مشرف الجرد يوافق عليك، وبعدها تدخل باسمك ورقمك السري.</div></div>' +
+    '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
+    '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("join-role", null, true) + '</div>' +
+    '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
+    '<label class="lbl" for="join-photo">صورتك الشخصية (اختيارية — بتظهر جنب اسمك في «أنت مين؟» والفريق وسجل العدّ والحضور، وبتتضغط تلقائيًا قبل الرفع)</label><input id="join-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" />' +
+    '<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لمشرف الجرد للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
+    '<div style="margin-top:10px"><button type="button" class="btn" onclick="joinTeam()">طلب الانضمام</button></div>' +
+    '<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة أو الرفض — من غير موافقته مفيش دخول، وبعد الموافقة اختر اسمك من القائمة فوق وعيّن رقمك السري الجديد.</p></div>';
+  if (approved.length){ h += pickCard; h += joinCardHtml; } else { h += joinCardHtml; h += pickCard; }
+  h += '<div class="rowflex">' + (approved.length ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') + '<button type="button" class="danger-btn" onclick="exitCompany()">خروج من الشركة</button></div>';
+  }
+  h += '</div>';
+  $("app").innerHTML = h;
+  renderSupport("gate");
+  applyLangChrome();
+  arabizeFileInputs();
+  navSync();
+  syncTopPad();
+  rememberAutoEnterPin();
+  if (pendingResetToken) {
+    var rt2 = pendingResetToken; pendingResetToken = "";
+    try { var cu2 = new URL(location.href); cu2.searchParams.delete("resetpin"); history.replaceState(null, "", cu2.toString()); } catch(e){}
+    setTimeout(function(){ openPinResetModal(rt2); }, 60);
+  }
+}
+/* اختيار اسم في البوابة الخفيفة: نفس مودال الـ PIN بس من غير سطر الأدوار —
+   التحقق نفسه بيتم بدوال السيرفر، وبعد النجاح البيانات الكاملة بتتحمّل */
+function pickUserLight(id){
+  var m = gateLightS.members.find(function(x){ return x.id === id; });
+  if (!m) return;
+  var setup = !m.pin;
+  var remPinHere = rememberedLoad();
+  var remPinChecked = !!(remPinHere && remPinHere.kind === "pin" && remPinHere.memberId === id && remPinHere.companyCode === S.company.code);
+  var h = '<div style="text-align:center;margin-bottom:8px">' + avatarHtml(m, 64) + '<div style="font-weight:800;font-size:17px;margin-top:5px">' + esc(m.name) + '</div></div>' +
+    '<h3 style="margin-top:0">🔑 ' + (setup ? "عيّن رقمك السري (PIN)" : "ادخل الرقم السري (PIN)") + '</h3>' +
+    '<p class="mut">' + (setup
+      ? '«' + esc(m.name) + '» لسه معيّنش رقم سري. اختر ٤ أرقام سرية خاصة بيك واحفظها — هتستخدمها كل مرة تختار اسمك للدخول، ومحدش غيرك هيعرفها.'
+      : 'الدخول باسم «' + esc(m.name) + '» محمي برقمه السري الخاص — ادخل الـ PIN بتاعه عشان تكمل.') + '</p>' +
+    '<label class="lbl" for="pin-gate-1">' + (setup ? "الرقم السري الجديد (٤ أرقام)" : "الرقم السري (٤ أرقام)") + '</label>' +
+    pinFieldHtml("pin-gate-1", "font-size:20px;letter-spacing:8px", "submitPinGate(" + m.id + "," + (setup ? "true" : "false") + ")") +
+    (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-gate-2", "font-size:20px;letter-spacing:8px", "submitPinGate(" + m.id + ",true)") : '<p class="small mut">نسيت الرقم؟ <button type="button" class="linkbtn" style="font-weight:800" onclick="forgotPinFlow(' + m.id + ')">🔑 نسيت الـ PIN؟ ابعتلي رابط إعادة تعيين على واتساب</button><br>أو اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
+    '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
+    rememberCheckHtml("pin-remember", remPinChecked) + rememberForgetHtml() +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
+  openModal(h);
+  var inp = $("pin-gate-1"); if (inp) inp.focus();
+  if (remPinChecked && !rememberAutoTried) {
+    rememberAutoTried = true;
+    if (remPinHere.token) { autoEnterWithToken(id, remPinHere.token); }
+    else if (remPinHere.pin) {
+      var pinp = $("pin-gate-1"); if (pinp) pinp.value = remPinHere.pin;
+      submitPinGate(id, setup);
+    }
+  }
+}
+/* طلب انضمام من البوابة الخفيفة: نفس دالة التسجيل على السيرفر، والفحص عن اسم
+   موجود بيتم باستعلام موجّه بالاسم بس — من غير تحميل بيانات الشركة كلها */
+async function joinTeamLight(name){
+  var roles = [];
+  var boxes = document.querySelectorAll(".join-role");
+  for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) roles.push(boxes[i].value);
+  if (!roles.length) roles = ["counter"];
+  try {
+    var ex = await sbSelect("members", { select: "id,name,status,roles,role", company_id: "eq." + S.company.id, name: "eq." + name });
+    var existing = ex && ex[0];
+    if (existing) {
+      if (existing.status === "pending") { setPendingJoin(name, memberRoles(existing)); renderPicker(); return; }
+      setMsg(errMsg(new Error("الاسم ده موجود في فريق الشركة بالفعل — اختر اسمك من القائمة لو أنت صاحبه"))); return;
+    }
+    var photoKey = "";
+    var jf = $("join-photo");
+    if (jf && jf.files && jf.files[0]) { try { photoKey = await uploadMemberPhoto(jf.files[0]); } catch(e) { photoKey = ""; } }
+    var newId = null;
+    try {
+      newId = await sbRpc("register_member", { p_name: name, p_role: roles[0], p_roles: JSON.stringify(roles), p_whatsapp: val("join-wa").trim(), p_pin: "", p_photo: photoKey });
+    } catch(e) {
+      newId = await sbRpc("register_member", { p_name: name, p_role: roles[0], p_roles: JSON.stringify(roles), p_whatsapp: val("join-wa").trim(), p_pin: "" });
+      if (photoKey && newId) { try { await sbUpdate("members", { id: "eq." + newId, company_id: "eq." + S.company.id }, { photo: photoKey }); } catch(e2){} }
+    }
+    if (newId) { try { await sbRpc("reset_member_pin", { p_member_id: newId, p_pin: "" }); } catch(e3){} }
+    setPendingJoin(name, roles);
+    renderPicker();
+  } catch(e){ setMsg(errMsg(e)); }
+}
 function renderPicker(msg){
+  if (gateLightS) { renderLightPicker(msg); return; }
   screenName = "picker";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
   var h = '<div class="wrap">' + demoBannerHtml() + planPreviewBarHtmlS() + gateTopBarHtmlS("exitCompany()") + '<div class="hero"><img src="icon-512.png" alt="Inventory" /><h1>' + esc(S.company.name) + '</h1><p>' + esc(bizLabel(S.company.business_type)) + ' · اختر اسمك عشان تكمل</p></div><div id="flash">' + (msg || "") + '</div>';
@@ -8303,8 +8447,10 @@ function renderPicker(msg){
 async function forgotPinFlow(memberId){
   var errEl = $("pin-gate-err");
   function fail(t){ if (errEl) errEl.textContent = t; }
-  var m = S.members.find(function(x){ return x.id === memberId; });
+  var m = gateLightS ? gateLightS.members.find(function(x){ return x.id === memberId; }) : S.members.find(function(x){ return x.id === memberId; });
   if (!m) return;
+  /* في البوابة الخفيفة رقم الواتساب بييجي باستعلام موجّه للعضو نفسه بس وقت الطلب */
+  if (gateLightS && !m.whatsapp) { try { var wr = await sbSelect("members", { select: "whatsapp", id: "eq." + memberId }); if (wr && wr[0]) m.whatsapp = wr[0].whatsapp; } catch(e){} }
   if (!m.whatsapp) { fail("ملوش رقم واتساب مسجّل في الشركة — اطلب من مشرف الجرد يضيف رقمك أو يعيد تعيين رقمك السري من تبويب «الفريق»."); return; }
   try {
     var token = await sbRpc("request_pin_reset", { p_member_id: memberId });
@@ -8337,6 +8483,7 @@ async function submitPinReset(token){
   try {
     var mid = await sbRpc("reset_pin_by_token", { p_token: token, p_new_pin: p1 });
     if (!mid) { fail("الرابط ده منتهي أو اتستخدم قبل كده — اطلب رابطًا جديدًا من «نسيت الـ PIN»."); return; }
+    gateLightS = null;
     await refresh(true);
     var m = S.members.find(function(x){ return x.id === mid; });
     if (!m) { closeModal(); setMsg(okMsg("✅ اتعيّن رقمك السري الجديد — اختر اسمك من القائمة وادخل برقمك الجديد.")); return; }
@@ -8351,6 +8498,7 @@ async function submitPinReset(token){
 }
 /* اختيار اسم عضو للدخول بيعدّي على بوابة الرقم السري: العضو اللي له PIN لازم يدخله صح، واللي لسه معيّنش PIN بيعيّنه بنفسه هنا أول مرة */
 function pickUser(id){
+  if (gateLightS) { pickUserLight(id); return; }
   var m = S.members.find(function(x){ return x.id === id; });
   if (!m) return;
   var setup = !m.pin;
@@ -8385,11 +8533,19 @@ function pickUser(id){
 /* دخول تلقائي برمز جلسة محفوظ: الخادم بيتحقق من الرمز (member_verify_token) ولو سليم بندخل على طول
    من غير ما الـ PIN يظهر أو يتحفظ في أي حتة */
 async function autoEnterWithToken(id, token){
-  var m = S.members.find(function(x){ return x.id === id; });
+  var m = gateLightS ? gateLightS.members.find(function(x){ return x.id === id; }) : S.members.find(function(x){ return x.id === id; });
   if (!m) return;
   var ok = false;
   try { ok = !!(await sbRpc("member_verify_token", { p_member_id: id, p_token: token })); } catch(e){ return; }
   if (!ok) { rememberedClear(); sessionTokenClear(); return; }
+  /* الرمز اتحقق منه: دلوقتي بس البيانات الكاملة بتتحمّل */
+  if (gateLightS) {
+    gateLightS = null;
+    showLoader("data");
+    await loadState();
+    m = S.members.find(function(x){ return x.id === id; });
+    if (!m) { renderPicker(); return; }
+  }
   mySessionToken = token;
   closeModal();
   myName = m.name; localStorage.setItem("inv-user", myName); me = m; bootstrapMode = false;
@@ -8401,7 +8557,7 @@ async function autoEnterWithToken(id, token){
   render();
 }
 async function submitPinGate(id, setup){
-  var m = S.members.find(function(x){ return x.id === id; });
+  var m = gateLightS ? gateLightS.members.find(function(x){ return x.id === id; }) : S.members.find(function(x){ return x.id === id; });
   if (!m) { closeModal(); return; }
   var errEl = $("pin-gate-err");
   function fail(t){ if (errEl) errEl.textContent = t; }
@@ -8445,6 +8601,15 @@ async function submitPinGate(id, setup){
       }
     }
   } catch(e){ fail(e && e.message ? e.message : String(e)); return; }
+  /* الـ PIN اتحقق منه على السيرفر: في البوابة الخفيفة البيانات الكاملة بتتحمّل
+     دلوقتي بس، وبنكمل بنفس خطوات الدخول العادية بعضو الشركة الكامل */
+  if (gateLightS) {
+    gateLightS = null;
+    showLoader("data");
+    await loadState();
+    m = S.members.find(function(x){ return x.id === id; });
+    if (!m) { closeModal(); renderPicker(); return; }
+  }
   /* حساب برقم موحّد مؤقت (لجنة الجرد): ممنوع يكمل من غير ما يعيّن رقمه الخاص الأول */
   if (!setup && Number(m.must_change_pin) === 1) { openForcePinChange(m); return; }
   closeModal();
@@ -8458,13 +8623,21 @@ async function submitPinGate(id, setup){
   render();
 }
 /* وضع الإعداد الأولي بيتقفل أوتوماتيك أول ما يبقى فيه أول عضو معتمد — بعدها الدخول بالأسماء والـ PIN بس */
-function enterBootstrap(){
+async function enterBootstrap(){
+  /* في البوابة الخفيفة: وضع الإعداد بيتحمّل بياناته بس لو مفيش أي عضو معتمد فعلًا */
+  if (gateLightS) {
+    if (gateLightS.members.length) { renderPicker(errMsg(new Error("وضع الإعداد الأولي اتقفل — بقى فيه أعضاء معتمدين في الشركة. اختر اسمك وادخل برقمك السري (PIN)."))); return; }
+    gateLightS = null;
+    showLoader("data");
+    await loadState();
+  }
   if (S && S.members.some(function(m){ return m.status === "approved"; })) { renderPicker(errMsg(new Error("وضع الإعداد الأولي اتقفل — بقى فيه أعضاء معتمدين في الشركة. اختر اسمك وادخل برقمك السري (PIN)."))); return; }
   myName = ""; me = null; bootstrapMode = true; render();
 }
 async function joinTeam(){
   var name = val("join-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسمك"))); return; }
+  if (gateLightS) { await joinTeamLight(name); return; }
   /* طلب الانضمام من غير PIN: الرقم السري بيتعيّن إجباريًا بعد موافقة المشرف — العضو نفسه بيحدده ويأكّده عند أول دخول باسمه */
   var pin = "";
   var roles = [];
@@ -9604,6 +9777,31 @@ function tickerItems(){
 }
 
 /* ---------- الهيكل الرئيسي ---------- */
+/* ---------- موديول الكاشير: نوع الشركة وتفعيل الموديول وشكل التنقّل ----------
+   company_kind عمود مستقل عن business_type (النشاط): الـbackfill على السيرفر من
+   قائمة أنشطة المحلات نفسها، والواجهة بتقراه ولو مش موجود (قبل ترحيل الكاشير)
+   بتستنتجه من النشاط. navLayoutS هي الدالة الوحيدة اللي بتقرر شكل القائمة —
+   ممنوع أي قرار تنقّل تاني يقرا company_kind على طول */
+var STOCKTAKE_TAB_IDS = ["count", "countday", "distribute", "warehouses", "compare", "reports", "team", "assets", "requests", "log"];
+var POS_SCREEN_KEYS = ["pos_sell", "pos_shift", "pos_returns", "pos_customers", "pos_reports", "pos_settings"];
+function companyKindS(){
+  var c = S && S.company; if (!c) return "company";
+  var k = c.company_kind;
+  if (k === "shop" || k === "company" || k === "gold") return k;
+  if (c.business_type === "gold") return "gold";
+  return (typeof SHOP_BIZ_S !== "undefined" && SHOP_BIZ_S.indexOf(c.business_type) >= 0) ? "shop" : "company";
+}
+function modulePosOnS(){
+  if (LOCAL_DEMO || !S || !S.company) return false;
+  if (companyKindS() === "gold") return false; /* شركات الدهب: الكاشير مقفول في الشريحة الأولى حتى لو اتفعّل بالغلط */
+  return Number(S.company.module_pos) === 1;
+}
+function navLayoutS(){
+  var k = companyKindS();
+  return k === "shop" ? "shop" : k === "gold" ? "gold" : "stocktake";
+}
+var stocktakeNavOpenS = false;
+function toggleStocktakeNavS(){ stocktakeNavOpenS = !stocktakeNavOpenS; render(); }
 var TABS = [
   ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || hasPerm("count"); }],
   ["goldmodule", "💎 موديول الحسابات", function(){ return goldAccountsOn(); }],
@@ -9630,10 +9828,11 @@ var TABS = [
   ["coportal", "🌐 صفحة العملاء", function(){ return !isGoldCompany() && modulePortalEnabled() && (hasPerm("manageItems") || hasPerm("viewDashboard")); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("managePermissions"); }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
+  ["pos", "🛒 الكاشير", function(){ return modulePosOnS() && (hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost")); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
-var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "المحل"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], coportal: ["🌐", "صفحة العملاء"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"], goldmodule: ["💎", "موديول الحسابات"], pharmamodule: ["💊", "Pharmacy module"], products: ["📦", "المنتجات"], "reports-hub": ["📊", "مركز التقارير"], analytics: ["📈", "التحليل"], fin: ["📑", "القوائم المالية"], advice: ["💡", "توصيات صاحب المحل"], settings: ["⚙️", "الإعدادات"] };
+var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "المحل"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], coportal: ["🌐", "صفحة العملاء"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"], goldmodule: ["💎", "موديول الحسابات"], pharmamodule: ["💊", "Pharmacy module"], products: ["📦", "المنتجات"], "reports-hub": ["📊", "مركز التقارير"], analytics: ["📈", "التحليل"], fin: ["📑", "القوائم المالية"], advice: ["💡", "توصيات صاحب المحل"], settings: ["⚙️", "الإعدادات"], pos: ["🛒", "الكاشير"] };
 /* ---------- شاشات العضو: صاحب التطبيق يقدر يقيّد أي عضو بشاشات معينة من لوحته
    (members.screen_visibility — قائمة معرّفات، وnull/غياب العمود = غير مقيّد).
    التقييد إخفاء من الواجهة فوق صلاحيات الدور: بيضيّق بس ومبيوسّعش أبدًا برّه
@@ -9696,7 +9895,31 @@ function screenAllowedS(id){
   if (id === "shop") return ["shopsale", "shopbuy", "shopaccounts", "shopclose", "shopparts"].some(function(x){ return list.indexOf(x) >= 0; });
   if (id === "goldmodule") return ["goldpos", "goldbuy", "goldrates", "goldtag", "goldledger", "goldclose", "goldanalytics", "goldsave", "goldfin", "goldadvice", "goldstock", "goldprofit"].some(function(x){ return list.indexOf(x) >= 0; });
   if (id === "pharmamodule") return ["pharmahome", "pharmareceive", "pharmaitems", "pharmashort", "pharmaexpiry", "pharmaorder"].some(function(x){ return list.indexOf(x) >= 0; });
+  /* المفتاح الأب «الجرد»: بيظهر لو أي شاشة جرد واحدة مسموحة — نفس قاعدة shop والدهب */
+  if (id === "stocktake") return STOCKTAKE_TAB_IDS.some(function(x){ return list.indexOf(x) >= 0; });
+  /* المفتاح الأب «الكاشير»: بيظهر لو أي شاشة كاشير واحدة مسموحة */
+  if (id === "pos") return POS_SCREEN_KEYS.some(function(x){ return list.indexOf(x) >= 0; });
   return false;
+}
+function navTabBtnS(t){
+  var tr = TAB_TR[t[0]];
+  return '<button type="button" class="' + (tab === t[0] ? "on" : "") + '" onclick="goTab(\'' + t[0] + '\')"' + (tr ? ' data-tr="' + esc(tr[1]) + '" data-emoji="' + tr[0] + '"' : "") + '>' + t[1] + '</button>';
+}
+/* بناء شريط التبويبات حسب navLayoutS: الشركات والدهب زي ما هما بالحرف، والمحلات
+   بتجمع بنود الجرد تحت بند واحد «📋 الجرد» بيتفرع (الشاشات نفسها بمعرّفاتها) */
+function navTabsHtmlS(){
+  var vis = TABS.filter(function(t){ return t[2]() && screenAllowedS(t[0]); });
+  if (navLayoutS() !== "shop") return vis.map(navTabBtnS).join("");
+  var st = vis.filter(function(t){ return STOCKTAKE_TAB_IDS.indexOf(t[0]) >= 0; });
+  if (!st.length) return vis.map(navTabBtnS).join("");
+  var curIsSt = STOCKTAKE_TAB_IDS.indexOf(tab) >= 0;
+  var open = stocktakeNavOpenS || curIsSt;
+  var group = '<button type="button" class="' + (curIsSt ? "on" : "") + '" onclick="toggleStocktakeNavS()" aria-expanded="' + (open ? "true" : "false") + '">📋 الجرد ' + (open ? "▴" : "▾") + '</button>';
+  if (open) group += st.map(navTabBtnS).join("");
+  var firstStIdx = vis.indexOf(st[0]);
+  var before = vis.slice(0, firstStIdx).filter(function(t){ return STOCKTAKE_TAB_IDS.indexOf(t[0]) < 0; });
+  var after = vis.slice(firstStIdx).filter(function(t){ return STOCKTAKE_TAB_IDS.indexOf(t[0]) < 0; });
+  return before.map(navTabBtnS).join("") + group + after.map(navTabBtnS).join("");
 }
 function firstVisibleTabS(){
   var vis = TABS.filter(function(x){ return x[2]() && screenAllowedS(x[0]); });
@@ -9882,7 +10105,7 @@ function render(){
     syncTopPad();
     return;
   }
-  h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + TABS.filter(function(t){ return t[2]() && screenAllowedS(t[0]); }).map(function(t){ var tr = TAB_TR[t[0]]; return '<button type="button" class="' + (tab === t[0] ? "on" : "") + '" onclick="goTab(\'' + t[0] + '\')"' + (tr ? ' data-tr="' + esc(tr[1]) + '" data-emoji="' + tr[0] + '"' : "") + '>' + t[1] + '</button>'; }).join("") + '</nav>';
+  h += '<nav class="tabs" aria-label="تبويبات التطبيق">' + navTabsHtmlS() + '</nav>';
   var goldClassicCls = (isGoldCompany() && (tab === "home" || tab === "market" || tab === "goldmodule")) ? ' class="gold-classic"' : "";
   h += '<main id="view"' + goldClassicCls + '>' + panelHtml() + '</main>';
   h += '</div>' + homeFabHtml() + tourCardHtml() + '<div id="printarea" class="printonly"></div>';
@@ -10150,6 +10373,7 @@ function panelHtml(){
     case "goldmodule": return goldModuleHtml();
     case "pharmamodule": return pharmaModuleHtml();
     case "shop": return shopHtml();
+    case "pos": return posHtml();
     case "products": return productsHtmlS();
     case "reports-hub": return reportsHubHtmlS();
     case "analytics": return analyticsHtmlS();
@@ -11613,7 +11837,7 @@ function planNamesS(v){
 }
 function planDateCellS(v){
   if (v == null || v === "") return "";
-  if (v instanceof Date && !isNaN(v.getTime())) return v.toISOString().slice(0, 10);
+  if (v instanceof Date && !isNaN(v.getTime())) return v.getFullYear() + "-" + ("0" + (v.getMonth() + 1)).slice(-2) + "-" + ("0" + v.getDate()).slice(-2); /* مكونات محلية مش toISOString: خلية التاريخ بتيجي منتصف الليل بالتوقيت المحلي، وtoISOString بترجعها UTC فبتقلّ يوم في مصر (اتشخّصت ٢٠٢٦-١٢-١٥: الشيت ٢٠ بيظهر ١٩) */
   if (typeof v === "number" && isFinite(v) && v > 20000 && v < 80000){ var d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000); return d.toISOString().slice(0, 10); }
   var s = String(v).trim().replace(/[٠-٩]/g, function(dg){ return "٠١٢٣٤٥٦٧٨٩".indexOf(dg); });
   var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2);
@@ -11719,8 +11943,55 @@ function planLiveHtmlS(){
         cell = '<span class="chip grey">📅 على المخطط</span>';
       }
       return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(r.name) + '</b></td><td>' + num(r.days) + '</td><td dir="ltr">' + esc(r.from) + '</td><td dir="ltr">' + esc(r.to) + '</td><td>' + cell + '</td></tr>';
-    }).join("") + '</tbody></table></div></div>';
+    }).join("") + '</tbody></table></div>' +
+    /* إلغاء الخطة والبدء من الأول (طلب محمود ٢٠٢٦-١٢-١٥): بيشيل جدول المتابعة وبيفك
+       تواريخ الخطة من المخازن اللي لسه مبدأتش بس — اللي بدأ أو خلص جرده مايتلمسش،
+       والمخازن والحسابات اللي اتنشئت من الشيت بتفضل (حذفها يدوي من شاشاتها) */
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="danger-btn" onclick="planCancelAsk()">🗑️ إلغاء الخطة المطبّقة والبدء من الأول</button><span class="small mut">بيشيل جدول المتابعة والترحيل التلقائي، وبيفك «تاريخ الجرد المخطط» من مخازن الخطة اللي لسه مبدأتش — المخزن اللي بدأ أو خلص مش بيتلمس، والمخازن والحسابات اللي اتنشئت من الشيت بتفضل زي ما هي.</span></div></div>';
   return h;
+}
+/* تأكيد إلغاء الخطة المطبّقة: بيشرح بالظبط إيه هيتشال وإيه هيفضل قبل ما ينفّذ */
+function planCancelAsk(){
+  var plan = planStoreLoadS(); if (!plan) return;
+  var pending = 0, started = 0;
+  plan.rows.forEach(function(r){ var w = S.warehouses.find(function(x){ return x.id === r.wh; }); if (!w) return; if (w.status === "scheduled" && !w.started_at) pending++; else started++; });
+  openModal('<h3 style="margin-top:0">🗑️ إلغاء الخطة المطبّقة؟</h3>' +
+    '<p class="mut">الخطة دي اتطبّقت بتاريخ ' + esc(new Date(plan.appliedAt || Date.now()).toLocaleDateString("ar-EG")) + ' وجدولها ' + num(plan.rows.length) + ' مخزن. الإلغاء هيعمل كده:</p>' +
+    '<ul style="line-height:2;margin:0;padding-inline-start:20px">' +
+    '<li>جدول المتابعة والترحيل التلقائي بيتمسحوا من الجهاز ده نهائيًا.</li>' +
+    '<li>«تاريخ الجرد المخطط» بيتفك من ' + num(pending) + ' مخزن لسه مبدأش جرده.</li>' +
+    (started ? '<li>' + num(started) + ' مخزن بدأ أو خلص جرده — ده مش هيتلمس خالص (لا تاريخ ولا عدّ).</li>' : '') +
+    '<li>المخازن والحسابات اللي اتنشئت من الشيت <b>هتفضل زي ما هي</b> — لو عايز تشيل مخزن فاضي شيله من شاشة المخازن، وحساب من شاشة الفريق.</li>' +
+    '<li>بعد الإلغاء تقدر ترفع شيت الخطة من الأول وتظبطه على راحتك.</li></ul>' +
+    '<div class="rowflex" style="margin-top:12px"><button type="button" class="danger-btn" onclick="planCancelDo()">🗑️ أيوه، إلغاء الخطة</button><button type="button" class="ghost" onclick="closeModal()">تراجع</button></div>');
+}
+async function planCancelDo(){
+  closeModal();
+  var plan = planStoreLoadS();
+  var cleared = 0, kept = 0, failed = 0;
+  if (plan){
+    for (var i = 0; i < plan.rows.length; i++){
+      var w = S.warehouses.find(function(x){ return x.id === plan.rows[i].wh; });
+      if (!w) continue;
+      if (w.status === "scheduled" && !w.started_at){
+        try { await sbUpdate("warehouses", { id: "eq." + w.id, company_id: "eq." + S.company.id }, { planned_date: null }); cleared++; }
+        catch(e){ failed++; }
+      } else kept++;
+    }
+    try { localStorage.removeItem(planStoreKeyS()); } catch(e){}
+    logAudit("إلغاء خطة الجرد المطبّقة", "اتشال جدول المتابعة واتفك تاريخ " + cleared + " مخزن لسه مبدأش" + (kept ? " — واتساب " + kept + " مخزن بدأ/خلص زي ما هو" : "") + (failed ? " — وتعذّر فك " + failed : ""));
+  }
+  planDataS = null; planStartS = "";
+  await refresh(true);
+  render();
+  setMsg(okMsg("🗑️ اتلغت الخطة المطبّقة" + (plan ? " — اتفك تاريخ " + num(cleared) + " مخزن لسه مبدأش" + (kept ? "، و" + num(kept) + " مخزن بدأ أو خلص اتساب زي ما هو" : "") + (failed ? "، وتعذّر فك تاريخ " + num(failed) + " مخزن" : "") : "") + ". ارفع شيت الخطة من الأول من نفس الكارت واعملها من جديد."));
+}
+/* إلغاء الشيت المرفوع قبل التطبيق: بيمسح المعاينة بس عشان ترفع شيت تاني — الخطة
+   المطبّقة (لو فيه) ومتابعتها مش بيتلسموا من هنا */
+function planDiscardSheet(){
+  planDataS = null; planStartS = "";
+  render();
+  setMsg(okMsg("✖️ اتشالت معاينة الشيت المرفوع — ارفع شيت الخطة الجديد من نفس الكارت." + (planStoreLoadS() ? " (الخطة المطبّقة ومتابعتها اللي تحت زي ما هي — إلغاؤها من زرار «إلغاء الخطة المطبّقة» في قسم المتابعة.)" : "")));
 }
 function planRoleMap(text){
   /* المقارنة بصيغ normAr المطبّعة (رئيس ← رييس، مسؤول ← مسوول) عشان التطابق يعدّي */
@@ -11775,7 +12046,14 @@ function paintPlanPreview(){
   if (rows.length && counters < 3) recs.push("👥 فريق العدّ المعتمد الحالي " + num(counters) + " بس — الخطة دي محتاجة عدّادين أكتر" + (planDataS.members.length ? "، ولجنة الجرد موجودة في الشيت: أنشئ حساباتهم من قسم اللجنة تحت." : "."));
   rows.forEach(function(r){ if (r.days && r.days >= 4 && !r.note) recs.push("📝 «" + esc(r.name) + "» مدته " + num(r.days) + " يوم ومن غير ملاحظات تجهيز في الشيت — أضف ملاحظات (إيقاف صرف، تجهيزات، مسؤول المخزن) قبل يومه."); });
   if (!recs.length) recs.push("✅ الخطة متوازنة — مفيش ملاحظات جوهرية. راجع التواريخ المقترحة وطبّقها لما تجهز.");
+  /* قطاع المخازن الجديدة: العضو المقيّد بقطاع بيشوف في القايمة قطاعه بس (طلب محمود
+     ٢٠٢٦-١٢-١٥ من حساب ماريان: «قطاع المخازن الجديدة يبقى مفتوحلك بس القطاع اللي انت
+     فيه») — وغير المقيّد (مدير/رئيس مجلس/مالي) بيشوف كل القطاعات النشطة زي ما هي */
+  var myScopeP = myDivisionScope();
+  var planDivOpts = (S.divisions || []).filter(function(d){ return Number(d.active) === 1 && (!myScopeP || myScopeP.indexOf(Number(d.id)) >= 0); });
+  var planDivSelId = (myScopeP && myScopeP.length === 1) ? myScopeP[0] : (planDivOpts.some(function(d){ return Number(d.id) === Number(divisionFilter); }) ? Number(divisionFilter) : (planDivOpts.length ? Number(planDivOpts[0].id) : null));
   var h = '<div class="rowflex" style="margin-top:10px">' +
+    '<button type="button" class="ghost" onclick="planDiscardSheet()">✖️ إلغاء الشيت المرفوع ورفع واحد تاني</button>' +
     '<span class="chip">🏭 ' + num(rows.length) + ' مخزن في الخطة</span>' +
     '<span class="chip">📅 إجمالي الأيام المحددة: ' + num(totalDays) + ' يوم</span>' +
     (unspecified.length ? '<span class="chip warn">⚠️ ' + num(unspecified.length) + ' من غير مدة محددة</span>' : "") +
@@ -11789,7 +12067,7 @@ function paintPlanPreview(){
   }
   if (unmatched.length){
     h += '<div class="rowflex" style="margin-top:8px">' +
-      ((S.divisions && S.divisions.length) ? '<label class="lbl" style="margin:0" for="plan-new-wh-div">' + divisionWord() + ' المخازن الجديدة:</label><select id="plan-new-wh-div" class="inp" style="max-width:260px" aria-label="' + divisionWord() + ' المخازن الجديدة من الشيت">' + S.divisions.filter(function(d){ return Number(d.active) === 1; }).map(function(d){ return '<option value="' + d.id + '"' + (Number(divisionFilter) === Number(d.id) ? " selected" : "") + '>' + esc(d.name) + '</option>'; }).join("") + '</select>' : "") +
+      ((planDivOpts.length) ? '<label class="lbl" style="margin:0" for="plan-new-wh-div">' + divisionWord() + ' المخازن الجديدة:</label><select id="plan-new-wh-div" class="inp" style="max-width:260px" aria-label="' + divisionWord() + ' المخازن الجديدة من الشيت">' + planDivOpts.map(function(d){ return '<option value="' + d.id + '"' + (Number(planDivSelId) === Number(d.id) ? " selected" : "") + '>' + esc(d.name) + '</option>'; }).join("") + '</select>' : "") +
       '<button type="button" class="btn" onclick="planCreateWarehouses()">🏭 إنشاء مخازن ' + divisionWord() + ' الناقصة من الشيت (' + num(unmatched.length) + ')</button>' +
       '<span class="small mut">بينشئ المخازن اللي في الشيت ومش موجودة في التطبيق وبيسندها لل' + divisionWord() + ' المختار، وبتاريخ بدء كل مخزن من الشيت نفسه — عشان الخطة وأعضاء المخازن يلاقوها جاهزة من غير ما تنشئها واحد واحد من فوق.</span></div>';
   }
@@ -11877,6 +12155,10 @@ async function planCreateWarehouses(){
   var divSel = $("plan-new-wh-div");
   if (divSel) divId = Number(divSel.value) || null;
   else if (divisionFilter) divId = Number(divisionFilter);
+  /* فرض نفس القاعدة على الإنشاء نفسه: العضو المقيّد بقطاع ماينشئش مخازن في قطاع تاني
+     حتى لو عدّل القايمة يدويًا — قطاعه بس هو المتاح له */
+  var scopeC = myDivisionScope();
+  if (scopeC && (!divId || scopeC.indexOf(Number(divId)) < 0)) { setMsg(errMsg(new Error("المخازن الجديدة بتتنشئ في " + divisionWord() + "ك بس — اختار " + divisionWord() + "ك من قايمة «" + divisionWord() + " المخازن الجديدة»"))); return; }
   if (divId) { var dv = (S.divisions || []).find(function(d){ return d.id === divId; }); if (dv) divName = dv.name; else divId = null; }
   /* تاريخ بدء كل مخزن بنفس تسلسل المعاينة: تاريخ الشيت نفسه لو موجود، وإلا التسلسل من بداية الخطة */
   var cur = planStartS || todayCairo(), fromOf = {};
@@ -11968,8 +12250,14 @@ async function planCreateWhMembers(){
     if (!g.whs.length) { skipped.push(name + " (مخزنه مش مطابق في التطبيق)"); continue; }
     if (!companyGrandfatheredS(S.company) && nonTemp + created.length >= lim) { skipped.push(name + " (حد أعضاء الباقة " + lim + ")"); continue; }
     var row = { company_id: S.company.id, name: name, role: role, roles: JSON.stringify([role]), status: "approved", temporary: 0, title: title, warehouse_id: whId, whatsapp: "", pin: hash, created_at: Date.now() };
-    try { await sbInsert("members", [Object.assign({}, row, { must_change_pin: 1 })]); }
-    catch(e) { await sbInsert("members", [row]); }
+    /* الحساب الجديد بياخد قطاعات مخازنه من الشيت بس (طلب محمود): بكده بيشوف قطاعه بس،
+       ومايبانش للناس إنه في القطاع التاني. العضو الموجود أصلًا مش بنلمس قطاعاته */
+    var divIdsW = [];
+    g.whs.forEach(function(w){ var dv = Number(w.division_id); if (dv && divIdsW.indexOf(dv) < 0) divIdsW.push(dv); });
+    var rowFull = Object.assign({}, row, { must_change_pin: 1 });
+    if (divIdsW.length) rowFull.division_ids = JSON.stringify(divIdsW);
+    try { await sbInsert("members", [rowFull]); }
+    catch(e) { try { var rowD = Object.assign({}, row); if (divIdsW.length) rowD.division_ids = JSON.stringify(divIdsW); await sbInsert("members", [rowD]); } catch(e2) { await sbInsert("members", [row]); } }
     created.push({ name: name, role: role });
   }
   var pinEl = $("plan-wh-pin"); if (pinEl) pinEl.value = "";
@@ -12419,7 +12707,7 @@ function detectSheetLayoutS(rows){
   return { headerIdx: best.idx, headers: headers, mapping: best.mapping, isTB: isTB, tradeUnit: tradeUnit, missingSku: best.mapping.sku < 0 };
 }
 function sheetCellDateS(v){
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (v instanceof Date) return v.getFullYear() + "-" + ("0" + (v.getMonth() + 1)).slice(-2) + "-" + ("0" + v.getDate()).slice(-2); /* مكونات محلية: toISOString بترجع التاريخ المحلي ليوم قبله في UTC */
   if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
   return v == null ? "" : String(v).trim().slice(0, 10);
 }
@@ -14816,10 +15104,25 @@ function countingPeople(){
     return memberEffPerms(m).count;
   });
 }
+/* فريق التوزيع لمخزن بعينه: العدّاد اللي مقيّد بقطاع بيظهر بس في مخازن قطاعه — عضو القطاع
+   التاني مايظهرش هنا أصلًا (لا بطاقة ولا قايمة إسناد ولا توزيع تلقائي) عشان اللخبطة
+   (طلب محمود ٢٠٢٦-١٢-١٥: «أحمد هندسي بس»). الاستثناء الوحيد: اللي له أصناف مسندة فعلًا
+   في المخزن ده بيظهر عشان إسناده القائم يفضل باين وقابل للإدارة */
+function countingPeopleForWh(whId){
+  var w = S.warehouses.find(function(x){ return x.id === whId; });
+  var wd = w ? Number(w.division_id) || 0 : 0;
+  if (!wd) return countingPeople();
+  return countingPeople().filter(function(p){
+    var ids = memberDivisionIds(p);
+    if (!ids.length) return true;
+    if (ids.indexOf(wd) >= 0) return true;
+    return S.items.some(function(i){ return i.warehouse_id === whId && i.assigned_to === p.name; });
+  });
+}
 function distributeHtml(){
   var distPoolS = sectorWarehousesS();
   if (distPoolS.length && (!distWh || !distPoolS.some(function(w){ return w.id === distWh; }))) distWh = (distPoolS.find(function(w){ return w.status === "active"; }) || distPoolS[0]).id;
-  var people = countingPeople();
+  var people = countingPeopleForWh(distWh);
   if (!distPeople) { distPeople = {}; people.forEach(function(p){ distPeople[p.name] = true; }); }
   var items = scopedItems().filter(function(i){ return i.warehouse_id === distWh; });
   var h = '<div class="card"><h3>🎯 توزيع الأصناف على الفريق — مخزن</h3><div class="rowflex"><select class="inp" style="max-width:260px" onchange="distWh=Number(this.value);distSel={};render()">' + distPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === distWh ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
@@ -14868,7 +15171,7 @@ function renderDistList(){
   if (distFilter.q){ var q = normAr(distFilter.q); items = items.filter(function(i){ return normAr(i.name).indexOf(q) >= 0 || normAr(i.sku).indexOf(q) >= 0; }); }
   if (distFilter.status === "uncounted") items = items.filter(function(i){ return i.counted_qty == null; });
   if (distFilter.status === "unassigned") items = items.filter(function(i){ return !i.assigned_to; });
-  var people = countingPeople();
+  var people = countingPeopleForWh(distWh);
   box.innerHTML = items.length ? items.slice(0, 250).map(function(i){
     return '<div class="itemrow" id="dist-row-' + i.id + '" draggable="true" ondragstart="dragItem(event,' + i.id + ')"><div class="rowflex"><label class="perm-check"><input type="checkbox" class="big" ' + (distSel[i.id] ? "checked" : "") + ' onchange="distSel[' + i.id + ']=this.checked;render()" aria-label="تحديد الصنف" /></label><div style="flex:1;min-width:160px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : "") + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.counted_qty != null ? ' · <span class="chip ok">اتعد: ' + num(i.counted_qty) + '</span>' : "") + '</div></div><label class="small">بيعدّه <select class="inp" style="width:auto;display:inline-block" onchange="assignItems([' + i.id + '],this.value)"><option value="">— من غير صاحب —</option>' + people.map(function(p){ return '<option value="' + esc(p.name) + '"' + (i.assigned_to === p.name ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label></div></div>';
   }).join("") + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ — ضيّق البحث.</p>' : "") : '<p class="mut">🔍 مفيش نتيجة مطابقة لبحثك — جرّب جزءًا من الاسم أو الكود.</p>';
@@ -14909,6 +15212,24 @@ function dropOnPerson(ev, name){
   assignItems(ids, name);
 }
 async function assignItems(ids, name){
+  /* حارس القطاع: مفيش إسناد لعضو مقيّد بقطاع على صنف في مخزن قطاع تاني (طلب محمود) —
+     الإسناد القائم من قبل بيتلغي عادي، والمنع على الإسناد الجديد بس */
+  if (name){
+    var targetM = S.members.find(function(m){ return m.name === name; });
+    if (targetM){
+      var tIds = memberDivisionIds(targetM);
+      if (tIds.length){
+        var badDivName = "";
+        for (var bi = 0; bi < ids.length && !badDivName; bi++){
+          var bit = itemById(ids[bi]); if (!bit || bit.assigned_to === name) continue;
+          var bwh = S.warehouses.find(function(x){ return x.id === bit.warehouse_id; });
+          var bd = bwh ? Number(bwh.division_id) || 0 : 0;
+          if (bd && tIds.indexOf(bd) < 0){ var bdv = (S.divisions || []).find(function(d){ return Number(d.id) === bd; }); badDivName = bdv ? bdv.name : ""; }
+        }
+        if (badDivName) { setMsg(errMsg(new Error("«" + name + "» مش من " + divisionWord() + " «" + badDivName + "» — الإسناد بيتم بس لأعضاء " + divisionWord() + " المخزن نفسه"))); return; }
+      }
+    }
+  }
   try {
     for (var s = 0; s < ids.length; s += 200){
       var chunk = ids.slice(s, s + 200);
@@ -14928,7 +15249,7 @@ function bulkAssign(clear){
   assignItems(ids, target);
 }
 async function autoDistribute(mode){
-  var people = countingPeople().filter(function(p){ return distPeople[p.name]; });
+  var people = countingPeopleForWh(distWh).filter(function(p){ return distPeople[p.name]; });
   if (!people.length) { setMsg(errMsg(new Error("فعّل «توزيع تلقائي» عند شخص واحد على الأقل"))); return; }
   var items = scopedItems().filter(function(i){ return i.warehouse_id === distWh && i.counted_qty == null; });
   if (!items.length) { setMsg(okMsg("مفيش أصناف غير معدودة في المخزن ده لتوزيعها")); return; }
@@ -22758,6 +23079,729 @@ function shopNavHtmlS(){
       return '<button type="button" onclick="shopGoS(\'' + t[0] + '\')" aria-label="' + t[2] + '" style="flex:1;border:0;border-radius:999px;padding:9px 2px;font-weight:800;font-size:12px;cursor:pointer;background:' + (on ? "var(--accent)" : "transparent") + ';color:' + (on ? "#fff" : "var(--dim)") + '"><span style="display:block;font-size:17px;line-height:1.1">' + t[1] + '</span>' + t[2] + '</button>';
     }).join("") + '</div>';
 }
+/* ================================================================
+   موديول الكاشير (POS) — الشريحة الأولى: بيع بمسح الباركود، وردية لكل
+   درج من pos_shifts (منفصلة عن shop_shifts)، تعليق على السيرفر، إلغاء
+   وخصم وتعديل سعر بموافقة مشرف، تقفيل بفرق مبرَّر، وإيصال 80mm.
+   البيع نفسه بيتنفذ على السيرفر بدالة pos_sale (الترقيم والخصم من
+   الإعدادات والتحقق من الصلاحيات والشاشات هناك) — الواجهة عرض وتجميع
+   بس، والسيرفر هو الحكم. الموديول بيشتغل بس لما module_pos = 1
+   والشركة مش دهب، وبياناته بتتحمّل كسولًا أول ما التبويب يتفتح بس —
+   الشركة اللي الموديول مقفول عندها مفيش أي استعلام على pos_*.
+   ================================================================ */
+var posViewS = "sell";
+var posLoadedS = false, posLoadingS = false, posForCompanyS = 0, posLoadErrS = "";
+var posTillsS = [], posShiftsS = [], posSettingsS = null, posHoldsS = [], posDocsS = [], posLinesS = [], posPriceLogS = [], posMovesS = [], posPartiesS = [];
+var posTillIdS = 0;
+var posCartS = [];
+var posScanUnknownS = "";
+var posQuickModeS = ""; /* "" | "quick" | "full" */
+var posPayMethodS = "cash", posPaidS = "", posPartyIdS = 0, posInvDiscS = "";
+var posSupIdS = 0, posSupPinS = "";
+var posReceiptS = null, posZReportS = null;
+var posOpeningCashS = "";
+var posMoveKindS = "expense", posMoveShiftIdS = 0;
+var posVoidForS = 0, posExpandDocS = 0;
+var posReportRangeS = "day";
+var posNewCustS = false;
+function posR2S(n){ return Math.round((Number(n) || 0) * 100) / 100; }
+function posCanScreenS(key){ return screenAllowedS(key) || screenAllowedS("pos"); }
+function posTillByIdS(id){ for (var i = 0; i < posTillsS.length; i++) if (Number(posTillsS[i].id) === Number(id)) return posTillsS[i]; return null; }
+function posOpenShiftForTillS(tillId){ for (var i = 0; i < posShiftsS.length; i++) if (Number(posShiftsS[i].till_id) === Number(tillId) && !posShiftsS[i].closed_at) return posShiftsS[i]; return null; }
+function posShiftByIdS(id){ for (var i = 0; i < posShiftsS.length; i++) if (Number(posShiftsS[i].id) === Number(id)) return posShiftsS[i]; return null; }
+function posPartyByIdS(id){ for (var i = 0; i < posPartiesS.length; i++) if (Number(posPartiesS[i].id) === Number(id)) return posPartiesS[i]; return null; }
+function posPayLabelS(m){ return { cash: "💵 كاش", card: "💳 فيزا", transfer: "📲 انستاباي/تحويل", credit: "🧾 آجل" }[m] || m; }
+function posDocMethodS(d){ return d.pay_method || (d.payment_type === "credit" ? "credit" : (d.payment_type || "cash")); }
+function posSupervisorsS(){ return S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).some(function(r){ return ["manager", "accountant", "cfo", "chairman", "finance_sector_manager", "division_manager"].indexOf(r) >= 0; }); }); }
+async function loadPosDataS(){
+  if (posLoadingS || !S || !modulePosOnS()) return;
+  posLoadingS = true;
+  var cid = S.company.id, gen = cacheGenS;
+  try {
+    var tills = await sbSelect("pos_tills", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    var shifts = await sbSelectAll("pos_shifts", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var settingsRows = await sbSelect("pos_settings", { select: "*", company_id: "eq." + cid });
+    var holds = await sbSelect("pos_holds", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    var docs = await sbSelect("shop_documents", { select: "*", company_id: "eq." + cid, till_id: "not.is.null", order: "id.desc", limit: "300" });
+    var lines = [];
+    if (docs.length){
+      var ids = docs.map(function(d){ return d.id; });
+      lines = await sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, document_id: "in.(" + ids.join(",") + ")", order: "id.asc" });
+    }
+    var priceLog = await sbSelect("pos_price_log", { select: "*", company_id: "eq." + cid, order: "id.desc", limit: "100" });
+    var moves = await sbSelect("pos_cash_moves", { select: "*", company_id: "eq." + cid, order: "id.desc", limit: "300" });
+    var parties = await sbSelect("shop_parties", { select: "*", company_id: "eq." + cid, kind: "eq.customer", order: "name.asc" });
+    if (gen !== cacheGenS) return;
+    posTillsS = tills; posShiftsS = shifts; posSettingsS = settingsRows.length ? settingsRows[0] : null;
+    posHoldsS = holds; posDocsS = docs; posLinesS = lines; posPriceLogS = priceLog; posMovesS = moves; posPartiesS = parties;
+    /* أول تفعيل: «درج 1» + إعدادات افتراضية بيتنشئوا تلقائيًا أول مرة حد بحق
+       الإنشاء يفتح شاشة الكاشير (إنشاءهم من لوحة المالك نفسها مش ممكن لأن
+       سياسات الجداول مربوطة بكود الشركة في الجلسة) */
+    if (!posSettingsS && posCanScreenS("pos_settings")){
+      try { await sbInsert("pos_settings", { company_id: cid }); var sr = await sbSelect("pos_settings", { select: "*", company_id: "eq." + cid }); posSettingsS = sr.length ? sr[0] : null; } catch(e){}
+    }
+    if (!posTillsS.length && posCanScreenS("pos_shift") && S.warehouses.length){
+      try { await sbInsert("pos_tills", { company_id: cid, name: "درج 1", device_label: "", warehouse_id: S.warehouses[0].id, active: 1 }); posTillsS = await sbSelect("pos_tills", { select: "*", company_id: "eq." + cid, order: "id.asc" }); } catch(e){}
+    }
+    if (!posTillIdS || !posTillByIdS(posTillIdS)) { var act = posTillsS.filter(function(t){ return Number(t.active) !== 0; }); posTillIdS = act.length ? act[0].id : 0; }
+    posLoadedS = true; posForCompanyS = cid; posLoadErrS = "";
+  } catch(e) {
+    if (gen !== cacheGenS) return;
+    posLoadErrS = "تعذّر تحميل بيانات الكاشير — غالبًا ترحيل الكاشير لسه متشغّلش: شغّل ملف supabase-migration-pos.sql مرة واحدة في SQL Editor في Supabase وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
+  }
+  posLoadingS = false;
+  if (tab === "pos") render();
+}
+function posReloadS(){ posLoadedS = false; return loadPosDataS(); }
+/* أرقام الوردية الحيّة: نفس معادلات pos_close_shift على السيرفر بالظبط */
+function posShiftLiveS(shift){
+  var docs = posDocsS.filter(function(d){ return Number(d.pos_shift_id) === Number(shift.id) && !d.voided_at && d.status !== "voided"; });
+  var sales = docs.filter(function(d){ return d.kind === "sale"; });
+  var by = { cash: 0, card: 0, transfer: 0, credit: 0 };
+  var tax = 0, disc = 0;
+  sales.forEach(function(d){ var m = posDocMethodS(d); by[m] = (by[m] || 0) + Number(d.total || 0); tax += Number(d.tax_total || 0); disc += Number(d.discount_total || 0); });
+  var returnsCash = docs.filter(function(d){ return d.kind === "return" && posDocMethodS(d) === "cash"; }).reduce(function(s, d){ return s + Number(d.total || 0); }, 0);
+  var mv = posMovesS.filter(function(m){ return Number(m.shift_id) === Number(shift.id); });
+  var mvSum = function(k){ return mv.filter(function(m){ return m.kind === k; }).reduce(function(s, m){ return s + Number(m.amount || 0); }, 0); };
+  var exp = mvSum("expense"), dep = mvSum("deposit"), wd = mvSum("withdraw");
+  var expected = Number(shift.opening_cash || 0) + by.cash - returnsCash - exp + dep - wd;
+  return { cash: posR2S(by.cash), card: posR2S(by.card), transfer: posR2S(by.transfer), credit: posR2S(by.credit),
+    returnsCash: posR2S(returnsCash), tax: posR2S(tax), discount: posR2S(disc), expenses: posR2S(exp), deposits: posR2S(dep), withdrawals: posR2S(wd),
+    expected: posR2S(expected), invoices: sales.length };
+}
+function posTotalsS(){
+  var gross = 0, lineDisc = 0;
+  posCartS.forEach(function(l){ gross += (Number(l.qty) || 0) * (Number(l.price) || 0); lineDisc += Number(l.discount) || 0; });
+  var invDisc = Number(posInvDiscS) || 0;
+  var disc = lineDisc + invDisc;
+  var net = gross - disc;
+  var tax = net * (posSettingsS ? Number(posSettingsS.tax_rate) || 0 : 0) / 100;
+  return { gross: posR2S(gross), lineDisc: posR2S(lineDisc), invDisc: posR2S(invDisc), disc: posR2S(disc), net: posR2S(net), tax: posR2S(tax), total: posR2S(net + tax), discPct: gross > 0 ? disc / gross * 100 : 0 };
+}
+function posMyDiscLimitS(){
+  var st = posSettingsS || {};
+  var r = myRoles();
+  return (r.indexOf("manager") >= 0 || r.indexOf("accountant") >= 0 || r.indexOf("cfo") >= 0) ? (Number(st.supervisor_discount_max) || 20) : (Number(st.cashier_discount_max) || 5);
+}
+/* سبب احتياج موافقة المشرف في الفاتورة الحالية ("" = مش محتاجة) */
+function posNeedsSupS(){
+  if (!posCartS.length) return "";
+  if (!hasPerm("pos_cost") && posCartS.some(function(l){ return Number(l.price) !== Number(l.origPrice); })) return "تعديل سعر صنف";
+  var t = posTotalsS();
+  if (t.disc > 0 && !hasPerm("pos_discount")) return "خصم";
+  if (t.discPct > posMyDiscLimitS() + 0.0005) return "خصم فوق الحد المسموح لدورك (" + posMyDiscLimitS() + "٪)";
+  return "";
+}
+function posSupBlockHtmlS(reason){
+  var sups = posSupervisorsS();
+  return '<div class="card" style="border:2px solid var(--warn);margin-top:10px"><b>🔐 العملية دي محتاجة موافقة مشرف: ' + esc(reason) + '</b>' +
+    '<div class="rowflex" style="margin-top:8px;flex-wrap:wrap;gap:8px"><label>المشرف <select id="pos-sup" onchange="posSupIdS=Number(this.value)">' +
+    '<option value="0">— اختار المشرف —</option>' + sups.map(function(m){ return '<option value="' + m.id + '"' + (Number(posSupIdS) === Number(m.id) ? " selected" : "") + '>' + esc(m.name) + '</option>'; }).join("") + '</select></label>' +
+    '<label>الرقم السري للمشرف <input id="pos-sup-pin" type="password" inputmode="numeric" autocomplete="off" style="width:130px" oninput="posSupPinS=this.value" value="' + esc(posSupPinS) + '" /></label></div>' +
+    '<p class="small mut" style="margin:6px 0 0">الموافقة بتتسجل باسم المشرف ووقتها في السجل — مفيش تجاوز من غير رقم سري.</p></div>';
+}
+function posSetViewS(v){ posViewS = v; render(); if (v === "sell") posFocusScanS(); }
+function posFocusScanS(){ setTimeout(function(){ var el = $("pos-scan"); if (el) el.focus(); }, 40); }
+function posHtml(){
+  if (!modulePosOnS()) return '<div class="card"><h2 style="margin-top:0">🛒 الكاشير</h2><p class="mut">موديول الكاشير مش مفعّل لشركتك — التفعيل بيتم من لوحة صاحب التطبيق بس، ولو شركتك دهب فالموديول مقفول لها في الشريحة دي لأن مسار الدهب له حساباته بالجرام.</p></div>';
+  if (posForCompanyS !== S.company.id && posLoadedS){ posLoadedS = false; posCartS = []; posReceiptS = null; posTillIdS = 0; }
+  if (!posLoadedS && !posLoadingS) loadPosDataS();
+  if (!posLoadedS) return '<div class="card"><h2 style="margin-top:0">🛒 الكاشير</h2>' + (posLoadErrS ? '<p class="err">' + esc(posLoadErrS) + '</p><div class="rowflex"><button type="button" class="btn" onclick="posReloadS()">🔄 إعادة المحاولة</button></div>' : '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل بيانات الكاشير…</p>') + '</div>';
+  var views = [["sell", "🧾 البيع", "pos_sell"], ["shift", "🗄️ الوردية والأدراج", "pos_shift"], ["invoices", "📑 الفواتير", "pos_reports"], ["reports", "📊 التقارير", "pos_reports"], ["settings", "⚙️ إعدادات الكاشير", "pos_settings"]];
+  var visViews = views.filter(function(v){ return posCanScreenS(v[2]); });
+  if (!visViews.length) return '<div class="card"><h2 style="margin-top:0">🛒 الكاشير</h2><p class="mut">شاشات الكاشير مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس.</p></div>';
+  if (!visViews.some(function(v){ return v[0] === posViewS; })) posViewS = visViews[0][0];
+  var h = "";
+  if (!onlineNow) h += '<div class="err" style="margin-bottom:10px">🔴 مفيش اتصال بالإنترنت — البيع متوقف لحد ما النت يرجع (مفيش بيع أوفلاين)، والفاتورة الحالية هتفضل قدامك زي ما هي.</div>';
+  h += '<div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">' + visViews.map(function(v){ return '<button type="button" class="' + (posViewS === v[0] ? "btn" : "ghost") + '" style="min-height:44px" onclick="posSetViewS(\'' + v[0] + '\')">' + v[1] + '</button>'; }).join("") + '</div>';
+  if (posViewS === "sell") h += posSellHtmlS();
+  else if (posViewS === "shift") h += posShiftHtmlS();
+  else if (posViewS === "invoices") h += posInvoicesHtmlS();
+  else if (posViewS === "reports") h += posReportsHtmlS();
+  else h += posSettingsHtmlS();
+  return h;
+}
+
+/* ---------------- شاشة البيع ---------------- */
+function posSellHtmlS(){
+  var till = posTillByIdS(posTillIdS);
+  var shift = till ? posOpenShiftForTillS(till.id) : null;
+  var h = '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:10px">' +
+    '<label><b>الدرج</b> <select id="pos-till" onchange="posTillChangeS(this.value)">' +
+    (posTillsS.filter(function(t){ return Number(t.active) !== 0; }).map(function(t){ return '<option value="' + t.id + '"' + (Number(posTillIdS) === Number(t.id) ? " selected" : "") + '>' + esc(t.name) + (t.device_label ? " · " + esc(t.device_label) : "") + '</option>'; }).join("") || '<option value="0">— مفيش أدراج ظاهرة لحسابك —</option>') + '</select></label>' +
+    (shift ? '<span class="chip ok">🟢 وردية مفتوحة من ' + esc(fmtDT(new Date(shift.opened_at).getTime())) + ' · فتحها ' + esc(shift.opened_by || "") + ' · كاش بداية ' + money(shift.opening_cash) + '</span>'
+           : '<span class="chip warn">🔴 مفيش وردية مفتوحة على الدرج ده</span> <button type="button" class="btn" style="min-height:44px" onclick="posSetViewS(\'shift\')">فتح وردية</button>') +
+    '</div>';
+  if (!posTillsS.length) h += '<p class="mut" style="margin:10px 0 0">مفيش أدراج مقروءة لحسابك — الأدراج بتتقرا بصلاحية شاشة الوردية (pos_shift). فعّل الدرج من تبويب «الوردية والأدراج» أو راجع شاشاتك من صاحب التطبيق.</p>';
+  /* شريط المعلّقات */
+  if (posHoldsS.length){
+    var holdsTotal = posHoldsS.reduce(function(s, x){ return s + Number(x.total || 0); }, 0);
+    h += '<div style="margin-top:10px"><b>⏸️ فواتير معلّقة: ' + num(posHoldsS.length) + ' · إجماليها ' + money(holdsTotal) + '</b><div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-top:6px">' +
+      posHoldsS.map(function(x){ return '<button type="button" class="ghost" style="min-height:44px" onclick="posResumeHoldS(' + x.id + ')">▶️ ' + esc(x.by_name || "فاتورة") + ' · ' + money(x.total) + ' · ' + esc(fmtDT(new Date(x.created_at).getTime())) + '</button>'; }).join("") + '</div></div>';
+  }
+  /* خانة المسح */
+  h += '<div class="rowflex" style="margin-top:12px;gap:8px"><input id="pos-scan" type="text" placeholder="📷 امسح الباركود أو اكتب الكود ودوس Enter" autocomplete="off" style="flex:1;min-height:48px;font-size:17px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();posScanAddS();}" ' + (shift ? "" : "disabled") + ' />' +
+    '<button type="button" class="btn" style="min-height:48px" onclick="posScanAddS()" ' + (shift ? "" : "disabled") + '>➕ إضافة</button></div>';
+  if (posScanUnknownS){
+    h += '<div class="warnmsg" style="margin-top:10px">⚠️ الباركود ده مش مسجل: <b dir="ltr">' + esc(posScanUnknownS) + '</b><div class="rowflex" style="margin-top:8px;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="btn" style="min-height:44px" onclick="posQuickModeS=\'full\';render()">➕ أضف صنف</button>' +
+      '<button type="button" class="ghost" style="min-height:44px" onclick="posQuickModeS=\'quick\';render()">⚡ إضافة سريعة</button>' +
+      '<button type="button" class="ghost" style="min-height:44px" onclick="posScanUnknownS=\'\';posQuickModeS=\'\';render()">✖️ إغلاق</button></div>' +
+      (posQuickModeS ? '<div class="rowflex" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:end">' +
+        '<label>اسم الصنف <input id="pos-qa-name" type="text" style="min-width:170px" /></label>' +
+        '<label>سعر البيع <input id="pos-qa-price" type="number" min="0" step="0.01" style="width:110px" /></label>' +
+        (posQuickModeS === "full" ? '<label>سعر الشراء <input id="pos-qa-cost" type="number" min="0" step="0.01" style="width:110px" /></label><label>الفئة <input id="pos-qa-cat" type="text" style="width:120px" /></label>' : '') +
+        '<button type="button" class="btn" style="min-height:44px" onclick="posQuickAddSubmitS()">' + (posQuickModeS === "full" ? "حفظ الصنف وإضافته للفاتورة" : "إضافة سريعة وإضافتها للفاتورة") + '</button></div>' +
+        (posQuickModeS === "quick" ? '<p class="small mut" style="margin:6px 0 0">الإضافة السريعة بتسجل الصنف برصيد صفر وحالة «محتاج ضبط» وبيظهر في تقرير الأصناف المحتاجة ضبط.</p>' : '') : '') +
+      '</div>';
+  }
+  if (!shift){ h += '<p class="mut" style="margin:10px 0 0">البيع بيشتغل على وردية مفتوحة للدرج المختار بس — افتح الوردية الأول.</p></div>'; return h; }
+  /* الفاتورة والإجمالي: عمودين على الشاشات الواسعة وبيتكوموا على الموبايل */
+  var t = posTotalsS();
+  var lines = posCartS.map(function(l, idx){
+    var lineTotal = posR2S((Number(l.qty) || 0) * (Number(l.price) || 0) - (Number(l.discount) || 0));
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:130px"><b>' + esc(l.name) + '</b>' + (l.weighed ? ' <span class="chip">⚖️ بالوزن</span>' : '') + '<div class="small mut">الرصيد الدفتري: ' + num(l.bookQty) + (Number(l.bookQty) <= 0 ? ' · <span style="color:var(--danger)">هيتباع من غير رصيد</span>' : '') + '</div></div>' +
+      '<label>الكمية <input type="number" min="0" step="' + (l.weighed ? "0.001" : "1") + '" value="' + l.qty + '" style="width:90px;min-height:44px" onchange="posSetLineQtyS(' + idx + ',this.value)" /></label>' +
+      '<label>السعر <input type="number" min="0" step="0.01" value="' + l.price + '" style="width:100px;min-height:44px" onchange="posSetLinePriceS(' + idx + ',this.value)" ' + (hasPerm("pos_cost") ? "" : 'title="تعديل السعر بيحتاج موافقة مشرف"') + ' /></label>' +
+      '<label>خصم <input type="number" min="0" step="0.01" value="' + (l.discount || 0) + '" style="width:90px;min-height:44px" onchange="posSetLineDiscS(' + idx + ',this.value)" ' + (hasPerm("pos_discount") ? "" : "disabled") + ' /></label>' +
+      '<b style="min-width:80px;text-align:end">' + money(lineTotal) + '</b>' +
+      '<button type="button" class="ghost" style="min-height:44px" onclick="posRemoveLineS(' + idx + ')" aria-label="حذف السطر">🗑️</button></div>';
+  }).join("");
+  h += '<div style="display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px" class="pos-cols"><div class="card" style="margin:0"><h3 style="margin-top:0">🧾 الفاتورة</h3>' + (lines || '<p class="mut">الفاتورة فاضية — امسح باركود أو اكتب كود صنف في مخزن الدرج.</p>') + '</div>' +
+    '<div class="card" style="margin:0"><h3 style="margin-top:0">💰 الإجمالي والدفع</h3>' +
+    '<div class="rowflex" style="justify-content:space-between"><span>الإجمالي قبل الخصم</span><b>' + money(t.gross) + '</b></div>' +
+    '<div class="rowflex" style="justify-content:space-between;align-items:center"><span>خصم الفاتورة</span><input type="number" min="0" step="0.01" value="' + esc(posInvDiscS) + '" style="width:110px;min-height:44px" onchange="posInvDiscS=this.value;render()" ' + (hasPerm("pos_discount") ? "" : "disabled") + ' /></div>' +
+    (t.disc ? '<div class="rowflex" style="justify-content:space-between"><span>إجمالي الخصم</span><b>− ' + money(t.disc) + '</b></div>' : '') +
+    (t.tax ? '<div class="rowflex" style="justify-content:space-between"><span>الضريبة (' + num(posSettingsS ? posSettingsS.tax_rate : 0) + '٪)</span><b>' + money(t.tax) + '</b></div>' : '') +
+    '<div class="rowflex" style="justify-content:space-between;font-size:20px;border-top:2px solid var(--border);padding-top:8px;margin-top:6px"><span><b>الصافي المستحق</b></span><b>' + money(t.total) + '</b></div>' +
+    '<div class="rowflex" style="margin-top:10px;gap:8px;flex-wrap:wrap">' + ["cash", "card", "transfer", "credit"].map(function(m){ return '<button type="button" class="' + (posPayMethodS === m ? "btn" : "ghost") + '" style="min-height:48px;flex:1" onclick="posPayMethodS=\'' + m + '\';render()">' + posPayLabelS(m) + '</button>'; }).join("") + '</div>' +
+    (posPayMethodS === "cash" ? '<label style="display:block;margin-top:10px">المدفوع <input id="pos-paid" type="number" min="0" step="0.01" value="' + esc(posPaidS) + '" style="width:150px;min-height:48px;font-size:17px" oninput="posPaidS=this.value;posChangeSyncS()" /></label>' +
+      '<div id="pos-change" style="font-size:22px;margin-top:6px">' + posChangeHtmlS(t) + '</div>' : '') +
+    (posPayMethodS === "credit" ? posCreditHtmlS() : '') +
+    '<div class="rowflex" style="margin-top:12px;gap:8px;flex-wrap:wrap">' +
+    '<button type="button" class="btn" style="min-height:52px;flex:2;font-size:17px" onclick="posPayS()" ' + (!posCartS.length || !onlineNow ? "disabled" : "") + '>💰 دفع وطباعة الإيصال (F4)</button>' +
+    '<button type="button" class="ghost" style="min-height:52px;flex:1" onclick="posHoldS()" ' + (!posCartS.length || !onlineNow ? "disabled" : "") + '>⏸️ تعليق (F2)</button>' +
+    (posCartS.length ? '<button type="button" class="ghost" style="min-height:52px" onclick="posClearCartS()">🧹 تفريغ</button>' : '') + '</div>' +
+    '<p class="small mut" style="margin:8px 0 0">اختصارات: F2 تعليق · F3 استكمال أول معلّقة · F4 دفع كاش · F8 طباعة آخر إيصال · Esc تفريغ خانة المسح. بعد الدفع الفاتورة بتتحفظ ورقمها بييجي من السيرفر والرصيد بيتخصم فورًا — مفيش زرار حفظ.</p>' +
+    '</div></div></div>';
+  var needSup = posNeedsSupS();
+  if (needSup) h += posSupBlockHtmlS(needSup);
+  if (posReceiptS) h += posReceiptCardHtmlS(posReceiptS);
+  return h;
+}
+function posChangeHtmlS(t){
+  var paid = Number(posPaidS) || 0;
+  if (!paid) return '<span class="mut">الباقي للعميل هيظهر هنا</span>';
+  var ch = posR2S(paid - t.total);
+  return ch >= 0 ? 'الباقي للعميل: <b>' + money(ch) + '</b>' : '<span style="color:var(--danger)">المدفوع أقل من المستحق بـ ' + money(-ch) + '</span>';
+}
+function posChangeSyncS(){ var el = $("pos-change"); if (el) el.innerHTML = posChangeHtmlS(posTotalsS()); }
+function posCreditHtmlS(){
+  var h = '<div style="margin-top:10px"><label><b>العميل الآجل</b> <select id="pos-party" onchange="posPartyIdS=Number(this.value);render()"><option value="0">— اختار العميل —</option>' +
+    posPartiesS.map(function(p){ return '<option value="' + p.id + '"' + (Number(posPartyIdS) === Number(p.id) ? " selected" : "") + '>' + esc(p.name) + (p.phone ? " · " + esc(p.phone) : "") + '</option>'; }).join("") + '</select></label> ';
+  var party = posPartyByIdS(posPartyIdS);
+  if (party){
+    if (hasPerm("viewMoney")){
+      var bal = posPartyBalanceS(party);
+      h += '<div class="small" style="margin-top:6px">رصيد العميل الحالي: <b>' + money(bal) + '</b>' + (Number(party.credit_limit) > 0 ? ' · حد الائتمان: <b>' + money(party.credit_limit) + '</b>' : ' · مفيش حد ائتمان مسجل') + (shopLoadedS ? '' : ' <span class="mut">(من فواتير الكاشير والرصيد الافتتاحي — حد الائتمان بيتحقق منه السيرفر وقت البيع)</span>') + '</div>';
+    } else h += '<div class="small" style="margin-top:6px">' + (partyBalanceKnownS(party) ? 'العميل ده عليه رصيد سابق.' : 'العميل ده معليهوش رصيد ظاهر.') + ' (الأرقام المالية مش ظاهرة لدورك)</div>';
+  }
+  h += '<button type="button" class="ghost" style="min-height:44px;margin-top:8px" onclick="posNewCustS=!posNewCustS;render()">➕ عميل جديد</button>';
+  if (posNewCustS) h += '<div class="rowflex" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:end"><label>الاسم <input id="pos-nc-name" type="text" /></label><label>الموبايل <input id="pos-nc-phone" type="tel" /></label><button type="button" class="btn" style="min-height:44px" onclick="posAddCustomerS()">حفظ العميل واختياره</button></div>';
+  return h + '</div>';
+}
+/* رصيد عميل الآجل: من بيانات المحل لو محمّلة، وإلا من فواتير الكاشير نفسها */
+function posPartyBalanceS(p){
+  if (shopLoadedS && typeof shopBalanceS === "function") return shopBalanceS(p);
+  var bal = Number(p.opening_balance) || 0;
+  posDocsS.forEach(function(d){
+    if (Number(d.party_id) !== Number(p.id) || d.voided_at || d.status === "voided") return;
+    if (d.kind === "sale" && posDocMethodS(d) === "credit") bal += Number(d.total) || 0;
+    else if (d.kind === "return") bal -= Number(d.total) || 0;
+  });
+  return posR2S(bal);
+}
+/* هل للعميل رصيد قائم من غير ما نكشف الرقم (للي مالوش viewMoney) */
+function partyBalanceKnownS(p){
+  var docs = posDocsS.filter(function(d){ return Number(d.party_id) === Number(p.id); });
+  return docs.length > 0 || Number(p.opening_balance) > 0;
+}
+function posTillChangeS(v){ posTillIdS = Number(v) || 0; posCartS = []; posScanUnknownS = ""; render(); posFocusScanS(); }
+function posAddLineS(item, qty, priceOverride){
+  qty = Number(qty) || 1;
+  for (var i = 0; i < posCartS.length; i++) if (Number(posCartS[i].itemId) === Number(item.id) && priceOverride == null){ posCartS[i].qty = posR2S((Number(posCartS[i].qty) || 0) + qty); return; }
+  posCartS.push({ itemId: item.id, name: item.name, sku: item.sku || "", qty: qty, price: priceOverride != null ? priceOverride : Number(item.price) || 0, origPrice: Number(item.price) || 0, discount: 0, weighed: Number(item.is_weighed) === 1, scaleCode: item.scale_code || "", bookQty: Number(item.book_qty) || 0 });
+}
+function posDecodeScaleS(code){
+  if (!/^2\d{12}$/.test(code)) return null;
+  var plu = code.slice(2, 7), val = Number(code.slice(7, 12));
+  var item = null;
+  for (var i = 0; i < S.items.length; i++) if (String(S.items[i].scale_code || "") === plu){ item = S.items[i]; break; }
+  if (!item) return null;
+  if (Number(item.is_weighed) === 1) return { item: item, qty: val / 1000 };
+  return { item: item, priceOverride: val / 100 };
+}
+function posScanAddS(){
+  var inp = $("pos-scan"); var code = inp ? inp.value.trim() : "";
+  if (!code) return;
+  var till = posTillByIdS(posTillIdS);
+  if (!till){ setMsg(errMsg(new Error("اختار الدرج الأول"))); return; }
+  var dec = posDecodeScaleS(code);
+  if (dec && Number(dec.item.warehouse_id) === Number(till.warehouse_id)){ posAddLineS(dec.item, dec.qty || 1, dec.priceOverride); posScanUnknownS = ""; render(); posFocusScanS(); return; }
+  var item = null;
+  for (var i = 0; i < S.items.length; i++){ var it = S.items[i]; if (Number(it.warehouse_id) === Number(till.warehouse_id) && (String(it.barcode || "") === code || String(it.sku || "") === code)){ item = it; break; } }
+  if (!item){ posScanUnknownS = code; posQuickModeS = ""; render(); return; }
+  posAddLineS(item, 1);
+  posScanUnknownS = ""; render(); posFocusScanS();
+}
+function posSetLineQtyS(idx, v){ var l = posCartS[idx]; if (!l) return; var q = Number(v); if (!(q > 0)){ setMsg(errMsg(new Error("الكمية لازم تكون أكبر من صفر — لحذف السطر دوس 🗑️"))); render(); return; } l.qty = l.weighed ? Math.round(q * 1000) / 1000 : q; render(); }
+function posSetLinePriceS(idx, v){ var l = posCartS[idx]; if (!l) return; l.price = Math.max(0, Number(v) || 0); render(); }
+function posSetLineDiscS(idx, v){ var l = posCartS[idx]; if (!l) return; l.discount = Math.max(0, Number(v) || 0); render(); }
+function posRemoveLineS(idx){ posCartS.splice(idx, 1); render(); posFocusScanS(); }
+function posClearCartS(){ posCartS = []; posPaidS = ""; posInvDiscS = ""; posSupPinS = ""; posReceiptS = null; render(); posFocusScanS(); }
+async function posQuickAddSubmitS(){
+  var name = ($("pos-qa-name") || {}).value || ""; name = name.trim();
+  var price = Number(($("pos-qa-price") || {}).value) || 0;
+  if (!name){ setMsg(errMsg(new Error("اكتب اسم الصنف"))); return; }
+  if (!(price > 0)){ setMsg(errMsg(new Error("اكتب سعر بيع صحيح"))); return; }
+  var till = posTillByIdS(posTillIdS); if (!till) return;
+  try {
+    var item;
+    if (posQuickModeS === "full"){
+      var cost = Number(($("pos-qa-cost") || {}).value) || 0;
+      var cat = (($("pos-qa-cat") || {}).value || "").trim();
+      var rows = await sbInsert("items", { company_id: S.company.id, warehouse_id: till.warehouse_id, name: name, sku: posScanUnknownS, barcode: posScanUnknownS, price: price, cost_price: cost, category: cat, book_qty: 0, created_at: Date.now(), origin: "pos" });
+      item = rows && rows.length ? rows[0] : { id: 0, name: name, sku: posScanUnknownS, barcode: posScanUnknownS, price: price, cost_price: cost, category: cat, book_qty: 0, warehouse_id: till.warehouse_id };
+      if (item.id) S.items.push(item);
+    } else {
+      var res = await sbRpc("pos_quick_add_item", { p_till_id: till.id, p_name: name, p_price: price, p_barcode: posScanUnknownS });
+      item = { id: res.id, name: res.name, sku: res.sku || posScanUnknownS, barcode: posScanUnknownS, price: Number(res.price) || price, book_qty: 0, warehouse_id: till.warehouse_id, cost_price: 0 };
+      S.items.push(item);
+    }
+    if (item.id) posAddLineS(item, 1);
+    posScanUnknownS = ""; posQuickModeS = "";
+    setMsg(okMsg("✅ اتضاف الصنف «" + name + "» واتحط في الفاتورة"));
+    posLoadedS = false; await loadPosDataS(); render(); posFocusScanS();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posAddCustomerS(){
+  var name = (($("pos-nc-name") || {}).value || "").trim();
+  var phone = (($("pos-nc-phone") || {}).value || "").trim();
+  if (!name){ setMsg(errMsg(new Error("اكتب اسم العميل"))); return; }
+  try {
+    var rows = await sbInsert("shop_parties", { company_id: S.company.id, kind: "customer", name: name, phone: phone, created_at: Date.now() });
+    var p = rows && rows.length ? rows[0] : null;
+    if (p){ posPartiesS.push(p); posPartyIdS = p.id; }
+    posNewCustS = false;
+    setMsg(okMsg("✅ اتضاف العميل «" + name + "»"));
+    render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posHoldS(){
+  if (!posCartS.length) return;
+  if (!onlineNow){ setMsg(errMsg(new Error("مفيش اتصال — التعليق بيتحفظ على السيرفر، استنى النت يرجع"))); return; }
+  var till = posTillByIdS(posTillIdS); if (!till) return;
+  try {
+    var t = posTotalsS();
+    await sbInsert("pos_holds", { company_id: S.company.id, till_id: till.id, cart_json: JSON.stringify({ lines: posCartS, partyId: posPartyIdS, invDisc: posInvDiscS, payMethod: posPayMethodS }), note: "", party_id: Number(posPartyIdS) || null, total: t.total, by_name: me ? me.name : "" });
+    posCartS = []; posPaidS = ""; posInvDiscS = ""; posSupPinS = "";
+    setMsg(okMsg("⏸️ اتعلّقت الفاتورة على السيرفر — تقدر ترجع لها من شريط المعلّقات في أي وقت"));
+    posLoadedS = false; await loadPosDataS(); render(); posFocusScanS();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posResumeHoldS(id){
+  var hold = null;
+  for (var i = 0; i < posHoldsS.length; i++) if (Number(posHoldsS[i].id) === Number(id)) hold = posHoldsS[i];
+  if (!hold) return;
+  if (posCartS.length){ setMsg(errMsg(new Error("فيه فاتورة مفتوحة دلوقتي — علّقها أو فرّغها الأول قبل استكمال معلّقة"))); return; }
+  try {
+    var data = JSON.parse(hold.cart_json || "{}");
+    posCartS = Array.isArray(data.lines) ? data.lines : [];
+    posPartyIdS = Number(data.partyId) || 0; posInvDiscS = data.invDisc || ""; posPayMethodS = data.payMethod || "cash";
+    posTillIdS = Number(hold.till_id) || posTillIdS;
+    await sbDelete("pos_holds", { id: "eq." + id });
+    posLoadedS = false; await loadPosDataS(); render(); posFocusScanS();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posPayS(){
+  if (!onlineNow){ setMsg(errMsg(new Error("مفيش اتصال — البيع متوقف لحد ما النت يرجع"))); return; }
+  var till = posTillByIdS(posTillIdS);
+  var shift = till ? posOpenShiftForTillS(till.id) : null;
+  if (!till || !shift){ setMsg(errMsg(new Error("مفيش وردية مفتوحة على الدرج ده — افتح الوردية الأول"))); return; }
+  if (!posCartS.length) return;
+  if (posPayMethodS === "credit" && !Number(posPartyIdS)){ setMsg(errMsg(new Error("البيع الآجل محتاج اختيار عميل"))); return; }
+  var t = posTotalsS();
+  if (posPayMethodS === "cash" && Number(posPaidS) > 0 && Number(posPaidS) < t.total){ setMsg(errMsg(new Error("المدفوع أقل من المستحق"))); return; }
+  var supId = Number(posSupIdS) || null;
+  var snapshot = posCartS.map(function(l){ return { name: l.name, qty: l.qty, price: l.price, discount: Number(l.discount) || 0 }; });
+  try {
+    var res = await sbRpc("pos_sale", {
+      p_till_id: till.id,
+      p_lines: posCartS.map(function(l){ return { item_id: l.itemId, qty: Number(l.qty) || 0, price: Number(l.price) || 0, line_discount: Number(l.discount) || 0 }; }),
+      p_pay_method: posPayMethodS,
+      p_paid: posPayMethodS === "cash" ? (Number(posPaidS) || t.total) : t.total,
+      p_party_id: posPayMethodS === "credit" ? Number(posPartyIdS) : null,
+      p_invoice_discount: t.invDisc,
+      p_supervisor_id: supId,
+      p_supervisor_pin: supId ? posSupPinS : null
+    });
+    var paidAmt = posPayMethodS === "cash" ? (Number(posPaidS) || Number(res.total)) : Number(res.total);
+    posReceiptS = { seq: res.invoice_seq, number: res.number, at: Date.now(), tillName: till.name, cashier: me ? me.name : "",
+      lines: snapshot, gross: t.gross, disc: Number(res.discount_total) || 0, tax: Number(res.tax_total) || 0, total: Number(res.total) || 0,
+      payMethod: posPayMethodS, paid: paidAmt, change: posPayMethodS === "cash" ? posR2S(paidAmt - Number(res.total)) : 0,
+      soldOut: res.sold_out_of_stock || [], qr: "" };
+    posCartS = []; posPaidS = ""; posInvDiscS = ""; posSupPinS = ""; posPartyIdS = 0;
+    setMsg(okMsg("✅ اتحفظت الفاتورة رقم " + res.invoice_seq + " واتخصم رصيدها من المخزن" + (posReceiptS.soldOut.length ? " — ⚠️ اتباع من غير رصيد: " + posReceiptS.soldOut.join("، ") : "")));
+    if (window.QRCodeGen && QRCodeGen.toDataURL){
+      var qrText = "فاتورة " + posReceiptS.seq + " | " + new Date(posReceiptS.at).toISOString() + " | الإجمالي " + posReceiptS.total + " ج";
+      try { posReceiptS.qr = await QRCodeGen.toDataURL(qrText, { width: 220, margin: 2, errorCorrectionLevel: "M" }); } catch(e){}
+    }
+    posLoadedS = false; await loadPosDataS(); render();
+    posPrintReceiptS();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+
+/* ---------------- الإيصال ---------------- */
+function posReceiptInnerS(r, size){
+  var st = posSettingsS || {};
+  var w = size === "A5" ? "max-width:520px" : "width:302px";
+  var h = '<div dir="rtl" style="' + w + ';margin:0 auto;background:#fff;color:#000;font-family:Tahoma,Arial,sans-serif;padding:10px;font-size:' + (size === "A5" ? "14px" : "12.5px") + '">' +
+    (st.receipt_header ? '<div style="text-align:center;font-weight:bold;font-size:15px;white-space:pre-line">' + esc(st.receipt_header) + '</div>' : '<div style="text-align:center;font-weight:bold;font-size:16px">' + esc(S.company.name) + '</div>') +
+    (st.tax_number ? '<div style="text-align:center">الرقم الضريبي: ' + esc(st.tax_number) + '</div>' : '') +
+    '<div style="text-align:center;border-bottom:1px dashed #000;padding:4px 0">فاتورة رقم <b>' + esc(r.seq) + '</b> · ' + esc(fmtDT(r.at)) + '<br/>الكاشير: ' + esc(r.cashier) + ' · الدرج: ' + esc(r.tillName) + '</div>' +
+    '<table style="width:100%;border-collapse:collapse;margin-top:4px"><thead><tr><th style="text-align:right;border-bottom:1px solid #000">الصنف</th><th style="border-bottom:1px solid #000">كمية</th><th style="border-bottom:1px solid #000">سعر</th><th style="border-bottom:1px solid #000">إجمالي</th></tr></thead><tbody>' +
+    r.lines.map(function(l){ return '<tr><td style="padding:2px 0">' + esc(l.name) + (Number(l.discount) > 0 ? '<br/><span>خصم: ' + money(l.discount) + '</span>' : '') + '</td><td style="text-align:center">' + num(l.qty) + '</td><td style="text-align:center">' + money(l.price) + '</td><td style="text-align:center">' + money(posR2S(l.qty * l.price - (Number(l.discount) || 0))) + '</td></tr>'; }).join("") +
+    '</tbody></table>' +
+    '<div style="border-top:1px dashed #000;margin-top:4px;padding-top:4px">' +
+    '<div>الإجمالي: <b>' + money(r.gross) + '</b></div>' +
+    (r.disc ? '<div>الخصم: − ' + money(r.disc) + '</div>' : '') +
+    (r.tax ? '<div>الضريبة: ' + money(r.tax) + '</div>' : '') +
+    '<div style="font-size:15px">الصافي: <b>' + money(r.total) + '</b></div>' +
+    '<div>طريقة الدفع: ' + esc(posPayLabelS(r.payMethod).replace(/^\S+\s/, "")) + '</div>' +
+    (r.payMethod === "cash" ? '<div>المدفوع: ' + money(r.paid) + ' · الباقي: ' + money(r.change) + '</div>' : '') +
+    '</div>' +
+    '<div id="pos-rc-qr" style="text-align:center;margin-top:6px">' + (r.qr ? '<img src="' + r.qr + '" alt="QR الفاتورة" style="width:84px;height:84px" />' : '') + '</div>' +
+    (st.return_policy ? '<div style="border-top:1px dashed #000;margin-top:6px;padding-top:4px;white-space:pre-line">' + esc(st.return_policy) + '</div>' : '') +
+    (st.receipt_footer ? '<div style="text-align:center;margin-top:4px;white-space:pre-line">' + esc(st.receipt_footer) + '</div>' : '') +
+    '</div>';
+  return h;
+}
+function posReceiptCardHtmlS(r){
+  return '<div class="card" style="margin-top:12px"><div class="rowflex"><h3 style="margin:0">🧾 آخر إيصال — فاتورة ' + esc(r.seq) + '</h3><span class="spacer"></span>' +
+    '<select id="pos-rc-size" onchange="posReceiptSizeS=this.value"><option value="80mm"' + ((posSettingsS && posSettingsS.receipt_size) !== "A5" ? " selected" : "") + '>حراري 80mm (صورة)</option><option value="A5"' + ((posSettingsS && posSettingsS.receipt_size) === "A5" ? " selected" : "") + '>A5 نص عادي</option></select>' +
+    '<button type="button" class="btn" style="min-height:44px" onclick="posPrintReceiptS()">🖨️ طباعة الإيصال (F8)</button></div>' +
+    '<div style="overflow-x:auto;background:#f4f4f4;padding:8px"><div id="pos-receipt-view">' + posReceiptInnerS(r, "80mm") + '</div></div></div>';
+}
+var posReceiptSizeS = "80mm";
+async function posPrintReceiptS(){
+  var r = posReceiptS; if (!r) return;
+  var pa = $("printarea"); if (!pa) return;
+  var size = posReceiptSizeS || (posSettingsS && posSettingsS.receipt_size) || "80mm";
+  if (size === "A5"){ pa.innerHTML = posReceiptInnerS(r, "A5"); window.print(); return; }
+  /* الحراري 80mm: الإيصال بيتبع كصورة (html2canvas) عشان العربي يطلع سليم على أي طابعة */
+  var holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;left:-9999px;top:0;background:#fff";
+  holder.innerHTML = posReceiptInnerS(r, "80mm");
+  document.body.appendChild(holder);
+  try {
+    if (!window.html2canvas) throw new Error("no html2canvas");
+    var canvas = await window.html2canvas(holder.firstChild, { scale: 2, backgroundColor: "#ffffff", logging: false });
+    pa.innerHTML = '<img src="' + canvas.toDataURL("image/png") + '" alt="إيصال" style="width:80mm" />';
+  } catch(e) {
+    pa.innerHTML = posReceiptInnerS(r, "80mm");
+  }
+  holder.remove();
+  window.print();
+}
+/* ---------------- الوردية والأدراج ---------------- */
+function posShiftHtmlS(){
+  var h = "";
+  var openShifts = posShiftsS.filter(function(s){ return !s.closed_at; });
+  var closedShifts = posShiftsS.filter(function(s){ return s.closed_at; }).slice(0, 10);
+  h += '<div class="card"><h3 style="margin-top:0">🟢 فتح وردية جديدة</h3>' +
+    '<div class="rowflex" style="flex-wrap:wrap;gap:8px;align-items:end"><label>الدرج <select id="pos-open-till">' +
+    posTillsS.filter(function(t){ return Number(t.active) !== 0 && !posOpenShiftForTillS(t.id); }).map(function(t){ return '<option value="' + t.id + '">' + esc(t.name) + '</option>'; }).join("") + '</select></label>' +
+    '<label>كاش البداية <input id="pos-open-cash" type="number" min="0" step="0.01" value="' + esc(posOpeningCashS) + '" style="width:130px;min-height:44px" oninput="posOpeningCashS=this.value" /></label>' +
+    '<button type="button" class="btn" style="min-height:44px" onclick="posOpenShiftS()" ' + (onlineNow ? "" : "disabled") + '>فتح الوردية</button></div>' +
+    '<p class="small mut" style="margin:8px 0 0">وردية واحدة مفتوحة لكل درج — الدرج اللي عليه وردية مفتوحة مش بيظهر هنا. الكاشير بيتسجل من حسابك الحالي.</p></div>';
+  if (openShifts.length){
+    h += '<div class="card"><h3 style="margin-top:0">الورديات المفتوحة دلوقتي</h3>' + openShifts.map(function(s){
+      var till = posTillByIdS(s.till_id); var lv = posShiftLiveS(s);
+      return '<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-top:8px"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><b>' + esc(till ? till.name : "درج " + s.till_id) + '</b><span class="small mut">فتحها ' + esc(s.opened_by || "") + ' · ' + esc(fmtDT(new Date(s.opened_at).getTime())) + ' · بداية ' + money(s.opening_cash) + '</span><span class="spacer"></span>' +
+        '<button type="button" class="ghost" style="min-height:44px" onclick="posMoveShiftIdS=' + s.id + ';render()">💸 حركة نقدية</button>' +
+        '<button type="button" class="btn" style="min-height:44px" onclick="posCloseAskS(' + s.id + ')">🔒 تقفيل الوردية</button></div>' +
+        '<div class="small" style="margin-top:6px">مبيعات: كاش ' + money(lv.cash) + ' · فيزا ' + money(lv.card) + ' · تحويل ' + money(lv.transfer) + ' · آجل ' + money(lv.credit) + ' · فواتير ' + num(lv.invoices) + ' · مرتجع كاش ' + money(lv.returnsCash) + ' · مصروفات ' + money(lv.expenses) + ' · <b>الكاش المتوقع: ' + money(lv.expected) + '</b></div>' +
+        (Number(posMoveShiftIdS) === Number(s.id) ? posMoveFormHtmlS(s) : '') +
+        (Number(posCloseShiftIdS) === Number(s.id) ? posCloseFormHtmlS(s, lv) : '') +
+        '</div>';
+    }).join("") + '</div>';
+  }
+  if (posZReportS) h += posZHtmlS(posZReportS);
+  if (closedShifts.length){
+    h += '<div class="card"><h3 style="margin-top:0">آخر ورديات مقفولة</h3>' + closedShifts.map(function(s){
+      var till = posTillByIdS(s.till_id);
+      var diff = (s.counted_cash != null && s.expected_cash != null) ? posR2S(Number(s.counted_cash) - Number(s.expected_cash)) : null;
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0;flex-wrap:wrap;gap:8px"><b>' + esc(till ? till.name : "درج " + s.till_id) + '</b><span class="small mut">' + esc(fmtDT(new Date(s.opened_at).getTime())) + ' ← ' + esc(fmtDT(new Date(s.closed_at).getTime())) + ' · قفّلها ' + esc(s.closed_by || "") + '</span><span class="spacer"></span><span class="small">متوقع ' + money(s.expected_cash) + ' · معدود ' + money(s.counted_cash) + (diff ? ' · <b style="color:var(--danger)">فرق ' + money(diff) + '</b>' : ' · ✅ مفيش فرق') + '</span></div>' +
+        (s.diff_reason ? '<div class="small mut">سبب الفرق: ' + esc(s.diff_reason) + '</div>' : '');
+    }).join("") + '</div>';
+  }
+  return h;
+}
+var posCloseShiftIdS = 0;
+function posCloseAskS(id){ posCloseShiftIdS = Number(posCloseShiftIdS) === Number(id) ? 0 : id; render(); }
+function posCloseFormHtmlS(s, lv){
+  return '<div style="margin-top:10px;border-top:1px dashed var(--border);padding-top:10px"><b>🔒 تقفيل الوردية</b>' +
+    '<div class="small" style="margin:6px 0">مبيعات كاش ' + money(lv.cash) + ' · فيزا ' + money(lv.card) + ' · تحويل ' + money(lv.transfer) + ' · آجل ' + money(lv.credit) + ' · عدد الفواتير ' + num(lv.invoices) + ' · مرتجعات كاش ' + money(lv.returnsCash) + ' · خصومات ' + money(lv.discount) + ' · ضريبة ' + money(lv.tax) + ' · مصروفات ' + money(lv.expenses) + ' · توريد ' + money(lv.deposits) + ' · سحب ' + money(lv.withdrawals) + '</div>' +
+    '<div class="rowflex" style="flex-wrap:wrap;gap:8px;align-items:end"><label>الكاش المتوقع <input type="text" readonly value="' + money(lv.expected) + '" style="width:130px;min-height:44px" /></label>' +
+    '<label>الكاش المعدود فعلًا <input id="pos-close-counted" type="number" min="0" step="0.01" style="width:140px;min-height:44px" /></label>' +
+    '<label style="flex:1;min-width:180px">سبب الفرق (إجباري لو فيه فرق) <input id="pos-close-reason" type="text" style="width:100%;min-height:44px" /></label>' +
+    '<button type="button" class="btn" style="min-height:44px" onclick="posCloseShiftS(' + s.id + ')">تقفيل نهائي وطباعة Z</button></div>' +
+    '<p class="small mut" style="margin:6px 0 0">الوردية المقفولة مابتتفتحش ولا تتعدل — أي تصحيح بيبقى حركة على وردية جديدة.</p></div>';
+}
+function posMoveFormHtmlS(s){
+  var sups = posSupervisorsS();
+  return '<div style="margin-top:10px;border-top:1px dashed var(--border);padding-top:10px"><b>💸 حركة نقدية على الوردية (توريد/سحب/مصروف — بموافقة مشرف دايمًا)</b>' +
+    '<div class="rowflex" style="flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px">' +
+    '<label>النوع <select id="pos-move-kind" onchange="posMoveKindS=this.value"><option value="expense"' + (posMoveKindS === "expense" ? " selected" : "") + '>مصروف</option><option value="deposit"' + (posMoveKindS === "deposit" ? " selected" : "") + '>توريد للخزينة</option><option value="withdraw"' + (posMoveKindS === "withdraw" ? " selected" : "") + '>سحب</option></select></label>' +
+    '<label>المبلغ <input id="pos-move-amount" type="number" min="0" step="0.01" style="width:120px;min-height:44px" /></label>' +
+    '<label style="flex:1;min-width:160px">السبب <input id="pos-move-reason" type="text" style="width:100%;min-height:44px" /></label></div>' +
+    '<div class="rowflex" style="flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px"><label>المشرف الموافق <select id="pos-move-sup"><option value="0">— اختار المشرف —</option>' + sups.map(function(m){ return '<option value="' + m.id + '">' + esc(m.name) + '</option>'; }).join("") + '</select></label>' +
+    '<label>رقمه السري <input id="pos-move-pin" type="password" inputmode="numeric" autocomplete="off" style="width:130px;min-height:44px" /></label>' +
+    '<button type="button" class="btn" style="min-height:44px" onclick="posCashMoveS(' + s.id + ')">تسجيل الحركة</button></div></div>';
+}
+async function posOpenShiftS(){
+  var tillId = Number(($("pos-open-till") || {}).value) || 0;
+  if (!tillId){ setMsg(errMsg(new Error("مفيش درج متاح للفتح — كل الأدراج عليها ورديات مفتوحة أو مفيش أدراج"))); return; }
+  try {
+    await sbInsert("pos_shifts", { company_id: S.company.id, till_id: tillId, opened_by: me ? me.name : "", opening_cash: Number(posOpeningCashS) || 0 });
+    posOpeningCashS = "";
+    setMsg(okMsg("✅ اتفتحت الوردية على الدرج"));
+    posLoadedS = false; await loadPosDataS(); render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posCashMoveS(shiftId){
+  var amount = Number(($("pos-move-amount") || {}).value) || 0;
+  var reason = (($("pos-move-reason") || {}).value || "").trim();
+  var supId = Number(($("pos-move-sup") || {}).value) || 0;
+  var pin = ($("pos-move-pin") || {}).value || "";
+  if (!(amount > 0)){ setMsg(errMsg(new Error("اكتب مبلغ الحركة"))); return; }
+  if (!reason){ setMsg(errMsg(new Error("سبب الحركة إجباري"))); return; }
+  if (!supId || !pin){ setMsg(errMsg(new Error("الحركة النقدية محتاجة مشرف موافق ورقمه السري"))); return; }
+  try {
+    var res = await sbRpc("pos_cash_move", { p_shift_id: shiftId, p_kind: posMoveKindS, p_amount: amount, p_reason: reason, p_supervisor_id: supId, p_supervisor_pin: pin });
+    setMsg(okMsg("✅ اتسجلت الحركة بموافقة " + (res.approved_by || "المشرف")));
+    posMoveShiftIdS = 0;
+    posLoadedS = false; await loadPosDataS(); render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posCloseShiftS(shiftId){
+  var counted = ($("pos-close-counted") || {}).value;
+  var reason = (($("pos-close-reason") || {}).value || "").trim();
+  if (counted === "" || counted == null){ setMsg(errMsg(new Error("اكتب الكاش المعدود فعلًا في الدرج"))); return; }
+  try {
+    var res = await sbRpc("pos_close_shift", { p_shift_id: shiftId, p_counted_cash: Number(counted), p_diff_reason: reason });
+    var shift = posShiftByIdS(shiftId); var till = shift ? posTillByIdS(shift.till_id) : null;
+    posZReportS = { res: res, tillName: till ? till.name : "", openedBy: shift ? shift.opened_by : "", closedBy: me ? me.name : "", at: Date.now(), opening: shift ? Number(shift.opening_cash) || 0 : 0 };
+    posCloseShiftIdS = 0;
+    setMsg(okMsg("✅ اتقفلت الوردية" + (Number(res.diff) ? " بفرق " + money(res.diff) + " وسببه متسجل" : " من غير فرق")));
+    posLoadedS = false; await loadPosDataS(); render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function posZHtmlS(z){
+  var r = z.res;
+  return '<div class="card" style="margin-top:12px"><div class="rowflex"><h3 style="margin:0">🧾 تقرير الوردية (Z)</h3><span class="spacer"></span><button type="button" class="btn" style="min-height:44px" onclick="posPrintZS()">🖨️ طباعة Z</button></div>' +
+    '<div class="small" style="margin-top:8px">' + esc(S.company.name) + ' · الدرج: ' + esc(z.tillName) + ' · الكاشير: ' + esc(z.openedBy) + ' · المسؤول عن التقفيل: ' + esc(z.closedBy) + ' · ' + esc(fmtDT(z.at)) + '</div>' +
+    '<table style="width:100%;border-collapse:collapse;margin-top:8px"><tbody>' +
+    [["كاش البداية", z.opening], ["مبيعات كاش", r.sales_cash], ["مبيعات فيزا", r.sales_card], ["مبيعات تحويل/انستاباي", r.sales_transfer], ["مبيعات آجل", r.sales_credit], ["عدد الفواتير", r.invoices], ["مرتجعات كاش", r.returns_cash], ["خصومات", r.discount_total], ["ضريبة", r.tax_total], ["مصروفات", r.expenses_total], ["الكاش المتوقع", r.expected_cash], ["الكاش المعدود", r.counted_cash], ["الفرق", r.diff]].map(function(row){ return '<tr><td style="border-bottom:1px solid var(--border);padding:5px">' + row[0] + '</td><td style="border-bottom:1px solid var(--border);padding:5px;text-align:end"><b>' + (typeof row[1] === "number" && String(row[0]).indexOf("عدد") !== 0 ? money(row[1]) : num(row[1])) + '</b></td></tr>'; }).join("") +
+    '</tbody></table>' +
+    '<div class="rowflex" style="margin-top:16px;gap:30px"><span>توقيع الكاشير: ____________</span><span>توقيع المسؤول: ____________</span></div></div>';
+}
+function posPrintZS(){
+  var z = posZReportS; if (!z) return;
+  var pa = $("printarea"); if (!pa) return;
+  var r = z.res;
+  pa.innerHTML = '<div dir="rtl" style="max-width:520px;margin:0 auto;color:#000;background:#fff;font-family:Tahoma,Arial,sans-serif;padding:10px"><h3 style="text-align:center;margin:0">تقرير وردية (Z) — ' + esc(S.company.name) + '</h3>' +
+    '<p>الدرج: ' + esc(z.tillName) + ' · الكاشير: ' + esc(z.openedBy) + ' · المسؤول: ' + esc(z.closedBy) + ' · ' + esc(fmtDT(z.at)) + '</p>' +
+    '<table style="width:100%;border-collapse:collapse">' +
+    [["كاش البداية", z.opening], ["مبيعات كاش", r.sales_cash], ["مبيعات فيزا", r.sales_card], ["مبيعات تحويل", r.sales_transfer], ["مبيعات آجل", r.sales_credit], ["عدد الفواتير", r.invoices], ["مرتجعات كاش", r.returns_cash], ["خصومات", r.discount_total], ["ضريبة", r.tax_total], ["مصروفات", r.expenses_total], ["الكاش المتوقع", r.expected_cash], ["الكاش المعدود", r.counted_cash], ["الفرق", r.diff]].map(function(row){ return '<tr><td style="border:1px solid #555;padding:5px">' + row[0] + '</td><td style="border:1px solid #555;padding:5px">' + (String(row[0]).indexOf("عدد") === 0 ? num(row[1]) : money(row[1])) + '</td></tr>'; }).join("") +
+    '</table><div style="margin-top:20px">توقيع الكاشير: ____________ &nbsp;&nbsp; توقيع المسؤول: ____________</div></div>';
+  window.print();
+}
+
+/* ---------------- الفواتير والإلغاء ---------------- */
+function posInvoicesHtmlS(){
+  if (!posDocsS.length) return '<div class="card"><h3 style="margin-top:0">📑 فواتير الكاشير</h3><p class="mut">مفيش فواتير كاشير لسه — أو شاشة التقارير مش مسموحة لحسابك فالقراءة بترجع فاضية من السيرفر.</p></div>';
+  var h = '<div class="card"><h3 style="margin-top:0">📑 فواتير الكاشير (آخر ' + num(posDocsS.length) + ')</h3>';
+  h += posDocsS.map(function(d){
+    var voided = !!d.voided_at || d.status === "voided";
+    var till = posTillByIdS(d.till_id);
+    var lines = posLinesS.filter(function(l){ return Number(l.document_id) === Number(d.id); });
+    var row = '<div style="border-bottom:1px solid var(--border);padding:8px 0"><div class="rowflex" style="flex-wrap:wrap;gap:8px">' +
+      '<b>فاتورة ' + esc(d.invoice_seq != null ? d.invoice_seq : d.number) + '</b>' +
+      '<span class="chip">' + (d.kind === "return" ? "↩️ مرتجع" : "🧾 بيع") + '</span>' +
+      (voided ? '<span class="chip danger">🚫 ملغية</span>' : '') +
+      '<span class="small mut">' + esc(fmtDT(Number(d.created_at) || 0)) + ' · ' + esc(till ? till.name : "") + ' · ' + esc(posPayLabelS(posDocMethodS(d))) + ' · بواسطة ' + esc(d.created_by || "") + '</span>' +
+      '<span class="spacer"></span><b>' + money(d.total) + '</b>' +
+      '<button type="button" class="ghost" style="min-height:44px" onclick="posExpandDocS=Number(posExpandDocS)===Number(' + d.id + ')?0:' + d.id + ';render()">' + (Number(posExpandDocS) === Number(d.id) ? "▴ الأسطر" : "▾ الأسطر") + '</button>' +
+      (!voided && d.kind === "sale" && hasPerm("pos_void") ? '<button type="button" class="ghost" style="min-height:44px" onclick="posVoidForS=Number(posVoidForS)===Number(' + d.id + ')?0:' + d.id + ';render()">🚫 إلغاء الفاتورة</button>' : '') +
+      '</div>' +
+      (voided ? '<div class="small" style="color:var(--danger)">سبب الإلغاء: ' + esc(d.void_reason || "") + (d.supervisor_id ? ' · بموافقة مشرف' : '') + '</div>' : '') +
+      (Number(posExpandDocS) === Number(d.id) ? '<div class="small" style="margin-top:6px">' + (lines.length ? lines.map(function(l){ return '<div class="rowflex" style="justify-content:space-between"><span>' + esc(l.item_name) + (Number(l.was_out_of_stock) === 1 ? ' <span class="chip warn">اتباع من غير رصيد</span>' : '') + '</span><span>' + num(l.qty) + ' × ' + money(l.unit_price) + (Number(l.line_discount) > 0 ? ' − خصم ' + money(l.line_discount) : '') + ' = <b>' + money(posR2S(l.qty * l.unit_price - (Number(l.line_discount) || 0))) + '</b></span></div>'; }).join("") : '<span class="mut">أسطر الفاتورة مش مقروءة لحسابك.</span>') + '</div>' : '') +
+      (Number(posVoidForS) === Number(d.id) ? posVoidFormHtmlS(d) : '') +
+      '</div>';
+    return row;
+  }).join("");
+  return h + '</div>';
+}
+function posVoidFormHtmlS(d){
+  var sups = posSupervisorsS();
+  return '<div style="margin-top:8px;border:1px solid var(--danger);border-radius:10px;padding:10px"><b style="color:var(--danger)">🚫 إلغاء فاتورة بعد الدفع — الرقم هيتفضل محفوظ والفاتورة هتتعلّم ملغية والرصيد هيرجع للمخزن</b>' +
+    '<div class="rowflex" style="flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px"><label style="flex:1;min-width:180px">سبب الإلغاء (إجباري) <input id="pos-void-reason" type="text" style="width:100%;min-height:44px" /></label>' +
+    '<label>المشرف <select id="pos-void-sup"><option value="0">— اختار المشرف —</option>' + sups.map(function(m){ return '<option value="' + m.id + '">' + esc(m.name) + '</option>'; }).join("") + '</select></label>' +
+    '<label>رقمه السري <input id="pos-void-pin" type="password" inputmode="numeric" autocomplete="off" style="width:130px;min-height:44px" /></label>' +
+    '<button type="button" class="btn" style="min-height:44px" onclick="posVoidSaleS(' + d.id + ')">تأكيد الإلغاء</button></div></div>';
+}
+async function posVoidSaleS(docId){
+  var reason = (($("pos-void-reason") || {}).value || "").trim();
+  var supId = Number(($("pos-void-sup") || {}).value) || 0;
+  var pin = ($("pos-void-pin") || {}).value || "";
+  if (!reason){ setMsg(errMsg(new Error("سبب الإلغاء إجباري"))); return; }
+  if (!supId || !pin){ setMsg(errMsg(new Error("إلغاء فاتورة بعد الدفع محتاج مشرف ورقمه السري"))); return; }
+  try {
+    var res = await sbRpc("pos_void_sale", { p_document_id: docId, p_reason: reason, p_supervisor_id: supId, p_supervisor_pin: pin });
+    posVoidForS = 0;
+    setMsg(okMsg("✅ اتلغت الفاتورة ورجع رصيدها — بموافقة " + (res.approved_by || "المشرف")));
+    posLoadedS = false; await loadPosDataS(); render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+/* ---------------- التقارير ---------------- */
+function posDayBoundsS(ts){
+  var day = shopCairoDayS(ts);
+  var from = new Date(day + "T00:00:00").getTime();
+  return { from: from, to: from + 86400000 };
+}
+function posReportsHtmlS(){
+  var now = Date.now();
+  var bounds = posReportRangeS === "week" ? { from: posDayBoundsS(now).from - 6 * 86400000, to: posDayBoundsS(now).to } : posDayBoundsS(now);
+  var inRange = function(ts){ return Number(ts) >= bounds.from && Number(ts) < bounds.to; };
+  var docs = posDocsS.filter(function(d){ return inRange(d.created_at) && !d.voided_at && d.status !== "voided"; });
+  var docIds = {}; docs.forEach(function(d){ docIds[d.id] = d; });
+  var outLines = posLinesS.filter(function(l){ return Number(l.was_out_of_stock) === 1 && docIds[l.document_id] && docIds[l.document_id].kind === "sale"; });
+  var h = '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">📊 تقارير الكاشير</h3><span class="spacer"></span>' +
+    '<button type="button" class="' + (posReportRangeS === "day" ? "btn" : "ghost") + '" style="min-height:44px" onclick="posReportRangeS=\'day\';render()">اليوم</button>' +
+    '<button type="button" class="' + (posReportRangeS === "week" ? "btn" : "ghost") + '" style="min-height:44px" onclick="posReportRangeS=\'week\';render()">الأسبوع</button></div>';
+  /* اتباع من غير رصيد */
+  h += '<h4>⚠️ اتباع من غير رصيد (' + num(outLines.length) + ')</h4>' + (outLines.length ?
+    outLines.map(function(l){ var d = docIds[l.document_id]; return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0;flex-wrap:wrap;gap:8px"><b>' + esc(l.item_name) + '</b><span class="small mut">' + esc(fmtDT(Number(d.created_at) || 0)) + ' · فاتورة ' + esc(d.invoice_seq != null ? d.invoice_seq : d.number) + ' · الكاشير ' + esc(d.created_by || "") + '</span><span class="spacer"></span><span>كمية ' + num(l.qty) + ' · قيمة <b>' + money(posR2S(l.qty * l.unit_price)) + '</b></span></div>'; }).join("")
+    : '<p class="mut small">مفيش أسطر اتباعت والرصيد الدفتري صفر أو أقل في الفترة دي.</p>');
+  /* أصناف محتاجة ضبط */
+  var setupIds = {};
+  posPriceLogS.forEach(function(x){ if (x.source === "pos_quick_add" && x.item_id) setupIds[x.item_id] = true; });
+  var setupItems = S.items.filter(function(i){ return setupIds[i.id] && (!(Number(i.cost_price) > 0) || !String(i.category || "").trim()); });
+  h += '<h4>🛠️ أصناف محتاجة ضبط (' + num(setupItems.length) + ')</h4>' + (setupItems.length ?
+    setupItems.map(function(i){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0;flex-wrap:wrap;gap:8px"><b>' + esc(i.name) + '</b><span class="small mut">ناقص: ' + (!(Number(i.cost_price) > 0) ? "سعر شراء " : "") + (!String(i.category || "").trim() ? "فئة" : "") + '</span><span class="spacer"></span><span class="small">سعر البيع ' + money(i.price) + ' · الرصيد ' + num(i.book_qty) + '</span></div>'; }).join("")
+    : '<p class="mut small">مفيش أصناف مضافة من الكاشير ناقصها سعر شراء أو فئة.</p>');
+  /* ملخص اليوم/الأسبوع */
+  var byMethod = { cash: 0, card: 0, transfer: 0, credit: 0 };
+  var taxT = 0, discT = 0, retT = 0;
+  docs.forEach(function(d){ if (d.kind === "sale"){ byMethod[posDocMethodS(d)] = (byMethod[posDocMethodS(d)] || 0) + Number(d.total || 0); taxT += Number(d.tax_total || 0); discT += Number(d.discount_total || 0); } else if (d.kind === "return") retT += Number(d.total || 0); });
+  var expT = posMovesS.filter(function(m){ return m.kind === "expense" && inRange(new Date(m.created_at).getTime()); }).reduce(function(s, m){ return s + Number(m.amount || 0); }, 0);
+  h += '<h4>🧮 ملخص الفترة</h4><div class="small">مبيعات كاش ' + money(byMethod.cash) + ' · فيزا ' + money(byMethod.card) + ' · تحويل ' + money(byMethod.transfer) + ' · آجل ' + money(byMethod.credit) + ' · مرتجعات ' + money(retT) + ' · خصومات ' + money(discT) + ' · ضريبة ' + money(taxT) + ' · مصروفات ورديات ' + money(expT) + '</div>';
+  var perTill = {};
+  docs.forEach(function(d){ if (d.kind === "sale" && posDocMethodS(d) === "cash") perTill[d.till_id] = (perTill[d.till_id] || 0) + Number(d.total || 0); });
+  var tillRows = Object.keys(perTill).map(function(tid){ var till = posTillByIdS(tid); return '<div class="rowflex" style="justify-content:space-between"><span>' + esc(till ? till.name : "درج " + tid) + '</span><b>' + money(perTill[tid]) + '</b></div>'; }).join("");
+  if (tillRows) h += '<h4>💵 مبيعات الكاش لكل درج</h4>' + tillRows;
+  h += '</div>';
+  /* سجل الأسعار */
+  if (posCanScreenS("pos_settings") || hasPerm("pos_cost")){
+    h += '<div class="card"><h3 style="margin-top:0">🏷️ سجل تغيير الأسعار (آخر ' + num(posPriceLogS.length) + ')</h3>' + (posPriceLogS.length ?
+      posPriceLogS.slice(0, 50).map(function(x){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0;flex-wrap:wrap;gap:8px"><b>' + esc(x.item_name) + '</b><span class="small mut">' + esc(fmtDT(new Date(x.changed_at).getTime())) + ' · ' + esc(x.changed_by || "") + ' · مصدر: ' + esc(x.source || "") + '</span><span class="spacer"></span><span class="small">بيع: ' + money(x.old_price) + ' ← <b>' + money(x.new_price) + '</b>' + (Number(x.old_cost) !== Number(x.new_cost) ? ' · تكلفة: ' + money(x.old_cost) + ' ← <b>' + money(x.new_cost) + '</b>' : '') + '</span></div>'; }).join("")
+      : '<p class="mut small">مفيش تغييرات أسعار متسجلة — أو سجل الأسعار مش مقروء لحسابك (بيتقرا بصلاحية إعدادات الكاشير أو عرض التكلفة).</p>') + '</div>';
+  }
+  return h;
+}
+/* ---------------- الإعدادات والأدراج ---------------- */
+function posSettingsHtmlS(){
+  var st = posSettingsS || {};
+  var canEdit = hasPerm("pos_cost") || myRoles().some(function(r){ return ["manager", "accountant", "chairman", "cfo"].indexOf(r) >= 0; });
+  var h = '<div class="card"><h3 style="margin-top:0">⚙️ إعدادات الكاشير والإيصال</h3>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">' +
+    '<label>ترويسة الإيصال <textarea id="pos-st-header" rows="2" style="width:100%">' + esc(st.receipt_header || "") + '</textarea></label>' +
+    '<label>الرقم الضريبي <input id="pos-st-taxno" type="text" value="' + esc(st.tax_number || "") + '" style="width:100%" /></label>' +
+    '<label>نسبة الضريبة ٪ (يضبطها المحاسب القانوني) <input id="pos-st-taxrate" type="number" min="0" step="0.01" value="' + (st.tax_rate != null ? st.tax_rate : 0) + '" style="width:100%" /></label>' +
+    '<label>سياسة الاسترجاع (بتتطبع آخر الإيصال) <textarea id="pos-st-policy" rows="2" style="width:100%">' + esc(st.return_policy || "") + '</textarea></label>' +
+    '<label>أيام الاسترجاع <input id="pos-st-days" type="number" min="0" value="' + (st.return_days != null ? st.return_days : 14) + '" style="width:100%" /></label>' +
+    '<label>أقصى استرجاع من غير إيصال (ج) <input id="pos-st-maxnorc" type="number" min="0" step="0.01" value="' + (st.return_max_no_receipt != null ? st.return_max_no_receipt : 200) + '" style="width:100%" /></label>' +
+    '<label>حد خصم الكاشير ٪ <input id="pos-st-cashdisc" type="number" min="0" step="0.01" value="' + (st.cashier_discount_max != null ? st.cashier_discount_max : 5) + '" style="width:100%" /></label>' +
+    '<label>حد خصم المشرف ٪ <input id="pos-st-supdisc" type="number" min="0" step="0.01" value="' + (st.supervisor_discount_max != null ? st.supervisor_discount_max : 20) + '" style="width:100%" /></label>' +
+    '<label>مقاس الإيصال <select id="pos-st-size" style="width:100%"><option value="80mm"' + (st.receipt_size !== "A5" ? " selected" : "") + '>حراري 80mm</option><option value="A5"' + (st.receipt_size === "A5" ? " selected" : "") + '>A5</option></select></label>' +
+    '<label>فوتر الإيصال <input id="pos-st-footer" type="text" value="' + esc(st.receipt_footer || "") + '" style="width:100%" /></label>' +
+    '<label class="switchrow"><input id="pos-st-neg" type="checkbox" class="big" ' + (Number(st.allow_negative_sale == null ? 1 : st.allow_negative_sale) === 1 ? "checked" : "") + ' /> السماح بالبيع من غير رصيد (بيتسجل في تقرير «اتباع من غير رصيد»)</label>' +
+    '</div>' +
+    (canEdit ? '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" style="min-height:44px" onclick="posSaveSettingsS()">💾 حفظ الإعدادات</button></div>' : '<p class="small mut" style="margin-top:10px">حفظ الإعدادات محتاج صلاحية عرض التكلفة أو دور إداري/محاسبي.</p>') +
+    '</div>';
+  /* الأدراج */
+  h += '<div class="card"><h3 style="margin-top:0">🗄️ الأدراج</h3>' +
+    (posTillsS.length ? posTillsS.map(function(t){
+      var wh = null; for (var i = 0; i < S.warehouses.length; i++) if (Number(S.warehouses[i].id) === Number(t.warehouse_id)) wh = S.warehouses[i];
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0;flex-wrap:wrap;gap:8px"><b>' + esc(t.name) + '</b><span class="small mut">' + esc(t.device_label || "") + ' · مخزن: ' + esc(wh ? wh.name : "—") + '</span><span class="spacer"></span>' +
+        '<span class="chip ' + (Number(t.active) !== 0 ? "ok" : "danger") + '">' + (Number(t.active) !== 0 ? "شغال" : "موقوف") + '</span>' +
+        '<button type="button" class="ghost" style="min-height:44px" onclick="posToggleTillS(' + t.id + ',' + (Number(t.active) !== 0 ? 0 : 1) + ')">' + (Number(t.active) !== 0 ? "إيقاف" : "تشغيل") + '</button></div>';
+    }).join("") : '<p class="mut small">مفيش أدراج لسه.</p>') +
+    '<div class="rowflex" style="margin-top:10px;flex-wrap:wrap;gap:8px;align-items:end"><label>اسم درج جديد <input id="pos-till-name" type="text" placeholder="درج ٢" /></label>' +
+    '<label>وصف الجهاز <input id="pos-till-dev" type="text" placeholder="كاشير المدخل" /></label>' +
+    '<label>المخزن <select id="pos-till-wh">' + S.warehouses.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select></label>' +
+    '<button type="button" class="btn" style="min-height:44px" onclick="posAddTillS()">➕ إضافة درج</button></div></div>';
+  return h;
+}
+async function posSaveSettingsS(){
+  var patch = {
+    receipt_header: ($("pos-st-header") || {}).value || "",
+    tax_number: (($("pos-st-taxno") || {}).value || "").trim(),
+    tax_rate: Number(($("pos-st-taxrate") || {}).value) || 0,
+    return_policy: ($("pos-st-policy") || {}).value || "",
+    return_days: Number(($("pos-st-days") || {}).value) || 0,
+    return_max_no_receipt: Number(($("pos-st-maxnorc") || {}).value) || 0,
+    cashier_discount_max: Number(($("pos-st-cashdisc") || {}).value) || 0,
+    supervisor_discount_max: Number(($("pos-st-supdisc") || {}).value) || 0,
+    receipt_size: ($("pos-st-size") || {}).value || "80mm",
+    receipt_footer: ($("pos-st-footer") || {}).value || "",
+    allow_negative_sale: ($("pos-st-neg") || {}).checked ? 1 : 0
+  };
+  try {
+    if (posSettingsS) await sbUpdate("pos_settings", { company_id: "eq." + S.company.id }, patch);
+    else { patch.company_id = S.company.id; await sbInsert("pos_settings", patch); }
+    setMsg(okMsg("✅ اتحفظت إعدادات الكاشير"));
+    posLoadedS = false; await loadPosDataS(); render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posAddTillS(){
+  var name = (($("pos-till-name") || {}).value || "").trim();
+  var whId = Number(($("pos-till-wh") || {}).value) || 0;
+  if (!name){ setMsg(errMsg(new Error("اكتب اسم الدرج"))); return; }
+  if (!whId){ setMsg(errMsg(new Error("اختار مخزن الدرج"))); return; }
+  try {
+    await sbInsert("pos_tills", { company_id: S.company.id, name: name, device_label: (($("pos-till-dev") || {}).value || "").trim(), warehouse_id: whId, active: 1 });
+    setMsg(okMsg("✅ اتضاف الدرج «" + name + "»"));
+    posLoadedS = false; await loadPosDataS(); render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function posToggleTillS(id, active){
+  try {
+    await sbUpdate("pos_tills", { id: "eq." + id }, { active: active });
+    posLoadedS = false; await loadPosDataS(); render();
+  } catch(e){ setMsg(errMsg(e)); }
+}
+/* اختصارات الكيبورد في شاشة البيع: F2 تعليق · F3 استكمال · F4 دفع كاش · F8 طباعة · Esc تفريغ المسح */
+document.addEventListener("keydown", function(ev){
+  if (typeof tab === "undefined" || tab !== "pos" || posViewS !== "sell" || !posLoadedS) return;
+  var tag = (ev.target && ev.target.tagName) || "";
+  if (ev.key === "F2"){ ev.preventDefault(); posHoldS(); }
+  else if (ev.key === "F3"){ ev.preventDefault(); if (posHoldsS.length) posResumeHoldS(posHoldsS[0].id); }
+  else if (ev.key === "F4"){ ev.preventDefault(); if (posCartS.length){ posPayMethodS = "cash"; posPayS(); } }
+  else if (ev.key === "F8"){ ev.preventDefault(); posPrintReceiptS(); }
+  else if (ev.key === "Escape" && tag === "INPUT"){ var sc = $("pos-scan"); if (sc && ev.target === sc) sc.value = ""; }
+});
 function shopHtml(){
   if (!isShopBizS()) return '<div class="card"><h2 style="margin-top:0">🏪 وضع المحل</h2><p class="mut">وضع المحل متاح للمحلات الصغيرة بس (سوبر ماركت، صيدلية، ملابس، قطع غيار، إلكترونيات، مواد غذائية، أدوات منزلية، محل عام) — الشركات والمصانع بتشتغل بنظام الجرد السنوي بس.</p></div>';
   if (shopForCompanyS !== S.company.id && shopLoadedS) { shopLoadedS = false; shopCartS = []; shopReceiptS = null; }
@@ -23804,6 +24848,7 @@ function navIconS(name, size, sw){
 /* أسماء العرض والأيقونات لشاشات قائمة التنقل — الاسم الظاهر بس، وكل صف بيفتح نفس شاشته زي ما هي */
 var NAV_META = {
   home: { label: "الرئيسية", icon: "home" },
+  pos: { label: "الكاشير", icon: "doc" },
   count: { label: "العدّ", icon: "doc" },
   countday: { label: "جدول الجرد", icon: "cal" },
   distribute: { label: "توزيع المهام", icon: "target" },
@@ -23836,6 +24881,15 @@ function drawerHtmlS(){
   var vis = {};
   TABS.forEach(function(t){ if (t[2]() && screenAllowedS(t[0])) vis[t[0]] = true; });
   var groups = [["الشغل", ["count", "countday", "distribute"]], ["المخزون", ["warehouses", "products"]], ["المتابعة", ["reports-hub", "analytics"]], ["الحساب", ["settings", "requests"]]];
+  /* المحلات: شاشات الجرد في مجموعة واحدة «📋 الجرد» بدل ما تتفرق على المجموعات */
+  if (navLayoutS() === "shop"){
+    var stVisD = STOCKTAKE_TAB_IDS.filter(function(id){ return !!vis[id]; });
+    if (stVisD.length){
+      groups = groups.map(function(g){ return [g[0], g[1].filter(function(id){ return STOCKTAKE_TAB_IDS.indexOf(id) < 0; })]; }).filter(function(g){ return g[1].length; });
+      groups.unshift(["📋 الجرد", stVisD]);
+    }
+  }
+  if (vis["pos"]) groups.push(["🛒 الكاشير", ["pos"]]);
   var used = {};
   var nav = "";
   /* «الرئيسية» أول حاجة فوق في قسم لوحدها (طلب محمود) — قبل كل المجموعات، وبتتعلم مستخدمة عشان متتكررش في «المزيد» */
@@ -24041,6 +25095,50 @@ function partsModuleToggleHtml(c){
     '<button type="button" class="' + (on ? "btn" : "ghost") + '" style="min-height:44px;margin-top:4px" onclick="ownerToggleParts(' + c.id + ')" aria-pressed="' + (on ? "true" : "false") + '">' + (on ? "✅ " : "⬜ ") + '🚗 موديول قطع الغيار</button>' +
     '<button type="button" class="ghost" style="min-height:44px;margin-top:4px" onclick="download(\'supabase-migration-car-parts.sql\', PARTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ ملف ترحيل الموديول</button>' +
     '</div><div class="small mut">موديول محلات قطع غيار السيارات بس: أرقام OE/OEM وتوافق موديلات ووحدات بيع وجودة وضمان وطلبيات خاصة ومرتجعات وتسعير جماعي وتقارير. القفل بيخفي التبويب من المحل كله.</div></div>';
+}
+/* مفتاح موديول الكاشير ونوع الشركة من لوحة صاحب التطبيق: التفعيل بيد صاحب
+   التطبيق بس، ونوع الشركة (company_kind) بيقلب شكل القائمة بس — البيانات
+   مربوطة بالشركة فمفيش صف بيتمسح أو يتحول. شركات الدهب الكاشير مقفول لها
+   في الشريحة الأولى حتى لو المفتاح اتفعّل (رسالة واضحة بدل شغل نص نص) */
+function posKindOfC(c){
+  if (!c) return "company";
+  var k = c.company_kind;
+  if (k === "shop" || k === "company" || k === "gold") return k;
+  if (c.business_type === "gold") return "gold";
+  return (typeof SHOP_BIZ_S !== "undefined" && SHOP_BIZ_S.indexOf(c.business_type) >= 0) ? "shop" : "company";
+}
+async function ownerTogglePos(id){
+  var c = ((ownerCache && ownerCache.companies) || []).find(function(x){ return Number(x.id) === Number(id); });
+  if (!c) return;
+  var next = Number(c.module_pos) !== 1;
+  try {
+    await obUpdate("companies", { id: "eq." + id }, { module_pos: next ? 1 : 0 });
+    await renderOwnerPanel(true);
+    setMsg(okMsg("✅ موديول الكاشير لـ«" + c.name + "» بقى " + (next ? "شغال — هيظهر تبويب «🛒 الكاشير» حسب نوع الشركة وشاشات كل عضو، وأول فتح للشاشة بينشئ «درج 1» تلقائيًا" : "مقفول — التبويب وكل استعلامات الكاشير هيختفوا، والبيانات المتسجلة زي ما هي") + (next && posKindOfC(c) === "gold" ? " — ⚠️ بس دي شركة دهب: الكاشير هيفضل مقفول جوّه التطبيق في الشريحة دي رغم التفعيل" : "") + "."));
+  } catch(e){
+    setMsg(errMsg(new Error("تعذّر حفظ مفتاح الكاشير — غالبًا ترحيل supabase-migration-pos.sql لسه متشغّلش في قاعدة البيانات. (" + (e && e.message ? e.message : e) + ")")));
+  }
+}
+async function ownerSetPosPlan(id, val){
+  try { await obUpdate("companies", { id: "eq." + id }, { module_pos_plan: val || null }); setMsg(okMsg("✅ اتحفظت باقة الكاشير")); await renderOwnerPanel(true); }
+  catch(e){ setMsg(errMsg(new Error("تعذّر حفظ باقة الكاشير. (" + (e && e.message ? e.message : e) + ")"))); }
+}
+async function ownerSetKind(id, val){
+  try { await obUpdate("companies", { id: "eq." + id }, { company_kind: val }); setMsg(okMsg("✅ اتغيّر نوع الشركة — شكل القائمة هيتقلب عند الشركة من أول تحديث، والبيانات كلها زي ما هي")); await renderOwnerPanel(true); }
+  catch(e){ setMsg(errMsg(new Error("تعذّر حفظ نوع الشركة — غالبًا ترحيل supabase-migration-pos.sql لسه متشغّلش. (" + (e && e.message ? e.message : e) + ")"))); }
+}
+function posModuleToggleHtml(c){
+  if (!c) return "";
+  var kind = posKindOfC(c);
+  var on = Number(c.module_pos) === 1;
+  var kindOpts = [["shop", "🏪 محل — إدارة المحل أساس والجرد بند واحد «📋 الجرد»"], ["company", "🏢 شركة/مصنع — الجرد أساس زي النهاردة"], ["gold", "💎 دهب — مسار الدهب الخاص"]].map(function(o){ return '<option value="' + o[0] + '"' + (kind === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("");
+  var planOpts = [["", "— من غير باقة —"], ["basic", "أساسية"], ["pro", "احترافية"], ["business", "أعمال"]].map(function(o){ return '<option value="' + o[0] + '"' + (String(c.module_pos_plan || "") === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("");
+  return '<div class="small" style="margin-top:6px"><b>موديول الكاشير (POS):</b><div class="rowflex" style="margin-top:4px;flex-wrap:wrap;gap:8px;align-items:end">' +
+    '<button type="button" class="' + (on ? "btn" : "ghost") + '" style="min-height:44px" onclick="ownerTogglePos(' + c.id + ')" aria-pressed="' + (on ? "true" : "false") + '">' + (on ? "✅ " : "⬜ ") + '🛒 موديول الكاشير</button>' +
+    '<label>نوع الشركة (شكل القائمة) <select onchange="ownerSetKind(' + c.id + ',this.value)">' + kindOpts + '</select></label>' +
+    '<label>باقة الكاشير <select onchange="ownerSetPosPlan(' + c.id + ',this.value)">' + planOpts + '</select></label>' +
+    '</div>' + (kind === "gold" ? '<div class="small" style="color:var(--danger);margin-top:4px">⚠️ دي شركة دهب: الكاشير مقفول لها في الشريحة دي حتى لو فعّلته — مسار الدهب عنده شاشاته وحساباته بالجرام.</div>' : '') +
+    '<div class="small mut">التفعيل بيد صاحب التطبيق بس. تغيير النوع بيقلب التنقّل بس والبيانات مربوطة بالشركة فمفيش فقد. القفل بيخفي الموديول كله وبيوقف أي استعلام على جداوله.</div></div>';
 }
 function ownerModuleState(c){
   return { accounts: moduleAccountsEnabled(c), inventory: moduleInventoryEnabled(c), portal: modulePortalEnabled(c) };
@@ -30148,7 +31246,7 @@ function ownerPaintPanel(){
     /* الشركات */
     h += '<div class="card" id="owner-companies-card">' + ownerSecHead("🏢 الشركات المسجلة", "companies") + '<p class="small mut">زر «🚪 دخول مباشر» يدخلك أي شركة فوراً بأي دور تختاره (مشرف، محاسب، مدير مالي، رئيس مجلس إدارة، أمين مخزن، عدّاد، مدير مخازن القطاع) — ولو الدور ليه أكتر من عضو تقدر تختار العضو كمان أو تدخل بالدور العام، وبتشوف شاشته وصلاحياته بالظبط. بيطلب باسورد الأدمن من جديد كل مرة، وبيتسجل في سجل تدقيق الشركة (الشركة + الدور + الوقت). الزر ده موجود هنا في لوحة صاحب التطبيق بس، ومش موجود على شاشة الدخول العامة.</p>' + (ownerSecOpen("companies") ? (companies.length ? '<div class="tblwrap"><table><thead><tr><th>الشركة</th><th>الكود</th><th>النشاط</th><th>مخازن</th><th>أعضاء</th><th>أصناف</th><th>أصول</th><th>الباقة</th><th>التجربة</th><th>الحالة</th><th></th></tr></thead><tbody>' + companies.map(function(c){
       var inf = planInfo(c); var cc = counts[c.id] || { w: 0, m: 0, i: 0, a: 0 };
-      return '<tr id="owner-company-row-' + c.id + '"><td><b>' + esc(c.name) + '</b>' + (Number(c.founders) === 1 ? ' <span class="chip">🏆 عرض تأسيسي — ١٨٠ يوم</span>' : '') + (companyGrandfatheredS(c) ? ' <span class="chip">🏆 محفوظة الحقوق — كل المزايا مفتوحة</span>' : '') + '<div style="margin-top:4px"><button type="button" class="ghost" onclick="ownerToggleGrandfather(' + c.id + ')">' + (Number(c.plan_grandfathered) === 1 ? 'إلغاء الحقوق المحفوظة (تخضع لخريطة الباقات)' : '🏆 حفظ الحقوق — كل المزايا مفتوحة مهما كانت الباقة') + '</button></div>' + (Number(c.waitlisted) === 1 ? ' <span class="chip warn">⏳ قائمة انتظار</span>' : '') + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + ((c.contact_phone || c.contact_email) ? '<div class="small mut" style="margin-top:3px">📞 تواصل: ' + (c.contact_phone ? '<b dir="ltr">' + esc(c.contact_phone) + '</b>' : '') + (c.contact_phone && c.contact_email ? ' · ' : '') + (c.contact_email ? '✉️ <b dir="ltr">' + esc(c.contact_email) + '</b>' : '') + '</div>' : '') + goldModuleTogglesHtml(c) + pharmacyModuleToggleHtml(c) + partsModuleToggleHtml(c) + (function(){ var ov = companyScreensS(c); return ov ? '<div style="margin-top:4px"><span class="chip">🖥️ شاشات مخصصة: ' + num(ov.hide.length) + ' مخفية · ' + num(ov.open.length) + ' استثناء ⭐</span></div>' : ''; })() + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
+      return '<tr id="owner-company-row-' + c.id + '"><td><b>' + esc(c.name) + '</b>' + (Number(c.founders) === 1 ? ' <span class="chip">🏆 عرض تأسيسي — ١٨٠ يوم</span>' : '') + (companyGrandfatheredS(c) ? ' <span class="chip">🏆 محفوظة الحقوق — كل المزايا مفتوحة</span>' : '') + '<div style="margin-top:4px"><button type="button" class="ghost" onclick="ownerToggleGrandfather(' + c.id + ')">' + (Number(c.plan_grandfathered) === 1 ? 'إلغاء الحقوق المحفوظة (تخضع لخريطة الباقات)' : '🏆 حفظ الحقوق — كل المزايا مفتوحة مهما كانت الباقة') + '</button></div>' + (Number(c.waitlisted) === 1 ? ' <span class="chip warn">⏳ قائمة انتظار</span>' : '') + (Number(c.active) !== 1 ? ' <span class="chip warn">🆕 جديدة — بانتظار التفعيل</span>' : '') + ((c.contact_phone || c.contact_email) ? '<div class="small mut" style="margin-top:3px">📞 تواصل: ' + (c.contact_phone ? '<b dir="ltr">' + esc(c.contact_phone) + '</b>' : '') + (c.contact_phone && c.contact_email ? ' · ' : '') + (c.contact_email ? '✉️ <b dir="ltr">' + esc(c.contact_email) + '</b>' : '') + '</div>' : '') + goldModuleTogglesHtml(c) + pharmacyModuleToggleHtml(c) + partsModuleToggleHtml(c) + posModuleToggleHtml(c) + (function(){ var ov = companyScreensS(c); return ov ? '<div style="margin-top:4px"><span class="chip">🖥️ شاشات مخصصة: ' + num(ov.hide.length) + ' مخفية · ' + num(ov.open.length) + ' استثناء ⭐</span></div>' : ''; })() + '</td><td dir="ltr" style="text-align:left"><b>' + esc(c.code) + '</b></td><td class="small">' + esc(bizLabel(c.business_type)) + '</td><td>' + num(cc.w) + '</td><td>' + num(cc.m) + '</td><td>' + num(cc.i) + '</td><td>' + num(cc.a) + '</td>' +
         '<td><span class="rowflex" style="flex-wrap:nowrap"><select id="ow-plan-' + c.id + '" class="inp" style="width:auto;padding:4px 8px">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="ghost" onclick="ownerSetPlan(' + c.id + ')">حفظ</button></span>' + (function(){ var ds = applicableDiscountsS(c.id, inf.plan); return ds.length ? '<div style="margin-top:4px">' + ds.map(function(d){ return '<span class="chip ok">🏷️ خصم سارٍ: ' + (d.kind === "percent" ? num(d.value) + "٪" : num(d.value) + " ج ثابت") + (d.scope === "plan" ? " (على الباقة)" : " (خاص بالشركة)") + '</span>'; }).join(" ") + '</div>' : ""; })() + '</td>' +
         '<td class="small">' + (inf.trialEndsAt ? (inf.trialExpired ? '<span class="chip danger">انتهت</span>' : "باقي " + inf.trialDaysLeft + " يوم") : "—") + '</td>' +
         '<td>' + (Number(c.active) === 1 ? '<span class="chip ok">مفعّلة</span>' : '<span class="chip danger">موقوفة</span>') + '</td>' +
@@ -34339,6 +35437,7 @@ function ownerScreenCatalogS(){
     }).filter(function(s){ return !!s; });
   };
   var company = TABS.filter(function(x){ return x[0] !== "goldmodule" && x[0] !== "pharmamodule" && x[0] !== "shop" && shopTabIds.indexOf(x[0]) < 0 && goldTabIds.indexOf(x[0]) < 0; }).map(function(x){ return { id: x[0], label: x[1] }; });
+  company.unshift({ id: "stocktake", label: "📋 الجرد — كل شاشات الجرد (مفتاح أب)" });
   var shop = [
     { id: "shop", label: "🏪 المحل — الرئيسية" }, { id: "shopsale", label: "🧾 المحل — بيع" },
     { id: "shopbuy", label: "📥 المحل — بضاعة (شراء)" }, { id: "shopaccounts", label: "👥 المحل — حسابات" }
@@ -34351,6 +35450,7 @@ function ownerScreenCatalogS(){
     (typeof PHARMA_SCREENS !== "undefined" ? PHARMA_SCREENS : []).map(function(s){ return { id: s.id, label: s.icon + " " + s.label }; }));
   return [
     { title: "🏢 شاشات الشركة والمخازن والجرد", screens: company },
+    { title: "🛒 شاشات الكاشير (موديول POS)", screens: [{ id: "pos", label: "🛒 الكاشير — الكل (مفتاح أب)" }, { id: "pos_sell", label: "🧾 الكاشير — البيع" }, { id: "pos_shift", label: "🗄️ الكاشير — الوردية والأدراج" }, { id: "pos_reports", label: "📊 الكاشير — الفواتير والتقارير" }, { id: "pos_settings", label: "⚙️ الكاشير — الإعدادات" }, { id: "pos_returns", label: "↩️ الكاشير — المرتجعات (شاشة محجوزة للشريحة الجاية)" }, { id: "pos_customers", label: "👥 الكاشير — العملاء (شاشة محجوزة للشريحة الجاية)" }] },
     { title: "🏪 شاشات المحل", screens: shop },
     { title: "💎 موديول حسابات محل الدهب", screens: gold },
     { title: "💊 موديول الصيدلية", screens: pharma }
@@ -34396,6 +35496,13 @@ async function ownerSaveMemberScreens(cid, mid, clear){
   var boxes = Array.prototype.slice.call(document.querySelectorAll("[data-omscreen]"));
   var all = boxes.map(function(b){ return b.getAttribute("data-omscreen"); });
   var picked = boxes.filter(function(b){ return b.checked; }).map(function(b){ return b.getAttribute("data-omscreen"); });
+  /* المفاتيح الأب بتتضاف تلقائيًا مع أي ابن: الكاشير (pos) والجرد (stocktake) والمحل (shop) */
+  if (!clear){
+    var hasPicked = function(id){ return picked.indexOf(id) >= 0; };
+    if (POS_SCREEN_KEYS.some(hasPicked) && !hasPicked("pos")) picked.push("pos");
+    if (STOCKTAKE_TAB_IDS.some(hasPicked) && !hasPicked("stocktake")) picked.push("stocktake");
+    if (["shopsale", "shopbuy", "shopaccounts", "shopclose", "shopparts"].some(hasPicked) && !hasPicked("shop")) picked.push("shop");
+  }
   var msg = $("ow-screens-msg");
   if (!clear && !picked.length) { if (msg) msg.textContent = "علّم على شاشة واحدة على الأقل — أو دوس «إلغاء التقييد» لو عايزه يشوف كل شاشات دوره."; return; }
   var value = (clear || picked.length === all.length) ? null : picked;
@@ -37475,7 +38582,7 @@ async function boot(){
         rememberCompanyCodeS(urlCode, uc.name);
         S = { company: uc };
         clearEntryIdentity();
-        await loadState();
+        await gateLoadLightS(uc);
         renderPicker();
         maybeActivationNoticeS(uc);
         maybeShowInstallCard();
@@ -37572,7 +38679,7 @@ async function boot(){
           myName = ""; me = null;
         }
         clearEntryIdentity();
-        await loadState();
+        await gateLoadLightS(rows[0]);
         renderPicker();
         return;
       }
