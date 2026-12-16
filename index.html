@@ -2425,7 +2425,7 @@ var EN = {
   "الكمية المعدودة الجديدة": "New counted quantity",
   "الكمية والقيمة من مجموعات الافتتاحي/الوارد/الصادر/الختامي في نفس صف العناوين": "Quantity and value come from the opening/incoming/outgoing/closing groups in the same header row",
   "الكود (SKU)": "Code (SKU)",
-  "الكود مش صحيح — اتأكد إنك نسخته كامل من الإشعار": "The code is not correct — make sure you copied it in full from the notification",
+  "مفيش شركة بالكود ده — راجع الكود مع مشرف شركتك (بيبقى شكله زي SIGMA-2026 أو DD9-CFY)": "The code is not correct — make sure you copied it in full from the notification",
   "المتصفح": "Browser",
   "المحادثة دي اتقفلت من الدعم الفني — ابدأ محادثة جديدة من زر الدعم": "This conversation was closed by technical support — start a new conversation from the support button",
   "المحادثة دي مقفولة": "This conversation is closed",
@@ -7765,6 +7765,30 @@ function pasteCopiedCode(){
   drawGateQr();
   try { inp.focus(); } catch(e){}
 }
+/* V49: مقترح «الصق الكود» مبقاش بياخد أي رقم في الحافظة. النص لازم يبان جاي من
+   التطبيق نفسه (رابط فيه ?code=، حمولة COMPANY/، أو إشعار فيه «كود الشركة»)، أو يكون
+   كود شركة موجود فعلًا على السيرفر. رقم زي 55598369 ملصوق من أي مكان تاني مش كود،
+   فمش بيظهر كمقترح — والفحص بيفشل مقفول لو النت قطع. */
+function clipboardLooksLikeAppCodeS(txt){
+  var s = String(txt || "");
+  if (/[?&]code=/i.test(s)) return true;
+  if (/COMPANY\//i.test(s)) return true;
+  if (/كود الشركة|Inventory|inventory-eg/i.test(s)) return true;
+  return false;
+}
+async function gateClipCodeValidS(code){
+  try {
+    var lci = await sbRpcMaybe("login_company_info", { p_code: code });
+    if (lci.ok) return !!lci.value;
+    var rows = await sbSelect("companies", { select: "id", code: "eq." + code });
+    return !!(rows && rows[0]);
+  } catch(e){ return false; }
+}
+function showPasteHintS(c){
+  gateClipCode = c;
+  var p = $("gate-paste-hint"); if (!p) return;
+  p.innerHTML = '<button type="button" class="ghost" style="width:100%;justify-content:center;background:var(--accent-soft);color:var(--accent);font-weight:700" onclick="pasteCopiedCode()">📋 ' + (langIsEn() ? "Paste the copied code" : "الصق الكود المنسوخ") + ': <b dir="ltr">' + esc(c) + "</b></button>";
+}
 function maybeShowPasteHint(){
   if (!navigator.clipboard || !navigator.clipboard.readText) return;
   navigator.clipboard.readText().then(function(txt){
@@ -7772,9 +7796,8 @@ function maybeShowPasteHint(){
     var c = extractGateCode(txt);
     if (!/^[A-Z0-9][A-Z0-9-]{2,29}$/.test(c)) return;
     var inp = $("gate-code"); if (!inp || inp.value.trim().toUpperCase() === c) return;
-    gateClipCode = c;
-    var p = $("gate-paste-hint"); if (!p) return;
-    p.innerHTML = '<button type="button" class="ghost" style="width:100%;justify-content:center;background:var(--accent-soft);color:var(--accent);font-weight:700" onclick="pasteCopiedCode()">📋 ' + (langIsEn() ? "Paste the copied code" : "الصق الكود المنسوخ") + ': <b dir="ltr">' + esc(c) + "</b></button>";
+    if (clipboardLooksLikeAppCodeS(txt)) { showPasteHintS(c); return; }
+    return gateClipCodeValidS(c).then(function(ok){ if (ok) showPasteHintS(c); }).catch(function(){});
   }).catch(function(){});
 }
 try { window.addEventListener("focus", function(){ if (screenName === "gate") maybeShowPasteHint(); }); } catch(e){}
@@ -7804,12 +7827,12 @@ async function enterWithCode(){
     var c = null;
     var lci = await sbRpcMaybe("login_company_info", { p_code: code });
     if (lci.ok) {
-      if (!lci.value) { companyCode = ""; setMsg(errMsg(new Error("الكود مش صحيح — اتأكد إنك نسخته كامل من الإشعار"))); return; }
+      if (!lci.value) { companyCode = ""; setMsg(errMsg(new Error("مفيش شركة بالكود ده — راجع الكود مع مشرف شركتك (بيبقى شكله زي SIGMA-2026 أو DD9-CFY)"))); return; }
       c = { id: 0, name: lci.value.name, logo_blob_key: lci.value.logo_url || null, business_type: "", company_kind: lci.value.kind || "", code: code, _lightOnly: true };
     } else {
       var rows = await sbSelect("companies", { select: "*", code: "eq." + code });
       c = rows[0];
-      if (!c) { companyCode = ""; setMsg(errMsg(new Error("الكود مش صحيح — اتأكد إنك نسخته كامل من الإشعار"))); return; }
+      if (!c) { companyCode = ""; setMsg(errMsg(new Error("مفيش شركة بالكود ده — راجع الكود مع مشرف شركتك (بيبقى شكله زي SIGMA-2026 أو DD9-CFY)"))); return; }
       if (Number(c.waitlisted) === 1) {
         try { await sbRpc("accept_waitlisted", {}); var rows2 = await sbSelect("companies", { select: "*", code: "eq." + code }); if (rows2[0]) c = rows2[0]; } catch(e2){}
         if (Number(c.waitlisted) === 1) { companyCode = ""; setMsg(errMsg(new Error("شركة «" + c.name + "» لسه في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، وشركتك هتتقبل الأسبوع اللي جاي. جرّب تدخل بالكود الأسبوع الجاي."))); return; }
