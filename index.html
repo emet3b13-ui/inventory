@@ -5795,7 +5795,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V58";
+var APP_VERSION = "V59";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -16817,7 +16817,7 @@ function renderCountList(){
     if (itemAwaitingSecondS(i)) chips += '<span class="chip warn">🔂 عدّة أولى من ' + esc(itemRecords(i.id)[0].counted_by) + ' مستنية تأكيد عدّاد تاني</span> ';
     if (isGoldCompany() && Number(i.gold_needs_confirm) === 1) chips += '<span class="chip warn">⚠️ يحتاج تأكيد عدّاد تاني</span> ';
     if (isGoldCompany() && (i.weight_counted_g != null || i.carat_counted != null)){ var gdw = goldWeightDiff(i); if (gdw !== 0) chips += '<span class="chip danger">فرق وزن ' + num(gdw) + ' ' + esc(goldUnitFor(i.metal_type || "ذهب")) + '</span> '; }
-    if (queuedForItem(i.id).length) chips += '<span class="chip warn">⏳ محفوظ على الجهاز</span> ';
+    if (queuedForItem(i.id).length) chips += '<span class="chip danger">📴 على الجهاز — مش متزامن</span> ';
     if (Number(i.arrived_qty) > 0) chips += '<span class="chip ok">📥 وصل +' + num(i.arrived_qty) + '</span> ';
     if (i.origin === "found_new") chips += '<span class="chip ok">اضافة جديدة</span> ';
     if (i.origin === "found_skip") chips += '<span class="chip grey">لم يتم الإضافة</span> ';
@@ -16839,7 +16839,10 @@ function renderCountList(){
   if (uncList.length) sectionsHtml += '<h4 style="margin:8px 0 6px">⏳ اللي لسه ماتعدّش (' + num(uncList.length) + ')</h4>' + uncList.map(rowHtmlS).join("");
   if (awtList.length) sectionsHtml += '<h4 style="margin:14px 0 6px">🔂 مستني تأكيد العدّ المزدوج (' + num(awtList.length) + ')</h4>' + awtList.map(rowHtmlS).join("");
   if (cntList.length) sectionsHtml += '<h4 style="margin:14px 0 6px">✅ اللي اتعدّ (' + num(cntList.length) + ')</h4>' + cntList.map(rowHtmlS).join("");
-  box.innerHTML = zeroNote + (items.length ? sectionsHtml + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ صنف — ضيّق البحث أو الفلاتر.</p>' : "") : '<p class="mut">مفيش أصناف مطابقة للفلاتر دي.</p>');
+  /* V59: علامة واضحة على شاشة العدّ نفسها إن العدّ على الجهاز بس ومش متزامن */
+  var offBannerS = !onlineNow ? '<div class="warnmsg" style="margin:0 0 8px"><b>📴 مش متصل دلوقتي</b> — كل عدّ بتسجله بيتحفظ على الجهاز ده بس، ومش متزامن مع الخادم' + (queue.length ? ' (فيه ' + num(queue.length) + ' عدّ في الانتظار)' : '') + '. كمّل عادي، وهيتزامن لوحده أول ما النت يرجع.</div>'
+    : (queue.length ? '<div class="warnmsg" style="margin:0 0 8px"><b>⏳ فيه ' + num(queue.length) + ' عدّ على الجهاز لسه ماتزامنش</b> — مش محسوب على الخادم لحد ما تعمل «مزامنة الآن».</div>' : '');
+  box.innerHTML = offBannerS + zeroNote + (items.length ? sectionsHtml + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ صنف — ضيّق البحث أو الفلاتر.</p>' : "") : '<p class="mut">مفيش أصناف مطابقة للفلاتر دي.</p>');
 }
 /* ---------- جلسة جرد الصنف (طلب محمود): مفيش عدّ لصنف قبل ما تدوس «بدء الجرد» —
    النموذج كله مقفول قبلها. الجلسة محفوظة على الجهاز لكل صنف (بدأت إمتى ومين بدأها
