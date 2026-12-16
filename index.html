@@ -11781,6 +11781,7 @@ function recordScreenS(){
     '<div class="rowflex" style="margin-top:10px;flex-wrap:wrap;gap:6px"><span class="small mut">أسباب الفروق موثقة</span><b class="small">' + num(fDocd) + ' من ' + num(fVarN) + '</b><span class="spacer"></span>' +
       (fPendN ? '<span class="chip warn">معلّقة</span><b class="small">' + num(fPendN) + (showM && fPendAmt ? ' · ' + money(fPendAmt) : '') + '</b>' : '<span class="chip ok">مفيش فروق معلّقة</span>') + '</div>' +
     (fPendN ? '<p class="small mut" style="margin:6px 0 0">الفروق المعلّقة بتتحسب بمبلغها جوه المحضر وعليها تاج «معلّقة» لحد ما تتحل — نفس رقم التقرير اليومي.</p>' : '') +
+    '<p class="small mut" style="margin:6px 0 0;line-height:1.6">«معلّقة» = فرق عليه إذن أو حركة مخزن لسه مفتوحة · «مستني تأكيد» = صنف عدّاه عدّادين برقمين مختلفين ومستني اعتماد واحد منهم.</p>' +
     '</div>';
   /* التوقيعات 2×2 */
   h += '<div class="card" style="border-radius:20px"><div class="rowflex"><span class="small mut">' + num(doneN) + ' من 4</span><span class="spacer"></span><b style="font-size:18px">التوقيعات الإلكترونية</b></div>' +
@@ -12967,6 +12968,25 @@ function cmWhSetMemberS(whId, id, memberId){
 function cmWhDelS(whId, id){ var a = cmWhEditS(whId).filter(function(m){ return m.id !== id; }); if (!a.length){ setMsg(errMsg(new Error("لجنة المخزن مش تفضل فاضية — ضيف عضو قبل ما تحذف الأخير"))); return; } cmWhSetS(whId, a); cmWhOpenS(whId); }
 function cmWhAddS(whId){ var a = cmWhEditS(whId); a.push({ id: "w" + Date.now(), member_id: "", name: "عضو جديد", role: "technical", canCount: false, canSign: true, canNote: false, ord: 99, active: true }); cmWhSetS(whId, a); cmWhOpenS(whId); }
 /* ---------- شاشة إدارة اللجنة (V31) ---------- */
+
+/* ---------- دليل سريع: اللجنة، صلاحية العدّ، معلّقة ضد مستني تأكيد، والتوقيع بالإنابة ---------- */
+function cmGuideRowsS(){
+  return [
+    ["👥 يعني إيه «لجنة جرد»؟", "مجموعة الأعضاء اللي بيعدّوا ويشهدوا على المخزن: أمين المخزن، العضو الفني (ممكن يتكرر)، المحاسب، المدير المالي. كل عضو له صلاحياته: يعدّ، يوقّع المحضر، يسجّل ملاحظات. اللجنة بتتحفظ على الخادم، فتعديلها من جهاز بيوصل كل الأجهزة، وأي تعديل بيسري من الجرد الجاي مش على جرد شغّال."],
+    ["🔒 ليه عضو مش شايف شاشة العدّ؟ ومين بيديها؟", "شاشة العدّ بتظهر لعضو اللجنة اللي عليه صلاحية «يعدّ» بس. الصلاحية دي بيحددها المدير من «إدارة اللجنة» (اختيار عضو الفريق + علامة «يعدّ»)، وبتسري من الجرد الجاي عشان محضر شغّال ما يتغيّرش تحت إيد حد. اللي مش في اللجنة خالص بيشوف الشاشات المسموحة لدوره بس."],
+    ["⏳ إيه الفرق بين «معلّقة» و«مستني تأكيد»؟", "«معلّقة» = فرق اتسجل وعليه إذن إضافة أو حركة مخزن لسه مفتوحة، فمستني يتقفل قبل الاعتماد. «مستني تأكيد» = صنف عدّاه عدّادين برقمين مختلفين، فمستني واحد يعتمد التسجيل الصح منهم. الاتنين بيقفلوا من شاشة الفروقات، ومحضر الجرد بيعرضهم بتاج مختلف."],
+    ["✍️ يعني إيه «توقيع بالإنابة»؟", "لما عضو من اللجنة ميقدرش يحضر أو يوقّع، أي عضو لجنة تاني يقدر يوقّع بدله ويذكر السبب — المحضر بيسجل اسم النائب واسم العضو الغايب والوقت والسبب، والتوقيع بيظهر «بالإنابة» مش توقيع العضو نفسه. ولو العضو رافض يوقّع، مشرف الجرد بيسجل الرفض بسببه، والمحضر بيتقفل عليه بـ «مغلق بدون توقيع» بدل ما يفضل معلّق للأبد."]
+  ];
+}
+function cmGuideHtmlS(){
+  var rows = cmGuideRowsS();
+  return '<div class="card" style="border-radius:16px"><b style="font-size:15px">📖 دليل سريع</b>' +
+    rows.map(function(r, i){
+      return '<details' + (i === 0 ? '' : '') + ' style="border-top:1px solid var(--border);padding:8px 0' + (i === 0 ? ';border-top:0;margin-top:6px' : '') + '">' +
+        '<summary style="cursor:pointer;font-weight:700;font-size:14px">' + r[0] + '</summary>' +
+        '<p class="small mut" style="margin:6px 0 0;line-height:1.7">' + r[1] + '</p></details>';
+    }).join('') + '</div>';
+}
 function cmAdminOpenS(){ openModal(cmAdminHtmlS()); }
 function cmAdminHtmlS(){
   var a = cmLoadS().slice();
@@ -12993,6 +13013,7 @@ function cmAdminHtmlS(){
     '</div>';
   }).join('');
   h += '<button type="button" class="ghost" style="width:100%;justify-content:center;min-height:46px" onclick="cmAdminAddS()">+ عضو جديد</button>' +
+       cmGuideHtmlS() +
        '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:50px;margin-top:8px" onclick="closeModal()">تم</button>';
   return h;
 }
