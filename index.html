@@ -5906,25 +5906,26 @@ function memberPermOverrides(m){
   return out;
 }
 /* صلاحيات العضو الفعلية = اتحاد صلاحيات كل أدواره (بإعدادات شركته) ثم تجاوزاته الفردية فوقها؛ عضو يحمل دور المدير المالي أو مدير القطاع المالي لا تُوقَف عنه «إدارة الصلاحيات» أبدًا — حتى لا يُقفل باب تعديل الصلاحيات عن الجميع. و«عرض سجل التدقيق» لا تُمنح لأي عضو داخل الشركة — السجل لصاحب التطبيق فقط (جلسة الأدمن/الدخول المباشر بتاخدها) */
-/* ---------- تجاوز صاحب الشركة ----------
-   صاحب الشركة (رئيس مجلس الإدارة، وصاحب المحل في محل الدهب) بيشوف كل الشاشات وبيملك كل
-   الصلاحيات تلقائيًا — من غير ما حد يفتح له صلاحية على صفه، ومهما كانت صلاحيات دوره.
-   التجاوز ده مقصود إنه يقف عند حدود التوقيع: اعتماد العدّ وسلسلة توقيعات اللجنة (الأربع
-   كراسي) مش بتتأثر بيه، لأن صاحب الشركة اللي يوقّع أي لجنة بيلغي قاعدة الكراسي الأربعة.
-   السجل بيفضل بيسجّل الفعل باسمه هو — مفيش صف صلاحية بيُكتب له ومفيش انتحال لدور عضو. */
-function isCompanyOwnerS(m){
+/* ---------- تجاوز كامل الوصول (صاحب الشركة + المشرف) ----------
+   صاحب الشركة (رئيس مجلس الإدارة، وصاحب المحل في محل الدهب) والمشرف (مشرف الجرد، ومشرف
+   البرنامج) بيشوفوا كل الشاشات وبيملكوا كل الصلاحيات والإعدادات تلقائيًا — من غير ما حد
+   يفتح لهم صلاحية على صفوفهم، ومهما كانت صلاحيات أدوارهم. الباقي زي ما هو بالحرف.
+   التجاوز مقصود إنه يقف عند التوقيع: اعتماد العدّ وسلسلة توقيعات اللجنة (الأربع كراسي)
+   بتتحسب من كراسي اللجنة نفسها، مش من الصلاحيات — الشوف مش توقيع.
+   السجل بيفضل بيسجّل الفعل باسم صاحبه — مفيش صف صلاحية بيُكتب لأي حد. */
+var FULL_ACCESS_ROLES = ["chairman", "manager", "supervisor"];
+function hasFullAccessS(m){
   m = m || (typeof me !== "undefined" ? me : null);
   if (!m) return false;
   var r = memberRoles(m);
-  if (r.indexOf("chairman") >= 0) return true;
-  if (isGoldCompany() && r.indexOf("manager") >= 0) return true;
+  for (var i = 0; i < FULL_ACCESS_ROLES.length; i++) if (r.indexOf(FULL_ACCESS_ROLES[i]) >= 0) return true;
   return false;
 }
 function memberEffPerms(m){
   var roles = memberRoles(m);
   var out = {};
   /* صاحب الشركة: كل الصلاحيات مفتوحة له من دوره، مش من صف على العضو */
-  if (isCompanyOwnerS(m)){
+  if (hasFullAccessS(m)){
     for (var oi = 0; oi < PERM_KEYS.length; oi++) out[PERM_KEYS[oi]] = true;
     for (var opi = 0; opi < POS_PERM_KEYS.length; opi++) out[POS_PERM_KEYS[opi]] = true;
     return out;
@@ -5950,7 +5951,7 @@ function hasPerm(k){
   if (!S) return false;
   /* بلا مستخدم مختار لا صلاحيات إطلاقاً — إلا في وضع الإعداد الأولي (bootstrapMode) أو دخول الأدمن المباشر، وهما الحالتان الوحيدتان اللتان يُرسم فيهما التطبيق بلا me (V21: الكود وحده لا يعطي أي صلاحية قبل اختيار الاسم والـ PIN) */
   if (!me) return bootstrapMode || adminMode;
-  if (isCompanyOwnerS(me)) return true;
+  if (hasFullAccessS(me)) return true;
   return !!memberEffPerms(me)[k];
 }
 function isStorekeeperScoped(m){ if (!m) return false; var r = memberRoles(m); return r.indexOf("storekeeper") >= 0 && r.indexOf("manager") < 0 && r.indexOf("accountant") < 0 && r.indexOf("cfo") < 0 && r.indexOf("finance_sector_manager") < 0 && r.indexOf("chairman") < 0; }
@@ -10276,8 +10277,8 @@ var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "ال
    الدور، ودخول الأدمن المباشر والوضع التجريبي مش بيتأثروا بيه ---------- */
 var SHOP_SCREEN_IDS = { home: "shop", sale: "shopsale", buy: "shopbuy", products: "products", accounts: "shopaccounts", reports: "reports-hub", close: "shopclose", parts: "shopparts" };
 function memberScreenList(m){
-  /* صاحب الشركة بيشوف كل الشاشات دايمًا — null = مفيش تقييد */
-  if (isCompanyOwnerS(m)) return null;
+  /* صاحب الشركة والمشرف بيشوفوا كل الشاشات دايمًا — null = مفيش تقييد */
+  if (hasFullAccessS(m)) return null;
   var v = m ? m.screen_visibility : null;
   if (v == null) return null;
   if (typeof v === "string") { try { v = JSON.parse(v); } catch(e){ return null; } }
