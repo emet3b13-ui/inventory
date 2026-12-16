@@ -18025,12 +18025,14 @@ function cmSeatStateS(role, whId){
   if (x[role] && x[role].kind === "refusal") return "refusal";
   return "pending";
 }
+/* السلسلة بتيجي أحيانًا مفاتيح أدوار (APPROVAL_CHAIN_S) وأحيانًا مقاعد كاملة (rebuildChainS) — بنوحّدها هنا */
+function cmSeatKeyOfS(x){ return (x && typeof x === "object") ? String(x.key || "") : String(x || ""); }
 function cmChainResolvedS(chain, whId){
   if (!chain || !chain.length) return false;
-  return chain.every(function(r){ return cmSeatStateS(r, whId) !== "pending"; });
+  return chain.every(function(r){ return cmSeatStateS(cmSeatKeyOfS(r), whId) !== "pending"; });
 }
 function cmPendingRoleS(chain, whId){
-  for (var i = 0; i < (chain || []).length; i++){ if (cmSeatStateS(chain[i], whId) === "pending") return chain[i]; }
+  for (var i = 0; i < (chain || []).length; i++){ var k = cmSeatKeyOfS(chain[i]); if (k && cmSeatStateS(k, whId) === "pending") return k; }
   return null;
 }
 function cmIsSupervisorS(){ try { return !!(me && (memberRoles(me).indexOf("manager") >= 0 || hasPerm("manageWarehouses"))); } catch(e){ return false; } }
