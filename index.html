@@ -18001,8 +18001,14 @@ function finalHtml(items){
     return hG;
   }
   var t = totalsBlock(items);
+  /* نطاق التقرير مكتوب على وشّه (طلب محمود ٢٠٢٦-١٢-١٦): ورقة المحضر لمخزن واحد، والتقرير لكل المخازن —
+     من غير سطر نطاق صريح الاتنين بيبانوا كأنهم متناقضين على نفس الطاولة */
+  var scopeWhs = sectorWarehousesS();
+  var scopeTxt = (divisionFilter || myDivisionScope()) ? ('القطاع: ' + (openSectorNameS() || divisionWordPl() + ' الشركة')) : 'كل مخازن الشركة';
   var h = '<div class="rowflex"><img src="icon-512.png" alt="" style="width:52px;height:52px;border-radius:12px" /><div><h2 style="margin:0">التقرير النهائي لجرد ' + esc(S.company.name) + '</h2><p class="small mut" style="margin:2px 0">Inventory · ' + fmtD(Date.now()) + ' · ' + esc(bizLabel(S.company.business_type)) + '</p></div></div>';
-  h += '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>' + t.counted + ' / ' + t.total + '</b><span>أصناف اتعدت</span></div>' + (hasPerm("viewMoney") ? '<div class="kpi"><b>' + money(t.bookVal) + '</b><span>قيمة دفتري المعدود</span></div><div class="kpi"><b>' + money(t.countVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + money(t.surplusVal - t.shortageVal) + '</b><span>صافي الفروقات (زيادة ' + money(t.surplusVal) + ' − عجز ' + money(t.shortageVal) + ')</span></div>' : '<div class="kpi"><b>🔒</b><span>القيم المالية مخفية عن دورك — الكميات والحركات بس</span></div>') + '</div>';
+  h += '<p class="small" style="margin:8px 0 0;font-weight:700">📌 النطاق: ' + esc(scopeTxt) + ' — ' + num(scopeWhs.length) + (scopeWhs.length === 1 ? ' مخزن' : ' مخازن') + '</p>';
+  var netF = t.surplusVal - t.shortageVal;
+  h += '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>اتعدّ ' + num(t.counted) + ' من ' + num(t.total) + '</b><span>أصناف اتعدت</span></div>' + (hasPerm("viewMoney") ? '<div class="kpi"><b>' + money(t.bookVal) + '</b><span>قيمة دفتري المعدود</span></div><div class="kpi"><b>' + money(t.countVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b dir="ltr">' + (netF > 0 ? '+' : netF < 0 ? '−' : '') + money(Math.abs(netF)) + '</b><span>صافي الفروقات (زيادة ' + money(t.surplusVal) + ' و عجز ' + money(t.shortageVal) + ')</span></div>' : '<div class="kpi"><b>🔒</b><span>القيم المالية مخفية عن دورك — الكميات والحركات بس</span></div>') + '</div>';
   h += sectorWarehousesS().map(function(w){
     var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
     var wt = totalsBlock(wi);
