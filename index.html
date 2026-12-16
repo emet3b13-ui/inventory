@@ -18344,10 +18344,11 @@ function cmPendingRoleS(chain, whId){
   for (var i = 0; i < (chain || []).length; i++){ var k = cmSeatKeyOfS(chain[i]); if (k && cmSeatStateS(k, whId) === "pending") return k; }
   return null;
 }
-/* تعديل اللجان (مين يقعد في الكراسي) مستثنى من تجاوز المشرف/صاحب الشركة عن قصد:
-   اللي بيحرّك كراسي التوقيع يقدر يوصل لتوقيع مش من كرسيه — فده بيفضل بدور «مشرف الجرد»
-   أو بصلاحية «إدارة المخازن» الممنوحة صراحةً على الصف، زي ما كان بالظبط. */
-function cmIsSupervisorS(){ try { return !!(me && (memberRoles(me).indexOf("manager") >= 0 || memberEffPerms(me, true).manageWarehouses)); } catch(e){ return false; } }
+/* تعديل اللجان (مين يقعد في الكراسي): مفتوح لصاحب الشركة والمشرف مع باقي تجاوزهم، زي ما طلب
+   «افتحها هي كمان». التوقيع نفسه لسه مقصور على كراسي اللجنة: cmMeS() هي اللي بتحدد مين له
+   صف في اللجنة، وcanCountS/canNoteS وسلسلة الاعتماد كلهم بيقروا من الكراسي مش من الصلاحيات —
+   فتعديل الكراسي مش بيدّي حد توقيع مش من كرسيه. */
+function cmIsSupervisorS(){ try { return !!(me && (memberRoles(me).indexOf("manager") >= 0 || hasPerm("manageWarehouses"))); } catch(e){ return false; } }
 function cmSeatByKeyS(whId, role){ return cmActiveSeatsS(whId).find(function(s2){ return s2.key === role; }) || null; }
 function cmProxyOpenS(whId, role){
   var seat = cmSeatByKeyS(whId, role); if (!seat || !me) return;
