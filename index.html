@@ -6823,6 +6823,7 @@ async function loadState(){
      وبكده الشاشة شغالة قبل الترحيل، لكن المجموعة بتتزامن بين الأجهزة بعد ما الجدول يتعمل بس */
   S.countGroups = [];
   try {
+    if (LOCAL_DEMO) throw new Error("local demo");
     var gRows = await sbSelect("count_groups", { select: "*", company_id: "eq." + cid, order: "id.asc" });
     S.countGroups = (gRows || []).map(function(r){ return { id: Number(r.id), name: r.name || "", members: String(r.members || "") }; });
   } catch(e){
@@ -17354,6 +17355,7 @@ async function saveCountGroupS(){
   if (!ids.length) { setMsg(errMsg(new Error("اختار عضو واحد على الأقل في المجموعة"))); return; }
   var row = { company_id: S.company.id, name: nm, members: JSON.stringify(ids) };
   try {
+    if (LOCAL_DEMO) throw new Error("local demo");
     var ins = await sbInsert("count_groups", [row]);
     if (ins && ins[0]) S.countGroups.push({ id: Number(ins[0].id), name: nm, members: row.members });
     else throw new Error("no id");
@@ -17370,7 +17372,7 @@ async function saveCountGroupS(){
 async function deleteCountGroupS(gid){
   var g = groupByIdS(gid); if (!g) return;
   S.countGroups = (S.countGroups || []).filter(function(x){ return Number(x.id) !== Number(gid); });
-  try { await sbDelete("count_groups", { company_id: "eq." + S.company.id, id: "eq." + Number(gid) }); } catch(e){}
+  try { if (!LOCAL_DEMO) await sbDelete("count_groups", { company_id: "eq." + S.company.id, id: "eq." + Number(gid) }); } catch(e){}
   try { localStorage.setItem("inv-count-groups:" + S.company.id, JSON.stringify(S.countGroups)); } catch(e){}
   setMsg(okMsg("اتشالت مجموعة «" + (g.name || "") + "» — الأصناف المسنودة لها فضلت زي ما هي"));
   render();
