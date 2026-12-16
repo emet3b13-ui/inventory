@@ -5795,7 +5795,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V56";
+var APP_VERSION = "V57";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -13523,8 +13523,8 @@ function hubTopHtmlS(){
     (whH ? '<p class="small mut" style="margin:2px 0 0">🏭 ' + esc(whH.name) + (scH ? ' — نطاق «' + esc(scH.name) + '»' : '') + '</p>' : '') +
     '<p class="small mut">' + num(figH.countedN) + ' من ' + num(figH.itemsN) + ' صنف' + (showM ? ' · قيمة معدود ' + money(cntV) + ' · صافي ' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) : '') + '</p>' +
     (whH ? (function(){ var ln = whSnapLineS(whH.id); return ln ? '<p class="small mut" style="color:var(--dim)">' + ln + '</p>' : ''; })() : '') +
-    '<div class="rowflex"><button type="button" class="btn" onclick="goReport()">عرض</button><button type="button" class="ghost" onclick="exportMinutes()">Excel</button>' + (chainDoneS() ? '<button type="button" class="ghost" onclick="printOfficialMinutes()">PDF</button>' : '<span class="small mut">PDF بعد اكتمال التوقيعات الأربعة</span>') + '</div></div>';
-  h += '<div class="card quiet"><div class="rowflex"><h3 style="margin:0">' + icS("doc", 18) + ' محضر الجرد</h3><span class="spacer"></span><span class="chip ' + (chainDoneS() ? 'ok' : 'warn') + '">' + (chainDoneS() ? 'اكتملت التوقيعات' : 'مستني توقيع ' + esc(CHAIN_LABEL_S[curRole] || "")) + '</span></div>' +
+    '<div class="rowflex"><button type="button" class="btn" onclick="goReport()">عرض</button><button type="button" class="ghost" onclick="exportMinutes()">Excel</button>' + (cmMinutesDoneS() ? '<button type="button" class="ghost" onclick="printOfficialMinutes()">PDF</button>' : '<button type="button" class="ghost" onclick="printOfficialMinutes()">PDF (مسودة)</button>') + '</div></div>';
+  h += '<div class="card quiet"><div class="rowflex"><h3 style="margin:0">' + icS("doc", 18) + ' محضر الجرد</h3><span class="spacer"></span><span class="chip ' + (cmMinutesDoneS() ? 'ok' : 'warn') + '">' + (cmMinutesDoneS() ? 'اكتملت التوقيعات' : 'مستني توقيع ' + esc(CHAIN_LABEL_S[curRole] || "")) + '</span></div>' +
     '<p class="small mut">الاعتماد بالترتيب: أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي · ' + num(sigN) + ' من ' + num(APPROVAL_CHAIN_S.length) + ' وقّعوا</p>' +
     '<button type="button" class="ghost" onclick="goReport()">افتح المحضر</button></div>';
   h += '<div class="card quiet"><div class="rowflex"><h3 style="margin:0">' + icS("calendar", 18) + ' التقرير اليومي</h3><span class="spacer"></span><span class="small mut">آخر تحديث ' + (lastAt ? cairoTimeOfMs(lastAt) : '—') + '</span></div>' +
@@ -17905,16 +17905,53 @@ function reportsHtml(){
   if (reportMode === "final") h += signaturesHtml() + officialMinutesCardHtml();
   return h;
 }
-function officialMinutesCardHtml(){
-  if (chainDoneS()) return '<div class="card" style="border-color:#15803d"><h3 style="margin-top:0">📄 المحضر الرسمي — جاهز للمراجع</h3><p class="small" style="margin:4px 0">اكتملت كل توقيعات الاعتماد (أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي). اطبع المحضر الرسمي بهوية الشركة (اللوجو والاسم والتاريخ والإجماليات والفروقات والتوقيعات بوقتها) واحفظه PDF للمراجع — بجانب تصدير Excel الموجود.</p><button type="button" class="btn" onclick="printOfficialMinutes()">📄 طباعة / حفظ المحضر الرسمي PDF</button></div>';
-  var doneN = APPROVAL_CHAIN_S.filter(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }).length;
-  return '<div class="card"><h3 style="margin-top:0">📄 المحضر الرسمي</h3><p class="small mut" style="margin:0">بيتولد تلقائيًا بعد اكتمال كل توقيعات الاعتماد بالترتيب (أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي) — اكتمل ' + num(doneN) + ' من ' + num(APPROVAL_CHAIN_S.length) + ' لحد دلوقتي.</p></div>';
+/* مخزن المحضر اللي بيتطبع دلوقتي (نفس اختيار printOfficialMinutes القديم) */
+function cmMinutesWhIdS(){
+  var whP = null; try { whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0]; } catch(e){ whP = null; }
+  return whP ? Number(whP.id) : 0;
 }
+/* حالة سلسلة الاعتماد للمخزن اللي المحضر بيطبعه — مصدر واحد للبطاقة وللزرار وللطباعة،
+   بدل ما البطاقة تقرا chainDoneS (اللي مش بتعرف «الرفض الموثّق») والزرار يقرا cmChainResolvedS
+   فيختلفوا: زرار يظهر ويترفض بعد الضغط، أو محضر يبقى جاهز ومفيش زرار */
+function cmMinutesStateS(whIdOpt){
+  var whId = Number(whIdOpt || 0) || cmMinutesWhIdS();
+  var chain = []; try { chain = rebuildChainS(whId) || []; } catch(e){ chain = []; }
+  var missing = [];
+  chain.forEach(function(seat){
+    var k = cmSeatKeyOfS(seat);
+    if (k && cmSeatStateS(k, whId) === "pending") missing.push({ key: k, label: CHAIN_LABEL_S[k] || k, name: SEAT_NAME_S[k] || "" });
+  });
+  return { whId: whId, chainN: chain.length, missing: missing, done: chain.length > 0 && missing.length === 0 };
+}
+function cmMinutesDoneS(){ try { return cmMinutesStateS().done; } catch(e){ return false; } }
+function officialMinutesCardHtml(){
+  var st = cmMinutesStateS();
+  if (st.done) return '<div class="card" style="border-color:#15803d"><h3 style="margin-top:0">📄 المحضر الرسمي — جاهز للمراجع</h3><p class="small" style="margin:4px 0">اكتملت كل توقيعات الاعتماد (أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي). اطبع المحضر الرسمي بهوية الشركة (اللوجو والاسم والتاريخ والإجماليات والفروقات والتوقيعات بوقتها) واحفظه PDF للمراجع — بجانب تصدير Excel الموجود.</p><button type="button" class="btn" onclick="printOfficialMinutes()">📄 طباعة / حفظ المحضر الرسمي PDF</button></div>';
+  var missTxt = st.missing.map(function(m){ return m.label + (m.name ? ' — ' + m.name : ''); }).join(' · ');
+  return '<div class="card" style="border-color:#d97706"><h3 style="margin-top:0">📄 المحضر الرسمي</h3>' +
+    '<p class="small" style="margin:4px 0 6px;font-weight:700;color:#b45309">⚠️ المحضر لسه مش مكتمل — ناقص ' + num(st.missing.length) + ' من ' + num(st.chainN) + ' توقيع: ' + esc(missTxt) + '</p>' +
+    '<p class="small mut" style="margin:0 0 10px">لو طبعت دلوقتي هيطلع «مسودة غير معتمدة» وخانات التوقيعات الناقصة تفضل فاضية. كمّل التوقيعات من قسم التوقيعات فوق، وبعدها الزرار ده بيطبع المحضر الرسمي المعتمد.</p>' +
+    '<button type="button" class="ghost" onclick="printOfficialMinutes()">🖨️ طباعة كمسودة</button></div>';
+}
+function cmMinutesDraftModalS(st){
+  var missTxt = st.missing.map(function(m){ return '<li>' + esc(m.label) + (m.name ? ' — ' + esc(m.name) : '') + '</li>'; }).join('');
+  openModal('<h3>⚠️ المحضر مش مكتمل</h3>' +
+    '<p class="small" style="line-height:1.6">لسه ناقص ' + num(st.missing.length) + ' من ' + num(st.chainN) + ' توقيع:</p>' +
+    '<ul class="small" style="margin:6px 0 10px;padding-inline-start:20px">' + missTxt + '</ul>' +
+    '<p class="small mut" style="line-height:1.6">لو طبعت دلوقتي هيطلع محضر «مسودة غير معتمدة» — خانات التوقيعات الناقصة فاضية، ومينفعش يتقدم لمراجع كده.</p>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="cmPrintDraftMinutesS()">اطبع كمسودة</button><button type="button" class="ghost" onclick="closeModal()">استنى التوقيعات</button></div>');
+}
+function cmPrintDraftMinutesS(){ var st = cmMinutesStateS(); try { closeModal(); } catch(e){} cmPrintOfficialMinutesS(st.whId, true); }
 function printOfficialMinutes(){
-  var whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
-  var chainP = rebuildChainS(whP ? whP.id : 0);
-  var chainDoneP = cmChainResolvedS(chainP, whP ? whP.id : 0);
-  if (!chainDoneP){ setMsg(errMsg(new Error("المحضر الرسمي محتاج اكتمال كل توقيعات الاعتماد بالترتيب الأول"))); return; }
+  var st = cmMinutesStateS();
+  if (!st.done){ cmMinutesDraftModalS(st); return; }
+  cmPrintOfficialMinutesS(st.whId, false);
+}
+function cmPrintOfficialMinutesS(whIdP, isDraft){
+  var whP = null; try { whP = sectorWarehousesS().find(function(w){ return Number(w.id) === Number(whIdP); }); } catch(e){ whP = null; }
+  if (!whP){ try { whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0]; } catch(e){ whP = null; } }
+  var draftMissing = 0;
+  if (isDraft){ try { draftMissing = (cmMinutesStateS(whIdP).missing || []).length; } catch(e){ draftMissing = 0; } }
   var items = scopedItems();
   var counted = items.filter(function(i){ return i.counted_qty != null; });
   var vr = varianceRows(items);
@@ -17950,7 +17987,7 @@ function printOfficialMinutes(){
     return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br>' + (src2 ? '<img src="' + esc(src2) + '" alt="توقيع" style="max-height:56px;max-width:100%" />' : '✔ وُقّع إلكترونيًا') + '<br><span style="font-size:12px">' + esc(sg ? sg.signer_name : "") + '<br>' + (sg ? fmtDT(sg.created_at) : "") + '</span></td>';
   };
   var html = '<div dir="rtl" style="font-family:inherit;color:#111">' +
-    '<div style="text-align:center;border-bottom:2px solid #333;padding-bottom:10px">' + logo + '<h2 style="margin:6px 0">' + esc(S.company.name) + '</h2><h3 style="margin:2px 0">محضر جرد رسمي</h3><div style="font-size:13px">تاريخ الطباعة: ' + fmtDT(Date.now()) + '</div>' + (frzP ? '<div style="margin-top:6px;border:1.5px solid #333;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px">🔒 مقفول — الأرقام مثبتة على ' + fmtDT(frzP.at) + '</div>' : '') + '</div>' +
+    '<div style="text-align:center;border-bottom:2px solid #333;padding-bottom:10px">' + logo + '<h2 style="margin:6px 0">' + esc(S.company.name) + '</h2><h3 style="margin:2px 0">محضر جرد رسمي</h3><div style="font-size:13px">تاريخ الطباعة: ' + fmtDT(Date.now()) + '</div>' + (frzP ? '<div style="margin-top:6px;border:1.5px solid #333;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px">🔒 مقفول — الأرقام مثبتة على ' + fmtDT(frzP.at) + '</div>' : '') + (isDraft ? '<div style="margin-top:6px;border:1.5px solid #b45309;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px;color:#b45309;font-weight:700">مسودة غير معتمدة — ناقص ' + num(draftMissing) + ' توقيع</div>' : '') + '</div>' +
     '<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14px">' +
     '<tr><td style="border:1px solid #999;padding:8px">إجمالي الأصناف</td><td style="border:1px solid #999;padding:8px"><b>' + num(pItemsN) + '</b></td><td style="border:1px solid #999;padding:8px">الأصناف المعدودة</td><td style="border:1px solid #999;padding:8px"><b>' + num(pCountedN) + '</b></td></tr>' +
     '<tr><td style="border:1px solid #999;padding:8px">أصناف فيها فروقات</td><td style="border:1px solid #999;padding:8px"><b>' + num(pVarN) + '</b> (عجز ' + num(pShortN) + ' · زيادة ' + num(pSurpN) + ')</td><td style="border:1px solid #999;padding:8px">قيمة المخزون الدفترية</td><td style="border:1px solid #999;padding:8px"><b>' + mmS(pBookV) + '</b></td></tr>' +
@@ -18469,6 +18506,14 @@ async function cmPushSnapS(whId){
   });
   await sbDelete("stocktake_committee", { warehouse_id: "eq." + Number(whId) });
   if (rows.length) await sbInsert("stocktake_committee", rows);
+  /* أرقام المحضر المجمّدة (figs) كانت بتتحفظ على الجهاز اللي قفل العدّ بس — أي جهاز تاني كان
+     بيحسب الأرقام من جديد ويعرض أرقام النهاردة مش أرقام لحظة الإقفال. بقت بتتكتب على الخادم هنا. */
+  try {
+    await sbInsert("stocktake_snapshots", [{ stocktake_id: Number(whId), warehouse_id: Number(whId),
+      started_at: sn.startedAt ? new Date(Number(sn.startedAt)).toISOString() : null,
+      closed_at: Number(sn.closedAt || 0) ? new Date(Number(sn.closedAt)).toISOString() : null,
+      figs: sn.figs || null, updated_at: new Date().toISOString() }], { upsert: true, onConflict: "company_id,stocktake_id" });
+  } catch(e){}
   return true;
 }
 async function cmPushNoteS(n){
@@ -18506,6 +18551,23 @@ async function cmSyncLoadS(){
     Object.keys(snapByWh).forEach(function(k){
       if (!cmSnapGetS(k)){ try { localStorage.setItem(cmSnapKeyS(k), JSON.stringify({ startedAt: Date.now(), closedAt: 0, seats: snapByWh[k] })); } catch(e){} }
     });
+    /* أرقام المحضر المجمّدة: الخادم هو الأصل — أي جهاز بيفتح التطبيق بياخد أرقام لحظة الإقفال
+       بدل ما يحسبها من جديد من الأصناف الحية */
+    try {
+      var frows = await sbSelect("stocktake_snapshots", { select: "*", limit: "200" });
+      (frows || []).forEach(function(r){
+        var k = String(r.warehouse_id || r.stocktake_id || 0);
+        if (!k || k === "0") return;
+        var local = cmSnapGetS(k);
+        var srvFigs = r.figs || null;
+        if (!local) return;
+        var changed = false;
+        if (srvFigs && Number(srvFigs.at || 0) > 0 && (!local.figs || Number(srvFigs.at || 0) > Number(local.figs.at || 0))){ local.figs = srvFigs; changed = true; }
+        if (r.closed_at && !Number(local.closedAt || 0)){ local.closedAt = Date.parse(r.closed_at) || 0; changed = true; }
+        if (r.started_at && !Number(local.startedAt || 0)){ local.startedAt = Date.parse(r.started_at) || 0; changed = true; }
+        if (changed){ try { localStorage.setItem(cmSnapKeyS(k), JSON.stringify(local)); } catch(e){} }
+      });
+    } catch(e){}
     var nrows = await sbSelect("committee_notes", { select: "*", order: "created_at.desc", limit: "200" });
     if (nrows && nrows.length){
       notesSaveS(nrows.map(function(r){
@@ -18647,9 +18709,9 @@ var CM_SNAP_KEY_S = "inv_stocktake_cm_v1";
 function cmSnapKeyS(whId){ try { return CM_SNAP_KEY_S + ":" + (S && S.company ? S.company.id : "demo") + ":" + whId; } catch(e){ return CM_SNAP_KEY_S + ":" + whId; } }
 function cmSnapGetS(whId){ try { var o = JSON.parse(localStorage.getItem(cmSnapKeyS(whId)) || "null"); return (o && Array.isArray(o.seats) && o.seats.length) ? o : null; } catch(e){ return null; } }
 function cmSnapSetS(whId){ try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify({ startedAt: Date.now(), closedAt: 0, seats: cmWhSeatsS(whId) })); } catch(e){} try { rebuildChainS(whId); } catch(e){} try { cmPushSnapS(whId).catch(function(){}); } catch(e){} }
-function cmSnapCloseS(whId){ var sn = cmSnapGetS(whId); if (!sn) return; sn.closedAt = Date.now(); try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify(sn)); } catch(e){} }
+function cmSnapCloseS(whId){ var sn = cmSnapGetS(whId); if (!sn) return; sn.closedAt = Date.now(); try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify(sn)); } catch(e){} try { cmPushSnapS(whId).catch(function(){}); } catch(e){} }
 function cmSnapIsClosedS(whId){ var sn = cmSnapGetS(whId); return !!(sn && Number(sn.closedAt || 0) > 0); }
-function cmSnapClearS(whId){ try { localStorage.removeItem(cmSnapKeyS(whId)); } catch(e){} }
+function cmSnapClearS(whId){ try { localStorage.removeItem(cmSnapKeyS(whId)); } catch(e){} if (cmSrvOnS()){ try { sbDelete("stocktake_snapshots", { stocktake_id: "eq." + Number(whId) }).catch(function(){}); } catch(e){} } }
 /* لقطة لجنة قديمة: أرقامها المجمّدة بقت مخالفة للأصناف الحية والمخزن لسه مفتوح (مش خلص ومحضره مش مقفول).
    الأرقام الحية بقت هي اللي بتظهر في الكروت، والمحضر هيفضل يطبع اللقطة — فاللي باقي إن المستخدم يقدر
    يحدّث اللقطة نفسها بدل ما تفضل أرقام قديمة متجمّدة قدامه */
@@ -18738,6 +18800,7 @@ function cmSnapFreezeS(whId){
   var sn = cmSnapGetS(whId); if (!sn) return;
   try { sn.figs = cmSnapFigsS(whId); } catch(e){ return; }
   try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify(sn)); } catch(e){}
+  try { cmPushSnapS(whId).catch(function(){}); } catch(e){}
 }
 /* مقاعد المحضر: لقطة الجرد المفتوح لو موجودة، وإلا اللجنة الحالية */
 var cmReportWhIdS = 0;   /* المخزن اللي المحضر بيطبعه دلوقتي — السلسلة بتتقرأ من لقطته هو */
