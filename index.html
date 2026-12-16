@@ -4633,6 +4633,46 @@ var EN_PHRASES = [
   ["ومشرف البرنامج","and Program Supervisor"],["وسعرها","and its price"],["وغيرها","and others"],["صافي تراكمي دخل حسابات البنك/التحصيل","Cumulative net paid into bank/collection accounts"],["تحويلات لحسابات","transfers to accounts"],["ومش داخل في الأصول","and not inside assets"],["ومش داخل في أصول الميزانية","and not inside balance-sheet assets"],["مفيش رصيد افتتاحي ولا سحوبات متسجلة للحسابات","there is no opening balance or recorded account withdrawals"],["لأن مفيش رصيد افتتاحي ولا سحوبات متسجلة للحسابات","because there is no opening balance or recorded account withdrawals"],["فالرقم ده ممكن يكون اتسحب منه","so this figure may have been drawn from"],["فالرقم التراكمي ده ممكن يكون اتسحب منه","so this cumulative figure may have been drawn from"],["مش رصيد حساب","not an account balance"],["ومبيتضافش للأصول","and is not added to assets"],["دخل فيزا/تحويلات لحسابات","came in via Visa/transfers to accounts"],["بيظهر سطر تحذير بره الأصول","it shows as a warning line outside assets"],["سجّل تكلفة","Record the cost of"],["اللي من غير تكلفة","with no cost"],["من تعديل الصنف","from the item edit"],["تكلفة الجرام للذهب والفضة","gram cost for gold and silver"],["ومتوسط التكلفة","and average cost"],["أو آخر سعر شراء","or last buy price"],["للألماظ والتنجستن وغيرها","for diamond, tungsten and others"],["عشان قيمة المخزون في الميزانية تبقى كاملة","so stock value on the balance sheet is complete"],["ومش ناقصة في صمت","and not silently understated"],["الكاش في الأصول هو","Cash in assets is"],["كاش الدرج المتوقع","Expected drawer cash"],["وصافي الفيزا والتحويلات","and net Visa/transfers"],["وسحوبات للحسابات","and account withdrawals"],["بالتكلفة","at cost"],["صافي الجرام","net grams"],["تكلفة جرام الصنف المسجّلة","the item's recorded gram cost"],["ولو مش متسجلة","and if not recorded"],["سعر شراء النهاردة للعيار","today's buy price for the karat"],["مش سعر البيع أبدًا","never the sell price"],["القطع غير الجرامية","Non-gram pieces"],["بمتوسط تكلفتها","at their average cost"],["أو آخر سعر شراء مسجّل","or last recorded buy price"],["مصنعية","workmanship"],["اعرض","Display"],["اعمل عليها","put on them"],["أخف لحد ما تتحرك","lighter until they move"],["وقف شراء","pause buying"],["ده مؤقتًا","this for now"],["شايلة","carries"],["جاي من","comes from"],["ده هامشك الحقيقي","that is your real margin"],["كل","every"],["مبيعات","sales"]
 ];
 function enDigits(s){ return s.replace(/[٠-٩]/g,function(d){ return String("٠١٢٣٤٥٦٧٨٩".indexOf(d)); }).replace(/٪/g,"%"); }
+/* V44: الأرقام في الشاشة كلها لاتينية (0-9) — نفس شكل الأرقام في تصدير Excel وPDF،
+   فمفيش رقم بيغيّر شكله بين الشاشة والملف. التمريرة بتشتغل على النص المعروض بعد الرسم
+   وعلى خصائص placeholder/aria-label/title/alt، ومش بتلمس قيم الحقول اللي المستخدم بيكتبها
+   ولا textarea ولا script/style. */
+var ARDIG_MAP_S = { "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9","۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9" };
+var ARDIG_RE_S = /[٠-٩۰-۹]/;
+function latinDigitsS(s){ return String(s == null ? "" : s).replace(/[٠-٩۰-۹]/g, function(ch){ return ARDIG_MAP_S[ch] || ch; }); }
+var EN_LAT_IX = null;
+/* قاموس الترجمة الإنجليزي مفاتيحه بالنص العربي الأصلي (بأرقام هندية) — الفهرس ده بيدوّر بنفس
+   النص بعد تحويل أرقامه للاتيني، فالترجمة تفضل شغالة مهما كان شكل الرقم المعروض */
+function enLatIndexS(){
+  if (EN_LAT_IX) return EN_LAT_IX;
+  EN_LAT_IX = {};
+  for (var k in EN) { var nk = enDigits(k); if (!(nk in EN_LAT_IX)) EN_LAT_IX[nk] = EN[k]; }
+  return EN_LAT_IX;
+}
+function latinDigitsPassS(root){
+  var base = root || document.body; if (!base || !base.querySelectorAll) return;
+  try {
+    var walker = document.createTreeWalker(base, NodeFilter.SHOW_TEXT, null);
+    var n, todo = [];
+    while ((n = walker.nextNode())) {
+      var p = n.parentNode; if (!p) continue;
+      var tag = (p.nodeName || "").toUpperCase();
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA") continue;
+      if (ARDIG_RE_S.test(n.nodeValue || "")) todo.push(n);
+    }
+    for (var i = 0; i < todo.length; i++) todo[i].nodeValue = latinDigitsS(todo[i].nodeValue);
+    var attrs = ["placeholder","aria-label","title","alt"];
+    var els = base.querySelectorAll("[placeholder],[aria-label],[title],[alt]");
+    for (var j = 0; j < els.length; j++) {
+      (function(el){
+        attrs.forEach(function(a){
+          var v = el.getAttribute(a);
+          if (v && ARDIG_RE_S.test(v)) el.setAttribute(a, latinDigitsS(v));
+        });
+      })(els[j]);
+    }
+  } catch(e){}
+}
 /* قوالب توصيات/تحليلات ديناميكية (أرقام جوه الجملة): بتشتغل على النص الأصلي قبل تقسيم
    التسمية عند النقطتين، وبعد العبارات كمان (النص المختلط) */
 function dynTplS(out){
@@ -4676,6 +4716,8 @@ function _trMostlyArabic(x){
 function translateEnText(raw){
   var t = raw.trim(); if (!t) return null;
   if (EN[t]) return EN[t];
+  var tLat = enDigits(t);
+  if (tLat !== t) { var latIx = enLatIndexS(); if (latIx[tLat]) return latIx[tLat]; }
   if (!/[؀-ۿ]/.test(t)) return null;
   /* هل النص الأصلي فيه حروف لاتينية أصلًا؟ لو لأ (عربي خالص) مفيش أي تبديل جزئي */
   var hadLatin = /[A-Za-z]/.test(t);
@@ -4835,8 +4877,10 @@ function restoreArDom(rootEl){
   } catch(e){}
 }
 function translateDom(rootEl){
+  var root0 = rootEl || document.body; if (!root0) return;
+  try { latinDigitsPassS(root0); } catch(e){}
   if (!langIsEn() || _trBusy) return;
-  var root = rootEl || document.body; if (!root) return;
+  var root = root0;
   _trBusy = true;
   try {
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
@@ -4870,7 +4914,7 @@ var _trObserver = null, _trQueue = [], _trTimer = null;
 function startTranslateObserver(){
   if (_trObserver || typeof MutationObserver === "undefined" || !document.body) return;
   _trObserver = new MutationObserver(function(muts){
-    if (!langIsEn() || _trBusy) return;
+    if (_trBusy) return;
     muts.forEach(function(mu){
       if (mu.type === "characterData") { if (mu.target.parentElement) _trQueue.push(mu.target.parentElement); }
       else mu.addedNodes.forEach(function(n){ if (n.nodeType === 1) _trQueue.push(n); else if (n.nodeType === 3 && n.parentElement) _trQueue.push(n.parentElement); });
@@ -4905,7 +4949,7 @@ function setUiLang(l){
   else if (modalWasOpen && typeof modalSrcHtmlS === "string" && modalSrcHtmlS) { try { openModal(modalSrcHtmlS); } catch(e){} }
   /* أي مودال/شيت تاني مفتوح مبني بإعادة الرسم لأ — إعادة الرسم بتمسح أي مدخلات أو أرقام مكتوبة
      (مهم وسط العدّ). بدلها بنرجّع النص الأصلي اللي اتسجل قبل الترجمة، أو بنترجمه لو بقى إنجليزي */
-  try { if (langIsEn()) translateDom(document.body); else restoreArDom(document.body); } catch(e){}
+  try { if (langIsEn()) translateDom(document.body); else { restoreArDom(document.body); latinDigitsPassS(document.body); } } catch(e){}
 }
 function langBtnHtml(){ return '<button type="button" class="ghost" onclick="setUiLang(\'' + (langIsEn() ? "ar" : "en") + '\')" aria-label="' + (langIsEn() ? "Language" : "اللغة") + '">' + (langIsEn() ? "🌐 عربي" : "🌐 English") + '</button>'; }
 /* ---------- زرارا الرجوع وتحديث التطبيق ----------
@@ -5500,10 +5544,11 @@ function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1, company_portal_events: 1, part_codes: 1, part_fitments: 1, part_units: 1, part_orders: 1, part_warranties: 1, part_price_log: 1 };
+var LDB_TABLES = { backup_records: 1, warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1, company_portal_events: 1, part_codes: 1, part_fitments: 1, part_units: 1, part_orders: 1, part_warranties: 1, part_price_log: 1 };
 var LDB = null;
 function ldbDefaults(table){
   switch (table) {
+    case "backup_records": return { taken_at: 0, taken_by_id: null, taken_by_name: "", scope: "full", size_bytes: 0, device: "", app_version: "" };
     case "warehouses": return { location: "", planned_date: "", planned_time: "09:00", planned_items: 0, sort_order: 0, status: "scheduled", work_mode: "split", started_at: null };
     case "members": return { role: "counter", roles: "[]", status: "pending", temporary: 0, title: "", warehouse_id: null, whatsapp: "", pin: "", photo: "", perm_overrides: "{}" };
     case "items": return { sku: "", unit: "قطعة", book_qty: 0, zone: "", section: "", expiry_date: "", category: "", size: "", color: "", season: "", fast_moving: 0, oem_no: "", alt_no: "", car_brand: "", car_model: "", car_years: "", vin: "", batch_no: "", production_date: "", needs_fridge: 0, controlled_drug: 0, vital_drug: 0, min_qty: 0, compat_alt: "", serial_no: "", warranty_months: 0, barcode: "", origin: "system", common_name: "", photo_blob_key: null, arrived_qty: 0, arrived_date: "", arrival_permit_no: "", open_qty: 0, open_value: 0, in_qty: 0, in_value: 0, out_qty: 0, out_value: 0, close_value: 0, price: 0, assigned_to: "", counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, diff_barcode: "", counted_at: null, cost_price: 0, gold_cost_per_g: 0, gold_supplier_id: null, gold_tag_printed: 0, portal_visible: 0, portal_desc: "", portal_making_mode: "", portal_making_value: 0, avg_cost: 0, vat_rate: 0, price_wholesale: 0, unit2: "", unit2_factor: 1, last_move_at: 0, quality_grade: "aftermarket", part_brand: "", country_of_origin: "", item_condition: "new", reorder_qty: 0, lead_days: 0, default_supplier_id: null, is_stock_item: 1 };
@@ -5743,7 +5788,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V43";
+var APP_VERSION = "V44";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -9624,12 +9669,12 @@ function persistOptInRecordS(){
   try { localStorage.setItem("inv-push-optin-last", JSON.stringify({ at: pushDiagS.optInLastAt, result: pushDiagS.optInLastResult, error: pushDiagS.optInError, step: pushDiagS.optInStep, log: pushDiagS.optInLog, native: pushDiagS.nativePush })); } catch(e){}
 }
 function pushOptInLogS(line){
-  pushDiagS.optInLog = pushDiagS.optInLog.slice(-7).concat([new Date().toLocaleTimeString("ar-EG") + " — " + line]);
+  pushDiagS.optInLog = pushDiagS.optInLog.slice(-7).concat([new Date().toLocaleTimeString("ar-EG-u-nu-latn") + " — " + line]);
 }
 /* بداية أي محاولة: بتتكتب فورًا — قبل أي await وأي خطوة تانية — فأي ضغطة على زرار إعادة
    المحاولة بتسيب أثرًا ظاهرًا في التشخيص حتى لو الخطوة اللي بعدها علّقت أو رمت خطأ */
 function beginOptInAttempt(step){
-  optInAttemptAtS = new Date().toLocaleString("ar-EG");
+  optInAttemptAtS = new Date().toLocaleString("ar-EG-u-nu-latn");
   pushDiagS.optInLastAt = optInAttemptAtS;
   pushDiagS.optInLastResult = "جارية";
   pushDiagS.optInStep = step;
@@ -9645,7 +9690,7 @@ function noteOptInStepS(step){
   persistOptInRecordS();
 }
 function recordOptInAttemptS(result, error){
-  pushDiagS.optInLastAt = optInAttemptAtS || new Date().toLocaleString("ar-EG");
+  pushDiagS.optInLastAt = optInAttemptAtS || new Date().toLocaleString("ar-EG-u-nu-latn");
   pushDiagS.optInLastResult = result;
   pushDiagS.optInError = error || "";
   pushDiagS.optInStep = "";
@@ -9904,7 +9949,7 @@ function vapidKeyBytesS(b64){
    تسجيل OneSignal من الاشتراك الأصلي ده (optIn + انتظار المعرّف) بدل الاعتماد على
    requestPermission المعلّقة. بترجع { ok, sub } — sub هو اشتراك المتصفح نفسه عند النجاح */
 async function nativeSubscribeS(){
-  var at = new Date().toLocaleTimeString("ar-EG");
+  var at = new Date().toLocaleTimeString("ar-EG-u-nu-latn");
   function done(ok, sub, text){
     pushDiagS.nativePush = at + " — " + text;
     pushOptInLogS("الاشتراك الأصلي: " + text);
@@ -19044,6 +19089,56 @@ function buildBackupObj(){
 /* النسخ المحفوظة على الجهاز: النسخة الثابتة مفيهاش مجدول خادم، فالنسخة التلقائية اليومية بتتاخد عند أول فتح في اليوم وبتتحفظ هنا (آخر ٤ نسخ) — قابلة للتنزيل والاستعادة من تبويب الشركة */
 function localBackupsKey(){ return "inv-backups-" + (S ? S.company.id : 0); }
 function localBackups(){ try { var v = JSON.parse(localStorage.getItem(localBackupsKey()) || "[]"); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
+/* ---------- سجل النسخ الاحتياطية على السيرفر (V44) ----------
+   النسخ اللي في localStorage بتشوفها الأجهزة اللي اتصدّرت عليها بس. الجدول ده بيسجل كل تصدير
+   على مستوى الشركة (مين عملها، إمتى، نوعها، حجمها، الجهاز، إصدار التطبيق)، وجاهزية الجرد بتقرأ
+   آخر نسخة على مستوى الشركة منه، وسطر الجهاز بيفضل تحته كتفصيلة تانية.
+   لو الجدول لسه مش متشغّل على القاعدة (الترحيل ما اتشغّلش) القراءة بتفشل بهدوء وبنرجع لسطر الجهاز. */
+var bkSrvS = { at: 0, by: "", scope: "", loaded: false, loading: false, failed: false };
+function deviceLabelS(){
+  try {
+    var ua = navigator.userAgent || "";
+    var pl = /Android/.test(ua) ? "Android" : /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Web";
+    var d = "";
+    try { d = deviceId() || ""; } catch(e){}
+    return pl + (d ? " · " + d.slice(-6) : "");
+  } catch(e){ return "Web"; }
+}
+async function recordBackupS(scope, sizeBytes){
+  try {
+    if (!S || !S.company) return;
+    var m0 = me || {};
+    var now = Date.now();
+    await sbInsert("backup_records", [{
+      company_id: S.company.id,
+      taken_at: now,
+      taken_by_id: m0.id || null,
+      taken_by_name: m0.name || "",
+      scope: String(scope || "full"),
+      size_bytes: Number(sizeBytes || 0),
+      device: deviceLabelS(),
+      app_version: (typeof APP_VERSION !== "undefined" ? APP_VERSION : "")
+    }]);
+    bkSrvS = { at: now, by: m0.name || "", scope: String(scope || "full"), loaded: true, loading: false, failed: false };
+  } catch(e){ /* سجل النسخ مبيوقفش التصدير */ }
+}
+async function loadServerBackupS(force){
+  if (!S || !S.company) return;
+  if (bkSrvS.loading || (bkSrvS.loaded && !force)) return;
+  bkSrvS.loading = true;
+  try {
+    var rows = await sbSelect("backup_records", { select: "taken_at,taken_by_name,scope", company_id: "eq." + S.company.id, order: "taken_at.desc", limit: 1 });
+    var r0 = rows && rows[0] ? rows[0] : null;
+    bkSrvS = { at: r0 ? Number(r0.taken_at || 0) : 0, by: r0 ? (r0.taken_by_name || "") : "", scope: r0 ? (r0.scope || "") : "", loaded: true, loading: false, failed: false };
+  } catch(e){
+    bkSrvS = { at: 0, by: "", scope: "", loaded: true, loading: false, failed: true };
+  }
+  /* شاشة الجاهزية مفتوحة؟ بنعيد رسمها بالقراءة الجديدة */
+  try {
+    var mr = $("modal-root");
+    if (mr && mr.innerHTML && mr.innerHTML.indexOf("جاهزية الجرد") >= 0) openModal(readyHtmlS());
+  } catch(e){}
+}
 function storeLocalBackup(kind, obj){
   try {
     var json = JSON.stringify(obj);
@@ -19182,6 +19277,7 @@ function exportBackupExcel(){
     var fileName = "نسخة-احتياطية-" + xlSafeNameS(S.company.name) + "-" + todayCairo() + ".xlsx";
     styledWorkbookDownload(sheets, fileName);
     var totalRows = summaryRows.length + itemRows.length + whRows.length + recRows.length + memberRows.length + varRows.length;
+    try { recordBackupS("excel", 0); } catch(e){}
     logAudit("تصدير Excel منظم", "نسخة احتياطية Excel منظمة — " + totalRows + " صف في ٦ أوراق");
     setMsg(okMsg("✅ اتصدّر ملف Excel المنظم «" + fileName + "» — " + num(totalRows) + " صف بيانات في ٦ أوراق (ملخص، أصناف، مخازن، سجلات عدّ، أعضاء، حركات وفروقات)"));
   } catch(e){ setMsg(errMsg(new Error("تعذّر تصدير ملف Excel المنظم — حاولوا تاني"))); }
@@ -19230,8 +19326,10 @@ function exportDailyExcel(){
 }
 function exportBackup(){
   var payload = buildBackupObj();
-  download("inventory-backup-" + S.company.code + "-" + todayCairo() + ".json", JSON.stringify(payload, null, 1), "application/json;charset=utf-8");
+  var bkJson = JSON.stringify(payload, null, 1);
+  download("inventory-backup-" + S.company.code + "-" + todayCairo() + ".json", bkJson, "application/json;charset=utf-8");
   storeLocalBackup("manual", payload);
+  try { recordBackupS("full", bkJson.length); } catch(e){}
   logAudit("تصدير نسخة احتياطية", "اتصدّرت نسخة يدوية من تبويب الشركة");
   setMsg(okMsg("💾 اتصدّرت النسخة الاحتياطية — احتفظ بالملف في مكان آمن (واتحفظت نسخة منها على الجهاز ده كمان)"));
 }
@@ -24852,9 +24950,25 @@ function readyChecksS(){
     fix: "goTab('warehouses')", fixLabel: "صلّح" });
   var lastBk = 0;
   try { var lb = localBackups(); if (lb && lb.length) lastBk = Number(lb[0].at || 0); } catch(e){}
-  out.push({ key: "bk", title: "نسخة احتياطية", n: 1, gap: lastBk ? 0 : 1, ok: !!lastBk,
-    line: lastBk ? "آخر نسخة على الجهاز ده: " + fmtD(lastBk) : "مش معروف — مفيش نسخة محفوظة على الجهاز ده",
-    extra: lastBk ? "" : "التطبيق بيعرف النسخ اللي على الجهاز ده بس؛ آخر نسخة على مستوى الشركة محتاجة سجل على السيرفر",
+  /* آخر نسخة على مستوى الشركة بقت من سجل السيرفر، وسطر الجهاز بيفضل تحته كتفصيلة تانية */
+  try { if (!bkSrvS.loaded && !bkSrvS.loading) loadServerBackupS(); } catch(e){}
+  var srvBk = Number(bkSrvS.at || 0);
+  var devLine = lastBk ? "وعلى الجهاز ده: " + fmtD(lastBk) : "مفيش نسخة محفوظة على الجهاز ده";
+  var bkOk, bkLine, bkExtra;
+  if (srvBk) {
+    bkOk = true;
+    bkLine = "آخر نسخة على مستوى الشركة: " + fmtD(srvBk) + (bkSrvS.by ? " — " + bkSrvS.by : "");
+    bkExtra = devLine;
+  } else if (bkSrvS.loaded && !bkSrvS.failed) {
+    bkOk = false;
+    bkLine = "مفيش نسخة احتياطية على مستوى الشركة لسه — اعمل نسخة من تبويب الشركة";
+    bkExtra = devLine;
+  } else {
+    bkOk = !!lastBk;
+    bkLine = lastBk ? "آخر نسخة على الجهاز ده: " + fmtD(lastBk) : "مش معروف — مفيش نسخة محفوظة على الجهاز ده";
+    bkExtra = bkSrvS.failed ? "سجل النسخ على السيرفر مش متاح دلوقتي — بنعرض نسخ الجهاز ده بس" : "";
+  }
+  out.push({ key: "bk", title: "نسخة احتياطية", n: 1, gap: bkOk ? 0 : 1, ok: bkOk, line: bkLine, extra: bkExtra,
     fix: "goTab('company')", fixLabel: "نزّل نسخة" });
   return out;
 }
