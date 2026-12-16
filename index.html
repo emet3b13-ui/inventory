@@ -10941,6 +10941,11 @@ function closeModal(){ modalSrcHtmlS = ""; $("modal-root").innerHTML = ""; var s
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
 function whStats(whId){
+  var snF = null; try { snF = cmSnapGetS(whId); } catch(e){}
+  if (snF && snF.figs){
+    var f2 = snF.figs, t2 = Number(f2.itemsN || 0), c2 = Number(f2.countedN || 0);
+    return { total: t2, counted: c2, surplus: Number(f2.surpQty || 0), shortage: Number(f2.shortQty || 0), surplusVal: Number(f2.surpV || 0), shortageVal: Number(f2.shortV || 0), pct: t2 ? Math.round(c2 / t2 * 100) : 0 };
+  }
   var items = scopedItems().filter(function(i){ return i.warehouse_id === whId; });
   var countedItems = items.filter(function(i){ return i.counted_qty != null; });
   var surplus = 0, shortage = 0, surplusVal = 0, shortageVal = 0;
@@ -11747,21 +11752,23 @@ function recordScreenS(){
   /* محضر مقفول = أرقامه المثبتة وقت الإقفال، مش أرقام اللحظة */
   var snapR = cmSnapGetS(wh.id);
   var frz = (snapR && snapR.figs) ? snapR.figs : null;
-  var fItemsN = frz ? Number(frz.itemsN || 0) : items.length;
-  var fCountedN = frz ? Number(frz.countedN || 0) : counted.length;
-  var fCntV = frz ? Number(frz.cntV || 0) : cntV;
-  var fBookV = frz ? Number(frz.bookV || 0) : bookV;
-  var fNet = frz ? Number(frz.net || 0) : net;
-  var fVarN = frz ? Number(frz.varN || 0) : varItems.length;
-  var fDocd = frz ? Number(frz.docd || 0) : docd;
-  var fPendN = frz ? Number(frz.pendN || 0) : pendItems.length;
-  var fPendAmt = frz ? Number(frz.pendAmt || 0) : pendAmt;
+  var figR = whFiguresS(wh.id);
+  var fItemsN = Number(figR.itemsN || 0);
+  var fCountedN = Number(figR.countedN || 0);
+  var fCntV = Number(figR.cntV || 0);
+  var fBookV = Number(figR.bookV || 0);
+  var fNet = Number(figR.net || 0);
+  var fVarN = Number(figR.varN || 0);
+  var fDocd = Number(figR.docd || 0);
+  var fPendN = Number(figR.pendN || 0);
+  var fPendAmt = Number(figR.pendAmt || 0);
   notesSeedDemoS();
   var h = "";
   /* الهيدر */
   h += '<div class="card" style="border-radius:20px"><div class="rowflex" style="align-items:flex-start">' +
-    '<span class="chip ' + (chainDoneR ? 'ok' : 'warn') + '">' + (chainDoneR ? 'مكتمل' : 'مسودة') + '</span><span class="spacer"></span>' +
-    '<div style="text-align:end"><b style="font-size:20px">محضر الجرد</b><div class="small mut">' + esc(S.company.name) + ' · ' + fmtD(Date.now()) + '</div></div></div></div>';
+    '<span class="chip ' + (frz ? 'grey' : chainDoneR ? 'ok' : 'warn') + '">' + (frz ? '🔒 مقفول' : chainDoneR ? 'مكتمل' : 'مسودة') + '</span><span class="spacer"></span>' +
+    '<div style="text-align:end"><b style="font-size:20px">محضر الجرد</b><div class="small mut">' + esc(S.company.name) + ' · ' + fmtD(Date.now()) + '</div></div></div>' +
+    (frz ? '<p class="small mut" style="margin:8px 0 0;color:var(--accent);line-height:1.6">🔒 أرقام المحضر مثبتة على لحظة الإقفال: <b>' + fmtDT(frz.at) + '</b> — مش بتتغير لو حد عدّل صنف أو سجّل ملاحظة بعد كده.</p>' : '') + '</div>';
   /* الملخص */
   h += '<div class="card" style="border-radius:20px">' +
     '<div style="text-align:center;font-weight:800;font-size:17px;line-height:1.4">' + esc(wh.name) + (sc ? ' — نطاق «' + esc(sc.name) + '»' : '') + '</div>' +
@@ -11835,9 +11842,10 @@ function homeHtml(){
     var curRemainingItems = curItems.filter(function(i){ return i.counted_qty == null; });
     var curLastCounted = curCounted.filter(function(i){ return Number(i.counted_at || 0) > 0; }).sort(function(a, b){ return Number(b.counted_at) - Number(a.counted_at); })[0] || null;
     var curHasPrices = showMoney && curItems.some(function(i){ return Number(i.price || 0) > 0; });
-    var curBookVal = curCounted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-    var curCountVal = curCounted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
-    var curNet = curCountVal - curBookVal;
+    var figCur = whFiguresS(curWh.id);
+    var curBookVal = Number(figCur.bookV || 0);
+    var curCountVal = Number(figCur.cntV || 0);
+    var curNet = Number(figCur.net || 0);
     var curShortageItems = curVarItems.filter(function(i){ return Number(i.counted_qty) < Number(i.book_qty); });
     var curSurplusItems = curVarItems.filter(function(i){ return Number(i.counted_qty) > Number(i.book_qty); });
     var curShortageVal = curShortageItems.reduce(function(s, i){ return s + (Number(i.book_qty) - Number(i.counted_qty)) * Number(i.price || 0); }, 0);
@@ -12658,17 +12666,19 @@ function countSummaryHtmlS(whId){
   var all = scopedItems().filter(function(i){ return i.warehouse_id === Number(whId); });
   var items = all;
   if (sc){ var set = scopeIdSetS(sc); items = all.filter(function(i){ return set[i.id]; }); }
-  var total = items.length; if (!total) return "";
+  var figC = whFiguresS(whId);
+  var total = Number(figC.itemsN || 0); if (!total) return "";
   var counted = items.filter(function(i){ return i.counted_qty != null; });
-  var remaining = total - counted.length;
-  var pct = Math.round(counted.length / total * 100);
+  var countedN = Number(figC.countedN || 0);
+  var remaining = total - countedN;
+  var pct = total ? Math.round(countedN / total * 100) : 0;
   var conflicts = items.filter(function(i){ return itemHasConflict(i); }).length;
   var awaiting = items.filter(function(i){ return i.counted_qty == null && itemAwaitingSecondS(i); }).length;
-  var pendPermits = items.filter(function(i){ return Number(i.diff_pending) === 1; }).length;
+  var pendPermits = Number(figC.pendN || 0);
   var showM = hasPerm("viewMoney");
-  var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-  var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
-  var net = cntV - bookV;
+  var bookV = Number(figC.bookV || 0);
+  var cntV = Number(figC.cntV || 0);
+  var net = Number(figC.net || 0);
   var varItems = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
   var C = 2 * Math.PI * 34;
   var donut = '<svg width="86" height="86" viewBox="0 0 86 86" role="img" aria-label="نسبة العدّ ' + num(pct) + '٪"><circle cx="43" cy="43" r="34" fill="none" stroke="var(--accent-soft)" stroke-width="10"/><circle cx="43" cy="43" r="34" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct / 100)).toFixed(1) + '" transform="rotate(-90 43 43)"/><text x="43" y="49" text-anchor="middle" font-size="17" font-weight="900" fill="var(--accent)">' + num(pct) + '%</text></svg>';
@@ -12681,15 +12691,17 @@ function countSummaryHtmlS(whId){
     var gp = gi.length ? Math.round(gc / gi.length * 100) : 0;
     return '<div style="margin-top:8px"><div class="rowflex"><b>' + (useSection ? 'قسم ' : 'منطقة ') + esc(g) + '</b><span class="spacer"></span><span class="small mut">' + num(gc) + ' من ' + num(gi.length) + '</span></div><div class="bar" style="margin-top:4px"><i style="width:' + gp + '%;background:' + (gp >= 100 ? '#15803d' : 'var(--accent)') + '"></i></div></div>';
   }).join("");
+  var snapLine = whSnapLineS(whId);
   var topVars = varItems.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0)) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0)); }).slice(0, 3);
   return '<details class="card"><summary style="cursor:pointer"><b>📊 ملخص العدّ — ' + esc(wh.name) + '</b>' + (sc ? ' <span class="chip">نطاق: ' + esc(sc.name) + '</span>' : '') + '</summary>' +
-    '<div class="rowflex" style="margin-top:10px">' + donut + '<div style="flex:1;min-width:170px"><b style="font-size:17px">اتعدّ ' + num(counted.length) + ' من ' + num(total) + ' أصناف</b><div class="small mut">باقي ' + num(remaining) + ' · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div>' + (pendPermits ? '<span class="chip warn" style="margin-top:6px">' + num(pendPermits) + ' فرق معلّق على إذن</span>' : '') + '</div></div>' +
-    (showM && counted.length ? '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px"><div class="rowflex"><span class="mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(bookV) + '</b></div><div class="rowflex" style="margin-top:4px"><span class="mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(cntV) + '</b></div><div class="rowflex" style="margin-top:6px"><b>صافي الفرق</b><span class="spacer"></span><b dir="ltr" style="color:' + (net > 0 ? '#15803d' : net < 0 ? '#b91c1c' : 'var(--text)') + '">' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) + '</b></div>' + (bookV > 0 ? '<p class="small mut" style="margin:4px 0 0">يمثل ' + pctFmtS(Math.abs(net), bookV) + '٪ من القيمة الدفترية · موزّع على ' + num(varItems.length) + ' صنف</p>' : '') + '</div>' : '') +
+    '<div class="rowflex" style="margin-top:10px">' + donut + '<div style="flex:1;min-width:170px"><b style="font-size:17px">اتعدّ ' + num(countedN) + ' من ' + num(total) + ' أصناف</b><div class="small mut">باقي ' + num(remaining) + ' · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div>' + (pendPermits ? '<span class="chip warn" style="margin-top:6px">' + num(pendPermits) + ' فرق معلّق على إذن</span>' : '') + '</div></div>' +
+    (showM && countedN ? '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px"><div class="rowflex"><span class="mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(bookV) + '</b></div><div class="rowflex" style="margin-top:4px"><span class="mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(cntV) + '</b></div><div class="rowflex" style="margin-top:6px"><b>صافي الفرق</b><span class="spacer"></span><b dir="ltr" style="color:' + (net > 0 ? '#15803d' : net < 0 ? '#b91c1c' : 'var(--text)') + '">' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) + '</b></div>' + (bookV > 0 ? '<p class="small mut" style="margin:4px 0 0">يمثل ' + pctFmtS(Math.abs(net), bookV) + '٪ من القيمة الدفترية · موزّع على ' + num(varItems.length) + ' صنف</p>' : '') + '</div>' : '') +
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:6px"><b>' + (useSection ? 'التقدم بالأقسام' : 'التقدم بالمناطق') + '</b>' + gRows + '</div>' +
     (topVars.length ? '<p class="small" style="margin-top:10px">أكبر فروق: ' + topVars.map(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); return esc(i.name) + ' <b style="color:' + (d > 0 ? '#15803d' : '#b91c1c') + '">' + (d > 0 ? 'زيادة ' + num(d) : 'عجز ' + num(-d)) + '</b>'; }).join('، ') + '</p>' : '') +
     '<p class="small mut" style="margin-top:8px">⚠️ المخزن مايتحسبش «خلص جرده» غير بعد الاعتماد والتوقيع يكتملوا.</p>' +
     '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + (remaining === 0 && wh.status === "active" && hasPerm("manageWarehouses") ? '<button type="button" class="ghost" onclick="setWhStatus(' + wh.id + ',\'done\')">🏁 إنهاء واعتماد المخزن</button>' : '') + '</div>' +
     (remaining > 0 ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف — كمّل العدّ الأول وبعدين المحضر بيفتح.</p>' : '') +
+    (snapLine ? '<p class="small mut" style="margin:6px 0 0;color:var(--accent)">' + snapLine + '</p>' : '') +
     '</details>';
 }
 /* ---------- شاشة العدّ المركّزة: صنف واحد في المرة بنفس حقول الحفظ ---------- */
@@ -13086,11 +13098,15 @@ function hubTopHtmlS(){
   var items = scopedItems();
   var counted = items.filter(function(i){ return i.counted_qty != null; });
   var showM = hasPerm("viewMoney");
-  var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-  var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
-  var net = cntV - bookV;
-  var pend = items.filter(function(i){ return Number(i.diff_pending) === 1; }).length;
-  var undoc = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty) && !i.diff_reason; }).length;
+  /* نفس أرقام شاشة العدّ والمحضر لنفس المخزن — من نفس المصدر */
+  var whH = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
+  var figH = whH ? whFiguresS(whH.id) : { itemsN: items.length, countedN: counted.length, bookV: 0, cntV: 0, net: 0, varN: 0, docd: 0, pendN: 0 };
+  var scH = whH ? pickScopeS(whH.id) : null;
+  var bookV = Number(figH.bookV || 0);
+  var cntV = Number(figH.cntV || 0);
+  var net = Number(figH.net || 0);
+  var pend = Number(figH.pendN || 0);
+  var undoc = Math.max(0, Number(figH.varN || 0) - Number(figH.docd || 0));
   rebuildChainS();
   var sigN = APPROVAL_CHAIN_S.filter(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }).length;
   var curRole = null;
@@ -13099,7 +13115,9 @@ function hubTopHtmlS(){
   var todayN = items.filter(function(i){ return i.counted_at && Number(i.counted_at) >= t0; }).length;
   var lastAt = counted.reduce(function(m, i){ return Math.max(m, Number(i.counted_at || 0)); }, 0);
   var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 التقرير النهائي</h3><span class="spacer"></span><span class="chip ok">جاهز</span></div>' +
-    '<p class="small mut">' + num(counted.length) + ' من ' + num(items.length) + ' صنف' + (showM ? ' · قيمة معدود ' + money(cntV) + ' · صافي ' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) : '') + '</p>' +
+    (whH ? '<p class="small mut" style="margin:2px 0 0">🏭 ' + esc(whH.name) + (scH ? ' — نطاق «' + esc(scH.name) + '»' : '') + '</p>' : '') +
+    '<p class="small mut">' + num(figH.countedN) + ' من ' + num(figH.itemsN) + ' صنف' + (showM ? ' · قيمة معدود ' + money(cntV) + ' · صافي ' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) : '') + '</p>' +
+    (whH ? (function(){ var ln = whSnapLineS(whH.id); return ln ? '<p class="small mut" style="color:var(--accent)">' + ln + '</p>' : ''; })() : '') +
     '<div class="rowflex"><button type="button" class="btn" onclick="goReport()">عرض</button><button type="button" class="ghost" onclick="exportMinutes()">Excel</button>' + (chainDoneS() ? '<button type="button" class="ghost" onclick="printOfficialMinutes()">PDF</button>' : '<span class="small mut">PDF بعد اكتمال التوقيعات الأربعة</span>') + '</div></div>';
   h += '<div class="card"><div class="rowflex"><h3 style="margin:0">📄 محضر الجرد</h3><span class="spacer"></span><span class="chip ' + (chainDoneS() ? 'ok' : 'warn') + '">' + (chainDoneS() ? 'اكتملت التوقيعات' : 'مستني توقيع ' + esc(CHAIN_LABEL_S[curRole] || "")) + '</span></div>' +
     '<p class="small mut">الاعتماد بالترتيب: أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي · ' + num(sigN) + ' من 4 وقّعوا</p>' +
@@ -17409,7 +17427,7 @@ function printOfficialMinutes(){
     return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br>' + (src2 ? '<img src="' + esc(src2) + '" alt="توقيع" style="max-height:56px;max-width:100%" />' : '✔ وُقّع إلكترونيًا') + '<br><span style="font-size:12px">' + esc(sg ? sg.signer_name : "") + '<br>' + (sg ? fmtDT(sg.created_at) : "") + '</span></td>';
   };
   var html = '<div dir="rtl" style="font-family:inherit;color:#111">' +
-    '<div style="text-align:center;border-bottom:2px solid #333;padding-bottom:10px">' + logo + '<h2 style="margin:6px 0">' + esc(S.company.name) + '</h2><h3 style="margin:2px 0">محضر جرد رسمي</h3><div style="font-size:13px">تاريخ الطباعة: ' + fmtDT(Date.now()) + '</div></div>' +
+    '<div style="text-align:center;border-bottom:2px solid #333;padding-bottom:10px">' + logo + '<h2 style="margin:6px 0">' + esc(S.company.name) + '</h2><h3 style="margin:2px 0">محضر جرد رسمي</h3><div style="font-size:13px">تاريخ الطباعة: ' + fmtDT(Date.now()) + '</div>' + (frzP ? '<div style="margin-top:6px;border:1.5px solid #333;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px">🔒 مقفول — الأرقام مثبتة على ' + fmtDT(frzP.at) + '</div>' : '') + '</div>' +
     '<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14px">' +
     '<tr><td style="border:1px solid #999;padding:8px">إجمالي الأصناف</td><td style="border:1px solid #999;padding:8px"><b>' + num(pItemsN) + '</b></td><td style="border:1px solid #999;padding:8px">الأصناف المعدودة</td><td style="border:1px solid #999;padding:8px"><b>' + num(pCountedN) + '</b></td></tr>' +
     '<tr><td style="border:1px solid #999;padding:8px">أصناف فيها فروقات</td><td style="border:1px solid #999;padding:8px"><b>' + num(pVarN) + '</b> (عجز ' + num(pShortN) + ' · زيادة ' + num(pSurpN) + ')</td><td style="border:1px solid #999;padding:8px">قيمة المخزون الدفترية</td><td style="border:1px solid #999;padding:8px"><b>' + mmS(pBookV) + '</b></td></tr>' +
@@ -17915,8 +17933,8 @@ function cmSnapFigsS(whId){
   var docd = varItems.filter(function(i){ return !!i.diff_reason; }).length;
   var pendItems = items.filter(function(i){ return Number(i.diff_pending) === 1; });
   var pendAmt = pendItems.reduce(function(s2, i){ return s2 + Math.abs(Number(i.counted_qty || 0) - Number(i.book_qty || 0)) * price(i); }, 0);
-  var shortN = 0, surpN = 0, shortV = 0, surpV = 0;
-  vr.forEach(function(r){ if (r.d < 0){ shortN++; shortV += r.val; } else if (r.d > 0){ surpN++; surpV += r.val; } });
+  var shortN = 0, surpN = 0, shortV = 0, surpV = 0, shortQty = 0, surpQty = 0;
+  vr.forEach(function(r){ if (r.d < 0){ shortN++; shortV += r.val; shortQty += -r.d; } else if (r.d > 0){ surpN++; surpV += r.val; surpQty += r.d; } });
   var noSign = cmWhSeatsS(whId).filter(function(s2){ return !s2.canSign; }).map(function(s2){ return { name: s2.name || "", role: s2.role || "" }; });
   var notes = (notesForWhS(whId) || []).slice(0, 8).map(function(n){
     var it = n.itemId ? itemById(n.itemId) : null;
@@ -17927,7 +17945,22 @@ function cmSnapFigsS(whId){
     if (n.photo && String(n.photo).length < 20000) o.photo = n.photo;
     return o;
   });
-  return { at: Date.now(), whName: (wh && wh.name) || "", scName: sc ? sc.name : "", itemsN: items.length, countedN: counted.length, bookV: bookV, cntV: cntV, net: cntV - bookV, varN: varItems.length, docd: docd, pendN: pendItems.length, pendAmt: pendAmt, shortN: shortN, surpN: surpN, shortV: shortV, surpV: surpV, noSign: noSign, notes: notes };
+  return { at: Date.now(), whName: (wh && wh.name) || "", scName: sc ? sc.name : "", itemsN: items.length, countedN: counted.length, bookV: bookV, cntV: cntV, net: cntV - bookV, varN: varItems.length, docd: docd, pendN: pendItems.length, pendAmt: pendAmt, shortN: shortN, surpN: surpN, shortV: shortV, surpV: surpV, shortQty: shortQty, surpQty: surpQty, noSign: noSign, notes: notes };
+}
+/* مصدر واحد للأرقام: لو المخزن ده محضره مقفول ومثبّت، كل الشاشات بتقرأ أرقامه المثبتة؛
+   غير كده بتتحسب من نفس الدالة اللي بتتجمّد لحظة الإقفال — فالعدّ ومركز التقارير والمحضر
+   بيعرضوا نفس الرقم للمخزن نفسه مهما اتنقلت بينهم */
+function whFiguresS(whId){
+  var sn = null; try { sn = cmSnapGetS(whId); } catch(e){}
+  if (sn && sn.figs) return sn.figs;
+  try { return cmSnapFigsS(whId); } catch(e){ return { itemsN: 0, countedN: 0, bookV: 0, cntV: 0, net: 0, varN: 0, docd: 0, pendN: 0, pendAmt: 0, shortN: 0, surpN: 0, shortV: 0, surpV: 0, shortQty: 0, surpQty: 0, noSign: [], notes: [] }; }
+}
+/* سطر واحد يوضّح انتماء المحضر المقفول — بيتعرض جنب الأرقام الحية عشان الفرق يبقى تاريخ مش غلط */
+function whSnapLineS(whId){
+  var sn = null; try { sn = cmSnapGetS(whId); } catch(e){}
+  if (!sn || !sn.figs) return "";
+  var wh = null; try { wh = whById(whId); } catch(e){}
+  return '🔒 محضر ' + esc((wh && wh.name) || "") + ' مقفول ومثبّت على ' + fmtDT(sn.figs.at) + ' — أرقام المحضر هي أرقام لحظة الإقفال، والباقي أرقام النهاردة.';
 }
 function cmSnapFreezeS(whId){
   var sn = cmSnapGetS(whId); if (!sn) return;
