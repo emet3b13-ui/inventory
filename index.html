@@ -4603,18 +4603,19 @@ function dynTplS(out){
   .replace(/معدل العدّ: ([\d,.]+) (?:صنف|items)\/ساعة · آخر عدّ: (.+?) · باقي ([\d,.]+) (?:صنف|items) · المتوقع الانتهاء خلال حوالي ([\d,.]+) (?:ساعة|hours)/, "Count rate: $1 items/hour · Last count: $2 · Remaining $3 items · Expected to finish in about $4 hours")
   .replace(/لسه فيه ([\d,.]+) (?:صنف|items) (?:اتعد|counted) في «(.+?)» — كمّلوا العدّ الأول، وبعدها ييجي الاعتماد والتقارير\.?/, "There are still $1 items counted in “$2” — finish counting first, then approval and reports follow.")
   .replace(/فيه ([\d,.]+) فرق معلّق مستني إقفال إذن\/حركة — راجعهم من تبويب التقارير \(Pending variances\)\.?/, "There are $1 pending variances awaiting permit/movement closing — review them from the Reports tab (Pending variances).")
-  .replace(/^جرد (\d+) ·/, "Count $1 ·")
-  .replace(/مخزن «/g, "Warehouse «")
-  .replace(/ومعدود/g, "and counted")
-  .replace(/التقرير النهائي لجرد /, "Final count report for ")
-  .replace(/^شعار /, "Logo of ")
-  .replace(/اتعد منهم ([\d,.]+)/g, "counted $1 of them")
-  .replace(/\(يوم\)/g, "(days)")
+  /* الاستبدالات الجزئية اللي تحت دي بتتطبق بس لو النص فيه لاتيني أصلًا — نص عربي خالص يفضل عربي بالكامل بدل ما يطلع مخلوط */
+  .replace(/^جرد (\d+) ·/, function(m, n){ return /[A-Za-z]/.test(out) ? "Count " + n + " ·" : m; })
+  .replace(/مخزن «/g, function(m){ return /[A-Za-z]/.test(out) ? "Warehouse «" : m; })
+  .replace(/ومعدود/g, function(m){ return /[A-Za-z]/.test(out) ? "and counted" : m; })
+  .replace(/التقرير النهائي لجرد /, function(m){ return /[A-Za-z]/.test(out) ? "Final count report for " : m; })
+  .replace(/^شعار /, function(m){ return /[A-Za-z]/.test(out) ? "Logo of " : m; })
+  .replace(/اتعد منهم ([\d,.]+)/g, function(m, n){ return /[A-Za-z]/.test(out) ? "counted " + n + " of them" : m; })
+  .replace(/\(يوم\)/g, function(m){ return /[A-Za-z]/.test(out) ? "(days)" : m; })
   .replace(/من كل ([\d,.]+) (?:ج|EGP) مبيعات، ([\d,.]+) (?:ج|EGP) (?:ربح إجمالي|Profit Total) قبل (?:المصروفات|Expenses)\.?/, "Out of every $1 EGP of sales, $2 EGP gross profit before expenses.")
   .replace(/•?\s*(?:التزام الجرام|Gram obligation) متحوّل لنقدي بسعر (?:شراء جرام|Buy gram) 24 (?:النهاردة|today) \(([\d,.]+(?: EGP| ج)?)\) وبيتغيّر مع (?:السعر|Price)\.?/, "• Gram obligation converted to cash at today's karat-24 buy price ($1) and moves with the price.")
   .replace(/مخزون (?:الذهب|Gold) (?:والفضة|and Silver) بالتكلفة — تكلفة الجرام (?:المسجلة|recorded) (?:أو|or) سعر شراء النهاردة \(([\d,.]+) (?:جم|g) (?:معادل|equivalent) 24\)/, "Gold and silver stock at cost — recorded gram cost or today's buy price ($1 g karat-24 equivalent)")
   .replace(/EGP\/جم/g, "EGP/g")
-  .replace(/([\d,.]+)\s*ج(?![\u0621-\u064A])/g, "$1 EGP");
+  .replace(/([\d,.]+)\s*ج(?![\u0621-\u064A])/g, function(m, n){ return /[A-Za-z]/.test(out) ? n + " EGP" : m; });
 }
 function translateEnText(raw){
   var t = raw.trim(); if (!t) return null;
@@ -4688,10 +4689,15 @@ function translateEnText(raw){
   /* عبارات واجهة معروفة جوّه نص مركّب (الأطول الأول) */
   var out = s;
   if (!EN_PHRASES._sorted){ EN_PHRASES.sort(function(a,b){ return b[0].length - a[0].length; }); EN_PHRASES._sorted = 1; }
+  var outHasLatin = /[A-Za-z]/.test(out);
   EN_PHRASES.forEach(function(p){
     if (out.indexOf(p[0]) < 0) return;
     if (p[0].indexOf(" ") < 0 && p[0].length < 4) return;
-    if (!/[A-Za-z]/.test(out) && p[0].length < out.length * 0.6) return;
+    if (!outHasLatin && p[0].length < out.length * 0.6) return;
+    if (!outHasLatin) {
+      var whole = out.trim();
+      if (whole !== p[0].trim()) return;
+    }
     var escP = p[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     out = out.replace(new RegExp("(?<![\\u0621-\\u064A\\u066E-\\u06D3])" + escP + "(?![\\u0621-\\u064A\\u066E-\\u06D3])", "g"), p[1]);
   });
@@ -4771,7 +4777,12 @@ function startTranslateObserver(){
   _trObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 function applyLangChrome(){ document.documentElement.lang = langIsEn() ? "en" : "ar"; document.documentElement.dir = langIsEn() ? "ltr" : "rtl"; translateDom(); startTranslateObserver(); }
+/* مصدر آخر مودال اتفتح (HTML العربي الأصلي قبل أي ترجمة) — عشان تغيير اللغة يقدر يعيد رسمه بالنص الجديد */
+var modalSrcHtmlS = "";
 function setUiLang(l){
+  var mr0 = $("modal-root");
+  var modalWasOpen = !!(mr0 && mr0.innerHTML);
+  var entryModalWasOpen = modalWasOpen && mr0.innerHTML.indexOf("entryChoice") >= 0;
   uiLang = l === "en" ? "en" : "ar";
   try { localStorage.setItem("inv-lang", uiLang); } catch(e){}
   document.documentElement.lang = langIsEn() ? "en" : "ar";
@@ -4782,6 +4793,10 @@ function setUiLang(l){
   else if (screenName === "ownerpanel") renderOwnerPanel();
   else if (screenName === "demopicker") renderDemoPicker();
   else renderGate("");
+  /* المودال بيترسم مرة واحدة وقت فتحه فمش بيتلقط في إعادة رسم الشاشة — بنعيد رسمه هنا بالنص الجديد (الشريط العلوي والسفلي بيترسموا مع الشاشة نفسها) */
+  if (entryModalWasOpen) { try { entryChoicesOpenS(); } catch(e){} }
+  else if (modalWasOpen && modalSrcHtmlS) { try { openModal(modalSrcHtmlS); } catch(e){} }
+  try { translateDom(); } catch(e){}
 }
 function langBtnHtml(){ return '<button type="button" class="ghost" onclick="setUiLang(\'' + (langIsEn() ? "ar" : "en") + '\')" aria-label="' + (langIsEn() ? "Language" : "اللغة") + '">' + (langIsEn() ? "🌐 عربي" : "🌐 English") + '</button>'; }
 /* ---------- زرارا الرجوع وتحديث التطبيق ----------
@@ -10787,8 +10802,8 @@ async function setPaused(paused, reason){
 function pausePrompt(){
   openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="closeModal();setPaused(true,val(\'pause-reason\'))">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
-function openModal(html){ closeSupport(); var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = "hidden"; $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); arabizeFileInputs(); translateDom($("modal-root")); homeFabSyncS(); }
-function closeModal(){ $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); homeFabSyncS(); try { maybeStartTour(); } catch(e){} }
+function openModal(html){ modalSrcHtmlS = html; closeSupport(); var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = "hidden"; $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); arabizeFileInputs(); translateDom($("modal-root")); homeFabSyncS(); }
+function closeModal(){ modalSrcHtmlS = ""; $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); homeFabSyncS(); try { maybeStartTour(); } catch(e){} }
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
 function whStats(whId){
