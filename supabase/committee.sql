@@ -23,7 +23,9 @@ create table if not exists committee_members (
   company_id   uuid not null,
   name         text not null,
   role         text not null check (role in ('storekeeper','technical','accountant','cfo')),
-  can_note     boolean not null default false,
+  can_note     boolean not null default false,   -- يسجل ملاحظات
+  can_sign     boolean not null default true,    -- يوقّع المحضر
+  can_count    boolean not null default false,   -- يعدّ
   sort_order   int not null default 0,
   active       boolean not null default true,
   created_at   timestamptz not null default now()
@@ -42,6 +44,8 @@ create table if not exists stocktake_committee (
   name         text not null,
   role         text not null,
   can_note     boolean not null default false,
+  can_sign     boolean not null default true,
+  can_count    boolean not null default false,
   sort_order   int not null default 0,
   created_at   timestamptz not null default now()
 );
@@ -65,6 +69,6 @@ create index if not exists committee_notes_stocktake_idx on committee_notes (sto
 create index if not exists committee_notes_item_idx on committee_notes (item_id);
 
 comment on table committees is 'نسخة اللجنة، صف لكل تعديل إداري؛ يسري من الجرد التالي';
-comment on table committee_members is 'أعضاء اللجنة داخل النسخة؛ العضو الفني يتكرر؛ can_note لكل عضو';
+comment on table committee_members is 'أعضاء اللجنة داخل النسخة؛ العضو الفني يتكرر؛ الصلاحيات لكل عضو: can_count / can_sign / can_note، والدور للترتيب بس';
 comment on table stocktake_committee is 'لقطة اللجنة عند بدء الجرد؛ المحضر يقرأ منها';
 comment on table committee_notes is 'ملاحظات أعضاء اللجنة أثناء الجرد، كاتبها عضو محدد';
