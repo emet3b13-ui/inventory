@@ -4617,10 +4617,19 @@ function dynTplS(out){
   .replace(/EGP\/جم/g, "EGP/g")
   .replace(/([\d,.]+)\s*ج(?![\u0621-\u064A])/g, function(m, n){ return /[A-Za-z]/.test(out) ? n + " EGP" : m; });
 }
+/* هل النتيجة لسه جملة عربية أكتر منها إنجليزي؟ (كلمات عربية أكتر من الكلمات اللاتينية)
+   يعني التبديل كان جزئي وساب الجملة مخلوطة — بنرجّع النص الأصلي زي ما هو */
+function _trMostlyArabic(x){
+  var ar = (x.match(/[\u0600-\u06FF]+/g) || []).length;
+  var en = (x.match(/[A-Za-z]+/g) || []).length;
+  return ar > en;
+}
 function translateEnText(raw){
   var t = raw.trim(); if (!t) return null;
   if (EN[t]) return EN[t];
   if (!/[؀-ۿ]/.test(t)) return null;
+  /* هل النص الأصلي فيه حروف لاتينية أصلًا؟ لو لأ (عربي خالص) مفيش أي تبديل جزئي */
+  var hadLatin = /[A-Za-z]/.test(t);
   var s = enDigits(t).replace(/٫/g, ".").replace(/٬/g, ",");
   if (EN[s]) return EN[s];
   /* عدد بين قوسين في الآخر: ترجم الأساس وسيب العدد */
@@ -4637,9 +4646,11 @@ function translateEnText(raw){
     [/^اتعد:?\s*(\d[\d,.]*)$/,"Counted: $1"],[/^(\d[\d,.]*)\s+من\s+(\d[\d,.]*)$/,"$1 of $2"],
     [/^(\d[\d,.]*)\s*تنبيه\s*—\s*(.+)$/,"$1 alerts — $2"],
     [/^رجّع المحسوب لعيار\s+(\d+)$/,"Convert back to karat $1"],
-    [/^إرسال لـ\s+(.+)$/,"Send to $1"],[/^فتحها\s+(.+)$/,"Opened by $1"],[/^عدّه\s+(.+)$/,"Counted by $1"]
+    [/^إرسال لـ\s+(.+)$/,"Send to $1"],[/^🧮 بدء الجرد — (.+)$/,"🧮 Start counting — $1"],
+    [/^Inventory · (\d[\d,.]*) من (\d[\d,.]*) صنف اتعدّوا \(([\d,.]+)%\)$/,"Inventory · $1 of $2 items counted ($3%)"],[/^فتحها\s+(.+)$/,"Opened by $1"],[/^عدّه\s+(.+)$/,"Counted by $1"]
   ];
-  for (var i = 0; i < pats.length; i++){ if (pats[i][0].test(s)) { s = s.replace(pats[i][0], pats[i][1]); break; } }
+  var wholePat = false;
+  for (var i = 0; i < pats.length; i++){ if (pats[i][0].test(s)) { s = s.replace(pats[i][0], pats[i][1]); wholePat = true; break; } }
   s = dynTplS(s);
   /* تسمية: باقي النص (الباقي ممكن يكون اسم/بيانات — بنترجم التسمية بس وبنحاول على الباقي) */
   var mLab = s.match(/^([^:：]{2,40})[:：]\s*(.+)$/);
@@ -4648,14 +4659,8 @@ function translateEnText(raw){
     if (lab) { var rest = translateEnText(mLab[2]) || mLab[2]; return lab + ": " + rest; }
   }
   /* وحدات وأنماط جوّه النص */
-  s = s.replace(/(\d[\d,.]*)\s*ج\/جم/g, "$1 EGP/g").replace(/ج\/جم/g, "EGP/g")
-       .replace(/(\d[\d,.]*)\s*جم(?![\u0600-\u06FF])/g, "$1 g")
-       .replace(/عيار\s+(\d+)/g, "karat $1")
-       .replace(/المنطقة\s+([A-Za-z0-9]+)/g, "Zone $1")
-       .replace(/منطقة\s+([A-Za-z0-9]+)/g, "Zone $1")
-       .replace(/(\d[\d,.]*)\s*\/\s*(\d[\d,.]*)\s*صنف/g, "$1 / $2 items")
-       .replace(/(\d[\d,.]*)\s+من\s+(\d[\d,.]*)/g, "$1 of $2")
-       .replace(/^عجز\s*—\s*(\d[\d,.]*)\s*صنف$/, "Shortage — $1 items")
+  /* أنماط بتغطي النص كله (^...$): بتتطبق على أي نص */
+  s = s.replace(/^عجز\s*—\s*(\d[\d,.]*)\s*صنف$/, "Shortage — $1 items")
        .replace(/^زيادة\s*—\s*(\d[\d,.]*)\s*صنف$/, "Surplus — $1 items")
        .replace(/^([\d,.]+\s*EGP)\s+عجز$/, "Shortage $1")
        .replace(/^([\d,.]+\s*EGP)\s+زيادة$/, "Surplus $1")
@@ -4664,13 +4669,27 @@ function translateEnText(raw){
        .replace(/^من\s+(\d[\d,.]*)\s*مخزن\.?$/, "from $1 warehouses.")
        .replace(/^عرض\s+(\d[\d,.]*)\s+من\s+(\d[\d,.]*)\s*صنف$/, "Showing $1 of $2 items")
        .replace(/^من أصل\s+(\d[\d,.]*)\s*صنف$/, "out of $1 items")
-       .replace(/الكمية\s+(\d[\d,.]*)/g, "Qty $1")
-       .replace(/\(جم\)/g, "(g)").replace(/\(بالجرام\)/g, "(grams)").replace(/\(ج\)/g, "(EGP)")
        .replace(/^(\+?[\d,.]+)\s*ج\s*\(([+-]?\d+)%\)$/, "$1 EGP ($2%)")
        .replace(/^وردية رقم\s+(\d+)\s+مفتوحة$/, "Shift #$1 is open")
        .replace(/^آخر\s+(\d+)\s*يوم$/, "Last $1 days")
-       .replace(/^(\d[\d,.]*)\s*يوم$/, "$1 days").replace(/^(\d[\d,.]*)\s*ساعة$/, "$1 hours")
-       .replace(/^(\d[\d,.]*)\s*مرة$/, "$1 times").replace(/^(\d[\d,.]*)\s*جرام$/, "$1 grams")
+       .replace(/^(\d[\d,.]*)\s*يوم$/, "$1 days")
+       .replace(/^(\d[\d,.]*)\s*ساعة$/, "$1 hours")
+       .replace(/^(\d[\d,.]*)\s*مرة$/, "$1 times")
+       .replace(/^(\d[\d,.]*)\s*جرام$/, "$1 grams");
+  /* وحدات وأنماط جوّه النص: بتتطبق بس على نص فيه لاتيني أصلًا — النص العربي الخالص مبيتبدّلش جزء منه */
+  if (hadLatin) {
+    s = s.replace(/(\d[\d,.]*)\s*ج\/جم/g, "$1 EGP/g")
+       .replace(/ج\/جم/g, "EGP/g")
+       .replace(/(\d[\d,.]*)\s*جم(?![\u0600-\u06FF])/g, "$1 g")
+       .replace(/عيار\s+(\d+)/g, "karat $1")
+       .replace(/المنطقة\s+([A-Za-z0-9]+)/g, "Zone $1")
+       .replace(/منطقة\s+([A-Za-z0-9]+)/g, "Zone $1")
+       .replace(/(\d[\d,.]*)\s*\/\s*(\d[\d,.]*)\s*صنف/g, "$1 / $2 items")
+       .replace(/(\d[\d,.]*)\s+من\s+(\d[\d,.]*)/g, "$1 of $2")
+       .replace(/الكمية\s+(\d[\d,.]*)/g, "Qty $1")
+       .replace(/\(جم\)/g, "(g)")
+       .replace(/\(بالجرام\)/g, "(grams)")
+       .replace(/\(ج\)/g, "(EGP)")
        .replace(/(\d[\d,.]*)\s*صنف(?![\u0600-\u06FF])/g, "$1 items")
        .replace(/(\d[\d,.]*)\s*قطعة(?![\u0600-\u06FF])/g, "$1 pieces")
        .replace(/(\d[\d,.]*)\s*يوم(?![\u0600-\u06FF])/g, "$1 days")
@@ -4680,6 +4699,7 @@ function translateEnText(raw){
        .replace(/(\d[\d,.]*)\s*جرام(?![\u0600-\u06FF])/g, "$1 grams")
        .replace(/(\d[\d,.]*)\s*عميل(?![\u0600-\u06FF])/g, "$1 customers")
        .replace(/(\d[\d,.]*)\s*مخزن(?=$|[.،:؛)%٪])/g, "$1 warehouses");
+  }
   /* تراكيب عربية شائعة في aria-label والعناوين */
   var mFor = s.match(/^(.{2,60}?)\s+لـ(.+)$/);
   if (mFor && /[\u0600-\u06FF]/.test(s)) { var a1 = translateEnText(mFor[1]) || mFor[1]; var a2 = translateEnText(mFor[2]) || mFor[2]; if (a1 !== mFor[1] || a2 !== mFor[2]) return a1 + " for " + a2; }
@@ -4689,25 +4709,22 @@ function translateEnText(raw){
   /* عبارات واجهة معروفة جوّه نص مركّب (الأطول الأول) */
   var out = s;
   if (!EN_PHRASES._sorted){ EN_PHRASES.sort(function(a,b){ return b[0].length - a[0].length; }); EN_PHRASES._sorted = 1; }
-  var outHasLatin = /[A-Za-z]/.test(out);
+  var outHasLatin = hadLatin;
   EN_PHRASES.forEach(function(p){
     if (out.indexOf(p[0]) < 0) return;
     if (p[0].indexOf(" ") < 0 && p[0].length < 4) return;
-    if (!outHasLatin && p[0].length < out.length * 0.6) return;
-    if (!outHasLatin) {
-      var whole = out.trim();
-      if (whole !== p[0].trim()) return;
-    }
+    if (!outHasLatin) { if (out !== p[0]) return; }
+    else if (p[0].length < out.length * 0.6) return;
     var escP = p[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     out = out.replace(new RegExp("(?<![\\u0621-\\u064A\\u066E-\\u06D3])" + escP + "(?![\\u0621-\\u064A\\u066E-\\u06D3])", "g"), p[1]);
   });
   /* أدوار/أنواع بين قوسين بعد اسم */
-  out = out.replace(/\((عميل|مورد|شخص|عادّ|عدّاد|محاسب|مشرف البرنامج|المدير المالي|صاحب المحل|أمين مخزن|مشرف جرد)\)/g, function(_,w){ return "(" + ({ "عميل":"Customer","مورد":"Supplier","شخص":"Person","عادّ":"Counter","عدّاد":"Counter","محاسب":"Accountant","مشرف البرنامج":"Program Supervisor","المدير المالي":"Finance Manager","صاحب المحل":"Shop Owner","أمين مخزن":"Storekeeper","مشرف جرد":"Count Supervisor" }[w]) + ")"; });
+  if (hadLatin) out = out.replace(/\((عميل|مورد|شخص|عادّ|عدّاد|محاسب|مشرف البرنامج|المدير المالي|صاحب المحل|أمين مخزن|مشرف جرد)\)/g, function(_,w){ return "(" + ({ "عميل":"Customer","مورد":"Supplier","شخص":"Person","عادّ":"Counter","عدّاد":"Counter","محاسب":"Accountant","مشرف البرنامج":"Program Supervisor","المدير المالي":"Finance Manager","صاحب المحل":"Shop Owner","أمين مخزن":"Storekeeper","مشرف جرد":"Count Supervisor" }[w]) + ")"; });
   out = dynTplS(out);
   /* كلمات ربط عربية لسه واقفة في نص بقى إنجليزي جزئيًا: بتتترجم بس لما النص فيه إنجليزي أصلًا
      (أسماء البيانات العربية الخالصة مبتتلمسش) */
   if (/[A-Za-z]/.test(out)) out = out.replace(/،/g, ", ").replace(/؛/g, "; ").replace(/؟/g, "?").replace(/\s+,/g, ",").replace(/,\s*,/g, ",");
-  if (/[A-Za-z]/.test(out) && /[\u0621-\u064A]/.test(out)) {
+  if (hadLatin && /[A-Za-z]/.test(out) && /[\u0621-\u064A]/.test(out)) {
     out = out
       .replace(/(?<![\u0621-\u064A])و(?=(?:ال|أحجار|أصناف|أدوار|إيجار|ألماظ))/g, "and ")
       .replace(/(?<![\u0621-\u064A])و(?![\u0621-\u064A])/g, "and")
@@ -4726,11 +4743,44 @@ function translateEnText(raw){
   if (out !== s) {
     /* دورة تانية للأنماط بعد العبارات (مثل: 2 تنبيه — طلب انضمام جديد) */
     for (var j = 0; j < pats.length; j++){ if (pats[j][0].test(out)) { out = out.replace(pats[j][0], pats[j][1]); break; } }
+    /* نمط كامل (^...$) طابق النص كله: العربي اللي فاضل بيانات (اسم مخزن/صنف) — مش جملة مخلوطة */
+    if (!wholePat && _trMostlyArabic(out)) return null;
     return out;
   }
   return s !== t ? s : null;
 }
 var _trBusy = false;
+/* ذاكرة النص الأصلي قبل الترجمة: بتخلي الواجهة ترجع عربي لما اللغة تتغيّر من غير إعادة رسم
+   المودال أو الشيت المفتوح — يعني من غير ما تضيع أرقام أو مدخلات المستخدم (مهم وسط العدّ) */
+var _trOrigText = (typeof WeakMap === "function") ? new WeakMap() : null;
+var _trOrigEl = (typeof WeakMap === "function") ? new WeakMap() : null;
+function _trRememberText(node, val){ if (_trOrigText) { try { _trOrigText.set(node, val); } catch(e){} } }
+function _trRememberEl(el, key, val){
+  if (!_trOrigEl || !el) return;
+  try { var m = _trOrigEl.get(el); if (!m) { m = {}; _trOrigEl.set(el, m); } m[key] = val; } catch(e){}
+}
+/* رجوع العربي: بترجّع كل نص وخاصية اترجمت قبل كده لقيمتها الأصلية */
+function restoreArDom(rootEl){
+  var root = rootEl || document.body; if (!root || !_trOrigText) return;
+  try {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function(n){ var o = _trOrigText.get(n); if (o != null && n.nodeValue !== o) n.nodeValue = o; });
+    if (!_trOrigEl) return;
+    var els = Array.prototype.slice.call(root.querySelectorAll ? root.querySelectorAll("*") : []);
+    if (root.nodeType === 1) els.unshift(root);
+    els.forEach(function(el){
+      var m = _trOrigEl.get(el); if (!m) return;
+      Object.keys(m).forEach(function(k){
+        try {
+          if (k === "__tc") { if (!el.children.length && el.textContent !== m[k]) el.textContent = m[k]; }
+          else if (el.getAttribute(k) !== m[k]) el.setAttribute(k, m[k]);
+        } catch(e){}
+      });
+    });
+  } catch(e){}
+}
 function translateDom(rootEl){
   if (!langIsEn() || _trBusy) return;
   var root = rootEl || document.body; if (!root) return;
@@ -4746,6 +4796,7 @@ function translateDom(rootEl){
       var raw = n.nodeValue || ""; var t = raw.trim(); if (!t) return;
       if (t === "🌐 عربي" || t === "عربي") return; /* زرار اللغة بيسمّي اللغة الهدف */
       var rep = translateEnText(t); if (!rep || rep === t) return;
+      _trRememberText(n, raw);
       n.nodeValue = raw.replace(t, rep);
     });
     ["placeholder","aria-label","title","alt"].forEach(function(attr){
@@ -4754,11 +4805,11 @@ function translateDom(rootEl){
       attrEls.forEach(function(el){
         if (el.closest && el.closest("[data-notranslate]")) return;
         var v = el.getAttribute(attr); if (!v) return;
-        var rep = translateEnText(v.trim()); if (rep && rep !== v.trim()) el.setAttribute(attr, rep);
+        var rep = translateEnText(v.trim()); if (rep && rep !== v.trim()) { _trRememberEl(el, attr, v); el.setAttribute(attr, rep); }
       });
     });
-    root.querySelectorAll("option").forEach(function(el){ var v = (el.textContent || "").trim(); var rep = translateEnText(v); if (rep && rep !== v) el.textContent = rep; });
-    root.querySelectorAll("[data-tr]").forEach(function(el){ var k = el.getAttribute("data-tr"); if (k && EN[k]) el.textContent = (el.getAttribute("data-emoji") ? el.getAttribute("data-emoji") + " " : "") + EN[k]; });
+    root.querySelectorAll("option").forEach(function(el){ var v = (el.textContent || "").trim(); var rep = translateEnText(v); if (rep && rep !== v) { _trRememberEl(el, "__tc", el.textContent); el.textContent = rep; } });
+    root.querySelectorAll("[data-tr]").forEach(function(el){ var k = el.getAttribute("data-tr"); if (k && EN[k]) { _trRememberEl(el, "__tc", el.textContent); el.textContent = (el.getAttribute("data-emoji") ? el.getAttribute("data-emoji") + " " : "") + EN[k]; } });
   } finally { _trBusy = false; }
 }
 /* محتوى بيظهر بعد الرسم (دعم/تنبيهات/مودال/شريط الصلاة): مراقب بيترجم الجزء الجديد بس في الوضع الإنجليزي */
@@ -4795,8 +4846,9 @@ function setUiLang(l){
   else renderGate("");
   /* المودال بيترسم مرة واحدة وقت فتحه فمش بيتلقط في إعادة رسم الشاشة — بنعيد رسمه هنا بالنص الجديد (الشريط العلوي والسفلي بيترسموا مع الشاشة نفسها) */
   if (entryModalWasOpen) { try { entryChoicesOpenS(); } catch(e){} }
-  else if (modalWasOpen && modalSrcHtmlS) { try { openModal(modalSrcHtmlS); } catch(e){} }
-  try { translateDom(); } catch(e){}
+  /* أي مودال/شيت تاني مفتوح مبني بإعادة الرسم لأ — إعادة الرسم بتمسح أي مدخلات أو أرقام مكتوبة
+     (مهم وسط العدّ). بدلها بنرجّع النص الأصلي اللي اتسجل قبل الترجمة، أو بنترجمه لو بقى إنجليزي */
+  try { if (langIsEn()) translateDom(document.body); else restoreArDom(document.body); } catch(e){}
 }
 function langBtnHtml(){ return '<button type="button" class="ghost" onclick="setUiLang(\'' + (langIsEn() ? "ar" : "en") + '\')" aria-label="' + (langIsEn() ? "Language" : "اللغة") + '">' + (langIsEn() ? "🌐 عربي" : "🌐 English") + '</button>'; }
 /* ---------- زرارا الرجوع وتحديث التطبيق ----------
@@ -5566,6 +5618,9 @@ var BUSINESS_TYPES = [
   ["workshop", "🔧 ورشة"], ["gold", "💍 محل ذهب وفضة"], ["other", "📦 أخرى"]
 ];
 function bizLabel(k){ for (var i = 0; i < BUSINESS_TYPES.length; i++) if (BUSINESS_TYPES[i][0] === k) return BUSINESS_TYPES[i][1]; return k; }
+/* وحدات القياس الشائعة بالإنجليزي — الوحدة اللي المستخدم كتبها بنفسه بتفضل زي ما هي */
+var UNIT_EN_S = { "قطعة":"pieces", "قطعه":"pieces", "جهاز":"devices", "صنف":"items", "علبة":"boxes", "كرتونة":"cartons", "كيس":"bags", "كجم":"kg", "كيلو":"kg", "جرام":"g", "طن":"t", "متر":"m", "سم":"cm", "لتر":"L", "مل":"ml", "زوج":"pairs", "طقم":"sets", "رول":"rolls", "لفة":"rolls" };
+function unitEnS(u){ var k = String(u == null ? "" : u).trim(); return UNIT_EN_S[k] || k; }
 /* وصف نوع الشركة (kind) في البوابة الخفيفة: خطوة الكود بترجّع النوع بس من
    login_company_info (مش نوع النشاط التفصيلي) فالوصف بيبقى من النوع نفسه */
 function kindLabelS(k){ return k === "shop" ? "🏪 محل" : k === "gold" ? "💍 ذهب ومجوهرات" : "🏢 شركة"; }
@@ -10372,7 +10427,7 @@ function render(){
   var h = '<header class="top">' + (adminMode ? adminBannerHtml() : "") + demoBannerHtml() + planPreviewBarHtmlS() + '<div class="row">' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
-    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">Inventory · ' + counted + ' / ' + items.length + ' صنف اتعد (' + pct + '٪)</div></div>' +
+    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + counted + ' of ' + items.length + ' items counted (' + pct + '%)' : 'Inventory · ' + counted + ' من ' + items.length + ' صنف اتعدّوا (' + pct + '٪)') + '</div></div>' +
     '<span class="spacer"></span>' +
     '<span id="live-chips" class="small mut hidesm"></span>' +
     '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">🔔' + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
@@ -11597,7 +11652,7 @@ function homeHtml(){
     }
       if (curRemainingItems.length) {
         h += '<div class="card"><div class="rowflex"><h3 style="margin:0">📦 لسه متعدّش في المخزن ده</h3><span class="spacer"></span><button class="ghost" onclick="startCount(' + curWh.id + ')">الكل ‹</button></div>' +
-          curRemainingItems.slice(0, 2).map(function(i){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><span style="font-size:20px">📦</span><div style="flex:1;min-width:140px"><b>' + esc(i.name) + '</b><div class="small mut" dir="ltr" style="text-align:end">' + esc(i.sku || "") + '</div><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : '') + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + '</div></div><button class="btn" onclick="openCountItem(' + i.id + ')">عدّ</button></div>'; }).join("") + '</div>';
+          curRemainingItems.slice(0, 2).map(function(i){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><span style="font-size:20px">📦</span><div style="flex:1;min-width:140px"><b>' + esc(i.name) + '</b><div class="small mut" dir="ltr" style="text-align:end">' + esc(i.sku || "") + '</div><div class="small mut">' + (i.zone ? (langIsEn() ? 'Zone ' : 'منطقة ') + esc(i.zone) + ' · ' : '') + (langIsEn() ? 'book ' : 'دفتري ') + num(i.book_qty) + ' ' + esc(langIsEn() ? unitEnS(i.unit) : i.unit) + '</div></div><button class="btn" onclick="openCountItem(' + i.id + ')">عدّ</button></div>'; }).join("") + '</div>';
       }
       if (curLastCounted) h += '<p class="small mut" style="text-align:center;margin:0 0 12px">آخر عدّة ' + cairoTimeOfMs(Number(curLastCounted.counted_at)) + (curLastCounted.counted_by ? ' · ' + esc(curLastCounted.counted_by) : '') + '</p>';
       /* (٥) سلسلة الاعتماد */
@@ -11688,7 +11743,7 @@ function homeHtml(){
   h += '<div class="card" id="issues-panel"><h3>🚨 مشكلات الطوارئ أثناء الجرد</h3>';
   if (hasPerm("issues")) h += '<div class="rowflex"><input id="iss-title" class="inp" style="flex:2;min-width:180px" placeholder="عنوان المشكلة (نقص مفاجئ، تلف، صنف مش لاقيينه…)" maxlength="120" /><select id="iss-wh" class="inp" style="flex:1;min-width:140px">' + sectorWarehousesS().map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select><button type="button" class="btn" onclick="addIssue()">تسجيل مشكلة</button></div>';
   h += S.issues.length ? S.issues.slice(0, 12).map(function(x){
-    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><span>' + (Number(x.resolved) === 1 ? "✅" : "🔴") + '</span><div style="flex:1"><b>' + esc(x.title) + '</b> <span class="small mut">· ' + esc((whById(x.warehouse_id) || {}).name || "") + ' · سجّلها ' + esc(x.reported_by) + ' · ' + fmtDT(x.created_at) + '</span>' + (x.reason ? '<div class="small">' + esc(x.reason) + '</div>' : "") + '</div>' + (Number(x.resolved) === 0 && hasPerm("issues") ? '<button type="button" class="ghost" onclick="resolveIssue(' + x.id + ')">حسم المشكلة</button>' : "") + '</div>';
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><span>' + (Number(x.resolved) === 1 ? "✅" : "🔴") + '</span><div style="flex:1"><b>' + esc(x.title) + '</b> <span class="small mut">· ' + esc((whById(x.warehouse_id) || {}).name || "") + (langIsEn() ? ' · recorded by ' : ' · سجّلها ') + esc(x.reported_by) + ' · ' + fmtDT(x.created_at) + '</span>' + (x.reason ? '<div class="small">' + esc(x.reason) + '</div>' : "") + '</div>' + (Number(x.resolved) === 0 && hasPerm("issues") ? '<button type="button" class="ghost" onclick="resolveIssue(' + x.id + ')">حسم المشكلة</button>' : "") + '</div>';
   }).join("") : '<p class="mut small">مفيش مشكلات مسجلة.</p>';
   h += '</div>';
   /* ملخص اليوم واتساب */
