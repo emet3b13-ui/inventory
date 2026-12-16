@@ -5796,7 +5796,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V61";
+var APP_VERSION = "V62";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -17474,13 +17474,13 @@ async function autoDistribute(mode){
     setMsg(okMsg("🎯 التوزيع التلقائي خلص: " + Object.keys(plan).map(function(n){ return n + ": " + plan[n].length; }).join(" · ")));
   } catch(e){ setMsg(errMsg(e)); }
 }
-async function addHelper(){
+async function addHelper(dupOk){
   var name = val("hlp-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسم المساعد"))); return; }
   var dupH = dupMemberByNameS(name);
-  if (dupH) { setMsg(errMsg(new Error(dupMemberMsgS(dupH)))); return; }
+  if (dupH && !dupOk) { askSameNameMemberS(dupH, "addHelper"); return; }
   try {
-    await sbInsert("members", [{ company_id: S.company.id, name: name, role: "counter", roles: JSON.stringify(["counter"]), status: "approved", temporary: 1, title: val("hlp-title").trim(), warehouse_id: null, whatsapp: val("hlp-phone").trim(), created_at: Date.now() }]);
+    await sbInsert("members", [{ company_id: S.company.id, add_token: newAddTokenS(), name: name, role: "counter", roles: JSON.stringify(["counter"]), status: "approved", temporary: 1, title: val("hlp-title").trim(), warehouse_id: null, whatsapp: val("hlp-phone").trim(), created_at: Date.now() }]);
     if (distPeople) distPeople[name] = true;
     logAudit("إضافة مساعد مؤقت", "«" + name + "»"); await refresh(true); setMsg(okMsg("🧑‍🔧 اتضاف المساعد المؤقت «" + name + "» — يقدر يختار اسمه ويعدّ أصنافه المُسندة على طول"));
   } catch(e){ setMsg(errMsg(e)); }
@@ -17593,13 +17593,21 @@ function dupMemberMsgS(dup, label){
   try { rl = dup.role ? " — " + goldRoleLabel(dup.role) : ""; } catch(e){ rl = dup.role ? " — " + dup.role : ""; }
   return (label || "فيه عضو في الفريق بنفس الاسم بالفعل") + ": «" + dup.name + "»" + rl + ". لو ده نفس الشخص، عدّل بياناته من القايمة بدل ما تضيفه تاني.";
 }
+/* نفس الاسم مسموح: بننبّه ونخليه يأكد بنفسه — ممكن يكون شخص تاني بجد */
+function askSameNameMemberS(dup, fn){
+  var rl = "";
+  try { rl = dup.role ? " — " + goldRoleLabel(dup.role) : ""; } catch(e){ rl = dup.role ? " — " + dup.role : ""; }
+  openModal('<h3 style="margin-top:0">👥 فيه عضو بنفس الاسم</h3><p class="mut">فيه عضو في الفريق اسمه «' + esc(dup.name) + '»' + esc(rl) + '. لو اللي بتضيفه شخص تاني (مش نفس العضو) كمّل الإضافة عادي.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal();' + fn + '(true)">كمّل الإضافة</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+/* توكن لكل محاولة إضافة: بيمنع الإدخال المكرر من نفس الضغطة (فهرس فريد في القاعدة على company_id + add_token) */
+function newAddTokenS(){ return "tm-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10); }
 var addingMemberS = false;
-async function addMember(){
+async function addMember(dupOk){
   if (addingMemberS) return;
   var name = val("tm-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسم العضو"))); return; }
   var dupM = dupMemberByNameS(name);
-  if (dupM) { setMsg(errMsg(new Error(dupMemberMsgS(dupM)))); return; }
+  if (dupM && !dupOk) { askSameNameMemberS(dupM, "addMember"); return; }
   var lim = planInfo(S.company).def.members;
   var nonTemp = S.members.filter(function(m){ return Number(m.temporary) !== 1; }).length;
   if (!companyGrandfatheredS(S.company) && nonTemp >= lim) { setMsg(errMsg(new Error("وصلت لحد باقتك في الأعضاء (" + lim + ")"))); return; }
@@ -17616,7 +17624,7 @@ async function addMember(){
     var photoKey = "";
     var tf = $("tm-photo");
     if (tf && tf.files && tf.files[0]) { try { photoKey = await uploadMemberPhoto(tf.files[0]); } catch(e) { photoKey = ""; } }
-    var memberRow = { company_id: S.company.id, name: name, role: roles[0], roles: JSON.stringify(roles), status: "approved", temporary: 0, title: "", warehouse_id: val("tm-wh") ? Number(val("tm-wh")) : null, whatsapp: val("tm-wa").trim(), pin: pin ? await pinHash(pin) : "", created_at: Date.now() };
+    var memberRow = { company_id: S.company.id, add_token: newAddTokenS(), name: name, role: roles[0], roles: JSON.stringify(roles), status: "approved", temporary: 0, title: "", warehouse_id: val("tm-wh") ? Number(val("tm-wh")) : null, whatsapp: val("tm-wa").trim(), pin: pin ? await pinHash(pin) : "", created_at: Date.now() };
     if (photoKey) {
       try { await sbInsert("members", [Object.assign({}, memberRow, { photo: photoKey })]); }
       catch(e) { await sbInsert("members", [memberRow]); }
@@ -19640,10 +19648,37 @@ function restoreStoredBackup(idx){
   var data; try { data = JSON.parse(b.data); } catch(e){ setMsg(errMsg(new Error("النسخة المحفوظة تالفة"))); return; }
   askRestore(data);
 }
+/* معاينة جافة قبل الاستعادة: بتحسب اللي هيتمسح واللي هيتكتب وبتطلع التعارضات — ومبتغيّرش أي حاجة في القاعدة */
+function restorePlanS(data){
+  var cur = { items: (S.items || []).length, warehouses: (S.warehouses || []).length, members: (S.members || []).length, count_records: (S.countRecords || []).length };
+  var file = { items: (data.items || []).length, warehouses: (data.warehouses || []).length, members: (data.members || []).length, count_records: (data.countRecords || data.count_records || []).length };
+  var warn = [], seen = {}, seenSku = {};
+  (data.members || []).forEach(function(m){
+    var k = normMemberNameS(m && m.name); if (!k) return;
+    if (seen[k]) warn.push("اسم عضو متكرر جوّه الملف نفسه: «" + ((m && m.name) || "") + "» — هيتضاف مرتين.");
+    seen[k] = 1;
+  });
+  (data.items || []).forEach(function(i){
+    var k = String((i && i.warehouse_id) || 0) + "|" + normMemberNameS(i && (i.sku || i.name)); if (k === "0|") return;
+    if (seenSku[k]) warn.push("صنف متكرر جوّه الملف: «" + ((i && (i.name || i.sku)) || "") + "».");
+    seenSku[k] = 1;
+  });
+  return { cur: cur, file: file, warnings: warn.slice(0, 10), warnCount: warn.length };
+}
 function askRestore(data){
   if (!hasPerm("backup")) { setMsg(errMsg(new Error("الاستعادة محتاجة صلاحية «النسخ الاحتياطي» — اطلبها من مدير الشركة"))); return; }
   if (!data || !Array.isArray(data.items) || !Array.isArray(data.warehouses)) { setMsg(errMsg(new Error("الملف مش نسخة احتياطية معروفة"))); return; }
-  openModal('<h3 style="margin-top:0">⬆️ استعادة نسخة احتياطية؟</h3><p class="mut">الاستعادة هتمسح بيانات الشركة الحالية كلها وتستبدلها بمحتوى النسخة (' + data.items.length + ' صنف · ' + data.warehouses.length + ' مخزن). متأكد؟</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();doRestoreBackup()">أيوه، استعيد</button><button type="button" class="ghost" onclick="closeModal();window._bk=null">إلغاء</button></div>');
+  var planS = restorePlanS(data);
+  var rowsS = [["الأصناف", planS.cur.items, planS.file.items], ["المخازن", planS.cur.warehouses, planS.file.warehouses], ["الأعضاء", planS.cur.members, planS.file.members], ["سجلات العدّ", planS.cur.count_records, planS.file.count_records]];
+  var htmlS = '<h3 style="margin-top:0">⬆️ استعادة نسخة احتياطية — معاينة أول</h3>' +
+    '<p class="small" style="font-weight:700;color:var(--warn)">دي معاينة بس — لسه مفيش أي حاجة اتغيّرت في القاعدة.</p>' +
+    '<div class="tblwrap"><table><thead><tr><th>الجدول</th><th>الحالي</th><th>من الملف</th></tr></thead><tbody>' +
+    rowsS.map(function(r){ return '<tr><td>' + r[0] + '</td><td>' + num(r[1]) + '</td><td><b>' + num(r[2]) + '</b></td></tr>'; }).join("") +
+    '</tbody></table></div>' +
+    '<p class="small mut">الاستعادة هتمسح كل اللي فوق في الجداول دي وتستبدله بمحتوى الملف.</p>' +
+    (planS.warnCount ? '<div class="warnmsg" style="text-align:start"><b>⚠️ تعارضات في الملف (' + num(planS.warnCount) + '):</b><br>' + planS.warnings.map(function(w){ return '• ' + esc(w); }).join("<br>") + (planS.warnCount > planS.warnings.length ? '<br>• وفيه ' + num(planS.warnCount - planS.warnings.length) + ' غيرهم' : '') + '</div><p class="small mut">راجع الملف وصلّحه الأول، أو كمّل وانت عارف.</p>' : '<p class="small" style="color:var(--ok)">✔ مفيش تعارضات ظاهرة في الملف.</p>') +
+    '<div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();doRestoreBackup()">أيوه، امسح واستعيد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
+  openModal(htmlS);
   window._bk = data;
 }
 async function restoreBackup(file){
