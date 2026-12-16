@@ -10401,11 +10401,14 @@ function showPopups(){
   /* V52: عدّاد الشريط بقى من نفس مصدر عدّاد الجرس (deriveNotifications) — كان بيعد
      الكروت المعروضة بس، والكروت بتنتهي بعد ثواني فالجرس يقول 2 والشريط يقول 1 */
   var totalPops = notifs.length || (decs.length + activeInfoPops.length);
+  /* العدّاد المعروض على الشريط = نفس عدّاد الجرس بالظبط (غير المقروء)، وإلا بعد «تعليم الكل كمقروء»
+     الجرس يفضل فاضي والشريط يقول «2 تنبيه» — نفس التناقض اللي اتظبط في V52 بس في الاتجاه التاني */
+  var unreadPops = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
   if (!totalPops){ box.innerHTML = ""; try { document.body.style.paddingBottom = ""; } catch(e){} return; }
   if (!popsExpanded){
     /* مطويّة: عنصر واحد صغير بس (عدد + أحدث تنبيه) — مبيغطيش فورم العدّ أبدًا، والدوس عليه بيفتح الكروت */
     var latestPop = decs.length ? { icon: decs[0].icon, text: decs[0].title } : { icon: activeInfoPops[activeInfoPops.length - 1].icon, text: activeInfoPops[activeInfoPops.length - 1].text };
-    box.innerHTML = '<button type="button" class="pop-pill" onclick="expandPops()" aria-label="' + (langIsEn() ? "Open notifications" : "فتح التنبيهات") + '">🔔<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + num(totalPops) + ' تنبيه — ' + latestPop.icon + ' ' + esc(latestPop.text) + '</span><span class="small" style="color:var(--accent)">فتح ▾</span></button>';
+    box.innerHTML = '<button type="button" class="pop-pill" onclick="expandPops()" aria-label="' + (langIsEn() ? "Open notifications" : "فتح التنبيهات") + '">🔔<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (unreadPops ? num(unreadPops) + ' تنبيه — ' : '') + latestPop.icon + ' ' + esc(latestPop.text) + '</span><span class="small" style="color:var(--accent)">فتح ▾</span></button>';
     translateDom(box);
     /* الشريط عايم فوق المحتوى — بنسيب مساحة تحته عشان مبيغطيش آخر زرار في أي شاشة */
     try { var ph = box.offsetHeight || 44; document.body.style.paddingBottom = (ph + 14) + "px"; } catch(e){}
