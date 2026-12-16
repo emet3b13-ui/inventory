@@ -11023,7 +11023,7 @@ function reminderBannerHtml(){
   var zones = {}; t.mine.forEach(function(i){ if (i.zone) zones[i.zone] = 1; });
   var zl = Object.keys(zones);
   return '<div class="card" style="border-color:var(--warn);background:var(--warn-soft)"><h3 style="margin-top:0">⏰ تذكير: ' + (t.isToday ? "النهاردة" : "بكرة") + ' يوم الجرد</h3>' +
-    '<p style="margin:4px 0">مخزنك: <b>' + esc(t.wh.name) + '</b>' + (zl.length ? ' · منطقتك: <b>' + esc(zl.join("، ")) + '</b>' : '') + '<br>البدء: <b>' + esc(t.wh.planned_date) + '</b> الساعة <b>' + esc(t.wh.planned_time || "09:00") + '</b> · عليك <b>' + num(t.mine.length) + '</b> صنف للعدّ.</p>' +
+    '<p style="margin:4px 0">مخزنك: <b>' + esc(t.wh.name) + '</b>' + (zl.length ? ' · منطقتك: <b>' + esc(zl.join("، ")) + '</b>' : '') + '<br>البدء: <b>' + esc(dateArS(t.wh.planned_date)) + '</b> الساعة <b>' + esc(t.wh.planned_time || "09:00") + '</b> · عليك <b>' + num(t.mine.length) + '</b> صنف للعدّ.</p>' +
     '<button type="button" class="btn" onclick="dismissReminderS()">تمام ✓</button></div>';
 }
 async function maybeMarkReminderSeen(){
@@ -12314,7 +12314,7 @@ function homeHtml(){
       (canCountS() ? '<button type="button" class="btn" onclick="startCount(' + active.id + ')">🧮 كمّل العدّ</button>' : "") + '</div>';
   } else {
     var nx = sectorWarehousesS().filter(function(w){ return w.status === "scheduled"; }).sort(function(a, b){ return (a.planned_date || "9999") < (b.planned_date || "9999") ? -1 : 1; })[0];
-    if (nx) h += '<div class="card"><h2>📅 المخزن الجاي: ' + esc(nx.name) + '</h2><p class="mut">موعد الجرد المخطط: ' + esc(nx.planned_date || "—") + ' الساعة ' + esc(nx.planned_time || "09:00") + (nx.location ? ' · 📍 ' + esc(nx.location) : "") + '</p>' + ((hasPerm("manageWarehouses") || canCountS()) ? '<button type="button" class="btn" onclick="startCount(' + nx.id + ')">▶ ابدأ العدّ</button>' : "") + '</div>';
+    if (nx) h += '<div class="card"><h2>📅 المخزن الجاي: ' + esc(nx.name) + '</h2><p class="mut">موعد الجرد المخطط: ' + esc(dateArS(nx.planned_date) || "—") + ' الساعة ' + esc(nx.planned_time || "09:00") + (nx.location ? ' · 📍 ' + esc(nx.location) : "") + '</p>' + ((hasPerm("manageWarehouses") || canCountS()) ? '<button type="button" class="btn" onclick="startCount(' + nx.id + ')">▶ ابدأ العدّ</button>' : "") + '</div>';
   }
   }
   /* بانر «نشاط شركتك»: تحت الأرقام ولوحات المخزن مش فوقها — الدليل مرجع جانبي مش أول حاجة تشوفها العين */
@@ -12327,7 +12327,7 @@ function homeHtml(){
     var s2 = whStats(w.id);
     var denom2 = Number(w.planned_items) > 0 ? Number(w.planned_items) : s2.total;
     var dpct2 = denom2 ? Math.round(s2.counted / denom2 * 100) : 0;
-    var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول ' + esc(w.planned_date || "") + '</span>';
+    var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول ' + esc(dateArS(w.planned_date)) + '</span>';
     return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' / ' + num(denom2) + ' (' + num(dpct2) + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + dpct2 + '%"></i></div></div>';
   }).join("") : '<p class="mut">لسه مفيش مخازن — ضيف أول مخزن من تبويب «المخازن والأصناف».</p>') + '</div>';
   /* آخر العدّات — مطوية: أول ٥ بس، و«المزيد» بيفتح كل العدّات */
@@ -13546,7 +13546,7 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
     if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
     return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + denom + ' صنف (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المسجّلة فعليًا: ' + s2.total : "") + '</span></div>' +
       '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' +
-      '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(w.planned_date || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
+      '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(dateArS(w.planned_date) || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
       '<p class="small" style="margin:4px 0;color:var(--accent);font-weight:600">➡️ ' + hint + '</p>' + (w.status !== "done" ? whSkuDupeBannerHtmlS(w) : "") +
       (hasPerm("manageWarehouses") ? '<div class="rowflex" style="margin-top:6px"><label class="small" for="wh-double-' + w.id + '">🔂 حد العدّ بعدّادين (جنيه)</label><input id="wh-double-' + w.id + '" type="number" class="inp" style="max-width:150px" min="0" value="' + (Number(w.double_threshold) > 0 ? Number(w.double_threshold) : 10000) + '" /><button type="button" class="ghost" onclick="saveWhDouble(' + w.id + ')">حفظ الحدّ</button><span class="small mut">الصنف اللي قيمته (السعر × الدفتري) توصل للحدّ ده في المخزن ده بيبقى عدّ مزدوج — الافتراضي حسب القطاع (هندسي ١٬٠٠٠٬٠٠٠ — صناعي ٥٠٬٠٠٠ — غيره ١٠٬٠٠٠).</span></div>' : "") +
       (ctrls ? '<div class="rowflex">' + ctrls + '</div>' : "") + (w.status === "active" && hasPerm("manageWarehouses") ? whFinishBlockHtmlS(w) : "") + (prints ? '<div class="rowflex" style="margin-top:6px">' + prints + '</div>' : "") + '</div>';
