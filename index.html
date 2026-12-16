@@ -11907,7 +11907,8 @@ function homeHtml(){
     h += '<div class="card"><h3>➡️ الخطوة الجاية</h3>';
     if (curRemaining > 0){
       h += '<p class="small">لسه فيه ' + num(curRemaining) + ' صنف متعدّش في «' + esc(curWh.name) + '» — كمّلوا العدّ الأول، وبعدها ييجي الاعتماد والتقارير.</p>' +
-        (canCountS() ? '<button type="button" class="btn" onclick="startCount(' + curWh.id + ')">' + (curSt.counted > 0 ? '🧮 كمّل العدّ — ' : '▶ ابدأ العدّ — ') + esc(curWh.name) + '</button>' : '<p class="small mut">تسجيل العدّ محتاج صلاحية «العدّ».</p>');
+        '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><button type="button" class="ghost" style="min-height:48px" onclick="cmWhOpenS(' + curWh.id + ')">👥 لجنة الجرد' + (cmWhHasOwnS(curWh.id) ? ' (خاصة بالمخزن)' : '') + '</button>' +
+        (canCountS() ? '<button type="button" class="btn" style="flex:1;justify-content:center" onclick="startCount(' + curWh.id + ')">' + (curSt.counted > 0 ? '🧮 كمّل العدّ — ' : '▶ ابدأ العدّ — ') + esc(curWh.name) + '</button>' : '<p class="small mut">تسجيل العدّ محتاج صلاحية «العدّ».</p>') + '</div>';
     } else if (!allSigned){
       h += '<p class="small">العدّ خلص في «' + esc(curWh.name) + '» — الخطوة الجاية: اعتماد ' + esc(CHAIN_LABEL_S[curRole]) + '، وبعده باقي السلسلة بالترتيب لحد ما الأربعة يعتمدوا. بعد الاعتماد المحضر والتقرير النهائي جاهزين للتصدير والطباعة من تبويب التقارير.</p>' +
         (hasPerm("manageWarehouses") ? '<button type="button" class="btn" onclick="closeWhMinutesS(' + curWh.id + ')">اقفل المخزن وطلّع المحضر</button>' : '<p class="small mut">قفل المخزن وفتح المحضر محتاج صلاحية إدارة المخازن.</p>');
@@ -12869,6 +12870,48 @@ function notesForWhS(whId){ return notesAllS().filter(function(n){ return !n.wh 
 function canNoteS(){ var m = cmMeS(); return !!(m && m.canNote); }
 /* العدّ صلاحية عضو، مش دور. اللي مش في اللجنة خالص بيرجع لصلاحية الدور القديمة عشان محدش يخرج من الشغل بالغلط. */
 function canCountS(){ var m = cmMeS(); return !!(m && m.canCount); }
+/* ---------- شاشة لجنة المخزن (قبل بدء العدّ) ---------- */
+function cmWhOpenS(whId){ openModal(cmWhHtmlS(whId)); }
+function cmWhHtmlS(whId){
+  var wh = null; try { wh = whById(whId); } catch(e){}
+  var own = cmWhHasOwnS(whId);
+  var list = cmWhEditS(whId);
+  var rows = cmListSortedS(list).map(function(m){
+    return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px">' +
+      '<select class="inp" onchange="cmWhSetMemberS(' + whId + ',\'' + m.id + '\',this.value)" aria-label="عضو الفريق">' +
+        '<option value="">— مش مربوط بعضو —</option>' +
+        ((S && S.members) || []).filter(function(x){ return x && x.status === "approved"; }).map(function(x){ return '<option value="' + x.id + '"' + (String(m.member_id || "") === String(x.id) ? ' selected' : '') + '>' + esc(x.name || "") + ' — ' + esc(rolesLabel(x)) + '</option>'; }).join('') +
+      '</select>' +
+      '<div class="rowflex" style="gap:6px;margin-top:6px">' +
+        '<select class="inp" style="flex:1;min-height:42px" onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'role\',this.value)" aria-label="الدور">' +
+          ROLE_ORDER_S.map(function(r){ return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_AR_S[r] + '</option>'; }).join('') +
+        '</select>' +
+        '<button type="button" class="ghost" style="min-height:42px;padding:0 12px;color:var(--danger)" onclick="cmWhDelS(' + whId + ',\'' + m.id + '\')">حذف</button>' +
+      '</div>' +
+      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canCount ? ' checked' : '') + ' onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'canCount\',this.checked)" /><span class="small">يعدّ</span></label>' +
+      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canSign !== false ? ' checked' : '') + ' onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'canSign\',this.checked)" /><span class="small">يوقّع المحضر</span></label>' +
+      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canNote ? ' checked' : '') + ' onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'canNote\',this.checked)" /><span class="small">يسجل ملاحظات</span></label>' +
+    '</div>';
+  }).join("");
+  return '<h3 style="margin-top:0">👥 لجنة الجرد — ' + esc(wh ? wh.name : "") + '</h3>' +
+    '<p class="small mut" style="margin:0 0 10px">' + (own
+      ? 'المخزن ده بيلجنة خاصة بيه. أي تعديل هنا بيسري من الجرد الجاي على المخزن ده، ومش بيغيّر اللجنة العامة ولا محضر جرد شغّال.'
+      : 'المخزن ده ماشي على اللجنة العامة. أول تعديل هنا بيعمل نسخة خاصة بالمخزن ده من غير ما يغيّر اللجنة العامة.') + '</p>' +
+    '<div class="rowflex" style="margin-bottom:10px"><span class="chip ' + (own ? 'warn' : 'ok') + '">' + (own ? 'لجنة خاصة بالمخزن' : 'اللجنة العامة') + '</span><span class="spacer"></span>' +
+      (own ? '<button type="button" class="ghost" style="min-height:40px" onclick="cmWhResetS(' + whId + ');cmWhOpenS(' + whId + ')">رجّع للجنة العامة</button>' : '') + '</div>' +
+    rows +
+    '<button type="button" class="ghost" style="width:100%;justify-content:center;min-height:46px" onclick="cmWhAddS(' + whId + ')">+ عضو</button>' +
+    '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:50px;margin-top:8px" onclick="closeModal()">تم</button>';
+}
+function cmWhSetRowS(whId, id, f, v){ var a = cmWhEditS(whId); a.forEach(function(m){ if (m.id === id) m[f] = v; }); cmWhSetS(whId, a); cmWhOpenS(whId); }
+function cmWhSetMemberS(whId, id, memberId){
+  var a = cmWhEditS(whId), nm = "";
+  ((S && S.members) || []).forEach(function(x){ if (String(x.id) === String(memberId)) nm = x.name || ""; });
+  a.forEach(function(m){ if (m.id === id){ m.member_id = memberId ? String(memberId) : ""; if (nm) m.name = nm; } });
+  cmWhSetS(whId, a); cmWhOpenS(whId);
+}
+function cmWhDelS(whId, id){ var a = cmWhEditS(whId).filter(function(m){ return m.id !== id; }); if (!a.length){ setMsg(errMsg(new Error("لجنة المخزن مش تفضل فاضية — ضيف عضو قبل ما تحذف الأخير"))); return; } cmWhSetS(whId, a); cmWhOpenS(whId); }
+function cmWhAddS(whId){ var a = cmWhEditS(whId); a.push({ id: "w" + Date.now(), member_id: "", name: "عضو جديد", role: "technical", canCount: false, canSign: true, canNote: false, ord: 99, active: true }); cmWhSetS(whId, a); cmWhOpenS(whId); }
 /* ---------- شاشة إدارة اللجنة (V31) ---------- */
 function cmAdminOpenS(){ openModal(cmAdminHtmlS()); }
 function cmAdminHtmlS(){
@@ -17774,7 +17817,19 @@ function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "un
 function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return cmNormS(a); } catch(e){} return cmNormS(cmDefaultS()); }
 function cmSaveS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
 function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
-function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, memberId: String(m.member_id || ""), id: m.id }; }); }
+function cmListSortedS(a){ var x = (a || []).filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); x.sort(function(p, q){ var rp = ROLE_ORDER_S.indexOf(p.role), rq = ROLE_ORDER_S.indexOf(q.role); if (rp !== rq) return rp - rq; return (Number(p.ord) || 0) - (Number(q.ord) || 0); }); return x; }
+function cmSeatsOfS(a){ return cmListSortedS(a).map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, memberId: String(m.member_id || ""), id: m.id }; }); }
+function cmSeatsS(){ return cmSeatsOfS(cmLoadS()); }
+/* ---------- لجنة المخزن: نسخة من اللجنة العامة بتتظبط قبل «ابدأ العدّ» ---------- */
+var CM_WH_KEY_S = "inv_wh_committee_v1";
+function cmWhKeyS(whId){ try { return CM_WH_KEY_S + ":" + (S && S.company ? S.company.id : "demo") + ":" + whId; } catch(e){ return CM_WH_KEY_S + ":" + whId; } }
+function cmWhListS(whId){ try { var a = JSON.parse(localStorage.getItem(cmWhKeyS(whId)) || "null"); if (Array.isArray(a) && a.length) return a; } catch(e){} return null; }
+function cmWhSetS(whId, a){ try { localStorage.setItem(cmWhKeyS(whId), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
+function cmWhResetS(whId){ try { localStorage.removeItem(cmWhKeyS(whId)); } catch(e){} rebuildChainS(); }
+function cmWhHasOwnS(whId){ return !!cmWhListS(whId); }
+/* القايمة اللي بيتعدّل عليها: نسخة المخزن لو موجودة، وإلا نسخة من اللجنة العامة */
+function cmWhEditS(whId){ var own = cmWhListS(whId); return own ? own.slice() : cmLoadS().slice(); }
+function cmWhSeatsS(whId){ return cmSeatsOfS(cmWhEditS(whId)); }
 /* المقاعد اللي بتوقّع بس هي اللي بتعمل السلسلة — اللي التوجل بتاعه مقفول بيحضر ومش بيوقّع */
 function cmSignSeatsS(){ return cmSeatsS().filter(function(s){ return s.canSign; }); }
 /* المقعد اللي بيعدّ. النهاردة أمين المخزن بس، ومتعمّد إنه يتقرأ من هنا بدل ما يتكتب في الكود،
@@ -17798,10 +17853,10 @@ function rebuildChainS(){ var all = cmActiveSeatsS(), st = all.filter(function(s
 var CM_SNAP_KEY_S = "inv_stocktake_cm_v1";
 function cmSnapKeyS(whId){ try { return CM_SNAP_KEY_S + ":" + (S && S.company ? S.company.id : "demo") + ":" + whId; } catch(e){ return CM_SNAP_KEY_S + ":" + whId; } }
 function cmSnapGetS(whId){ try { var o = JSON.parse(localStorage.getItem(cmSnapKeyS(whId)) || "null"); return (o && Array.isArray(o.seats) && o.seats.length) ? o : null; } catch(e){ return null; } }
-function cmSnapSetS(whId){ try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify({ startedAt: Date.now(), seats: cmSeatsS() })); } catch(e){} }
+function cmSnapSetS(whId){ try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify({ startedAt: Date.now(), seats: cmWhSeatsS(whId) })); } catch(e){} }
 function cmSnapClearS(whId){ try { localStorage.removeItem(cmSnapKeyS(whId)); } catch(e){} }
 /* مقاعد المحضر: لقطة الجرد المفتوح لو موجودة، وإلا اللجنة الحالية */
-function cmActiveSeatsS(){ var wh = null; try { wh = mvOpenWhS(); } catch(e){} if (wh){ var sn = cmSnapGetS(wh.id); if (sn) return sn.seats; } return cmSeatsS(); }
+function cmActiveSeatsS(){ var wh = null; try { wh = mvOpenWhS(); } catch(e){} if (wh){ var sn = cmSnapGetS(wh.id); if (sn) return sn.seats; return cmWhSeatsS(wh.id); } return cmSeatsS(); }
 function cmSeatRoleOf(seat){ var r = String(seat || ""); var i = r.indexOf(":"); return i > 0 ? r.slice(0, i) : r; }
 function seatRoleS(seat){ return SEAT_ROLE_S[seat] || cmSeatRoleOf(seat); }
 /* مقعد «أمين المخزن» هو مقعد العدّ، فبيوقّعه أمين المخزن أو العدّاد أو مشرف الجرد */
