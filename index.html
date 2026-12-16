@@ -5795,7 +5795,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V57";
+var APP_VERSION = "V58";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -19231,6 +19231,8 @@ function companyHtml(){
       (lb.length ? '<p class="small">آخر نسخة احتياطية: <b>' + fmtDT(lb[0].at) + '</b> (' + (lb[0].kind === "auto" ? "تلقائية" : "يدوية") + ')</p>' : '<p class="small mut">لسه مفيش نسخ محفوظة على الجهاز ده.</p>') +
       '<div class="rowflex"><button type="button" class="btn" onclick="exportBackup()">⬇️ تصدير نسخة احتياطية</button>' + (hasPerm("export") ? '<button type="button" class="ghost" onclick="exportBackupExcel()">📗 تصدير Excel منظم</button>' : "") + '<label class="ghost" style="cursor:pointer">⬆️ استعادة من ملف<input type="file" id="bk-file" accept=".json" style="display:none" onchange="if(this.files[0])restoreBackup(this.files[0])" /></label></div>' +
       (lb.length ? '<h4 style="margin:12px 0 6px">النسخ المحفوظة على هذا الجهاز</h4>' + lb.map(function(b, idx){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><span>' + (b.kind === "auto" ? "🤖 تلقائية يومية" : "✋ يدوية") + ' · ' + fmtDT(b.at) + ' · ' + num(Math.round(b.size / 1024)) + ' KB</span><span class="spacer"></span>' + (b.data ? '<button type="button" class="ghost" onclick="downloadStoredBackup(' + idx + ')">⬇️ تنزيل</button><button type="button" class="ghost" onclick="restoreStoredBackup(' + idx + ')">♻️ استعادة</button>' : '<span class="small mut">بياناتها أكبر من حد حفظ الجهاز — نزّل النسخ اليدوية كملفات</span>') + '</div>'; }).join("") + '<p class="small mut" style="margin-top:8px">النسخة التلقائية بتتاخد على الجهاز ده عند أول فتح للتطبيق في اليوم (النسخة الثابتة مفيهاش مجدول خادم) — خد نسخة يدوية كمان واحتفظ بالملف بره الجهاز.</p>' : "") + '</div>';
+  } else {
+    h += '<div class="card"><h3>💾 النسخة الاحتياطية</h3><p class="small mut">النسخ الاحتياطي والاستعادة متاحين لصاحب صلاحية «النسخ الاحتياطي» — اطلبها من مدير الشركة لو محتاج تنزّل نسخة من بياناتك أو تستعيد نسخة قديمة.</p></div>';
   }
   /* إشعاراتي وطلبات المساعدة */
   if (me){
@@ -19610,6 +19612,7 @@ function restoreStoredBackup(idx){
   askRestore(data);
 }
 function askRestore(data){
+  if (!hasPerm("backup")) { setMsg(errMsg(new Error("الاستعادة محتاجة صلاحية «النسخ الاحتياطي» — اطلبها من مدير الشركة"))); return; }
   if (!data || !Array.isArray(data.items) || !Array.isArray(data.warehouses)) { setMsg(errMsg(new Error("الملف مش نسخة احتياطية معروفة"))); return; }
   openModal('<h3 style="margin-top:0">⬆️ استعادة نسخة احتياطية؟</h3><p class="mut">الاستعادة هتمسح بيانات الشركة الحالية كلها وتستبدلها بمحتوى النسخة (' + data.items.length + ' صنف · ' + data.warehouses.length + ' مخزن). متأكد؟</p><div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();doRestoreBackup()">أيوه، استعيد</button><button type="button" class="ghost" onclick="closeModal();window._bk=null">إلغاء</button></div>');
   window._bk = data;
@@ -19620,6 +19623,7 @@ async function restoreBackup(file){
   askRestore(data);
 }
 async function doRestoreBackup(){
+  if (!hasPerm("backup")) { setMsg(errMsg(new Error("الاستعادة محتاجة صلاحية «النسخ الاحتياطي» — اطلبها من مدير الشركة"))); return; }
   var data = window._bk; window._bk = null; if (!data) return;
   var cid = S.company.id;
   try {
