@@ -5912,6 +5912,20 @@ function goldCarat(i, counted){
 function goldItemValue(i, counted){
   var m = goldNormMaterial(i.metal_type || "ذهب");
   var qty = counted ? (i.counted_qty != null ? Number(i.counted_qty) : Number(i.book_qty || 0)) : Number(i.book_qty || 0);
+  /* V46: القطعة اللي اتعدّت من غير ما يتسجل وزنها/قيراطها المعدود مالهاش قيمة معدودة
+     محسوبة — قيمة المعدود بتبقى زي الدفتري بالظبط (مفيش فرق مخترع)، والفرق الحقيقي
+     بيظهر بس لما يكون فيه وزن/قيراط معدود مسجّل فعلاً */
+  if (counted && i.counted_qty != null && i.weight_counted_g == null && i.carat_counted == null) {
+    var bookOnly = goldItemValue(i, false);
+    if (Number(bookOnly) > 0) {
+      var probe = 0;
+      try {
+        var mv0 = goldNormMaterial(i.metal_type || "ذهب");
+        if (goldIsGram(mv0)) { var nb = goldNet(i, false); var pg = Number(i.price_per_gram || 0) || goldPriceFor(mv0, i.karat); probe = Math.round((nb || 0) * pg * 100) / 100; }
+      } catch(e){ probe = 0; }
+      if (!probe) return Number(bookOnly);
+    }
+  }
   if (goldIsDiamond(m)){
     var cw = goldCarat(i, counted);
     var ppc = Number(i.price_per_carat || 0);
@@ -5943,6 +5957,30 @@ function goldTotals(items){
   });
   return Object.keys(groups).map(function(k){ return groups[k]; }).sort(function(a, b){ return b.value - a.value; });
 }
+/* V46: مصدر واحد لقيم الذهب — المحضر والتقرير بيقروا من نفس الدالة دي.
+   قيمة المعدود = مجموع قيمة القطع المعدودة بوزنها (goldItemValue بنفس طريقة الشاشات)،
+   وصافي الفروقات = مجموع فروقات الوزن/العدد اللي بتتعرض في الجدول تحت المحضر بالظبط —
+   فمستحيل يظهر «صافي الفروقات 0» وفيه فرق وزن مسجّل. */
+function goldValueDiff(i){
+  if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return 0;
+  var c = Number(goldItemValue(i, true) || 0), b = Number(goldItemValue(i, false) || 0);
+  return Math.round((c - b) * 100) / 100;
+}
+/* صافي الفروقات = مجموع فروق القيمة سطر بسطر (نفس الأساس اللي قيمة المعدود بتتحسب بيه:
+   نفس السعر ونفس صافي الوزن) — فأي فرق بيبان في الجدول لازم يبان في الصافي والعكس */
+function goldFiguresS(items){
+  var cntV = 0, bookV = 0, shortV = 0, surpV = 0, shortN = 0, surpN = 0, varN = 0;
+  (items || []).forEach(function(i){
+    if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return;
+    var b = 0, c = 0;
+    try { b = Number(goldItemValue(i, false) || 0); c = Number(goldItemValue(i, true) || 0); } catch(e){ return; }
+    bookV += b; cntV += c;
+    var d = Math.round((c - b) * 100) / 100;
+    if (d !== 0) { varN++; if (d < 0) { shortV += -d; shortN++; } else { surpV += d; surpN++; } }
+  });
+  var r2 = function(x){ return Math.round(x * 100) / 100; };
+  return { cntV: r2(cntV), bookV: r2(bookV), net: r2(cntV - bookV), shortV: r2(shortV), surpV: r2(surpV), shortN: shortN, surpN: surpN, varN: varN };
+}
 function goldWeightDiff(i){
   var m = goldNormMaterial(i.metal_type || "ذهب");
   if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return 0;
@@ -5955,13 +5993,17 @@ function goldVarianceRows(items){
   items.forEach(function(i){
     if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return;
     var d = goldWeightDiff(i);
-    if (d === 0 && Number(i.counted_qty) === Number(i.book_qty)) return;
+    var vd = 0; try { vd = goldValueDiff(i); } catch(e){ vd = 0; }
+    if (d === 0 && Number(i.counted_qty) === Number(i.book_qty) && vd === 0) return;
     var m = goldNormMaterial(i.metal_type || "ذهب");
     var val = 0;
     if (goldIsDiamond(m)){ var ppc = Number(i.price_per_carat || 0); val = ppc > 0 ? Math.abs(d) * ppc : Math.abs(Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0); }
     else if (goldIsGram(m)){ var ppg = Number(i.price_per_gram || 0) || goldPriceFor(m, i.karat); val = Math.abs(d) * ppg; }
     else val = Math.abs(Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0);
-    out.push({ i: i, d: d, val: Math.round(val * 100) / 100, unit: goldUnitFor(m) });
+    /* قيمة السطر = فرق القيمة الحقيقي (نفس أساس قيمة المعدود) — لو مفيش فرق قيمة
+       (فرق وزن بس بدون سعر جرام محدد) بنرجع لحساب الوزن × سعر الجرام */
+    if (vd !== 0) val = Math.abs(vd);
+    out.push({ i: i, d: d, val: Math.round(val * 100) / 100, unit: goldUnitFor(m), valueOnly: d === 0 && vd !== 0 });
   });
   out.sort(function(a, b){ return b.val - a.val; });
   return out;
@@ -17664,7 +17706,7 @@ function goldKpiHtml(items){
   var netG = 0, val = 0;
   gt.forEach(function(g){ if (goldIsGram(g.material)) netG += g.netCounted; val += g.value; });
   var showMoney = hasPerm("viewMoney");
-  return '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>' + counted.length + ' / ' + items.length + '</b><span>أصناف اتعدت</span></div><div class="kpi"><b>' + num(netG) + ' جم</b><span>إجمالي الوزن الصافي (ذهب/فضة)</span></div><div class="kpi"><b>' + goldVarianceRows(items).length + '</b><span>قطع فيها فرق وزن</span></div>' + (showMoney ? '<div class="kpi"><b>' + money(val) + '</b><span>إجمالي القيمة</span></div>' : '<div class="kpi"><b>' + goldNeedsConfirmItems(items).length + '</b><span>قطع تحتاج تأكيد عدّاد تاني</span></div>') + '</div>';
+  return '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>' + counted.length + ' / ' + items.length + '</b><span>أصناف اتعدت</span></div><div class="kpi"><b>' + num(netG) + ' جم</b><span>إجمالي الوزن الصافي (ذهب/فضة)</span></div><div class="kpi"><b>' + goldVarianceRows(items).length + '</b><span>قطع فيها فرق وزن</span></div>' + (showMoney ? (function(){ var gw = null; try { gw = mvOpenWhS(); } catch(e){} var gf2 = gw ? whFiguresS(gw.id) : goldFiguresS(items); return '<div class="kpi"><b>' + money(gf2.cntV) + '</b><span>قيمة المعدود (نفس المحضر)</span></div><div class="kpi" style="background:' + (gf2.net > 0 ? '#e7f6ec' : gf2.net < 0 ? 'var(--danger-soft)' : 'var(--quiet)') + '"><b dir="ltr">' + (gf2.net > 0 ? '+' : gf2.net < 0 ? '−' : '') + money(Math.abs(gf2.net)) + '</b><span>صافي الفروقات (مجموع الجدول)</span></div>'; })() : '<div class="kpi"><b>' + goldNeedsConfirmItems(items).length + '</b><span>قطع تحتاج تأكيد عدّاد تاني</span></div>') + '</div>';
 }
 function goldVarianceHtml(items){
   var vr = goldVarianceRows(items);
@@ -18492,6 +18534,19 @@ function cmSnapFigsS(whId){
   var pendAmt = pendItems.reduce(function(s2, i){ return s2 + Math.abs(Number(i.counted_qty || 0) - Number(i.book_qty || 0)) * price(i); }, 0);
   var shortN = 0, surpN = 0, shortV = 0, surpV = 0, shortQty = 0, surpQty = 0;
   vr.forEach(function(r){ if (r.d < 0){ shortN++; shortV += r.val; shortQty += -r.d; } else if (r.d > 0){ surpN++; surpV += r.val; surpQty += r.d; } });
+  /* V46: محل الدهب بيقيس الفرق بالوزن مش بالقطعة — فقيمة المعدود وصافي الفروقات
+     بيتحسبوا من نفس مصدر تقرير الذهب (goldFiguresS) اللي بيعرض فروقات الوزن */
+  var isGoldFig = false;
+  try { isGoldFig = isGoldCompany(); } catch(e){ isGoldFig = false; }
+  if (isGoldFig) {
+    try {
+      var gfig = goldFiguresS(items);
+      bookV = gfig.bookV; cntV = gfig.cntV;
+      shortV = gfig.shortV; surpV = gfig.surpV; shortN = gfig.shortN; surpN = gfig.surpN;
+      varItems = items.filter(function(i){ return i.counted_qty != null && (Number(i.counted_qty) !== Number(i.book_qty) || (function(){ try { return goldWeightDiff(i) !== 0; } catch(e){ return false; } })()); });
+      docd = varItems.filter(function(i){ return !!i.diff_reason; }).length;
+    } catch(e){}
+  }
   var noSign = cmWhSeatsS(whId).filter(function(s2){ return !s2.canSign; }).map(function(s2){ return { name: s2.name || "", role: s2.role || "" }; });
   var notes = (notesForWhS(whId) || []).slice(0, 8).map(function(n){
     var it = n.itemId ? itemById(n.itemId) : null;
@@ -19259,6 +19314,20 @@ function exportBackupExcel(){
 }
 /* صفوف التقرير اليومي: عدّات يوم بعينه (بتوقيت القاهرة) مرتبة بالمخزن ثم المنطقة ثم الصنف */
 var dailyDaySel = "";
+/* V46: قيمة فرق سطر العدّ في التقرير اليومي بنفس أساس المحضر: في الدهب الفرق بالوزن
+   (وزن معدود − وزن دفتري × سعر الجرام)، ولو السطر مش هو الحالة الحالية للصنف (عدّة قديمة
+   اتغيّر بعدها الصنف) بنرجع للعدد × السعر. صفر ج جنب عجز حقيقي ممنوع. */
+function countLineDiffValueS(it, diff, recCounted){
+  try {
+    var isGold = false;
+    try { isGold = isGoldCompany() && !!(it.metal_type || it.weight_book_g != null || it.carat_weight != null); } catch(e){ isGold = false; }
+    if (isGold) {
+      var live = it.counted_qty != null && (recCounted == null || Number(recCounted) === Number(it.counted_qty));
+      if (live) { var vd = goldValueDiff(it); if (vd !== 0) return vd; }
+    }
+  } catch(e){}
+  return Number(diff) * Number(it.price || 0);
+}
 function dailyRowsS(day){
   var items = scopedItems();
   var byId = {}; items.forEach(function(i){ byId[i.id] = i; });
@@ -19268,14 +19337,14 @@ function dailyRowsS(day){
     if (cairoDayOfMs(r.created_at) !== day) return;
     var it = byId[r.item_id]; if (!it) return;
     var diff = Number(r.counted_qty) - Number(it.book_qty);
-    rows.push({ date: day, itemName: it.name, warehouse: (whById(it.warehouse_id) || {}).name || "", zone: it.zone || "", counter: r.counted_by || "", book: Number(it.book_qty), counted: Number(r.counted_qty), diff: diff, reason: r.diff_reason || it.diff_reason || "", photo: !!(r.diff_photo_key || r.diff_photo_url), diffValue: diff * Number(it.price || 0) });
+    rows.push({ date: day, itemName: it.name, warehouse: (whById(it.warehouse_id) || {}).name || "", zone: it.zone || "", counter: r.counted_by || "", book: Number(it.book_qty), counted: Number(r.counted_qty), diff: diff, reason: r.diff_reason || it.diff_reason || "", photo: !!(r.diff_photo_key || r.diff_photo_url), diffValue: countLineDiffValueS(it, diff, r.counted_qty) });
   });
   var withRec = {}; (S.countRecords || []).forEach(function(r){ withRec[r.item_id] = 1; });
   items.forEach(function(i){
     if (i.counted_qty == null || !i.counted_at || withRec[i.id]) return;
     if (cairoDayOfMs(i.counted_at) !== day) return;
     var diff = Number(i.counted_qty) - Number(i.book_qty);
-    rows.push({ date: day, itemName: i.name, warehouse: (whById(i.warehouse_id) || {}).name || "", zone: i.zone || "", counter: i.counted_by || "", book: Number(i.book_qty), counted: Number(i.counted_qty), diff: diff, reason: i.diff_reason || "", photo: !!i.diff_photo_key, diffValue: diff * Number(i.price || 0) });
+    rows.push({ date: day, itemName: i.name, warehouse: (whById(i.warehouse_id) || {}).name || "", zone: i.zone || "", counter: i.counted_by || "", book: Number(i.book_qty), counted: Number(i.counted_qty), diff: diff, reason: i.diff_reason || "", photo: !!i.diff_photo_key, diffValue: countLineDiffValueS(i, diff, i.counted_qty) });
   });
   rows.sort(function(a, b){ return a.warehouse.localeCompare(b.warehouse, "ar") || a.zone.localeCompare(b.zone, "ar") || a.itemName.localeCompare(b.itemName, "ar"); });
   return rows;
