@@ -11733,7 +11733,7 @@ function recordScreenS(){
   /* سلسلة التوقيعات بتتقرأ من لقطة المخزن اللي المحضر بيطبعه، مش من المخزن المفتوح دلوقتي */
   cmReportWhIdS = wh.id;
   var chainR = rebuildChainS(wh.id);
-  var chainDoneR = chainR.length > 0 && chainR.every(function(r){ return S.signatures.some(function(s2){ return s2.role === r; }); });
+  var chainDoneR = cmChainResolvedS(chainR, wh.id);
   var sc = pickScopeS(wh.id);
   var all = scopedItems().filter(function(i){ return i.warehouse_id === wh.id; });
   var items = all;
@@ -11744,8 +11744,7 @@ function recordScreenS(){
   var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
   var net = cntV - bookV;
   var sigByRole = {}; S.signatures.forEach(function(s){ sigByRole[s.role] = s; });
-  var curRole = null;
-  for (var ci = 0; ci < APPROVAL_CHAIN_S.length; ci++){ if (!sigByRole[APPROVAL_CHAIN_S[ci]]){ curRole = APPROVAL_CHAIN_S[ci]; break; } }
+  var curRole = cmPendingRoleS(APPROVAL_CHAIN_S, wh.id);
   var doneN = APPROVAL_CHAIN_S.filter(function(r){ return sigByRole[r]; }).length;
   var varItems = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
   var docd = varItems.filter(function(i){ return i.diff_reason; }).length;
@@ -11789,12 +11788,19 @@ function recordScreenS(){
       APPROVAL_CHAIN_S.map(function(r){
         var sg = sigByRole[r];
         var isCur = r === curRole;
+        var stK = cmSeatStateS(r, wh.id);
+        var xS = cmSnapSigXS(wh.id)[r] || {};
         var member = S.members.find(function(m){ return m.status === "approved" && seatHasS(m, r); });
         var nm = sg ? sg.signer_name : (member ? member.name : "—");
-        var icon = sg ? "✓" : isCur ? "✎" : "🔒";
-        var bg = sg ? "#15803d" : isCur ? "var(--accent)" : "var(--accent-soft)";
-        var fg = (sg || isCur) ? "#fff" : "var(--dim)";
-        var st = sg ? '<span class="small" style="color:#15803d;font-weight:800">موقّع</span>' : isCur ? '<span class="small" style="color:var(--accent);font-weight:800">دورك</span>' : '<span class="small mut">مقفول</span>';
+        if (stK === "proxy") nm = (sg ? sg.signer_name : "") + " — بالإنابة عن " + (xS.about || nm);
+        if (stK === "refusal") nm = (xS.about || nm);
+        var icon = sg ? "✓" : stK === "refusal" ? "🚫" : isCur ? "✎" : "🔒";
+        var bg = sg ? "#15803d" : stK === "refusal" ? "var(--danger)" : isCur ? "var(--accent)" : "var(--accent-soft)";
+        var fg = (sg || isCur || stK === "refusal") ? "#fff" : "var(--dim)";
+        var st = sg ? ('<span class="small" style="color:#15803d;font-weight:800">' + (stK === "proxy" ? "بالإنابة" : "موقّع") + '</span>')
+               : stK === "refusal" ? '<span class="small" style="color:var(--danger);font-weight:800">مغلق بدون توقيع</span>'
+               : isCur ? '<span class="small" style="color:var(--accent);font-weight:800">دورك</span>'
+               : '<span class="small mut">مقفول</span>';
         return '<div style="border:1.5px solid var(--border);border-radius:14px;padding:10px">' +
           '<div class="rowflex"><span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:' + bg + ';color:' + fg + ';font-weight:900">' + icon + '</span><span class="spacer"></span><b style="font-size:14px">' + esc(CHAIN_LABEL_S[r]) + '</b></div>' + (SEAT_NAME_S[r] ? '<div class="small mut" style="text-align:center;margin-top:2px">' + esc(SEAT_NAME_S[r]) + '</div>' : '') +
           '<div class="rowflex" style="margin-top:8px"><span class="small mut" style="min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(nm) + '</span><span class="spacer"></span>' + st + '</div></div>';
@@ -11812,6 +11818,18 @@ function recordScreenS(){
     h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" onclick="minutesSignScrollS()">اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button>';
   } else if (curRole){
     h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" disabled>اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button><p class="small mut" style="text-align:center;margin:6px 0 0">الدور دلوقتي على «' + esc(CHAIN_LABEL_S[curRole]) + '» — الزرار بيتفعّل لحسابه بس.</p>';
+  }
+  var curSeatR = curRole ? cmSeatByKeyS(wh.id, curRole) : null;
+  if (!chainDoneR && !frz && curRole && curSeatR){
+    var iAmSeat = !!(me && seatHasS(me, curRole));
+    if (cmMeS() && !iAmSeat){
+      h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:8px;min-height:52px" onclick="cmProxyOpenS(' + wh.id + ',\'' + curRole + '\')">✍️ وقّع بالإنابة عن «' + esc(curSeatR.name) + '»</button>' +
+           '<p class="small mut" style="margin:4px 0 0;line-height:1.6;padding:0 6px">الإنابة معناها إنك بتوقّع بدل العضو الغايب — المحضر بيسجل اسمك واسمه والسبب، والتوقيع بيظهر «بالإنابة».</p>';
+    }
+    if (cmIsSupervisorS()){
+      h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:8px;min-height:52px" onclick="cmRefuseOpenS(' + wh.id + ',\'' + curRole + '\')">🚫 تسجيل رفض موثّق — «' + esc(curSeatR.name) + '»</button>' +
+           '<p class="small mut" style="margin:4px 0 0;line-height:1.6;padding:0 6px">الرفض بيتسجل من مشرف الجرد بسببه، والمحضر بيتقفل عليه بـ «مغلق بدون توقيع» بدل ما يفضل معلّق للأبد.</p>';
+    }
   }
   h += '<p class="small mut" style="text-align:center;margin:8px 0 0">اعرض المحضر كامل · تصدير PDF ' + (chainDoneR ? 'متاح دلوقتي' : 'بيتفعّل بعد التوقيع الرابع بس') + '</p>';
   return h;
@@ -17400,7 +17418,7 @@ function officialMinutesCardHtml(){
 function printOfficialMinutes(){
   var whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
   var chainP = rebuildChainS(whP ? whP.id : 0);
-  var chainDoneP = chainP.length > 0 && chainP.every(function(r){ return S.signatures.some(function(s){ return s.role === r; }); });
+  var chainDoneP = cmChainResolvedS(chainP, whP ? whP.id : 0);
   if (!chainDoneP){ setMsg(errMsg(new Error("المحضر الرسمي محتاج اكتمال التوقيعات الأربعة بالترتيب الأول"))); return; }
   var items = scopedItems();
   var counted = items.filter(function(i){ return i.counted_qty != null; });
@@ -17425,6 +17443,11 @@ function printOfficialMinutes(){
   var logo = S.company.logo_blob_key ? '<img src="' + esc(pubUrl("company-logos", S.company.logo_blob_key)) + '" alt="شعار الشركة" style="max-height:64px;max-width:160px" />' : "";
   var sigCell = function(r){
     var sg = S.signatures.find(function(s){ return s.role === r; });
+    var stKP = cmSeatStateS(r, whP ? whP.id : 0);
+    var xP = cmSnapSigXS(whP ? whP.id : 0)[r] || {};
+    if (stKP === "refusal"){
+      return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br><span style="font-size:12px">🔒 مغلق بدون توقيع<br><b>' + esc(xP.about || "") + '</b><br>سجّله: ' + esc(xP.by || "") + '<br>' + esc(xP.reason || "") + '<br>' + (xP.at ? fmtDT(xP.at) : "") + '</span></td>';
+    }
     var src2 = sg ? (sg.sigUrl || (sg.blob_key && sg.blob_key.indexOf("signatures/") === 0 ? pubUrl("photos", sg.blob_key) : "")) : "";
     return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br>' + (src2 ? '<img src="' + esc(src2) + '" alt="توقيع" style="max-height:56px;max-width:100%" />' : '✔ وُقّع إلكترونيًا') + '<br><span style="font-size:12px">' + esc(sg ? sg.signer_name : "") + '<br>' + (sg ? fmtDT(sg.created_at) : "") + '</span></td>';
   };
@@ -17982,6 +18005,83 @@ async function cmSyncLoadS(){
   })();
   try { return await cmSrvBusyS; } finally { cmSrvBusyS = null; }
 }
+
+/* ---------- الإنابة والرفض الموثّق (فريق التوقيع الناقص) ----------
+   الحالتين بيتسجلوا في لقطة الجرد (per member) + ملاحظة تدقيق على الخادم، فبتوصل كل الأجهزة
+   وبتتطبع في المحضر. الإنابة: أي عضو لجنة يوقّع بدل العضو الغايب. الرفض: المشرف بس هو اللي بيسجله. */
+function cmSnapSigXS(whId){ var sn = cmSnapGetS(whId); return (sn && sn.sigX) ? sn.sigX : {}; }
+function cmSnapSetSigXS(whId, role, data){
+  var sn = cmSnapGetS(whId); if (!sn) return false;
+  sn.sigX = sn.sigX || {};
+  if (data) sn.sigX[role] = data; else delete sn.sigX[role];
+  try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify(sn)); } catch(e){ return false; }
+  try { rebuildChainS(whId); } catch(e){}
+  return true;
+}
+function cmSeatStateS(role, whId){
+  var x = cmSnapSigXS(whId);
+  var sg = (S.signatures || []).find(function(s2){ return s2.role === role; });
+  if (sg) return (x[role] && x[role].kind === "proxy") ? "proxy" : "signed";
+  if (x[role] && x[role].kind === "refusal") return "refusal";
+  return "pending";
+}
+function cmChainResolvedS(chain, whId){
+  if (!chain || !chain.length) return false;
+  return chain.every(function(r){ return cmSeatStateS(r, whId) !== "pending"; });
+}
+function cmPendingRoleS(chain, whId){
+  for (var i = 0; i < (chain || []).length; i++){ if (cmSeatStateS(chain[i], whId) === "pending") return chain[i]; }
+  return null;
+}
+function cmIsSupervisorS(){ try { return !!(me && (memberRoles(me).indexOf("manager") >= 0 || hasPerm("manageWarehouses"))); } catch(e){ return false; } }
+function cmSeatByKeyS(whId, role){ return cmActiveSeatsS(whId).find(function(s2){ return s2.key === role; }) || null; }
+function cmProxyOpenS(whId, role){
+  var seat = cmSeatByKeyS(whId, role); if (!seat || !me) return;
+  openModal('<h3>✍️ توقيع بالإنابة</h3>' +
+    '<p class="small mut" style="line-height:1.6">بتوقّع بدل «' + esc(seat.name) + '» (' + esc(CHAIN_LABEL_S[role] || "") + '). المحضر بيسجل اسمك واسمه والوقت والسبب، والتوقيع بيظهر «بالإنابة» مش توقيعه هو.</p>' +
+    '<label class="lbl" for="cmx-reason">سبب الإنابة *</label>' +
+    '<textarea id="cmx-reason" class="inp" rows="3" maxlength="300" placeholder="مثال: العضو في إجازة / مرض / خارج المدينة"></textarea>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="cmProxySaveS(' + whId + ',\'' + role + '\')">وقّع بالإنابة</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function cmProxySaveS(whId, role){
+  var seat = cmSeatByKeyS(whId, role); if (!seat || !me) return;
+  var reason = String(val("cmx-reason") || "").trim();
+  if (reason.length < 3){ setMsg(errMsg(new Error("اكتب سبب الإنابة الأول"))); return; }
+  var pend = cmPendingRoleS(rebuildChainS(whId), whId);
+  if (pend && pend !== role){ setMsg(errMsg(new Error("اعتماد المحضر بالترتيب: «" + (CHAIN_LABEL_S[pend] || pend) + "» لسه ما اتقفلش"))); return; }
+  try {
+    await sbInsert("signatures", [{ company_id: S.company.id, role: role, signer_name: me.name, blob_key: "", created_at: Date.now() }]);
+  } catch(e){ setMsg(errMsg(new Error("التوقيع مش اتحفظ — " + (e && e.message ? e.message : e)))); return; }
+  cmSnapSetSigXS(whId, role, { kind: "proxy", by: me.name, about: seat.name, reason: reason, at: Date.now() });
+  noteAddS({ id: "n" + Date.now(), wh: whId, itemId: null, itemName: "", by: me.name, memberId: (cmMeS() ? cmMeS().id : ""), role: (cmMeS() ? cmMeS().role : ""), roleAr: "إنابة — توقيع", text: "توقيع بالإنابة عن «" + seat.name + "» (" + (CHAIN_LABEL_S[role] || role) + ") — وقّعه «" + me.name + "». السبب: " + reason, at: Date.now(), variance: false, photo: "" });
+  closeModal();
+  try { await refresh(true); } catch(e){}
+  render();
+  setMsg(okMsg("✍️ اتسجل التوقيع بالإنابة عن «" + seat.name + "»"));
+}
+function cmRefuseOpenS(whId, role){
+  var seat = cmSeatByKeyS(whId, role); if (!seat || !me) return;
+  if (!cmIsSupervisorS()){ setMsg(errMsg(new Error("تسجيل الرفض من صلاحية مشرف الجرد بس"))); return; }
+  openModal('<h3>🚫 رفض موثّق للتوقيع</h3>' +
+    '<p class="small mut" style="line-height:1.6">بتسجل إن «' + esc(seat.name) + '» (' + esc(CHAIN_LABEL_S[role] || "") + ') مش هيوقّع، والسبب. المحضر بيتقفل عليه بـ «مغلق بدون توقيع» واسمك كمسجل للرفض.</p>' +
+    '<label class="lbl" for="cmx-reason">سبب الرفض *</label>' +
+    '<textarea id="cmx-reason" class="inp" rows="3" maxlength="300" placeholder="مثال: اعترض على فروق مش موثقة / رفض الاعتماد قبل المراجعة"></textarea>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="cmRefuseSaveS(' + whId + ',\'' + role + '\')">سجّل الرفض</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function cmRefuseSaveS(whId, role){
+  var seat = cmSeatByKeyS(whId, role); if (!seat || !me) return;
+  if (!cmIsSupervisorS()){ setMsg(errMsg(new Error("تسجيل الرفض من صلاحية مشرف الجرد بس"))); return; }
+  var reason = String(val("cmx-reason") || "").trim();
+  if (reason.length < 3){ setMsg(errMsg(new Error("اكتب سبب الرفض الأول"))); return; }
+  var pend = cmPendingRoleS(rebuildChainS(whId), whId);
+  if (pend && pend !== role){ setMsg(errMsg(new Error("اعتماد المحضر بالترتيب: «" + (CHAIN_LABEL_S[pend] || pend) + "» لسه ما اتقفلش"))); return; }
+  cmSnapSetSigXS(whId, role, { kind: "refusal", by: me.name, about: seat.name, reason: reason, at: Date.now() });
+  noteAddS({ id: "n" + Date.now(), wh: whId, itemId: null, itemName: "", by: me.name, memberId: (cmMeS() ? cmMeS().id : ""), role: (cmMeS() ? cmMeS().role : ""), roleAr: "رفض — توقيع", text: "رفض موثّق للتوقيع — «" + seat.name + "» (" + (CHAIN_LABEL_S[role] || role) + ") — سجّله «" + me.name + "». السبب: " + reason, at: Date.now(), variance: false, photo: "" });
+  closeModal();
+  try { await refresh(true); } catch(e){}
+  render();
+  setMsg(okMsg("🚫 اتسجل رفض «" + seat.name + "» — المحضر بيتقفل عليه بـ «مغلق بدون توقيع»"));
+}
 function cmKeyS(){ try { return CM_KEY_S + ":" + (S && S.company ? S.company.id : "demo"); } catch(e){ return CM_KEY_S; } }
 function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "undefined") m.canSign = true; if (typeof m.canNote === "undefined") m.canNote = false; if (typeof m.canCount === "undefined") m.canCount = (m.role === "storekeeper"); if (typeof m.member_id === "undefined") m.member_id = ""; }); return a; }
 function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return cmNormS(a); } catch(e){} return cmNormS(cmDefaultS()); }
@@ -18148,6 +18248,7 @@ async function saveSignature(role){
     await sbUploadSignature(key, blob);
     await sbInsert("signatures", [{ company_id: S.company.id, role: role, signer_name: me.name, blob_key: key, created_at: Date.now() }]);
     for (var i = 0; i < oldSigs.length; i++) { try { await sbDelete("signatures", { id: "eq." + oldSigs[i].id, company_id: "eq." + S.company.id }); } catch(e2){} }
+    try { if (cmReportWhIdS) cmSnapSetSigXS(cmReportWhIdS, role, null); } catch(e3){}   /* توقيع شخصي بيلغي أي رفض/إنابة قديمة على نفس المقعد */
     await refresh(true); setMsg(okMsg("✍️ اتحفظ توقيعك على التقرير"));
     /* طلب اعتماد التقرير: دفع لصاحب الدور الجاي في سلسلة الاعتماد (من غير شركات الدهب — سلسلتها مختلفة) */
     if (!isGoldCompany()){
@@ -18157,7 +18258,11 @@ async function saveSignature(role){
   } catch(e){ setMsg(errMsg(new Error("التوقيع مش اتحفظ — جرّب تاني، ولو المشكلة كملت كلّم صاحب التطبيق"))); }
 }
 async function removeSignature(role){
-  try { await sbDelete("signatures", { company_id: "eq." + S.company.id, role: "eq." + role }); await refresh(true); setMsg(okMsg("اتحذف التوقيع")); } catch(e){ setMsg(errMsg(e)); }
+  try {
+    await sbDelete("signatures", { company_id: "eq." + S.company.id, role: "eq." + role });
+    try { if (cmReportWhIdS) cmSnapSetSigXS(cmReportWhIdS, role, null); } catch(e2){}
+    await refresh(true); setMsg(okMsg("اتحذف التوقيع"));
+  } catch(e){ setMsg(errMsg(e)); }
 }
 
 /* ---------- تصدير محضر الجرد Excel (نفس صيغة ملف المستخدم بالظبط) ---------- */
