@@ -10405,7 +10405,11 @@ var IC_S = {
   clock: '<circle cx="12" cy="12" r="8.8"/><path d="M12 7.2v5l3.4 2"/>',
   scan: '<path d="M4 8V5.2h2.8M20 8V5.2h-2.8M4 16v2.8h2.8M20 16v2.8h-2.8"/><path d="M4 12h16"/>',
   search: '<circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20.4 20.4"/>',
-  pause: '<rect x="7.4" y="5" width="3.4" height="14" rx="1.2"/><rect x="13.2" y="5" width="3.4" height="14" rx="1.2"/>'
+  pause: '<rect x="7.4" y="5" width="3.4" height="14" rx="1.2"/><rect x="13.2" y="5" width="3.4" height="14" rx="1.2"/>',
+  box: '<path d="M3.4 7.6 12 3.2l8.6 4.4v8.8L12 20.8l-8.6-4.4z"/><path d="M3.4 7.6 12 12l8.6-4.4M12 12v8.8"/>',
+  chart: '<path d="M4 19.6V9.4M9.4 19.6V4.6M14.8 19.6v-6.4M20.2 19.6V7.2"/>',
+  calendar: '<rect x="3.4" y="5.4" width="17.2" height="15.2" rx="2.4"/><path d="M3.4 10h17.2M8.2 3.4v3.6M15.8 3.4v3.6"/>',
+  warn: '<path d="M12 3.6 21 19.4H3z"/><path d="M12 9.4v4.2M12 16.6h.01"/>'
 };
 function icS(name, size){
   var body = IC_S[name] || IC_S.doc;
@@ -11827,7 +11831,7 @@ function recordScreenS(){
   h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex" style="align-items:flex-start">' +
     '<span class="chip ' + (frz ? 'grey' : chainDoneR ? 'ok' : 'warn') + '">' + (frz ? '🔒 مقفول' : chainDoneR ? 'مكتمل' : 'مسودة') + '</span><span class="spacer"></span>' +
     '<div style="text-align:end"><b style="font-size:20px">محضر الجرد</b><div class="small mut">' + esc(S.company.name) + ' · ' + fmtD(Date.now()) + '</div></div></div>' +
-    (frz ? '<p class="small mut" style="margin:8px 0 0;color:var(--accent);line-height:1.6">🔒 أرقام المحضر مثبتة على لحظة الإقفال: <b>' + fmtDT(frz.at) + '</b> — مش بتتغير لو حد عدّل صنف أو سجّل ملاحظة بعد كده.</p>' : '') + '</div>';
+    (frz ? '<p class="small mut" style="margin:8px 0 0;color:var(--dim);line-height:1.6">🔒 أرقام المحضر مثبتة على لحظة الإقفال: <b>' + fmtDT(frz.at) + '</b> — مش بتتغير لو حد عدّل صنف أو سجّل ملاحظة بعد كده.</p>' : '') + '</div>';
   /* الملخص — كارت المحضر البطل */
   h += '<div class="card hero" style="border-radius:20px">' +
     '<div style="text-align:center;font-weight:800;font-size:17px;line-height:1.4">' + esc(wh.name) + (sc ? ' — نطاق «' + esc(sc.name) + '»' : '') + '</div>' +
@@ -12780,7 +12784,7 @@ function countSummaryHtmlS(whId){
     '<p class="small mut" style="margin-top:8px">⚠️ المخزن مايتحسبش «خلص جرده» غير بعد الاعتماد والتوقيع يكتملوا.</p>' +
     '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + (remaining === 0 && wh.status === "active" && hasPerm("manageWarehouses") ? '<button type="button" class="ghost" onclick="setWhStatus(' + wh.id + ',\'done\')">🏁 إنهاء واعتماد المخزن</button>' : '') + '</div>' +
     (remaining > 0 ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف — كمّل العدّ الأول وبعدين المحضر بيفتح.</p>' : '') +
-    (snapLine ? '<p class="small mut" style="margin:6px 0 0;color:var(--accent)">' + snapLine + '</p>' : '') +
+    (snapLine ? '<p class="small mut" style="margin:6px 0 0;color:var(--dim)">' + snapLine + '</p>' : '') +
     '</details>';
 }
 /* ---------- شاشة العدّ المركّزة: صنف واحد في المرة بنفس حقول الحفظ ---------- */
@@ -13213,17 +13217,17 @@ function hubTopHtmlS(){
   var t0 = cairoDayStartMs(todayCairo());
   var todayN = items.filter(function(i){ return i.counted_at && Number(i.counted_at) >= t0; }).length;
   var lastAt = counted.reduce(function(m, i){ return Math.max(m, Number(i.counted_at || 0)); }, 0);
-  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 التقرير النهائي</h3><span class="spacer"></span><span class="chip ok">جاهز</span></div>' +
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">' + icS("chart", 18) + ' التقرير النهائي</h3><span class="spacer"></span><span class="chip ok">جاهز</span></div>' +
     (whH ? '<p class="small mut" style="margin:2px 0 0">🏭 ' + esc(whH.name) + (scH ? ' — نطاق «' + esc(scH.name) + '»' : '') + '</p>' : '') +
     '<p class="small mut">' + num(figH.countedN) + ' من ' + num(figH.itemsN) + ' صنف' + (showM ? ' · قيمة معدود ' + money(cntV) + ' · صافي ' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) : '') + '</p>' +
-    (whH ? (function(){ var ln = whSnapLineS(whH.id); return ln ? '<p class="small mut" style="color:var(--accent)">' + ln + '</p>' : ''; })() : '') +
+    (whH ? (function(){ var ln = whSnapLineS(whH.id); return ln ? '<p class="small mut" style="color:var(--dim)">' + ln + '</p>' : ''; })() : '') +
     '<div class="rowflex"><button type="button" class="btn" onclick="goReport()">عرض</button><button type="button" class="ghost" onclick="exportMinutes()">Excel</button>' + (chainDoneS() ? '<button type="button" class="ghost" onclick="printOfficialMinutes()">PDF</button>' : '<span class="small mut">PDF بعد اكتمال التوقيعات الأربعة</span>') + '</div></div>';
-  h += '<div class="card"><div class="rowflex"><h3 style="margin:0">📄 محضر الجرد</h3><span class="spacer"></span><span class="chip ' + (chainDoneS() ? 'ok' : 'warn') + '">' + (chainDoneS() ? 'اكتملت التوقيعات' : 'مستني توقيع ' + esc(CHAIN_LABEL_S[curRole] || "")) + '</span></div>' +
+  h += '<div class="card"><div class="rowflex"><h3 style="margin:0">' + icS("doc", 18) + ' محضر الجرد</h3><span class="spacer"></span><span class="chip ' + (chainDoneS() ? 'ok' : 'warn') + '">' + (chainDoneS() ? 'اكتملت التوقيعات' : 'مستني توقيع ' + esc(CHAIN_LABEL_S[curRole] || "")) + '</span></div>' +
     '<p class="small mut">الاعتماد بالترتيب: أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي · ' + num(sigN) + ' من 4 وقّعوا</p>' +
     '<button type="button" class="ghost" onclick="goReport()">افتح المحضر</button></div>';
-  h += '<div class="card"><div class="rowflex"><h3 style="margin:0">📅 التقرير اليومي</h3><span class="spacer"></span><span class="small mut">آخر تحديث ' + (lastAt ? cairoTimeOfMs(lastAt) : '—') + '</span></div>' +
+  h += '<div class="card"><div class="rowflex"><h3 style="margin:0">' + icS("calendar", 18) + ' التقرير اليومي</h3><span class="spacer"></span><span class="small mut">آخر تحديث ' + (lastAt ? cairoTimeOfMs(lastAt) : '—') + '</span></div>' +
     '<p class="small mut">اتعدّ ' + num(todayN) + ' صنف النهاردة</p><button type="button" class="ghost" onclick="goReport()">عرض التقرير اليومي</button></div>';
-  if (undoc) h += '<button type="button" class="card" style="width:100%;text-align:right;cursor:pointer;font-family:inherit" onclick="goReport()"><b style="color:var(--accent)">⚠️ فروقات معلّقة — ' + num(undoc) + ' صنف من غير سبب موثّق</b><div class="small mut">راجعهم قبل الاعتماد ‹</div></button>';
+  if (undoc) h += '<button type="button" class="card" style="width:100%;text-align:right;cursor:pointer;font-family:inherit" onclick="goReport()"><b style="color:var(--warn)">' + icS("warn", 16) + ' فروقات معلّقة — ' + num(undoc) + ' صنف من غير سبب موثّق</b><div class="small mut">راجعهم قبل الاعتماد ‹</div></button>';
   if (pend) h += '<p class="warnmsg">⏳ ' + num(pend) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من شاشة التقارير.</p>';
   return h;
 }
