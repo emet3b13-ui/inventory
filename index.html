@@ -6093,6 +6093,48 @@ function featureLockHtmlS(key){
     '<p class="small mut">الميزة دي متاحة من باقة «<b>' + esc(minLabel) + '</b>» أو أعلى' + (curLabel ? ' — وباقتك الحالية «<b>' + esc(curLabel) + '</b>' : "") + '. الشاشة ظاهرة قدامك عشان تشوف فايدتها قبل ما تقرر، والقفل نفسه من السيرفر مش من الشاشة: أي محاولة استخدام للميزة من برّه التطبيق بتترفض لحد ما الباقة تترقّى، وأول ما تترقّى تتفتح فورًا.</p>' +
     '<a class="btn" style="display:block;text-align:center;background:#128c4a;text-decoration:none" href="' + UPGRADE_WA_S + "?text=" + waText + '" target="_blank" rel="noreferrer">💬 الترقية على واتساب</a></div>';
 }
+/* ---------- شاشة التعارضات الموحّدة (مراجعة ص٣-ج): مكان واحد لكل تعارض وكل فرق معلّق ---------- */
+function conflictsOpenS(){ openModal(conflictsScreenS()); }
+function conflictsLinkS(){
+  var c = 0, p = 0;
+  try { c = scopedItems().filter(function(i){ return itemHasConflict(i); }).length; p = scopedItems().filter(function(i){ return Number(i.diff_pending) === 1; }).length; } catch(e){ return ""; }
+  if (!c && !p) return "";
+  return '<div class="card" style="padding:10px 14px;cursor:pointer" onclick="conflictsOpenS()" role="button" tabindex="0"><div class="rowflex"><span style="font-size:18px">\u2696\ufe0f</span><div style="flex:1"><b>\u0627\u0644\u062a\u0639\u0627\u0631\u0636\u0627\u062a \u0648\u0627\u0644\u0641\u0631\u0648\u0642\u0627\u062a \u0627\u0644\u0645\u0639\u0644\u0651\u0642\u0629</b><div class="small mut">' + (c ? num(c) + ' \u0635\u0646\u0641 \u0639\u0644\u064a\u0647 \u0639\u062f\u0651\u0627\u062a \u0645\u062a\u0639\u0627\u0631\u0636\u0629' : '') + (c && p ? ' \u00b7 ' : '') + (p ? num(p) + ' \u0641\u0631\u0642 \u0645\u0633\u062a\u0646\u064a \u0625\u0642\u0641\u0627\u0644 \u0625\u0630\u0646\u0647' : '') + ' \u2014 \u0627\u0636\u063a\u0637 \u0644\u0644\u062d\u0633\u0645 \u0641\u064a \u0634\u0627\u0634\u0629 \u0648\u0627\u062d\u062f\u0629</div></div><span style="color:var(--accent);font-weight:900">\u203a</span></div></div>';
+}
+function conflictsScreenS(){
+  var confs = scopedItems().filter(function(i){ return itemHasConflict(i); });
+  var pends = scopedItems().filter(function(i){ return Number(i.diff_pending) === 1; });
+  var canRes = false; try { canRes = canApproveCount(); } catch(e){}
+  var h = '<h3 style="margin-top:0">\u2696\ufe0f \u0627\u0644\u062a\u0639\u0627\u0631\u0636\u0627\u062a \u0648\u0627\u0644\u0641\u0631\u0648\u0642\u0627\u062a \u0627\u0644\u0645\u0639\u0644\u0651\u0642\u0629</h3>' +
+    '<p class="small mut" style="margin:0 0 12px">\u0643\u0644 \u0635\u0646\u0641 \u0639\u0644\u064a\u0647 \u062a\u0633\u062c\u064a\u0644\u0627\u062a \u0639\u062f\u0651 \u0645\u062a\u0639\u0627\u0631\u0636\u0629 \u0623\u0648 \u0641\u0631\u0642 \u0645\u0633\u062a\u0646\u064a \u0625\u0642\u0641\u0627\u0644 \u0625\u0630\u0646\u0647 \u0641\u064a \u0645\u0643\u0627\u0646 \u0648\u0627\u062d\u062f: \u0627\u0644\u062a\u0633\u062c\u064a\u0644\u0627\u062a \u0648\u0623\u0635\u062d\u0627\u0628\u0647\u0627 \u0648\u0648\u0642\u062a\u0647\u0627\u060c \u0648\u0642\u0631\u0627\u0631 \u0648\u0627\u062d\u062f \u0644\u0643\u0644 \u0635\u0646\u0641.</p>';
+  if (!confs.length && !pends.length) h += '<p class="mut small">\u0645\u0641\u064a\u0634 \u062a\u0639\u0627\u0631\u0636\u0627\u062a \u0648\u0644\u0627 \u0641\u0631\u0648\u0642\u0627\u062a \u0645\u0639\u0644\u0651\u0642\u0629 \ud83c\udf89</p>';
+  confs.forEach(function(i){
+    var rs = itemRecords(i.id);
+    h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px">' +
+      '<div class="rowflex"><b>' + esc(i.name) + '</b><span class="spacer"></span><span class="chip danger">\u062a\u0639\u0627\u0631\u0636</span></div>' +
+      '<div class="small mut" style="margin-top:4px">' + esc((whById(i.warehouse_id) || {}).name || "") + (i.zone ? ' \u00b7 \u0645\u0646\u0637\u0642\u0629 ' + esc(i.zone) : '') + ' \u00b7 \u062f\u0641\u062a\u0631\u064a ' + num(i.book_qty) + '</div>' +
+      rs.map(function(r){
+        return '<div class="rowflex" style="border-top:1px solid var(--border);padding:8px 0;gap:8px;flex-wrap:wrap">' +
+          '<div style="flex:1;min-width:140px"><b>' + num(r.counted_qty) + '</b> <span class="small mut">\u2014 ' + esc(r.counted_by || "\u2014") + ' \u00b7 ' + fmtDT(r.created_at) + '</span>' +
+          (r.diff_reason ? '<div class="small mut">' + esc(r.diff_reason) + '</div>' : '') + '</div>' +
+          (canRes ? '<button type="button" class="btn" style="min-height:40px" onclick="resolveConflict(' + i.id + ',' + r.id + ')">\u0627\u0639\u062a\u0645\u0627\u062f \u0627\u0644\u0639\u062f\u0651 \u062f\u0647</button>' : '') +
+        '</div>';
+      }).join("") +
+      '<div class="rowflex" style="gap:8px;margin-top:8px;flex-wrap:wrap">' +
+        (canCountS() ? '<button type="button" class="ghost" onclick="closeModal();openCountItem(' + i.id + ')">\ud83d\udd01 \u0625\u0639\u0627\u062f\u0629 \u0639\u062f\u0651</button>' : '') +
+        (i.diff_photo_key ? '<span class="chip ok">\u0635\u0648\u0631\u0629 \u0625\u062b\u0628\u0627\u062a \u2713</span>' : '<span class="chip grey">\u0645\u0641\u064a\u0634 \u0635\u0648\u0631\u0629</span>') +
+      '</div></div>';
+  });
+  pends.forEach(function(i){
+    h += '<div style="border:1px solid var(--warn);border-radius:14px;padding:12px;margin-bottom:10px">' +
+      '<div class="rowflex"><b>' + esc(i.name) + '</b><span class="spacer"></span><span class="chip warn">\u0641\u0631\u0642 \u0645\u0639\u0644\u0651\u0642</span></div>' +
+      '<div class="small mut" style="margin-top:4px">' + esc((whById(i.warehouse_id) || {}).name || "") + ' \u00b7 \u062f\u0641\u062a\u0631\u064a ' + num(i.book_qty) + ' / \u0645\u0639\u062f\u0648\u062f ' + num(i.counted_qty) + ' \u00b7 \u0639\u062f\u0651\u0647 ' + esc(i.counted_by || "\u2014") + '</div>' +
+      '<div class="small" style="margin-top:4px">\u0627\u0644\u0633\u0628\u0628: <b>' + esc(i.diff_reason || "\u2014") + '</b>' + (i.diff_permit_no ? ' \u00b7 \u0625\u0630\u0646: ' + esc(i.diff_permit_no) : '') + '</div>' +
+      '<div class="rowflex" style="gap:8px;margin-top:8px"><button type="button" class="btn" onclick="resolvePending(' + i.id + ')">\u2705 \u0627\u0644\u0625\u0630\u0646 \u0627\u062a\u0642\u0641\u0644 \u2014 \u0625\u0642\u0641\u0627\u0644 \u0627\u0644\u0641\u0631\u0642</button><button type="button" class="ghost" onclick="declinePending(' + i.id + ')">\u0644\u0633\u0647 \u0645\u0641\u062a\u0648\u062d</button></div></div>';
+  });
+  h += '<button type="button" class="ghost" style="width:100%;justify-content:center;min-height:46px;margin-top:6px" onclick="closeModal()">\u062a\u0645</button>';
+  return h;
+}
 function itemRecords(itemId){ return (S ? S.countRecords : []).filter(function(r){ return r.item_id === itemId && r.status !== "rejected"; }); }
 function itemHasConflict(it){ var rs = itemRecords(it.id); return rs.length > 1 && !rs.every(function(r){ return Number(r.counted_qty) === Number(rs[0].counted_qty); }); }
 function whById(id){ return S ? S.warehouses.find(function(w){ return w.id === id; }) : null; }
@@ -10714,7 +10756,7 @@ function countDayHtml(){
   h += '<div class="card"><h3 style="margin-top:0">⏸️ العدّادون الواقفون (' + num(idle.length) + ')</h3><p class="small mut">معدّوش من أكتر من ٤٥ دقيقة (أو لسه مبدأوش).</p>' + (idle.length ? idle.map(function(a){ var pend = items.filter(function(i){ return i.counted_qty == null && i.assigned_to === a.m.name; }).length; return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(a.m, 30) + '<b>' + esc(a.m.name) + '</b><span class="small mut">' + (a.lb ? 'آخر عدّة ' + fmtAgoS(a.lb.at) : 'لسه مبدأش') + ' · لسه عليه ' + num(pend) + ' صنف</span></div>'; }).join("") : '<p class="mut small">الكل نشط 🎉</p>') + '</div>';
   /* التعارضات */
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
-  h += '<div class="card"><h3 style="margin-top:0">⚖️ تعارضات مستنية حسم (' + num(conflicts.length) + ')</h3>' + (conflicts.length ? conflicts.map(function(i){ var rs = itemRecords(i.id); return '<div style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (i.zone ? ' · منطقة ' + esc(i.zone) : '') + '</span><div class="small">' + rs.map(function(r){ return esc(r.counted_by) + ': <b>' + num(r.counted_qty) + '</b> (' + fmtDT(r.created_at) + ')'; }).join(" · ") + '</div><button type="button" class="btn" style="margin-top:6px" onclick="goTab(\'reports\')">الذهاب لحسم التعارض ←</button></div>'; }).join("") : '<p class="mut small">مفيش تعارضات 🎉</p>') + '</div>';
+  h += conflictsLinkS();
   /* اللي لسه متعدّش */
   var uncounted = items.filter(function(i){ return i.counted_qty == null && itemRecords(i.id).length === 0; });
   h += '<div class="card"><h3 style="margin-top:0">📋 اللي لسه متعدّش — فاضل ' + num(uncounted.length) + ' صنف متعدّش</h3>';
@@ -11542,7 +11584,7 @@ function goldHomeHtml(){
   h += guideBanner;
   h += portalHomeCardHtml();
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
-  if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+  if (conflicts.length) h += conflictsLinkS();
   if (conflicts.length) h += conflictsHtml(conflicts);
   if (isGoldSupervisor()){
     h += '<div class="card"><h3>👥 تقدم العدّادين</h3>' + S.members.filter(function(m){ return m.status === "approved" && memberShownS(m) && memberEffPerms(m).count; }).map(function(m){
@@ -11873,7 +11915,7 @@ function homeHtml(){
         (hasPerm("manageWarehouses") ? '<button type="button" class="btn" onclick="closeWhMinutesS(' + curWh.id + ')">اقفل المخزن وطلّع المحضر</button>' : '<button type="button" class="btn" onclick="goReport()">فتح التقرير النهائي</button>');
     }
     h += '</div>';
-    if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+    if (conflicts.length) h += conflictsLinkS();
     if (conflicts.length) h += conflictsHtml(conflicts);
     if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + num(pendingN) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
   } else {
@@ -11883,7 +11925,7 @@ function homeHtml(){
     '<div class="kpi"><b>' + numZ(surplusN + shortageN) + '</b><span>أصناف فيها فروقات (' + num(surplusN) + ' زيادة · ' + num(shortageN) + ' عجز)</span></div>' +
     '<div class="kpi"><b>' + numZ(openIssues.length) + '</b><span>مشكلات طوارئ مفتوحة</span></div></div>';
   if (showMoney) h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b>' + moneyZ(totBookVal) + '</b><span>القيمة الدفترية للمخزون</span></div><div class="kpi"><b>' + moneyZ(totCountVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + moneyZ(totCountVal - items.filter(function(i){ return i.counted_qty != null; }).reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) + '</b><span>صافي فرق المعدود عن دفتريه</span></div></div>';
-  if (conflicts.length) h += '<div class="err">⚖️ فيه ' + num(conflicts.length) + ' صنف عليهم تسجيلات عدّ متعارضة — العدّ الرسمي واقف عليهم لحد ما المشرف أو المحاسب يعتمد التسجيل الصح من تبويب العدّ: ' + conflicts.slice(0, 4).map(function(i){ return "«" + esc(i.name) + "»"; }).join("، ") + '</div>';
+  if (conflicts.length) h += conflictsLinkS();
   if (conflicts.length) h += conflictsHtml(conflicts);
   if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + num(pendingN) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
   if (active){
@@ -17228,11 +17270,8 @@ function reportsHtml(){
   var h = divisionFilterHtml();
   var confR = goldInv ? scopedItems().filter(function(i){ return itemHasConflict(i); }) : [];
   if (confR.length) h += conflictsHtml(confR);
-  if (pend.length){
-    h += '<div class="card" style="border-color:var(--warn)"><h3>⏳ فروقات معلّقة (' + pend.length + ') — مستنية إقفال إذن/حركة</h3>' + pend.map(function(i){
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><div style="flex:1"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + ' · دفتري ' + num(i.book_qty) + ' / معدود ' + num(i.counted_qty) + ' · ' + esc(i.diff_reason) + ' · إذن: ' + esc(i.diff_permit_no) + ' · عدّه ' + esc(i.counted_by) + '</span></div><button type="button" class="btn" onclick="resolvePending(' + i.id + ')">✅ الإذن اتقفل — إقفال الفرق</button><button type="button" class="ghost" onclick="declinePending(' + i.id + ')">لسه مفتوح</button></div>';
-    }).join("") + '</div>';
-  }
+  h += conflictsLinkS();
+
   if (bt === "gold" && goldInv){
     var gpend = goldNeedsConfirmItems(scopedItems());
     if (gpend.length){
