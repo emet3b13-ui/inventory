@@ -4759,11 +4759,15 @@ function translateEnText(raw){
   var out = s;
   if (!EN_PHRASES._sorted){ EN_PHRASES.sort(function(a,b){ return b[0].length - a[0].length; }); EN_PHRASES._sorted = 1; }
   var outHasLatin = hadLatin;
+  /* الأساس اللي الحارس بيتقاس عليه لازم يكون النص الأصلي قبل أي تبديل — لو اتقاس على out
+     اللي بيتغيّر جوّه اللوب، كل تبديل بيقصّر/يطوّل النص فالشرط بيتغيّر معاه والنص بيتخلّط
+     كلمة كلمة (ده أصل مشكلة «كلمات عربية قصيرة بتتبدل جوّه جملة عربية»). */
+  var trBase = s, trBaseLen = s.length;
   EN_PHRASES.forEach(function(p){
     if (out.indexOf(p[0]) < 0) return;
     if (p[0].indexOf(" ") < 0 && p[0].length < 4) return;
-    if (!outHasLatin) { if (out !== p[0]) return; }
-    else if (p[0].length < out.length * 0.6) return;
+    if (!outHasLatin) { if (trBase !== p[0]) return; }
+    else if (p[0].length < trBaseLen * 0.6) return;
     var escP = p[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     out = out.replace(new RegExp("(?<![\\u0621-\\u064A\\u066E-\\u06D3])" + escP + "(?![\\u0621-\\u064A\\u066E-\\u06D3])", "g"), p[1]);
   });
@@ -4895,6 +4899,10 @@ function setUiLang(l){
   else renderGate("");
   /* المودال بيترسم مرة واحدة وقت فتحه فمش بيتلقط في إعادة رسم الشاشة — بنعيد رسمه هنا بالنص الجديد (الشريط العلوي والسفلي بيترسموا مع الشاشة نفسها) */
   if (entryModalWasOpen) { try { entryChoicesOpenS(); } catch(e){} }
+  /* أي مودال تاني مفتوح: بنعيد بناءه من مصدره بدل ما نسيب الـ DOM القديم باللغة القديمة —
+     ده اللي كان بيخلّي أجزاء متولّدة (زي مودال الترحيب) تفضل إنجليزي بعد الرجوع للعربي.
+     مقصود إن ده بيمسح أي مدخلات مكتوبة جوّه المودال: تغيير اللغة إجراء صريح من المستخدم. */
+  else if (modalWasOpen && typeof modalSrcHtmlS === "string" && modalSrcHtmlS) { try { openModal(modalSrcHtmlS); } catch(e){} }
   /* أي مودال/شيت تاني مفتوح مبني بإعادة الرسم لأ — إعادة الرسم بتمسح أي مدخلات أو أرقام مكتوبة
      (مهم وسط العدّ). بدلها بنرجّع النص الأصلي اللي اتسجل قبل الترجمة، أو بنترجمه لو بقى إنجليزي */
   try { if (langIsEn()) translateDom(document.body); else restoreArDom(document.body); } catch(e){}
