@@ -6368,6 +6368,10 @@ function whById(id){ return S ? S.warehouses.find(function(w){ return w.id === i
 function itemById(id){ return S ? S.items.find(function(i){ return i.id === id; }) : null; }
 /* ---------- الفروع والقطاعات (V26): المحلات ليها «فروع» والشركات ليها «قطاعات» (سيجما: هندسي وصناعي) — كل مخزن يتبع فرعًا/قطاعًا أو يفضل عامًا، والعضو المُسند لقطاعات بيشوف مخازنها بس، والمدير المالي ورئيس مجلس الإدارة ومدير القطاع المالي ومشرف الجرد بيشوفوا الكل دايمًا ---------- */
 var divisionFilter = 0; /* 0 = الكل (إجمالي الشركة) */
+/* نطاق كارت الأرقام في «المخازن والأصناف»: false = القطاع كله (افتراضي)، true = المخزن المختار بس.
+   حالة جلسة مش محفوظة — كل دخول بيبدأ بالقطاع */
+var kpiScopeWhS = false;
+function kpiScopeSetS(v){ kpiScopeWhS = !!Number(v); render(); }
 function divisionWord(){ var bt = S && S.company ? S.company.business_type : "company"; return (bt === "company" || bt === "workshop") ? "قطاع" : "فرع"; }
 function divisionWordPl(){ return divisionWord() === "قطاع" ? "قطاعات" : "فروع"; }
 function memberDivisionIds(m){
@@ -6542,7 +6546,10 @@ function canCountItem(it){
   /* استثناء العدّ المزدوج (V30): صنف غالي عليه عدّة أولى من عدّاد تاني ومستنية تأكيد — أي عدّاد تاني يقدر يسجّل عدّته المؤكِّدة حتى لو الصنف مش مُسند له */
   var awaitingDbl = false;
   try { awaitingDbl = itemAwaitingSecondS(it) && itemRecords(it.id)[0].counted_by !== me.name; } catch(e) {}
-  if (isCounterScoped(me) && it.assigned_to !== me.name && !awaitingDbl) return false;
+  /* التوزيع بيفصل المسؤولية: الصنف المسنود لحد تاني مش بيتعدّ من غيره، والصنف اللي محدش مسنود له
+     مفتوح لأي عدّاد في نطاقه — من غير السطر ده عضو عنده صلاحية العدّ كان بيدخل الشاشة وكل صنف يقول
+     «مش في نطاق عدّك» لمجرد إن محدش وزّع الأصناف عليه (بلاغ ٢٠٢٦-١٢-١٦) */
+  if (isCounterScoped(me) && it.assigned_to && it.assigned_to !== me.name && !awaitingDbl) return false;
   if (it.assigned_to && it.assigned_to !== me.name && myRoles().indexOf("accountant") < 0 && myRoles().indexOf("manager") < 0 && !(adminMode && adminRole && !adminMemberId) && !awaitingDbl) return false;
   return true;
 }
@@ -13276,7 +13283,12 @@ function notesSeedDemoS(){
 function notesForWhS(whId){ return notesAllS().filter(function(n){ return !n.wh || String(n.wh) === String(whId); }); }
 function canNoteS(){ var m = cmMeS(); return !!(m && m.canNote); }
 /* العدّ صلاحية عضو، مش دور: اللي ملهوش صف في اللجنة ملهوش عدّ. */
-function canCountS(){ var m = cmMeS(); return !!(m && m.canCount); }
+/* شاشة «العدّ» بتتفتح بصلاحية «العدّ» بتاعة العضو، مش بمقعد لجنة (بلاغ ٢٠٢٦-١٢-١٦: عدّادة اسمها مريم
+   مالها مقعد في اللجنة الافتراضية فماكانتش تقدر تفتح شاشة العدّ أصلًا، ومحمود مقعده الافتراضي المحاسب
+   اللي «يعدّ» مقفولة فيه). اللجنة بقى ليها معناها التاني: مين مسؤول عن العدّ/الملاحظات/التوقيع جوه
+   الشاشة — cmSeatCanCountS تحت. */
+function canCountS(){ return hasPerm("count"); }
+function cmSeatCanCountS(){ var m = cmMeS(); return !!(m && m.canCount); }
 /* ---------- شاشة لجنة المخزن (قبل بدء العدّ) ---------- */
 function cmWhOpenS(whId){ openModal(cmWhHtmlS(whId)); }
 function cmWhHtmlS(whId){
@@ -13295,7 +13307,7 @@ function cmWhHtmlS(whId){
         '</select>' +
         '<button type="button" class="ghost" style="min-height:42px;padding:0 12px;color:var(--danger)" onclick="cmWhDelS(' + whId + ',\'' + m.id + '\')">حذف</button>' +
       '</div>' +
-      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canCount ? ' checked' : '') + ' onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'canCount\',this.checked)" /><span class="small">يعدّ</span></label>' +
+      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canCount ? ' checked' : '') + ' onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'canCount\',this.checked)" /><span class="small">يعدّ في المخزن ده (بيأثر على المحضر، مش على فتح شاشة العدّ)</span></label>' +
       '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canSign !== false ? ' checked' : '') + ' onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'canSign\',this.checked)" /><span class="small">يوقّع المحضر</span></label>' +
       '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canNote ? ' checked' : '') + ' onchange="cmWhSetRowS(' + whId + ',\'' + m.id + '\',\'canNote\',this.checked)" /><span class="small">يسجل ملاحظات</span></label>' +
     '</div>';
@@ -13359,7 +13371,7 @@ function cmAdminHtmlS(){
         '<button type="button" class="ghost" style="min-height:42px;padding:0 12px;color:var(--danger)" onclick="cmAdminDelS(\'' + m.id + '\')">حذف</button>' +
       '</div>' +
       '<label class="rowflex" style="gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox"' + (m.canNote ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canNote\',this.checked)" /><span class="small">يسجل ملاحظات</span></label>' +
-      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canCount ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canCount\',this.checked)" /><span class="small">يعدّ</span></label>' +
+      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canCount ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canCount\',this.checked)" /><span class="small">يعدّ — الأساس (بيتورّث للجان المخازن)</span></label>' +
       '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canSign !== false ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canSign\',this.checked)" /><span class="small">يوقّع المحضر</span></label>' +
 
     '</div>';
@@ -13549,8 +13561,23 @@ function warehousesHtml(){
      وكارت المخازن نفسه يقول 8 مخازن — نطاقين مختلفين في كارت واحد (بلاغ ٢٠٢٦-١٢-١٦) */
   var kpiPoolIds = {};
   whPoolS.forEach(function(w){ kpiPoolIds[w.id] = 1; });
-  var kpiItems = scopedItems().filter(function(i){ return whPoolS.length ? !!kpiPoolIds[i.warehouse_id] : true; });
-  h += '<div class="card"><div class="grid g4"><div class="kpi"><b>' + num(whPoolS.length) + '</b><span>مخازن</span></div><div class="kpi"><b>' + num(kpiItems.length) + '</b><span>أصناف</span></div><div class="kpi"><b style="color:#15803d">' + num(kpiItems.filter(function(i){ return i.counted_qty != null; }).length) + '</b><span>اتعدّت</span></div><div class="kpi"><b style="color:var(--accent)">' + num(kpiItems.filter(function(i){ return i.counted_qty == null; }).length) + '</b><span>باقي</span></div></div><p class="small mut" style="margin:6px 0 0">جارٍ الجرد ' + num(whPoolS.filter(function(w){ return w.status === "active"; }).length) + ' · خلص ' + num(whPoolS.filter(function(w){ return w.status === "done"; }).length) + ' · جرد ' + String(new Date().getFullYear()) + '</p></div>';
+  /* نطاق الأرقام صريح ومكتوب: «القطاع» (افتراضي) أو «المخزن المختار» — والأربعة بيتحركوا مع بعض.
+     الكارت قاعد تحت «المخزن المستهدف»، فلو مكتوبش نطاقه بيبان كأنه أرقام المخزن المختار وهو مش كده */
+  var kpiWhS = kpiScopeWhS ? whPoolS.filter(function(w){ return Number(w.id) === Number(whSel); })[0] : null;
+  var kpiItems = scopedItems().filter(function(i){
+    if (kpiWhS) return Number(i.warehouse_id) === Number(kpiWhS.id);
+    return whPoolS.length ? !!kpiPoolIds[i.warehouse_id] : true;
+  });
+  var kpiWhN = kpiWhS ? 1 : whPoolS.length;
+  var kpiScopeName = kpiWhS ? ('المخزن: ' + esc(kpiWhS.name)) : ('القطاع: ' + esc(openSectorNameS() || (divisionWordPl() + ' كلها')));
+  var kpiScopeBtn = function(v, label){
+    var on = (!!v === !!kpiScopeWhS);
+    return '<button type="button" class="' + (on ? "btn" : "ghost") + '" style="min-height:34px;font-size:13px;padding:4px 12px" onclick="kpiScopeSetS(' + (v ? 1 : 0) + ')">' + label + '</button>';
+  };
+  h += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><b style="font-size:15px">📊 أرقام ' + kpiScopeName + '</b><span class="spacer"></span>' + kpiScopeBtn(0, 'القطاع') + kpiScopeBtn(1, 'المخزن المختار') + '</div>' +
+    '<div class="grid g4"><div class="kpi"><b>' + num(kpiWhN) + '</b><span>' + (kpiWhN === 1 ? 'مخزن' : 'مخازن') + '</span></div><div class="kpi"><b>' + num(kpiItems.length) + '</b><span>أصناف</span></div><div class="kpi"><b style="color:#15803d">' + num(kpiItems.filter(function(i){ return i.counted_qty != null; }).length) + '</b><span>اتعدّت</span></div><div class="kpi"><b style="color:var(--accent)">' + num(kpiItems.filter(function(i){ return i.counted_qty == null; }).length) + '</b><span>باقي</span></div></div>' +
+    '<p class="small mut" style="margin:6px 0 0">' + (kpiWhS ? 'أرقام المخزن المختار بس — دوس «القطاع» ترجع لأرقام القطاع كله.' : 'أرقام ' + esc(divisionWordPl()) + ' كلها مع بعض — دوس «المخزن المختار» تقصّرها على مخزن واحد.') + '</p>' +
+    '<p class="small mut" style="margin:4px 0 0">جارٍ الجرد ' + num(whPoolS.filter(function(w){ return w.status === "active"; }).length) + ' · خلص ' + num(whPoolS.filter(function(w){ return w.status === "done"; }).length) + ' · جرد ' + String(new Date().getFullYear()) + '</p></div>';
 h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
   if (!whPoolS.length) h += '<p class="mut">' + (S.warehouses.length ? 'مفيش مخازن مضافة في الـ' + divisionWord() + ' الحالي لسه — بدّله من القائمة أو اختار «الكل».' : 'لسه مفيش مخازن.') + '</p>';
   h += whPoolS.map(function(w, idx){
@@ -18342,8 +18369,8 @@ var SIGN_ROLES = [["storekeeper", "أمين المخزن"], ["technical", "ال�
    العضو الفني يتكرر بأي عدد، وصلاحية الملاحظات لكل عضو لوحده مش للدور.
    الترتيب: الدور الأول (أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي)،
    وجوه الدور الواحد ترتيب العضو اللي المدير ظابطه. */
-var ROLE_ORDER_S = ["storekeeper", "technical", "accountant", "cfo"];
-var ROLE_AR_S = { storekeeper: "أمين المخزن", technical: "العضو الفني", accountant: "المحاسب", cfo: "المدير المالي" };
+var ROLE_ORDER_S = ["storekeeper", "technical", "accountant", "cfo", "counter"];
+var ROLE_AR_S = { storekeeper: "أمين المخزن", technical: "العضو الفني", accountant: "المحاسب", cfo: "المدير المالي", counter: "العدّاد" };
 var CM_KEY_S = "inv_committee_v32";
 /* اللجنة الافتراضية بتتربط بأعضاء الفريق الحقيقيين (members.id) مش بأسماء مكتوبة */
 function cmDefaultS(){
@@ -18364,7 +18391,18 @@ function cmDefaultS(){
   rows.forEach(function(r){ bind(r, byRole(r.role)); });
   rows.forEach(function(r){ if (!r.member_id) bind(r, nextFree()); });
   if (!rows[0].member_id && me){ bind(rows[0], me); }
-  return rows.map(function(r){ return { id: r.id, member_id: r.member_id || "", name: r.name, role: r.role, canNote: demoMode ? true : r.canNote, ord: r.ord, active: true, canSign: r.canSign, canCount: demoMode ? true : r.canCount }; });
+  /* كل عضو معتمد مالوش مقعد بياخد مقعد إضافي — المقاعد الخمسة الأساسية هي اللي بتوقّع (canSign)،
+     والباقي بيعدّ/يلاحظ بس. قبل كده اللجنة كانت خمس مقاعد بالظبط، فالعضو السادس ماكانش له مقعد
+     خالص وماكانش يظهر في اللجنة ولا يقدر يعدّ (بلاغ ٢٠٢٦-١٢-١٦) */
+  var extra = [];
+  mem.forEach(function(m){
+    if (used.indexOf(String(m.id)) >= 0) return;
+    var rr = memberRoles(m);
+    var seatRole = rr.indexOf("counter") >= 0 ? "counter" : "technical";
+    used.push(String(m.id));
+    extra.push({ id: "x" + m.id, role: seatRole, name: m.name || "", canNote: true, ord: 50 + extra.length, active: true, canSign: false, canCount: rr.indexOf("counter") >= 0 || rr.indexOf("storekeeper") >= 0, member_id: String(m.id) });
+  });
+  return rows.map(function(r){ return { id: r.id, member_id: r.member_id || "", name: r.name, role: r.role, canNote: demoMode ? true : r.canNote, ord: r.ord, active: true, canSign: r.canSign, canCount: demoMode ? true : r.canCount }; }).concat(extra);
 }
 
 /* ================= مزامنة اللجنة والملاحظات على الخادم =================
@@ -18567,7 +18605,7 @@ function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "
 function cmSaveS(a){ cmSaveLocalOnlyS(a); rebuildChainS(); try { cmPushMembersS(null).catch(function(){}); } catch(e){} }
 function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
 function cmListSortedS(a){ var x = (a || []).filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); x.sort(function(p, q){ var rp = ROLE_ORDER_S.indexOf(p.role), rq = ROLE_ORDER_S.indexOf(q.role); if (rp !== rq) return rp - rq; return (Number(p.ord) || 0) - (Number(q.ord) || 0); }); return x; }
-function cmSeatsOfS(a){ return cmListSortedS(a).map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, memberId: String(m.member_id || ""), id: m.id }; }); }
+function cmSeatsOfS(a){ return cmListSortedS(a).map(function(m){ return { key: (m.role === "technical" || m.role === "counter") ? (m.role + ":" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, memberId: String(m.member_id || ""), id: m.id }; }); }
 function cmSeatsS(){ return cmSeatsOfS(cmLoadS()); }
 /* ---------- لجنة المخزن: نسخة من اللجنة العامة بتتظبط قبل «ابدأ العدّ» ---------- */
 var CM_WH_KEY_S = "inv_wh_committee_v1";
