@@ -19314,6 +19314,20 @@ function exportBackupExcel(){
 }
 /* صفوف التقرير اليومي: عدّات يوم بعينه (بتوقيت القاهرة) مرتبة بالمخزن ثم المنطقة ثم الصنف */
 var dailyDaySel = "";
+/* V46: قيمة فرق سطر العدّ في التقرير اليومي بنفس أساس المحضر: في الدهب الفرق بالوزن
+   (وزن معدود − وزن دفتري × سعر الجرام)، ولو السطر مش هو الحالة الحالية للصنف (عدّة قديمة
+   اتغيّر بعدها الصنف) بنرجع للعدد × السعر. صفر ج جنب عجز حقيقي ممنوع. */
+function countLineDiffValueS(it, diff, recCounted){
+  try {
+    var isGold = false;
+    try { isGold = isGoldCompany() && !!(it.metal_type || it.weight_book_g != null || it.carat_weight != null); } catch(e){ isGold = false; }
+    if (isGold) {
+      var live = it.counted_qty != null && (recCounted == null || Number(recCounted) === Number(it.counted_qty));
+      if (live) { var vd = goldValueDiff(it); if (vd !== 0) return vd; }
+    }
+  } catch(e){}
+  return Number(diff) * Number(it.price || 0);
+}
 function dailyRowsS(day){
   var items = scopedItems();
   var byId = {}; items.forEach(function(i){ byId[i.id] = i; });
@@ -19323,14 +19337,14 @@ function dailyRowsS(day){
     if (cairoDayOfMs(r.created_at) !== day) return;
     var it = byId[r.item_id]; if (!it) return;
     var diff = Number(r.counted_qty) - Number(it.book_qty);
-    rows.push({ date: day, itemName: it.name, warehouse: (whById(it.warehouse_id) || {}).name || "", zone: it.zone || "", counter: r.counted_by || "", book: Number(it.book_qty), counted: Number(r.counted_qty), diff: diff, reason: r.diff_reason || it.diff_reason || "", photo: !!(r.diff_photo_key || r.diff_photo_url), diffValue: diff * Number(it.price || 0) });
+    rows.push({ date: day, itemName: it.name, warehouse: (whById(it.warehouse_id) || {}).name || "", zone: it.zone || "", counter: r.counted_by || "", book: Number(it.book_qty), counted: Number(r.counted_qty), diff: diff, reason: r.diff_reason || it.diff_reason || "", photo: !!(r.diff_photo_key || r.diff_photo_url), diffValue: countLineDiffValueS(it, diff, r.counted_qty) });
   });
   var withRec = {}; (S.countRecords || []).forEach(function(r){ withRec[r.item_id] = 1; });
   items.forEach(function(i){
     if (i.counted_qty == null || !i.counted_at || withRec[i.id]) return;
     if (cairoDayOfMs(i.counted_at) !== day) return;
     var diff = Number(i.counted_qty) - Number(i.book_qty);
-    rows.push({ date: day, itemName: i.name, warehouse: (whById(i.warehouse_id) || {}).name || "", zone: i.zone || "", counter: i.counted_by || "", book: Number(i.book_qty), counted: Number(i.counted_qty), diff: diff, reason: i.diff_reason || "", photo: !!i.diff_photo_key, diffValue: diff * Number(i.price || 0) });
+    rows.push({ date: day, itemName: i.name, warehouse: (whById(i.warehouse_id) || {}).name || "", zone: i.zone || "", counter: i.counted_by || "", book: Number(i.book_qty), counted: Number(i.counted_qty), diff: diff, reason: i.diff_reason || "", photo: !!i.diff_photo_key, diffValue: countLineDiffValueS(i, diff, i.counted_qty) });
   });
   rows.sort(function(a, b){ return a.warehouse.localeCompare(b.warehouse, "ar") || a.zone.localeCompare(b.zone, "ar") || a.itemName.localeCompare(b.itemName, "ar"); });
   return rows;
