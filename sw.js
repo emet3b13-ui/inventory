@@ -3,7 +3,7 @@
    هو اللي بيستقبل الـ push وبيعرض الإشعار (عنوان ونص وأيقونة) والضغط عليه بيفتح التطبيق.
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
-var CACHE = "inventory-v2";
+var CACHE = "inventory-v3";
 var CORE = ["./", "./index.html", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
@@ -22,12 +22,25 @@ self.addEventListener("fetch", function (e) {
      أول فتحة بعد النشر، مش الفتحة اللي بعدها (الكاش أولًا كان بيخلّي إصلاحات منشورة متوصّلش لجهاز
      المستخدم من أول مرة). من غير نت بنرجع لآخر نسخة محفوظة فالفتح الأوفلاين شغال زي ما هو. */
   if (e.request.mode === "navigate") {
-    e.respondWith(fetch(e.request).then(function (res) {
-      var copy = res.clone();
-      caches.open(CACHE).then(function (c) { c.put("./index.html", copy); });
-      return res;
-    }).catch(function () {
-      return caches.match(e.request).then(function (h) { return h || caches.match("./index.html"); });
+    /* الشبكة أولًا مع مهلة قصيرة: بنجيب النسخة المنشورة الجديدة (بـ no-store عشان كاش المتصفح ما
+       يرجّعش نسخة قديمة)، ولو الشبكة بطيئة أو مقطوعة بنرجع لآخر نسخة محفوظة على طول بدل ما المستخدم
+       يقعد قدام شاشة فاضية. مفيش أي إعادة تحميل قسرية هنا: الجرد الشغّال مش بيتقطع. */
+    e.respondWith(new Promise(function (resolve) {
+      var done = false;
+      function fallback(){
+        if (done) return; done = true;
+        caches.match("./index.html").then(function (hit) { resolve(hit || caches.match(e.request)); }).catch(function () { resolve(caches.match(e.request)); });
+      }
+      var timer = setTimeout(fallback, 3500);
+      fetch(e.request, { cache: "no-store" }).then(function (res) {
+        if (done) return;
+        if (res && res.ok) {
+          done = true; clearTimeout(timer);
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put("./index.html", copy); }).catch(function () {});
+          resolve(res);
+        } else { clearTimeout(timer); fallback(); }
+      }).catch(function () { clearTimeout(timer); fallback(); });
     }));
     return;
   }
