@@ -24562,6 +24562,15 @@ function toggleSetSecS(id, btn){
   if (willOpen) setSecAccordionS(id); else setSecOpenS[id] = false;
   var card = btn ? btn.closest(".set-sec") : null;
   if (!card) return;
+  /* قسم واحد مفتوح: أي قسم تاني بيتقفل في الـ DOM كمان، مش بس في الحالة */
+  if (willOpen){
+    Array.prototype.forEach.call(document.querySelectorAll(".set-sec"), function(c){
+      if (c === card) return;
+      var b2 = c.querySelector(".set-sec-body"); if (b2) b2.hidden = true;
+      var h2 = c.querySelector(".set-sec-head"); if (h2) h2.setAttribute("aria-expanded", "false");
+      var ch2 = c.querySelector(".set-sec-chev"); if (ch2) ch2.textContent = "▾";
+    });
+  }
   var body = card.querySelector(".set-sec-body");
   var chev = card.querySelector(".set-sec-chev");
   var open = !!setSecOpenS[id];
