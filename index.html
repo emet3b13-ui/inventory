@@ -6514,6 +6514,8 @@ async function loadState(){
   S.baselines = rs[5]; S.attendance = rs[6]; S.signatures = rs[7]; S.identifyRequests = rs[8];
   S.countRecords = rs[9]; S.notices = rs[10]; S.helpRequests = rs[11];
   S.permissions = effectivePerms(rs[12]);
+  /* اللجنة والملاحظات: الأصل على الخادم — القراءة متسامحة فلو الجداول لسه مش موجودة التطبيق بيكمل محليًا */
+  try { await cmSyncLoadS(); } catch(e){}
   /* الأدوار المخصصة للشركة (V39): طلب متسامح بنفس نمط اللي تحت — قبل ما ترحيل الأدوار المخصصة يتشغّل في قاعدة البيانات القائمة فاضية والتطبيق شغال عادي من غيرها */
   S.customRoles = [];
   try {
@@ -12890,7 +12892,7 @@ function notesAllS(){
   try { var a = JSON.parse(localStorage.getItem(notesScopeKeyS()) || "[]"); return Array.isArray(a) ? a : []; } catch(e){ return []; }
 }
 function notesSaveS(arr){ try { localStorage.setItem(notesScopeKeyS(), JSON.stringify(arr.slice(0, 200))); } catch(e){} }
-function noteAddS(n){ var a = notesAllS(); a.unshift(n); notesSaveS(a); }
+function noteAddS(n){ var a = notesAllS(); a.unshift(n); notesSaveS(a); try { cmPushNoteS(n).catch(function(){}); } catch(e){} }
 function notesSeedDemoS(){
   if (!LOCAL_DEMO || !S || !S.company) return;
   if (notesAllS().length) return;
@@ -17870,10 +17872,120 @@ function cmDefaultS(){
   if (!rows[0].member_id && me){ bind(rows[0], me); }
   return rows.map(function(r){ return { id: r.id, member_id: r.member_id || "", name: r.name, role: r.role, canNote: demoMode ? true : r.canNote, ord: r.ord, active: true, canSign: r.canSign, canCount: demoMode ? true : r.canCount }; });
 }
+
+/* ================= مزامنة اللجنة والملاحظات على الخادم =================
+   الجداول: committees / committee_members / stocktake_committee / committee_notes
+   التخزين المحلي بيفضل كاش للعرض السريع، والخادم هو الأصل: أي تعديل بيتكتب على الخادم
+   فورًا، وأي جهاز تاني بيقرأ نفس الصفوف عند الفتح. لو الجداول مش موجودة أو النت قطع،
+   التطبيق بيكمل بالتخزين المحلي من غير ما يوقف الشغل. */
+var cmSrvAtS = 0, cmSrvBusyS = null;
+function cmIsUuidS(v){ return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || "")); }
+function cmUuidS(){
+  try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch(e){}
+  var s = "xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx".replace(/[xy]/g, function(c){ var r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16); });
+  return s.slice(0, 8) + "-" + s.slice(8, 12) + "-" + s.slice(12, 16) + "-" + s.slice(16, 20) + "-" + s.slice(20, 32);
+}
+function cmSrvOnS(){
+  try {
+    if (!(S && S.company && S.company.id)) return false;
+    if (typeof onlineNow !== "undefined" && !onlineNow) return false;
+    return true;
+  } catch(e){ return false; }
+}
+function cmSaveLocalOnlyS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} }
+function cmSaveWhLocalOnlyS(whId, a){ try { localStorage.setItem(cmWhKeyS(whId), JSON.stringify(a)); } catch(e){} }
+function cmMemberToRowS(m, cid, whId){
+  return { id: m.id, company_id: Number(cid), warehouse_id: whId == null ? null : Number(whId),
+    member_id: m.member_id ? Number(m.member_id) : null, name: m.name || "", role: m.role,
+    can_count: !!m.canCount, can_sign: m.canSign !== false, can_note: !!m.canNote,
+    sort_order: Number(m.ord) || 0, active: m.active !== false };
+}
+function cmRowToMemberS(r){
+  return { id: String(r.id), member_id: r.member_id != null ? String(r.member_id) : "", name: r.name || "", role: r.role,
+    canNote: !!r.can_note, ord: Number(r.sort_order) || 0, active: r.active !== false,
+    canSign: r.can_sign !== false, canCount: !!r.can_count };
+}
+/* كتابة لجنة (عامة أو مخزن) كاملة على الخادم: مسح صفوف النطاق ثم إدخالها — أبسط وأضمن من مطابقة صف بصف */
+async function cmPushMembersS(whId){
+  if (!cmSrvOnS()) return false;
+  var cid = Number(S.company.id), isGen = (whId == null);
+  var list = isGen ? cmLoadS() : cmWhListS(whId);
+  if (!isGen && !list) list = [];
+  list = (list || []).map(function(m){ var o = {}; for (var k in m) o[k] = m[k]; if (!cmIsUuidS(o.id)) o.id = cmUuidS(); return o; });
+  if (isGen) cmSaveLocalOnlyS(list); else cmSaveWhLocalOnlyS(whId, list);
+  var rows = list.map(function(m){ return cmMemberToRowS(m, cid, isGen ? null : Number(whId)); });
+  await sbDelete("committee_members", { company_id: "eq." + cid, warehouse_id: isGen ? "is.null" : "eq." + Number(whId) });
+  if (rows.length) await sbInsert("committee_members", rows);
+  cmSrvAtS = Date.now();
+  return true;
+}
+/* لقطة لجنة المخزن لحظة بدء الجرد: صفوف المخزن بتتستبدل كل بدء */
+async function cmPushSnapS(whId){
+  if (!cmSrvOnS()) return false;
+  var cid = Number(S.company.id), sn = cmSnapGetS(whId);
+  if (!sn) return false;
+  var rows = (sn.seats || []).map(function(s2, i){
+    return { id: cmIsUuidS(s2.id) ? s2.id : cmUuidS(), stocktake_id: Number(whId), company_id: cid, warehouse_id: Number(whId),
+      member_id: s2.memberId ? Number(s2.memberId) : null, name: s2.name || "", role: s2.role,
+      can_count: !!s2.canCount, can_sign: s2.canSign !== false, can_note: !!s2.canNote, sort_order: i };
+  });
+  await sbDelete("stocktake_committee", { company_id: "eq." + cid, warehouse_id: "eq." + Number(whId) });
+  if (rows.length) await sbInsert("stocktake_committee", rows);
+  return true;
+}
+async function cmPushNoteS(n){
+  if (!cmSrvOnS() || !n) return false;
+  var cid = Number(S.company.id);
+  var wh = Number(n.wh || 0) || 0;
+  var row = { id: cmIsUuidS(n.id) ? n.id : cmUuidS(), stocktake_id: wh, company_id: cid, warehouse_id: wh || null,
+    item_id: n.itemId ? Number(n.itemId) : null, member_id: (n.memberId && cmIsUuidS(n.memberId)) ? n.memberId : null,
+    member_name: n.by || "", body: n.text || "", photo_url: n.photo || "",
+    diff_qty: (n.diffQty != null ? Number(n.diffQty) : null),
+    created_at: new Date(Number(n.at) || Date.now()).toISOString() };
+  await sbInsert("committee_notes", row);
+  return true;
+}
+/* قراءة كل حاجة من الخادم عند فتح التطبيق — متسامحة: أي فشل بيسيب التخزين المحلي زي ما هو */
+async function cmSyncLoadS(){
+  if (!cmSrvOnS()) return false;
+  if (cmSrvBusyS) return cmSrvBusyS;
+  var cid = Number(S.company.id);
+  cmSrvBusyS = (async function(){
+    var rows = await sbSelect("committee_members", { select: "*", company_id: "eq." + cid, order: "role.asc,sort_order.asc" });
+    var gen = [], byWh = {};
+    (rows || []).forEach(function(r){
+      if (r.warehouse_id == null) gen.push(cmRowToMemberS(r));
+      else { var k = String(r.warehouse_id); (byWh[k] = byWh[k] || []).push(cmRowToMemberS(r)); }
+    });
+    if (gen.length) cmSaveLocalOnlyS(gen);
+    Object.keys(byWh).forEach(function(k){ cmSaveWhLocalOnlyS(k, byWh[k]); });
+    var srows = await sbSelect("stocktake_committee", { select: "*", company_id: "eq." + cid, order: "sort_order.asc" });
+    var snapByWh = {};
+    (srows || []).forEach(function(r){
+      var k = String(r.warehouse_id);
+      (snapByWh[k] = snapByWh[k] || []).push({ key: r.role === "technical" ? ("technical:" + r.id) : r.role, role: r.role, name: r.name, canNote: !!r.can_note, canSign: r.can_sign !== false, canCount: !!r.can_count, memberId: r.member_id != null ? String(r.member_id) : "", id: String(r.id) });
+    });
+    Object.keys(snapByWh).forEach(function(k){
+      if (!cmSnapGetS(k)){ try { localStorage.setItem(cmSnapKeyS(k), JSON.stringify({ startedAt: Date.now(), closedAt: 0, seats: snapByWh[k] })); } catch(e){} }
+    });
+    var nrows = await sbSelect("committee_notes", { select: "*", company_id: "eq." + cid, order: "created_at.desc", limit: "200" });
+    if (nrows && nrows.length){
+      notesSaveS(nrows.map(function(r){
+        return { id: String(r.id), wh: Number(r.stocktake_id) || 0, itemId: r.item_id != null ? Number(r.item_id) : null, itemName: "",
+          by: r.member_name || "", memberId: r.member_id != null ? String(r.member_id) : "", role: "", roleAr: "عضو لجنة — ملاحظات",
+          text: r.body || "", at: Date.parse(r.created_at) || Date.now(), variance: r.diff_qty != null, photo: r.photo_url || "" };
+      }));
+    }
+    cmSrvAtS = Date.now();
+    try { rebuildChainS(); } catch(e){}
+    return true;
+  })();
+  try { return await cmSrvBusyS; } finally { cmSrvBusyS = null; }
+}
 function cmKeyS(){ try { return CM_KEY_S + ":" + (S && S.company ? S.company.id : "demo"); } catch(e){ return CM_KEY_S; } }
 function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "undefined") m.canSign = true; if (typeof m.canNote === "undefined") m.canNote = false; if (typeof m.canCount === "undefined") m.canCount = (m.role === "storekeeper"); if (typeof m.member_id === "undefined") m.member_id = ""; }); return a; }
 function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return cmNormS(a); } catch(e){} return cmNormS(cmDefaultS()); }
-function cmSaveS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
+function cmSaveS(a){ cmSaveLocalOnlyS(a); rebuildChainS(); try { cmPushMembersS(null).catch(function(){}); } catch(e){} }
 function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
 function cmListSortedS(a){ var x = (a || []).filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); x.sort(function(p, q){ var rp = ROLE_ORDER_S.indexOf(p.role), rq = ROLE_ORDER_S.indexOf(q.role); if (rp !== rq) return rp - rq; return (Number(p.ord) || 0) - (Number(q.ord) || 0); }); return x; }
 function cmSeatsOfS(a){ return cmListSortedS(a).map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, memberId: String(m.member_id || ""), id: m.id }; }); }
@@ -17882,8 +17994,8 @@ function cmSeatsS(){ return cmSeatsOfS(cmLoadS()); }
 var CM_WH_KEY_S = "inv_wh_committee_v1";
 function cmWhKeyS(whId){ try { return CM_WH_KEY_S + ":" + (S && S.company ? S.company.id : "demo") + ":" + whId; } catch(e){ return CM_WH_KEY_S + ":" + whId; } }
 function cmWhListS(whId){ try { var a = JSON.parse(localStorage.getItem(cmWhKeyS(whId)) || "null"); if (Array.isArray(a) && a.length) return a; } catch(e){} return null; }
-function cmWhSetS(whId, a){ try { localStorage.setItem(cmWhKeyS(whId), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
-function cmWhResetS(whId){ try { localStorage.removeItem(cmWhKeyS(whId)); } catch(e){} rebuildChainS(); }
+function cmWhSetS(whId, a){ cmSaveWhLocalOnlyS(whId, a); rebuildChainS(); try { cmPushMembersS(whId).catch(function(){}); } catch(e){} }
+function cmWhResetS(whId){ try { localStorage.removeItem(cmWhKeyS(whId)); } catch(e){} rebuildChainS(); try { cmPushMembersS(whId).catch(function(){}); } catch(e){} }
 function cmWhHasOwnS(whId){ return !!cmWhListS(whId); }
 /* القايمة اللي بيتعدّل عليها: نسخة المخزن لو موجودة، وإلا نسخة من اللجنة العامة */
 function cmWhEditS(whId){ var own = cmWhListS(whId); return own ? own.slice() : cmLoadS().slice(); }
@@ -17911,7 +18023,7 @@ function rebuildChainS(whId){ var all = cmActiveSeatsS(whId), st = all.filter(fu
 var CM_SNAP_KEY_S = "inv_stocktake_cm_v1";
 function cmSnapKeyS(whId){ try { return CM_SNAP_KEY_S + ":" + (S && S.company ? S.company.id : "demo") + ":" + whId; } catch(e){ return CM_SNAP_KEY_S + ":" + whId; } }
 function cmSnapGetS(whId){ try { var o = JSON.parse(localStorage.getItem(cmSnapKeyS(whId)) || "null"); return (o && Array.isArray(o.seats) && o.seats.length) ? o : null; } catch(e){ return null; } }
-function cmSnapSetS(whId){ try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify({ startedAt: Date.now(), closedAt: 0, seats: cmWhSeatsS(whId) })); } catch(e){} try { rebuildChainS(whId); } catch(e){} }
+function cmSnapSetS(whId){ try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify({ startedAt: Date.now(), closedAt: 0, seats: cmWhSeatsS(whId) })); } catch(e){} try { rebuildChainS(whId); } catch(e){} try { cmPushSnapS(whId).catch(function(){}); } catch(e){} }
 function cmSnapCloseS(whId){ var sn = cmSnapGetS(whId); if (!sn) return; sn.closedAt = Date.now(); try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify(sn)); } catch(e){} }
 function cmSnapIsClosedS(whId){ var sn = cmSnapGetS(whId); return !!(sn && Number(sn.closedAt || 0) > 0); }
 function cmSnapClearS(whId){ try { localStorage.removeItem(cmSnapKeyS(whId)); } catch(e){} }
