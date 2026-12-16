@@ -16011,15 +16011,18 @@ function countBarcodeGoS(){
 function countStartBarHtmlS(){
   var p = myCountProgressS();
   if (!p.wh) return "";
-  var left = Math.max(0, p.total - p.mine);
-  var pct = p.total ? Math.min(100, Math.round(p.mine / p.total * 100)) : 0;
+  /* V49: شريط العدّ بيقيس تقدّم المخزن (الفريق) مش تقدّمي أنا لوحدي — كان بيعرض
+     «فاضل 7 من 7» و0% وتحته «الفريق عدّ 6 صنف»، وده تناقض بيقرأه أي حد غلط.
+     سطر «إنت عدّيت» بيتعرض كتفصيلة تانية بس لما يكون ليك عدّ فعلًا. */
+  var left = Math.max(0, p.total - p.team);
+  var pct = p.total ? Math.min(100, Math.round(p.team / p.total * 100)) : 0;
   var started = !!selItemId || p.mine > 0;
   var btn = nextUncountedForMeS()
     ? '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:9px" onclick="goNextUncountedS()">' + (started ? "⏭ التالي غير المعدود" : "▶ ابدأ من أول صنف") + '</button>'
     : '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:9px" disabled>✅ مفيش أصناف لسه ماتعدّتش</button>';
   return '<div class="card hero"><div class="rowflex"><b>' + icS("warehouse", 18) + ' ' + esc(p.wh.name) + '</b><span class="spacer"></span><b style="font-size:16px">فاضل ' + num(left) + ' من ' + num(p.total) + '</b></div>' +
     '<div class="bar" style="margin-top:8px"><span style="display:block;height:100%;width:' + pct + '%;background:var(--accent);border-radius:99px" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"></span></div>' +
-    (p.team > p.mine ? '<p class="small mut" style="margin:6px 0 0">الفريق عدّ ' + num(p.team) + ' صنف من المخزن ده</p>' : "") +
+    ((p.team > 0 || p.mine > 0) ? '<p class="small mut" style="margin:6px 0 0">الفريق عدّ ' + num(p.team) + ' صنف' + (p.mine ? ' · إنت عدّيت ' + num(p.mine) : '') + ' من المخزن ده</p>' : "") +
     countStatusStripHtmlS() + countEtaByCounterS() + countBarcodeBoxHtmlS() + btn + '</div>';
 }
 /* قائمة «⋯ المزيد»: كل أدوات شاشة العدّ الثانوية في مكان واحد عشان الشاشة تفضل نضيفة */
