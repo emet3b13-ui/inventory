@@ -5796,7 +5796,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V60";
+var APP_VERSION = "V61";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -17477,7 +17477,8 @@ async function autoDistribute(mode){
 async function addHelper(){
   var name = val("hlp-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسم المساعد"))); return; }
-  if (S.members.some(function(m){ return m.name === name; })) { setMsg(errMsg(new Error("الاسم ده موجود في الفريق بالفعل"))); return; }
+  var dupH = dupMemberByNameS(name);
+  if (dupH) { setMsg(errMsg(new Error(dupMemberMsgS(dupH)))); return; }
   try {
     await sbInsert("members", [{ company_id: S.company.id, name: name, role: "counter", roles: JSON.stringify(["counter"]), status: "approved", temporary: 1, title: val("hlp-title").trim(), warehouse_id: null, whatsapp: val("hlp-phone").trim(), created_at: Date.now() }]);
     if (distPeople) distPeople[name] = true;
@@ -17513,7 +17514,7 @@ function teamHtml(){
       '<div style="max-width:280px"><label class="lbl" for="tm-pin">الرقم السري (PIN) للعضو — ٤ أرقام (اختياري: لو سبته فاضي العضو هيعيّنه بنفسه عند أول دخول)</label>' + pinFieldHtml("tm-pin", "letter-spacing:6px") + '</div>' +
       '<div style="max-width:320px"><label class="lbl" for="tm-photo">الصورة الشخصية (اختيارية — بتتضغط تلقائيًا قبل الرفع)</label><input id="tm-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" /></div>' +
       '<label class="lbl">الأدوار (العضو الواحد يقدر يجمع أكتر من دور — صلاحياته اتحاد أدواره)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big tm-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("tm-role", null, true) + '</div>' +
-      '<div style="margin-top:10px"><button type="button" class="btn" onclick="addMember()">إضافة ومعتمد فورًا</button></div></div>';
+      '<div style="margin-top:10px"><button type="button" class="btn" id="tm-add-btn" onclick="addMember()">إضافة ومعتمد فورًا</button></div></div>';
   }
   if (!hideMembersGold) {
     h += '<div class="card"><h3>👥 أعضاء الفريق (' + approved.length + ')</h3>' + approved.map(function(m){
@@ -17581,10 +17582,24 @@ async function doRemoveMember(id){
     logAudit("إزالة عضو", "العضو #" + id); await refresh(true); setMsg(okMsg("اتشال العضو من الفريق"));
   } catch(e){ setMsg(errMsg(e)); }
 }
+/* توحيد اسم العضو للمقارنة: مسافات زيادة + حروف كبيرة/صغيرة + تشكيل وتطويل — عشان «محمد فكرى» و«محمد  فكرى» يتحسبوا نفس الاسم */
+function normMemberNameS(s){ return String(s || "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/\s+/g, " ").trim().toLowerCase(); }
+function dupMemberByNameS(name, skipId){
+  var n = normMemberNameS(name);
+  return S.members.filter(function(m){ return m && Number(m.id) !== Number(skipId || 0) && normMemberNameS(m.name) === n; })[0] || null;
+}
+function dupMemberMsgS(dup, label){
+  var rl = "";
+  try { rl = dup.role ? " — " + goldRoleLabel(dup.role) : ""; } catch(e){ rl = dup.role ? " — " + dup.role : ""; }
+  return (label || "فيه عضو في الفريق بنفس الاسم بالفعل") + ": «" + dup.name + "»" + rl + ". لو ده نفس الشخص، عدّل بياناته من القايمة بدل ما تضيفه تاني.";
+}
+var addingMemberS = false;
 async function addMember(){
+  if (addingMemberS) return;
   var name = val("tm-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسم العضو"))); return; }
-  if (S.members.some(function(m){ return m.name === name; })) { setMsg(errMsg(new Error("الاسم ده موجود في الفريق بالفعل"))); return; }
+  var dupM = dupMemberByNameS(name);
+  if (dupM) { setMsg(errMsg(new Error(dupMemberMsgS(dupM)))); return; }
   var lim = planInfo(S.company).def.members;
   var nonTemp = S.members.filter(function(m){ return Number(m.temporary) !== 1; }).length;
   if (!companyGrandfatheredS(S.company) && nonTemp >= lim) { setMsg(errMsg(new Error("وصلت لحد باقتك في الأعضاء (" + lim + ")"))); return; }
@@ -17593,6 +17608,9 @@ async function addMember(){
   if (!roles.length) roles = ["counter"];
   var pin = val("tm-pin");
   if (pin && !/^\d{4}$/.test(pin)) { setMsg(errMsg(new Error("الرقم السري (PIN) لازم يكون ٤ أرقام بالظبط — أو سيبه فاضي والعضو يعيّنه بنفسه"))); return; }
+  addingMemberS = true;
+  var addBtnS = $("tm-add-btn"), addBtnTxtS = addBtnS ? addBtnS.innerHTML : "";
+  if (addBtnS) { addBtnS.disabled = true; addBtnS.style.opacity = "0.6"; addBtnS.innerHTML = "⏳ جارٍ الإضافة…"; }
   try {
     /* الصورة الشخصية اختيارية: بتترفع الأول لحاوية «photos» وبيتحفظ مفتاحها مع العضو — ولو الرفع فشل الإضافة بتكمل من غير صورة */
     var photoKey = "";
@@ -17606,7 +17624,14 @@ async function addMember(){
       await sbInsert("members", [memberRow]);
     }
     logAudit("إضافة عضو", "«" + name + "»"); await refresh(true); setMsg(okMsg("👥 اتضاف «" + name + "» للفريق ومعتمد فورًا"));
-  } catch(e){ setMsg(errMsg(e)); }
+  } catch(e){
+    var emS = String((e && e.message) || e || "");
+    if (emS.indexOf("duplicate key") >= 0 || emS.indexOf("23505") >= 0) setMsg(errMsg(new Error("فيه عضو بنفس الاسم اتضاف بالفعل — مفيش حاجة اتكررت")));
+    else setMsg(errMsg(e));
+  } finally {
+    addingMemberS = false;
+    if (addBtnS) { addBtnS.disabled = false; addBtnS.style.opacity = ""; addBtnS.innerHTML = addBtnTxtS; }
+  }
 }
 /* إعادة تعيين الرقم السري لعضو من تبويب الفريق (للمشرف): تعيين رقم جديد يبلّغه للعضو، أو مسح الرقم فيعيّنه العضو بنفسه عند دخوله الجاي */
 function resetPinPrompt(id){
