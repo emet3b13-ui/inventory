@@ -7416,6 +7416,8 @@ function renderGate(msg){
     appLinkButtonsHtml("", true) + '</div>';
   /* كارت الإعلانات تحت كارت الدخول على طول — على الموبايل والديسكتوب زي بعض (بيتعبى من loadGateExtras، ومش بيظهر خالص لو مفيش إعلانات مفعّلة) */
   h += '<p class="small mut" style="text-align:center;margin:2px auto 10px">عدّ بالباركود · فرق بسببه وصورته · محضر جاهز للتوقيع</p><div style="border-top:1px solid var(--border);padding-top:10px" class="rowflex"><button type="button" class="gate-reglink" onclick="openGateMore()">معندكش كود؟ سجّل شركتك</button><span class="spacer"></span><button type="button" class="ghost" onclick="toggleSupport()">💬 الدعم</button></div>';
+  /* V44: مدخل صفحة العملاء بقى بكود الشركة بس — من غير أي قايمة أسماء على الشاشة العامة */
+  h += '<div style="margin-top:8px"><button type="button" class="ghost" style="width:100%;justify-content:center" onclick="gatePortalAskS()">🌐 فتح صفحة العملاء — اكتب كود الشركة</button></div>';
   h += '<div id="gate-ads"></div>';
   /* V44: شريط وقسم «شركات مسجّلة معانا» اتشالوا من بوابة الدخول خلاص — بوابة الدخول
      بتتفتح لأي حد على النت، واسم أي شركة عميلة فيها (وكمان لينك لصفحة عملائها) هو
@@ -7597,6 +7599,30 @@ function gateLogoRestart(){ if (gateLogoTimer) { clearInterval(gateLogoTimer); g
    المسجّل على الجهاز ده بيفتح البوابة على طول، واللي مش مسجّل بتطلع له
    نافذة تسجيل البيانات + كود تأكيد بالإيميل قبل أي دخول — ولو القسم
    مقفول بتظهر رسالة واضحة. مفيش أي تنقّل صامت ولا صفحة فاضية */
+/* V44: صفحة العملاء من بوابة الدخول: خانة كود واحدة بدل قايمة أسماء الشركات.
+   الكود بيتنضّف بنفس نضّافة خانة الدخول، وبعدها بيعدّي على نفس مدخل العميل
+   (custPageGate) اللي بيتأكد من التسجيل بالإيميل قبل ما يفتح الصفحة. */
+function gatePortalAskS(){
+  openModal('<h3 style="margin-top:0">🌐 صفحة العملاء</h3>'
+    + '<p class="mut small">اكتب كود الشركة اللي بتتعامل معاها (نفس الكود اللي بيدخل بيه فريقها التطبيق) — هتفتح صفحة العملاء بتاعتها على طول.</p>'
+    + '<label class="lbl" for="gate-portal-code">كود الشركة</label>'
+    + '<input id="gate-portal-code" class="inp" autocomplete="off" autocapitalize="characters" maxlength="40" placeholder="مثال: DEMO" onkeydown="if(event.key===\'Enter\'){event.preventDefault();gatePortalOpenS();}" />'
+    + '<p id="gate-portal-err" class="small" role="status" style="color:#b91c1c;margin:6px 0 0;display:none"></p>'
+    + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="gatePortalOpenS()">افتح الصفحة</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  setTimeout(function(){ var el = $("gate-portal-code"); if (el) el.focus(); }, 60);
+}
+function gatePortalOpenS(){
+  var el = $("gate-portal-code");
+  var code = "";
+  try { code = normalizeGateCode(el ? el.value : ""); } catch(e){ code = String((el && el.value) || "").trim().toUpperCase(); }
+  var err = $("gate-portal-err");
+  if (!code){
+    if (err){ err.style.display = "block"; err.textContent = "اكتب كود الشركة الأول."; }
+    return;
+  }
+  closeModal();
+  try { custPageGate(code); } catch(e){ setMsg(errMsg(new Error("مش قادر أفتح صفحة العملاء — جرّب تاني"))); }
+}
 function gatePartnerTap(code, hasPortal){
   if (hasPortal){ custPageGate(code); return; }
   openModal('<h3 style="margin-top:0">🌐 صفحة العملاء</h3><p>المحل ده لسه ملوش صفحة خاصة بالعملاء.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal()">تمام</button></div>');
