@@ -10384,14 +10384,42 @@ function goTab(t){
 function toggleMobileMenu(){ mobileMenuOpen = !mobileMenuOpen; render(); }
 /* الشريط السفلي للتنقّل على الموبايل: أهم الشاشات المرئية للمستخدم الحالي بس
    (نفس شروط ظهور التبويبات بالظبط) + زرار القائمة الكاملة اللي فيها الباقي */
+
+/* ---------- مجموعة أيقونات SVG واحدة للتطبيق ----------
+   الإيموجي اللي في واجهة التطبيق (الشريط السفلي، الهيدر، عناوين الكروت) بتتبدل بأيقونات من هنا،
+   عشان الشكل يبقى واحد على كل الموبايلات. الإيموجي بتفضل بس لما تكون محتوى (زي ملاحظة عضو). */
+var IC_S = {
+  home: '<path d="M3 10.6 12 3.2l9 7.4"/><path d="M5.2 9.4V21h13.6V9.4"/>',
+  count: '<rect x="3.2" y="4.2" width="17.6" height="15.6" rx="3"/><path d="M7 9h10M7 13h6"/>',
+  warehouse: '<path d="M3 21V8.2L12 3l9 5.2V21"/><path d="M9.2 21v-6.2h5.6V21"/>',
+  reports: '<path d="M4 20V10M10 20V4M16 20v-7"/><path d="M2.5 20h19"/>',
+  more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  bell: '<path d="M18 15.2V10a6 6 0 1 0-12 0v5.2l-1.8 2.8h15.6z"/><path d="M10 21h4"/>',
+  gear: '<circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.6M12 18.6v2.6M4.4 7.2l2.2 1.3M17.4 15.5l2.2 1.3M4.4 16.8l2.2-1.3M17.4 8.5l2.2-1.3"/>',
+  print: '<path d="M6.5 9V3.2h11V9"/><rect x="3.2" y="9" width="17.6" height="8" rx="2"/><path d="M6.5 17h11v4h-11z"/>',
+  sign: '<path d="M3 20c3.6-7.4 7.6 1.8 11.2-3.6 1.6-2.4 3.4-1.8 5.4.2"/><path d="M3 20h18"/>',
+  lock: '<rect x="4.2" y="10" width="15.6" height="10.6" rx="2.2"/><path d="M8 10V7.4a4 4 0 0 1 8 0V10"/>',
+  users: '<circle cx="9.2" cy="8.2" r="3.1"/><path d="M2.8 20a6.4 6.4 0 0 1 12.8 0"/><path d="M16.2 5.6a3.1 3.1 0 0 1 0 5.8"/><path d="M17.6 20a6.4 6.4 0 0 0-1.9-4.6"/>',
+  ban: '<circle cx="12" cy="12" r="8.8"/><path d="M6 18 18 6"/>',
+  doc: '<path d="M7 3.2h6.6L18 7.6v13.2H7z"/><path d="M13.6 3.2v4.4H18"/>',
+  clock: '<circle cx="12" cy="12" r="8.8"/><path d="M12 7.2v5l3.4 2"/>',
+  scan: '<path d="M4 8V5.2h2.8M20 8V5.2h-2.8M4 16v2.8h2.8M20 16v2.8h-2.8"/><path d="M4 12h16"/>',
+  search: '<circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20.4 20.4"/>',
+  pause: '<rect x="7.4" y="5" width="3.4" height="14" rx="1.2"/><rect x="13.2" y="5" width="3.4" height="14" rx="1.2"/>'
+};
+function icS(name, size){
+  var body = IC_S[name] || IC_S.doc;
+  var sz = size || 18;
+  return '<svg class="ic" width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
+}
 function mobileNavHtmlS(){
   function vis(id){ var t = null; for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === id) t = TABS[i]; return !!t && t[2]() && screenAllowedS(id) && !planScreenHiddenS(id); }
-  var defs = [["home", "🏠", "الرئيسية"], ["count", "🧮", "العدّ"], ["warehouses", "🏭", "المخازن"], ["reports-hub", "📊", "التقارير"]];
+  var defs = [["home", "home", "الرئيسية"], ["count", "count", "العدّ"], ["warehouses", "warehouse", "المخازن"], ["reports-hub", "reports", "التقارير"]];
   var btns = defs.filter(function(d){ return vis(d[0]); }).map(function(d){
     var on = tab === d[0] || (d[0] === "reports-hub" && tab === "reports");
-    return '<button type="button" class="' + (on ? "on" : "") + '" onclick="goTab(\'' + d[0] + '\')" aria-label="' + d[2] + '"><span class="mn-ic">' + d[1] + '</span>' + d[2] + '</button>';
+    return '<button type="button" class="' + (on ? "on" : "") + '" onclick="goTab(\'' + d[0] + '\')" aria-label="' + d[2] + '"><span class="mn-ic">' + icS(d[1], 22) + '</span>' + d[2] + '</button>';
   }).join("");
-  btns += '<button type="button" onclick="toggleMobileMenu()" aria-label="المزيد — القائمة الكاملة"><span class="mn-ic">☰</span>المزيد</button>';
+  btns += '<button type="button" onclick="toggleMobileMenu()" aria-label="المزيد — القائمة الكاملة"><span class="mn-ic">' + icS("more", 22) + '</span>المزيد</button>';
   return '<nav class="mnav" aria-label="التنقل السفلي">' + btns + '</nav>';
 }
 function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scrollTo({ top: 0 }); }
@@ -11699,8 +11727,8 @@ function mvHomeTopS(){
   var shortageV = counted.filter(function(i){ return Number(i.counted_qty) < Number(i.book_qty); }).reduce(function(s, i){ return s + (Number(i.book_qty) - Number(i.counted_qty)) * Number(i.price || 0); }, 0);
   var eta = mvEtaS(wh, remaining, counted.length);
   var h = "";
-  /* (١) اللي بعده */
-  h += '<div class="card" style="border-radius:20px">' +
+  /* (١) اللي بعده — كارت الشاشة البطل */
+  h += '<div class="card hero" style="border-radius:20px">' +
     '<div class="rowflex" style="align-items:center"><span class="small mut" style="font-weight:700">' + num(counted.length) + ' من ' + num(items.length) + ' أصناف اتعدّت</span><span class="spacer"></span>' +
       (next ? '<span class="chip" style="background:var(--accent-soft);color:var(--accent);font-weight:800">اللي بعده</span>' : '<span class="chip ok">المخزن خلص</span>') + '</div>';
   if (next){
@@ -11716,9 +11744,9 @@ function mvHomeTopS(){
       '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;margin-top:12px" onclick="goTab(\'reports-hub\')">📊 المحضر والتقارير</button>';
   }
   h += '</div>';
-  /* (٢) تقدّم الجرد */
-  h += '<div class="card" style="border-radius:20px">' +
-    '<div class="rowflex" style="align-items:flex-start"><span style="font-size:26px;font-weight:800;color:var(--accent);line-height:1">' + num(pct) + '%</span><span class="spacer"></span><b style="font-size:17px">تقدّم الجرد</b></div>' +
+  /* (٢) تقدّم الجرد — أهدى من البطل */
+  h += '<div class="card quiet" style="border-radius:20px">' +
+    '<div class="rowflex" style="align-items:flex-start"><span style="font-size:26px;font-weight:800;color:var(--text);line-height:1">' + num(pct) + '%</span><span class="spacer"></span><b style="font-size:17px">تقدّم الجرد</b></div>' +
     '<div class="rowflex" style="margin-top:12px;align-items:baseline"><span class="small mut">من ' + num(items.length) + ' أصناف' + (remaining > 0 ? ' · باقي ' + num(remaining) : '') + '</span><span class="spacer"></span><b style="font-size:24px">' + num(counted.length) + '</b></div>' +
     '<div class="bar" style="margin-top:10px;height:10px"><i style="width:' + pct + '%"></i></div>' +
     '<div class="rowflex" style="margin-top:12px;align-items:baseline;flex-wrap:wrap;gap:6px">' +
@@ -11796,12 +11824,12 @@ function recordScreenS(){
   notesSeedDemoS();
   var h = "";
   /* الهيدر */
-  h += '<div class="card" style="border-radius:20px"><div class="rowflex" style="align-items:flex-start">' +
+  h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex" style="align-items:flex-start">' +
     '<span class="chip ' + (frz ? 'grey' : chainDoneR ? 'ok' : 'warn') + '">' + (frz ? '🔒 مقفول' : chainDoneR ? 'مكتمل' : 'مسودة') + '</span><span class="spacer"></span>' +
     '<div style="text-align:end"><b style="font-size:20px">محضر الجرد</b><div class="small mut">' + esc(S.company.name) + ' · ' + fmtD(Date.now()) + '</div></div></div>' +
     (frz ? '<p class="small mut" style="margin:8px 0 0;color:var(--accent);line-height:1.6">🔒 أرقام المحضر مثبتة على لحظة الإقفال: <b>' + fmtDT(frz.at) + '</b> — مش بتتغير لو حد عدّل صنف أو سجّل ملاحظة بعد كده.</p>' : '') + '</div>';
-  /* الملخص */
-  h += '<div class="card" style="border-radius:20px">' +
+  /* الملخص — كارت المحضر البطل */
+  h += '<div class="card hero" style="border-radius:20px">' +
     '<div style="text-align:center;font-weight:800;font-size:17px;line-height:1.4">' + esc(wh.name) + (sc ? ' — نطاق «' + esc(sc.name) + '»' : '') + '</div>' +
     '<div style="display:flex;gap:8px;margin-top:12px">' +
       '<div class="kpi" style="flex:1 1 0;min-width:0"><b style="font-size:17px">' + num(fCountedN) + ' من ' + num(fItemsN) + '</b><span>أصناف معدودة</span></div>' +
@@ -11814,7 +11842,7 @@ function recordScreenS(){
     '<p class="small mut" style="margin:6px 0 0;line-height:1.6">«معلّقة» = فرق عليه إذن أو حركة مخزن لسه مفتوحة · «مستني تأكيد» = صنف عدّاه عدّادين برقمين مختلفين ومستني اعتماد واحد منهم.</p>' +
     '</div>';
   /* التوقيعات 2×2 */
-  h += '<div class="card" style="border-radius:20px"><div class="rowflex"><span class="small mut">' + num(doneN) + ' من 4</span><span class="spacer"></span><b style="font-size:18px">التوقيعات الإلكترونية</b></div>' +
+  h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex"><span class="small mut">' + num(doneN) + ' من 4</span><span class="spacer"></span><b style="font-size:18px">التوقيعات الإلكترونية</b></div>' +
     '<div class="grid g2" style="margin-top:10px;gap:8px">' +
       APPROVAL_CHAIN_S.map(function(r){
         var sg = sigByRole[r];
@@ -12744,7 +12772,7 @@ function countSummaryHtmlS(whId){
   }).join("");
   var snapLine = whSnapLineS(whId);
   var topVars = varItems.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0)) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0)); }).slice(0, 3);
-  return '<details class="card"><summary style="cursor:pointer"><b>📊 ملخص العدّ — ' + esc(wh.name) + '</b>' + (sc ? ' <span class="chip">نطاق: ' + esc(sc.name) + '</span>' : '') + '</summary>' +
+  return '<details class="card quiet"><summary style="cursor:pointer"><b>ملخص العدّ — ' + esc(wh.name) + '</b>' + (sc ? ' <span class="chip">نطاق: ' + esc(sc.name) + '</span>' : '') + '</summary>' +
     '<div class="rowflex" style="margin-top:10px">' + donut + '<div style="flex:1;min-width:170px"><b style="font-size:17px">اتعدّ ' + num(countedN) + ' من ' + num(total) + ' أصناف</b><div class="small mut">باقي ' + num(remaining) + ' · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div>' + (pendPermits ? '<span class="chip warn" style="margin-top:6px">' + num(pendPermits) + ' فرق معلّق على إذن</span>' : '') + '</div></div>' +
     (showM && countedN ? '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px"><div class="rowflex"><span class="mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(bookV) + '</b></div><div class="rowflex" style="margin-top:4px"><span class="mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(cntV) + '</b></div><div class="rowflex" style="margin-top:6px"><b>صافي الفرق</b><span class="spacer"></span><b dir="ltr" style="color:' + (net > 0 ? '#15803d' : net < 0 ? '#b91c1c' : 'var(--text)') + '">' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) + '</b></div>' + (bookV > 0 ? '<p class="small mut" style="margin:4px 0 0">يمثل ' + pctFmtS(Math.abs(net), bookV) + '٪ من القيمة الدفترية · موزّع على ' + num(varItems.length) + ' صنف</p>' : '') + '</div>' : '') +
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:6px"><b>' + (useSection ? 'التقدم بالأقسام' : 'التقدم بالمناطق') + '</b>' + gRows + '</div>' +
@@ -15749,7 +15777,7 @@ function countStartBarHtmlS(){
   var btn = nextUncountedForMeS()
     ? '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:9px" onclick="goNextUncountedS()">' + (started ? "⏭ التالي غير المتعدّد" : "▶ ابدأ من أول صنف") + '</button>'
     : '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:9px" disabled>✅ مفيش أصناف لسه متعدّتش</button>';
-  return '<div class="card"><div class="rowflex"><b>📦 ' + esc(p.wh.name) + '</b><span class="spacer"></span><b style="font-size:16px">فاضل ' + num(left) + ' من ' + num(p.total) + '</b></div>' +
+  return '<div class="card hero"><div class="rowflex"><b>' + icS("warehouse", 18) + ' ' + esc(p.wh.name) + '</b><span class="spacer"></span><b style="font-size:16px">فاضل ' + num(left) + ' من ' + num(p.total) + '</b></div>' +
     '<div class="bar" style="margin-top:8px"><span style="display:block;height:100%;width:' + pct + '%;background:var(--accent);border-radius:99px" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"></span></div>' +
     (p.team > p.mine ? '<p class="small mut" style="margin:6px 0 0">الفريق عدّ ' + num(p.team) + ' صنف من المخزن ده</p>' : "") +
     countStatusStripHtmlS() + countEtaByCounterS() + countBarcodeBoxHtmlS() + btn + '</div>';
