@@ -21,6 +21,7 @@ create table if not exists committee_members (
   id           uuid primary key default gen_random_uuid(),
   committee_id uuid not null references committees(id) on delete cascade,
   company_id   uuid not null,
+  member_id    uuid,                            -- ربط بعضو الفريق (members.id) — منه بتيجي الصلاحيات
   name         text not null,
   role         text not null check (role in ('storekeeper','technical','accountant','cfo')),
   can_note     boolean not null default false,   -- يسجل ملاحظات
