@@ -11723,6 +11723,10 @@ function mvGoMinutesS(){
 function recordScreenS(){
   var wh = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
   if (!wh) return "";
+  /* سلسلة التوقيعات بتتقرأ من لقطة المخزن اللي المحضر بيطبعه، مش من المخزن المفتوح دلوقتي */
+  cmReportWhIdS = wh.id;
+  var chainR = rebuildChainS(wh.id);
+  var chainDoneR = chainR.length > 0 && chainR.every(function(r){ return S.signatures.some(function(s2){ return s2.role === r; }); });
   var sc = pickScopeS(wh.id);
   var all = scopedItems().filter(function(i){ return i.warehouse_id === wh.id; });
   var items = all;
@@ -11756,7 +11760,7 @@ function recordScreenS(){
   var h = "";
   /* الهيدر */
   h += '<div class="card" style="border-radius:20px"><div class="rowflex" style="align-items:flex-start">' +
-    '<span class="chip ' + (chainDoneS() ? 'ok' : 'warn') + '">' + (chainDoneS() ? 'مكتمل' : 'مسودة') + '</span><span class="spacer"></span>' +
+    '<span class="chip ' + (chainDoneR ? 'ok' : 'warn') + '">' + (chainDoneR ? 'مكتمل' : 'مسودة') + '</span><span class="spacer"></span>' +
     '<div style="text-align:end"><b style="font-size:20px">محضر الجرد</b><div class="small mut">' + esc(S.company.name) + ' · ' + fmtD(Date.now()) + '</div></div></div></div>';
   /* الملخص */
   h += '<div class="card" style="border-radius:20px">' +
@@ -11793,14 +11797,14 @@ function recordScreenS(){
   h += committeeNotesHtmlS(wh.id, (frz && Array.isArray(frz.notes)) ? frz.notes : null);
   /* الذيل */
   h += '<p class="small mut" style="margin:0 0 12px;line-height:1.6;padding:0 6px">⚠️ كل ملاحظة باسم صاحبها ووقتها، والملاحظة على صنف فيه فرق بتتحسب سبب موثّق جوه المحضر.</p>';
-  if (chainDoneS()){
+  if (chainDoneR){
     h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" onclick="printOfficialMinutes()">📄 اطبع المحضر الرسمي · PDF</button>';
   } else if (curRole && me && seatHasS(me, curRole)){
     h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" onclick="minutesSignScrollS()">اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button>';
   } else if (curRole){
     h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" disabled>اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button><p class="small mut" style="text-align:center;margin:6px 0 0">الدور دلوقتي على «' + esc(CHAIN_LABEL_S[curRole]) + '» — الزرار بيتفعّل لحسابه بس.</p>';
   }
-  h += '<p class="small mut" style="text-align:center;margin:8px 0 0">اعرض المحضر كامل · تصدير PDF ' + (chainDoneS() ? 'متاح دلوقتي' : 'بيتفعّل بعد التوقيع الرابع بس') + '</p>';
+  h += '<p class="small mut" style="text-align:center;margin:8px 0 0">اعرض المحضر كامل · تصدير PDF ' + (chainDoneR ? 'متاح دلوقتي' : 'بيتفعّل بعد التوقيع الرابع بس') + '</p>';
   return h;
 }
 
@@ -13087,8 +13091,7 @@ function hubTopHtmlS(){
   var net = cntV - bookV;
   var pend = items.filter(function(i){ return Number(i.diff_pending) === 1; }).length;
   var undoc = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty) && !i.diff_reason; }).length;
-  cmReportWhIdS = wh.id;
-  rebuildChainS(wh.id);
+  rebuildChainS();
   var sigN = APPROVAL_CHAIN_S.filter(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }).length;
   var curRole = null;
   for (var ci = 0; ci < APPROVAL_CHAIN_S.length; ci++){ if (!S.signatures.some(function(s){ return s.role === APPROVAL_CHAIN_S[ci]; })){ curRole = APPROVAL_CHAIN_S[ci]; break; } }
@@ -17375,11 +17378,13 @@ function officialMinutesCardHtml(){
   return '<div class="card"><h3 style="margin-top:0">📄 المحضر الرسمي</h3><p class="small mut" style="margin:0">بيتولد تلقائيًا بعد اكتمال توقيعات الاعتماد الأربعة بالترتيب (أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي) — اكتمل ' + num(doneN) + ' من ٤ لحد دلوقتي.</p></div>';
 }
 function printOfficialMinutes(){
-  if (!chainDoneS()){ setMsg(errMsg(new Error("المحضر الرسمي محتاج اكتمال التوقيعات الأربعة بالترتيب الأول"))); return; }
+  var whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
+  var chainP = rebuildChainS(whP ? whP.id : 0);
+  var chainDoneP = chainP.length > 0 && chainP.every(function(r){ return S.signatures.some(function(s){ return s.role === r; }); });
+  if (!chainDoneP){ setMsg(errMsg(new Error("المحضر الرسمي محتاج اكتمال التوقيعات الأربعة بالترتيب الأول"))); return; }
   var items = scopedItems();
   var counted = items.filter(function(i){ return i.counted_qty != null; });
   var vr = varianceRows(items);
-  var whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
   var snapP = whP ? cmSnapGetS(whP.id) : null;
   var frzP = (snapP && snapP.figs) ? snapP.figs : null;
   var mmS = hasPerm("viewMoney") ? money : function(){ return "—"; };
