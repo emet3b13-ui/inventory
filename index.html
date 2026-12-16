@@ -12823,7 +12823,7 @@ function notesSeedDemoS(){
 function notesForWhS(whId){ return notesAllS().filter(function(n){ return !n.wh || String(n.wh) === String(whId); }); }
 function canNoteS(){ var m = cmMeS(); return !!(m && m.canNote); }
 /* العدّ صلاحية عضو، مش دور. اللي مش في اللجنة خالص بيرجع لصلاحية الدور القديمة عشان محدش يخرج من الشغل بالغلط. */
-function canCountS(){ var m = cmMeS(); if (m) return !!m.canCount; return hasPerm("count"); }
+function canCountS(){ var m = cmMeS(); return !!(m && m.canCount); }
 /* ---------- شاشة إدارة اللجنة (V31) ---------- */
 function cmAdminOpenS(){ openModal(cmAdminHtmlS()); }
 function cmAdminHtmlS(){
@@ -12832,7 +12832,10 @@ function cmAdminHtmlS(){
     '<p class="small mut" style="margin:0 0 10px">الترتيب من الدور: أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي. الأسهم ترتّب الأعضاء اللي في نفس الدور (زي ما يكون عندك أكتر من عضو فني). «يسجل ملاحظات» لكل عضو لوحده، والتعديل هنا بيسري من الجرد الجاي.</p>';
   h += a.map(function(m){
     return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px">' +
-      '<input class="inp" value="' + esc(m.name || "") + '" onchange="cmAdminSetS(\'' + m.id + '\',\'name\',this.value)" aria-label="اسم العضو" />' +
+      '<select class="inp" onchange="cmAdminSetMemberS(\'' + m.id + '\',this.value)" aria-label="عضو الفريق">' +
+        '<option value="">— مش مربوط بعضو —</option>' +
+        ((S && S.members) || []).filter(function(x){ return x && x.status === "approved"; }).map(function(x){ return '<option value="' + x.id + '"' + (String(m.member_id || "") === String(x.id) ? ' selected' : '') + '>' + esc(x.name || "") + ' — ' + esc(rolesLabel(x)) + '</option>'; }).join('') +
+      '</select>' +
       '<div class="rowflex" style="gap:6px;margin-top:6px">' +
         '<select class="inp" style="flex:1;min-height:42px" onchange="cmAdminSetS(\'' + m.id + '\',\'role\',this.value)" aria-label="الدور">' +
           ROLE_ORDER_S.map(function(r){ return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_AR_S[r] + '</option>'; }).join('') +
@@ -12850,6 +12853,12 @@ function cmAdminHtmlS(){
   h += '<button type="button" class="ghost" style="width:100%;justify-content:center;min-height:46px" onclick="cmAdminAddS()">+ عضو جديد</button>' +
        '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:50px;margin-top:8px" onclick="closeModal()">تم</button>';
   return h;
+}
+function cmAdminSetMemberS(id, memberId){
+  var a = cmLoadS(), nm = "";
+  ((S && S.members) || []).forEach(function(x){ if (String(x.id) === String(memberId)) nm = x.name || ""; });
+  a.forEach(function(m){ if (m.id === id){ m.member_id = memberId ? String(memberId) : ""; if (nm) m.name = nm; } });
+  cmSaveS(a); openModal(cmAdminHtmlS());
 }
 function cmAdminSetS(id, f, v){ var a = cmLoadS(); a.forEach(function(m){ if (m.id === id) m[f] = v; }); cmSaveS(a); openModal(cmAdminHtmlS()); }
 function cmAdminMoveS(id, d){
@@ -17696,20 +17705,33 @@ var SIGN_ROLES = [["storekeeper", "أمين المخزن"], ["technical", "ال�
    وجوه الدور الواحد ترتيب العضو اللي المدير ظابطه. */
 var ROLE_ORDER_S = ["storekeeper", "technical", "accountant", "cfo"];
 var ROLE_AR_S = { storekeeper: "أمين المخزن", technical: "العضو الفني", accountant: "المحاسب", cfo: "المدير المالي" };
-var CM_KEY_S = "inv_committee_v31";
-function cmDefaultS(){ return [
-  { id: "c1", name: "م. سامي عبد الرحمن", role: "storekeeper", canNote: true, ord: 0, active: true, canSign: true, canCount: true },
-  { id: "c2", name: "م. هشام فؤاد", role: "technical", canNote: true, ord: 0, active: true, canSign: true, canCount: false },
-  { id: "c3", name: "م. سلمى عبد الله", role: "technical", canNote: true, ord: 1, active: true, canSign: true, canCount: false },
-  { id: "c4", name: "أ. خالد منصور", role: "accountant", canNote: false, ord: 0, active: true, canSign: true, canCount: false },
-  { id: "c5", name: "م. عمرو زكي", role: "cfo", canNote: false, ord: 0, active: true, canSign: true, canCount: false }
-]; }
+var CM_KEY_S = "inv_committee_v32";
+/* اللجنة الافتراضية بتتربط بأعضاء الفريق الحقيقيين (members.id) مش بأسماء مكتوبة */
+function cmDefaultS(){
+  var mem = []; try { mem = (S && S.members ? S.members.filter(function(m){ return m && m.status === "approved"; }) : []); } catch(e){ mem = []; }
+  var used = [];
+  function byRole(role){ for (var i = 0; i < mem.length; i++){ if (used.indexOf(String(mem[i].id)) >= 0) continue; if (memberRoles(mem[i]).indexOf(role) >= 0) return mem[i]; } return null; }
+  function mk(id, role, fallbackName, canNote, ord, canSign, canCount){
+    var m = byRole(role);
+    if (m){ used.push(String(m.id)); return { id: id, member_id: String(m.id), name: m.name || fallbackName, role: role, canNote: canNote, ord: ord, active: true, canSign: canSign, canCount: canCount }; }
+    return { id: id, member_id: "", name: fallbackName, role: role, canNote: canNote, ord: ord, active: true, canSign: canSign, canCount: canCount };
+  }
+  var a = [ mk("c1", "storekeeper", "أمين المخزن", true, 0, true, true),
+            mk("c2", "technical", "العضو الفني 1", true, 0, true, false),
+            mk("c3", "technical", "العضو الفني 2", true, 1, true, false),
+            mk("c4", "accountant", "المحاسب", false, 0, true, false),
+            mk("c5", "cfo", "المدير المالي", false, 0, true, false) ];
+  /* مقعد أمين المخزن لازم يبقى له حد: لو مفيش عضو بدور أمين المخزن نربطه بالعضو الحالي */
+  if (!a[0].member_id && me){ a[0].member_id = String(me.id); a[0].name = me.name || a[0].name; used.push(String(me.id)); }
+  if (!a[0].member_id && mem.length){ a[0].member_id = String(mem[0].id); a[0].name = mem[0].name || a[0].name; }
+  return a;
+}
 function cmKeyS(){ try { return CM_KEY_S + ":" + (S && S.company ? S.company.id : "demo"); } catch(e){ return CM_KEY_S; } }
-function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "undefined") m.canSign = true; if (typeof m.canNote === "undefined") m.canNote = false; if (typeof m.canCount === "undefined") m.canCount = (m.role === "storekeeper"); }); return a; }
+function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "undefined") m.canSign = true; if (typeof m.canNote === "undefined") m.canNote = false; if (typeof m.canCount === "undefined") m.canCount = (m.role === "storekeeper"); if (typeof m.member_id === "undefined") m.member_id = ""; }); return a; }
 function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return cmNormS(a); } catch(e){} return cmNormS(cmDefaultS()); }
 function cmSaveS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
 function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
-function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, id: m.id }; }); }
+function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, memberId: String(m.member_id || ""), id: m.id }; }); }
 /* المقاعد اللي بتوقّع بس هي اللي بتعمل السلسلة — اللي التوجل بتاعه مقفول بيحضر ومش بيوقّع */
 function cmSignSeatsS(){ return cmSeatsS().filter(function(s){ return s.canSign; }); }
 /* المقعد اللي بيعدّ. النهاردة أمين المخزن بس، ومتعمّد إنه يتقرأ من هنا بدل ما يتكتب في الكود،
@@ -17718,12 +17740,9 @@ function cmCountRoleS(){ return "storekeeper"; }
 /* العضو الحالي في اللجنة: بالربط بالإيميل أو الاسم لو موجود، وإلا أول عضو بالدور بتاعه */
 function cmMeS(){
   var a = cmSortedS(); if (!me) return null; var i;
-  for (i = 0; i < a.length; i++){ if (me.email && a[i].user && String(a[i].user) === String(me.email)) return a[i]; if (me.name && a[i].name && String(a[i].name) === String(me.name)) return a[i]; }
-  rebuildChainS();
-  var seats = cmSeatsS();
-  for (i = 0; i < seats.length; i++){
-    if (seatHasS(me, seats[i].key)){ var mid = seats[i].id; var f = a.filter(function(m){ return m.id === mid; })[0]; return f || null; }
-  }
+  /* الربط بعضو الفريق (members.id) — اللي مش مربوط ومش بنفس الاسم ملهوش أي صلاحية في اللجنة */
+  for (i = 0; i < a.length; i++){ if (a[i].member_id && String(a[i].member_id) === String(me.id)) return a[i]; }
+  for (i = 0; i < a.length; i++){ if (!a[i].member_id && me.name && a[i].name && String(a[i].name) === String(me.name)) return a[i]; }
   return null;
 }
 var APPROVAL_CHAIN_S = [];
@@ -17738,7 +17757,7 @@ function seatSignersS(seat){ var r = seatRoleS(seat); if (r === "storekeeper") r
    أمين المخزن أو العدّاد أو مشرف الجرد (الأدوار القديمة اتلمّت جواه). «العضو الفني»
    دور جديد بيسجل ملاحظات بس ومش بيعدّ. */
 rebuildChainS();
-function seatHasS(m, seat){ if (!m) return false; var rs = memberRoles(m); return seatSignersS(seat).some(function(r){ return rs.indexOf(r) >= 0; }); }
+function seatHasS(m, seat){ if (!m) return false; var a = cmSortedS(); for (var i = 0; i < a.length; i++){ var k = a[i].role === "technical" ? ("technical:" + a[i].id) : a[i].role; if (k === seat) return !!(a[i].member_id && String(a[i].member_id) === String(m.id)); } return false; }
 function chainPrevMissingS(role){ var ci = APPROVAL_CHAIN_S.indexOf(role); if (ci <= 0) return null; for (var k = 0; k < ci; k++){ if (!S.signatures.some(function(s){ return s.role === APPROVAL_CHAIN_S[k]; })) return APPROVAL_CHAIN_S[k]; } return null; }
 function chainDoneS(){ rebuildChainS(); return APPROVAL_CHAIN_S.length > 0 && APPROVAL_CHAIN_S.every(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }); }
 function signaturesHtml(){
