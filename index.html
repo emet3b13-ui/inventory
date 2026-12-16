@@ -8862,7 +8862,14 @@ async function gateLoadLightS(company){
      عشان شاشة الاختيار تعرض خطأ وإعادة محاولة بدل نموذج الانضمام كأنه الطريق الوحيد */
   var pinMap = {};
   try { var ps = await sbRpc("members_pin_status", {}); (ps || []).forEach(function(r){ pinMap[r.member_id] = !!r.has_pin; }); } catch(e){}
-  gateLightS = { members: (mems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: m.roleLabel || "", temporary: m.temporary, photo: m.photo, pin: pinMap[m.id] ? "__set__" : "" }; }) };
+  /* قطاعات الأسماء قبل الدخول: login_members بترجع الاسم والدور بس، فبنطلب القطاعات من دالة
+     منفصلة (login_members_sectors). لو الدالة لسه مش موجودة على السيرفر القائمة بتفضل مسطّحة زي ما هي */
+  var secMap = {};
+  try {
+    var ls = await sbRpcMaybe("login_members_sectors", { p_code: company.code });
+    if (ls.ok) (ls.value || []).forEach(function(r){ secMap[r.id] = { ids: r.division_ids || [], names: r.division_names || [] }; });
+  } catch(e){}
+  gateLightS = { members: (mems || []).map(function(m){ var sc = secMap[m.id] || {}; return { id: m.id, name: m.name, roleLabel: m.roleLabel || "", temporary: m.temporary, photo: m.photo, pin: pinMap[m.id] ? "__set__" : "", sectorIds: sc.ids || [], sectorNames: sc.names || [] }; }) };
 }
 /* حلّ صف الشركة الكامل من الكود: في البوابة الخفيفة S.company صف خفيف متعمّد
    (id = 0 وبلا أي بيانات تانية) — وأي loadState كامل بيستعلم بـ company_id =
@@ -8886,6 +8893,56 @@ async function retryGateNamesS(){
   showLoader("data");
   try { await gateLoadLightS(S.company); } catch(e){ gateNamesFailedS = true; }
   renderPicker();
+}
+/* ---------- قائمة «أنت مين؟» حسب القطاع (طلب محمود ٢٠٢٦-١٢-١٦): كل قطاع بعنوانه وأسماء أعضائه تحته،
+   والعضو اللي في أكتر من قطاع بيظهر مرة واحدة تحت أول قطاع في قائمته وبشيب صغير بباقي قطاعاته،
+   واللي من غير قطاع بيتجمّعوا تحت عنوان «من غير قطاع» في الآخر. لو مفيش غير مجموعة واحدة القائمة
+   بتفضل مسطّحة زي ما هي. بيانات القطاع قبل الدخول بتيجي من login_members_sectors، وبعد الدخول
+   من S.divisions + members.division_ids */
+function pickerSectorsOfS(m){
+  var out = [];
+  if (m && m.sectorNames && m.sectorNames.length){
+    (m.sectorNames || []).forEach(function(n, i){ out.push({ id: Number((m.sectorIds || [])[i] || 0), name: n }); });
+    return out;
+  }
+  var act = (S && S.divisions ? S.divisions : []).filter(function(d){ return Number(d.active) === 1; });
+  memberDivisionIds(m).forEach(function(id){
+    var d = act.filter(function(x){ return Number(x.id) === Number(id); })[0];
+    if (d) out.push({ id: Number(d.id), name: d.name });
+  });
+  return out;
+}
+function pickerGroupsS(members){
+  var groups = [], idx = {}, none = null;
+  (members || []).forEach(function(m){
+    var secs = pickerSectorsOfS(m);
+    if (!secs.length){
+      if (!none) none = { id: 0, name: "", items: [] };
+      none.items.push({ m: m, extra: [] });
+      return;
+    }
+    var key = secs[0].id + ":" + secs[0].name;
+    if (!idx[key]){ idx[key] = { id: secs[0].id, name: secs[0].name, items: [] }; groups.push(idx[key]); }
+    idx[key].items.push({ m: m, extra: secs.slice(1).map(function(x){ return x.name; }) });
+  });
+  groups.sort(function(a, b){ return (a.id || 0) - (b.id || 0); });
+  if (none) groups.push(none);
+  return groups;
+}
+function pickerMembersHtmlS(members, btnFn){
+  var groups = pickerGroupsS(members);
+  function grid(items){ return '<div class="grid g2" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + items.map(function(it){ return btnFn(it.m, it.extra); }).join("") + '</div>'; }
+  if (groups.length < 2) return grid(groups.reduce(function(a, g){ return a.concat(g.items); }, []));
+  var h = "";
+  groups.forEach(function(g){
+    h += '<div style="margin-top:12px">' +
+      '<div style="font-weight:800;font-size:14.5px;color:var(--accent-deep);margin:0 2px 6px">' + (g.id ? '🏢 ' + divisionWord() + ': ' + esc(g.name) : '👥 من غير ' + divisionWord()) + '</div>' +
+      grid(g.items) + '</div>';
+  });
+  return h;
+}
+function pickerExtraChipsS(extra){
+  return (extra || []).map(function(n){ return '<span class="chip" style="max-width:100%">+ ' + esc(n) + '</span>'; }).join("");
 }
 function renderLightPicker(msg){
   screenName = "picker";
@@ -8919,7 +8976,9 @@ function renderLightPicker(msg){
   var pickCard = '<div class="card"><h2>👤 أنت مين؟</h2>';
   if (approved.length){
     /* الأسماء بس — الأدوار وبيانات الفريق بتظهر بعد الدخول بالـ PIN بس */
-    pickCard += '<div class="grid g2" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b>' + ((m.roleLabel || Number(m.temporary) === 1) ? '<span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px">' + (m.roleLabel ? '<span class="chip" style="max-width:100%">' + esc(m.roleLabel) + '</span>' : "") + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + '</span>' : "") + '</button>'; }).join("") + '</div>';
+    pickCard += pickerMembersHtmlS(approved, function(m, extra){
+      return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b>' + ((m.roleLabel || Number(m.temporary) === 1 || (extra && extra.length)) ? '<span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px">' + (m.roleLabel ? '<span class="chip" style="max-width:100%">' + esc(m.roleLabel) + '</span>' : "") + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + pickerExtraChipsS(extra) + '</span>' : "") + '</button>';
+    });
   } else {
     pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
   }
@@ -9033,7 +9092,9 @@ function renderPicker(msg){
   } else {
   var pickCard = '<div class="card"><h2>👤 أنت مين؟</h2>';
   if (approved.length){
-    pickCard += '<div class="grid g2" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + approved.map(function(m){ return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b><span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px"><span class="chip" style="max-width:100%">' + esc(rolesLabel(m)) + '</span>' + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + '</span></button>'; }).join("") + '</div>';
+    pickCard += pickerMembersHtmlS(approved, function(m, extra){
+      return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b><span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px"><span class="chip" style="max-width:100%">' + esc(rolesLabel(m)) + '</span>' + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + pickerExtraChipsS(extra) + '</span></button>';
+    });
   } else {
     pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
   }
