@@ -5986,7 +5986,9 @@ function goldVarianceRows(items){
     if (goldIsDiamond(m)){ var ppc = Number(i.price_per_carat || 0); val = ppc > 0 ? Math.abs(d) * ppc : Math.abs(Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0); }
     else if (goldIsGram(m)){ var ppg = Number(i.price_per_gram || 0) || goldPriceFor(m, i.karat); val = Math.abs(d) * ppg; }
     else val = Math.abs(Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0);
-    if (d === 0 && vd !== 0) val = Math.abs(vd);
+    /* قيمة السطر = فرق القيمة الحقيقي (نفس أساس قيمة المعدود) — لو مفيش فرق قيمة
+       (فرق وزن بس بدون سعر جرام محدد) بنرجع لحساب الوزن × سعر الجرام */
+    if (vd !== 0) val = Math.abs(vd);
     out.push({ i: i, d: d, val: Math.round(val * 100) / 100, unit: goldUnitFor(m), valueOnly: d === 0 && vd !== 0 });
   });
   out.sort(function(a, b){ return b.val - a.val; });
