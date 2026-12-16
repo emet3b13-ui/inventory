@@ -11729,6 +11729,8 @@ function recordScreenS(){
       }).join("") +
     '</div></div>';
   /* ملاحظات اللجنة */
+  var noSign = cmSeatsS().filter(function(s){ return !s.canSign; });
+    if (noSign.length) h += '<div class="card"><div class="small mut" style="line-height:1.6">👥 <b>حاضرين بدون توقيع:</b> ' + noSign.map(function(s){ return '<b style="color:var(--text)">' + esc(s.name) + '</b> (' + esc(ROLE_AR_S[s.role]) + ')'; }).join(' · ') + '</div></div>';
   h += committeeNotesHtmlS(wh.id);
   /* الذيل */
   h += '<p class="small mut" style="margin:0 0 12px;line-height:1.6;padding:0 6px">⚠️ كل ملاحظة باسم صاحبها ووقتها، والملاحظة على صنف فيه فرق بتتحسب سبب موثّق جوه المحضر.</p>';
@@ -12838,6 +12840,8 @@ function cmAdminHtmlS(){
         '<button type="button" class="ghost" style="min-height:42px;padding:0 12px;color:var(--danger)" onclick="cmAdminDelS(\'' + m.id + '\')">حذف</button>' +
       '</div>' +
       '<label class="rowflex" style="gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox"' + (m.canNote ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canNote\',this.checked)" /><span class="small">يسجل ملاحظات</span></label>' +
+      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canSign !== false ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canSign\',this.checked)" /><span class="small">يوقّع المحضر</span></label>' +
+      (m.role === cmCountRoleS() ? '<div class="small mut" style="margin-top:6px">🔢 المقعد ده هو اللي بيعدّ</div>' : '') +
     '</div>';
   }).join('');
   h += '<button type="button" class="ghost" style="width:100%;justify-content:center;min-height:46px" onclick="cmAdminAddS()">+ عضو جديد</button>' +
@@ -17691,17 +17695,23 @@ var ROLE_ORDER_S = ["storekeeper", "technical", "accountant", "cfo"];
 var ROLE_AR_S = { storekeeper: "أمين المخزن", technical: "العضو الفني", accountant: "المحاسب", cfo: "المدير المالي" };
 var CM_KEY_S = "inv_committee_v31";
 function cmDefaultS(){ return [
-  { id: "c1", name: "م. سامي عبد الرحمن", role: "storekeeper", canNote: true, ord: 0, active: true },
-  { id: "c2", name: "م. هشام فؤاد", role: "technical", canNote: true, ord: 0, active: true },
-  { id: "c3", name: "م. سلمى عبد الله", role: "technical", canNote: true, ord: 1, active: true },
-  { id: "c4", name: "أ. خالد منصور", role: "accountant", canNote: false, ord: 0, active: true },
-  { id: "c5", name: "م. عمرو زكي", role: "cfo", canNote: false, ord: 0, active: true }
+  { id: "c1", name: "م. سامي عبد الرحمن", role: "storekeeper", canNote: true, ord: 0, active: true, canSign: true },
+  { id: "c2", name: "م. هشام فؤاد", role: "technical", canNote: true, ord: 0, active: true, canSign: true },
+  { id: "c3", name: "م. سلمى عبد الله", role: "technical", canNote: true, ord: 1, active: true, canSign: true },
+  { id: "c4", name: "أ. خالد منصور", role: "accountant", canNote: false, ord: 0, active: true, canSign: true },
+  { id: "c5", name: "م. عمرو زكي", role: "cfo", canNote: false, ord: 0, active: true, canSign: true }
 ]; }
 function cmKeyS(){ try { return CM_KEY_S + ":" + (S && S.company ? S.company.id : "demo"); } catch(e){ return CM_KEY_S; } }
-function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return a; } catch(e){} return cmDefaultS(); }
+function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "undefined") m.canSign = true; if (typeof m.canNote === "undefined") m.canNote = false; }); return a; }
+function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return cmNormS(a); } catch(e){} return cmNormS(cmDefaultS()); }
 function cmSaveS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
 function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
-function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, id: m.id }; }); }
+function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, id: m.id }; }); }
+/* المقاعد اللي بتوقّع بس هي اللي بتعمل السلسلة — اللي التوجل بتاعه مقفول بيحضر ومش بيوقّع */
+function cmSignSeatsS(){ return cmSeatsS().filter(function(s){ return s.canSign; }); }
+/* المقعد اللي بيعدّ. النهاردة أمين المخزن بس، ومتعمّد إنه يتقرأ من هنا بدل ما يتكتب في الكود،
+   عشان يبقى فلاج لكل عضو لو صاحب الشغل طلبه بعدين. */
+function cmCountRoleS(){ return "storekeeper"; }
 /* العضو الحالي في اللجنة: بالربط بالإيميل أو الاسم لو موجود، وإلا أول عضو بالدور بتاعه */
 function cmMeS(){
   var a = cmSortedS(); if (!me) return null; var i;
@@ -17717,7 +17727,7 @@ var APPROVAL_CHAIN_S = [];
 var CHAIN_LABEL_S = {};
 var SEAT_ROLE_S = {};
 var SEAT_NAME_S = {};
-function rebuildChainS(){ var st = cmSeatsS(); APPROVAL_CHAIN_S = st.map(function(s){ return s.key; }); CHAIN_LABEL_S = {}; SEAT_ROLE_S = {}; SEAT_NAME_S = {}; st.forEach(function(s){ CHAIN_LABEL_S[s.key] = ROLE_AR_S[s.role]; SEAT_ROLE_S[s.key] = s.role; SEAT_NAME_S[s.key] = s.name; }); return st; }
+function rebuildChainS(){ var all = cmSeatsS(), st = all.filter(function(s){ return s.canSign; }); APPROVAL_CHAIN_S = st.map(function(s){ return s.key; }); CHAIN_LABEL_S = {}; SEAT_ROLE_S = {}; SEAT_NAME_S = {}; all.forEach(function(s){ CHAIN_LABEL_S[s.key] = ROLE_AR_S[s.role]; SEAT_ROLE_S[s.key] = s.role; SEAT_NAME_S[s.key] = s.name; }); return st; }
 function seatRoleS(seat){ return SEAT_ROLE_S[seat] || seat; }
 /* مقعد «أمين المخزن» هو مقعد العدّ، فبيوقّعه أمين المخزن أو العدّاد أو مشرف الجرد */
 function seatSignersS(seat){ var r = seatRoleS(seat); if (r === "storekeeper") return ["storekeeper", "counter", "manager"]; return [r]; }
@@ -17732,7 +17742,7 @@ function signaturesHtml(){
   var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير</h3>' +
     '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 اعتماد المحضر بالترتيب:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = S.signatures.find(function(s){ return s.role === r; }); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : miss ? " 🔒" : " — بانتظار التوقيع") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
   rebuildChainS();
-  cmSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
+  cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
     var sig = S.signatures.find(function(s){ return s.role === sr[0]; });
     var mine = me && seatHasS(me, sr[0]);
     /* مصدر صورة التوقيع: التوقيعات الجديدة من الحاوية الخاصة برابط موقّع قصير العمر (sigUrl)، والقديمة (قبل نقل التوقيعات للحاوية الخاصة) برابطها العام من «photos» — ولو الصورة معلّمتش بيظهر خطأ واضح مكانها مش صورة مكسورة */
@@ -17750,7 +17760,7 @@ function clearSig(role){ var c = $("sig-" + role); if (c) { var x = c.getContext
 /* صورة توقيع فشل تحميلها (رابط موقّع انتهى أو اتحذفت): بنخفي الصورة المكسورة ونظهر رسالة الخطأ الواضحة اللي بعدها */
 function sigImgErr(img){ img.style.display = "none"; var p = img.parentNode ? img.parentNode.querySelector(".sig-err") : null; if (p) p.style.display = "block"; }
 function bindSigPads(){
-  cmSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
+  cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
     var c = $("sig-" + sr[0]); if (!c || c.dataset.bound) return;
     var x = null; try { x = c.getContext("2d"); } catch(e){}
     if (!x) return;
