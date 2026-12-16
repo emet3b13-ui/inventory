@@ -17711,8 +17711,12 @@ function cmDefaultS(){
   var mem = []; try { mem = (S && S.members ? S.members.filter(function(m){ return m && m.status === "approved"; }) : []); } catch(e){ mem = []; }
   var used = [];
   function byRole(role){ for (var i = 0; i < mem.length; i++){ if (used.indexOf(String(mem[i].id)) >= 0) continue; if (memberRoles(mem[i]).indexOf(role) >= 0) return mem[i]; } return null; }
+  /* لو مفيش حد بالدور، المقعد بياخد أول عضو فاضي — العضو في اللجنة ممكن يكون أي حد من الفريق */
+  function nextFree(){ for (var i = 0; i < mem.length; i++){ if (used.indexOf(String(mem[i].id)) < 0) return mem[i]; } return null; }
+  var demoMode = (typeof LOCAL_DEMO !== "undefined" && !!LOCAL_DEMO);
   function mk(id, role, fallbackName, canNote, ord, canSign, canCount){
-    var m = byRole(role);
+    if (demoMode){ canNote = true; canCount = true; }
+    var m = byRole(role) || nextFree();
     if (m){ used.push(String(m.id)); return { id: id, member_id: String(m.id), name: m.name || fallbackName, role: role, canNote: canNote, ord: ord, active: true, canSign: canSign, canCount: canCount }; }
     return { id: id, member_id: "", name: fallbackName, role: role, canNote: canNote, ord: ord, active: true, canSign: canSign, canCount: canCount };
   }
