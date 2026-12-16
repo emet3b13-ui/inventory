@@ -6265,7 +6265,7 @@ function scopedItems(){
   return items;
 }
 function canCountItem(it){
-  if (!hasPerm("count")) return false;
+  if (!canCountS()) return false;
   if (!me) return true;
   if (isStorekeeperScoped(me) && me.warehouse_id && it.warehouse_id !== me.warehouse_id && it.assigned_to !== me.name) return false;
   var wh = whById(it.warehouse_id);
@@ -9118,7 +9118,7 @@ function deriveNotifications(){
   var recips = S.helpRecipients.length ? S.helpRecipients : S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).indexOf("manager") >= 0; }).map(function(m){ return m.name; });
   if (me && recips.indexOf(me.name) >= 0) S.helpRequests.filter(function(r){ return r.status === "open"; }).forEach(function(r){ out.push({ id: "help-" + r.id, icon: "🆘", text: "«" + r.requested_by + "» محتاج مساعدة" + (r.item_name ? " في صنف «" + r.item_name + "»" : "") + (r.note ? " — " + r.note : ""), tone: "warn", act: "tab:count", at: r.created_at }); });
   var bigVar = scopedItems().filter(function(i){ return i.counted_qty != null && Number(i.book_qty) > 0 && Math.abs(Number(i.counted_qty) - Number(i.book_qty)) / Number(i.book_qty) > 0.10; }).slice(0, 5);
-  if (canSeeAll || hasPerm("count")) bigVar.forEach(function(i){ out.push({ id: "bv-" + i.id, icon: "⚠️", text: "فرق كبير في صنف «" + i.name + "»: دفتري " + num(i.book_qty) + " ومعدود " + num(i.counted_qty) + " " + i.unit, tone: "warn", act: "item:" + i.id, at: i.counted_at }); });
+  if (canSeeAll || canCountS()) bigVar.forEach(function(i){ out.push({ id: "bv-" + i.id, icon: "⚠️", text: "فرق كبير في صنف «" + i.name + "»: دفتري " + num(i.book_qty) + " ومعدود " + num(i.counted_qty) + " " + i.unit, tone: "warn", act: "item:" + i.id, at: i.counted_at }); });
   var canResolveN = !me || memberRoles(me).indexOf("manager") >= 0 || memberRoles(me).indexOf("accountant") >= 0;
   if (canResolveN) scopedItems().filter(function(i){ return itemHasConflict(i); }).slice(0, 5).forEach(function(i){ out.push({ id: "cf-" + i.id, icon: "⚖️", text: "تعارض عدّات في صنف «" + i.name + "» — العدّ الرسمي واقف لحد اعتماد التسجيل الصح", tone: "danger", act: "item:" + i.id, at: null }); });
   if (me && memberRoles(me).indexOf("manager") >= 0) S.identifyRequests.filter(function(r){ return r.status === "pending"; }).slice(0, 5).forEach(function(r){ out.push({ id: "idn-" + r.id, icon: "📸", text: "طلب تعريف صنف من «" + r.asked_by + "» مستني الرد", tone: "info", act: "tab:requests", at: r.created_at }); });
@@ -10184,20 +10184,20 @@ function navLayoutS(){
 var stocktakeNavOpenS = false;
 function toggleStocktakeNavS(){ stocktakeNavOpenS = !stocktakeNavOpenS; render(); }
 var TABS = [
-  ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || hasPerm("count"); }],
+  ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || canCountS(); }],
   ["goldmodule", "💎 موديول الحسابات", function(){ return goldAccountsOn(); }],
   ["pharmamodule", "💊 موديول الصيدلية", function(){ return pharmacyModuleOn(); }],
-  ["shop", "🏪 المحل", function(){ return isShopBizS() && (hasPerm("count") || hasPerm("manageItems") || hasPerm("viewReports") || hasPerm("viewMoney")); }],
-  ["products", "📦 المنتجات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || hasPerm("count") || hasPerm("manageItems") || hasPerm("viewReports")); }],
+  ["shop", "🏪 المحل", function(){ return isShopBizS() && (canCountS() || hasPerm("manageItems") || hasPerm("viewReports") || hasPerm("viewMoney")); }],
+  ["products", "📦 المنتجات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || canCountS() || hasPerm("manageItems") || hasPerm("viewReports")); }],
   ["reports-hub", "📊 مركز التقارير", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewMoney") || hasPerm("manageItems")); }],
   ["analytics", "📈 التحليل", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewDashboard")); }],
   ["fin", "📑 القوائم المالية", function(){ return isShopBizS() && hasPerm("viewReports"); }],
   ["advice", "💡 توصيات صاحب المحل", function(){ return isShopBizS() && myRoles().indexOf("manager") >= 0 && hasPerm("viewMoney"); }],
   ["settings", "⚙️ الإعدادات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || hasPerm("manageItems") || hasPerm("managePermissions")); }],
   ["countday", "🗓️ يوم الجرد", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return hasPerm("viewDashboard") || hasPerm("viewReports"); }],
-  ["count", "🧮 العدّ", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return hasPerm("count"); }],
+  ["count", "🧮 العدّ", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return canCountS(); }],
   ["distribute", "🎯 التوزيع", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return hasPerm("manageItems"); return hasPerm("manageItems") || hasPerm("viewDashboard"); }],
-  ["requests", "📸 طلبات التعريف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return hasPerm("count") || hasPerm("manageItems"); }],
+  ["requests", "📸 طلبات التعريف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return canCountS() || hasPerm("manageItems"); }],
   ["warehouses", "🏭 المخازن والأصناف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return hasPerm("manageWarehouses") || hasPerm("import"); return hasPerm("manageWarehouses") || hasPerm("manageItems") || hasPerm("import") || hasPerm("viewDashboard"); }],
   ["team", "👥 الفريق", function(){ return hasPerm("manageMembers") || hasPerm("approveMembers") || hasPerm("viewDashboard") || hasPerm("attendance"); }],
   ["assets", "🗄️ الأصول", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
@@ -10209,7 +10209,7 @@ var TABS = [
   ["coportal", "🌐 صفحة العملاء", function(){ return !isGoldCompany() && modulePortalEnabled() && (hasPerm("manageItems") || hasPerm("viewDashboard")); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("managePermissions"); }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
-  ["pos", "🛒 الكاشير", function(){ if (modulePosOnS()) return hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost"); return !isGoldCompany() && isShopBizS() && (hasPerm("viewDashboard") || hasPerm("count")); }],
+  ["pos", "🛒 الكاشير", function(){ if (modulePosOnS()) return hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost"); return !isGoldCompany() && isShopBizS() && (hasPerm("viewDashboard") || canCountS()); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
@@ -11625,7 +11625,7 @@ function mvHomeTopS(){
         (next.sku ? '<span class="chip grey" dir="ltr">' + esc(next.sku) + '</span>' : '') +
         (next.zone ? '<span class="chip grey">منطقة ' + esc(next.zone) + '</span>' : '') +
         '<span class="small mut">دفتري ' + num(next.book_qty) + ' ' + esc(next.unit || "") + '</span></div>' +
-      (hasPerm("count") ? '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:60px;font-size:19px;font-weight:800;margin-top:14px;border-radius:16px" onclick="openCountItem(' + next.id + ')">عدّ هذا الصنف ‹</button>'
+      (canCountS() ? '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:60px;font-size:19px;font-weight:800;margin-top:14px;border-radius:16px" onclick="openCountItem(' + next.id + ')">عدّ هذا الصنف ‹</button>'
         : '<p class="small mut" style="text-align:center;margin:12px 0 0">دورك بيشوف بس — تسجيل العدّ محتاج صلاحية «العدّ».</p>');
   } else {
     h += '<p class="small mut" style="text-align:center;margin:12px 0 0">كل أصناف المخزن ده اتعدّت — راجع المحضر واعتمده.</p>' +
@@ -11828,7 +11828,7 @@ function homeHtml(){
         (tvD < 0 ? '<span class="chip danger">عجز ' + num(-tvD) + ' ' + esc(curTopVar.unit) + '</span>' : '<span class="chip warn">زيادة ' + num(tvD) + ' ' + esc(curTopVar.unit) + '</span>') + '<span class="spacer"></span>' +
         (curHasPrices ? '<b style="font-size:19px" dir="ltr">' + money(Math.abs(tvVal)) + '</b>' : '') + '</div>' +
         '<div class="rowflex" style="margin-top:8px"><span class="chip ' + (curTopVar.diff_reason ? 'ok' : 'grey') + '">' + (curTopVar.diff_reason ? 'سبب الفرق مسجّل ✓' : 'سبب الفرق مش مسجّل') + '</span><span class="chip ' + (curTopVar.diff_photo_key ? 'ok' : 'grey') + '">' + (curTopVar.diff_photo_key ? 'صورة إثبات ✓' : 'صورة الإثبات ناقصة') + '</span></div>' +
-        '<button type="button" class="ghost" style="margin-top:8px" onclick="' + (hasPerm("count") ? 'openCountItem(' + curTopVar.id + ')' : 'goReport()') + '">اعرض الصنف والفروقات كلها ←</button></div>';
+        '<button type="button" class="ghost" style="margin-top:8px" onclick="' + (canCountS() ? 'openCountItem(' + curTopVar.id + ')' : 'goReport()') + '">اعرض الصنف والفروقات كلها ←</button></div>';
     }
       if (curRemainingItems.length) {
         h += '<div class="card"><div class="rowflex"><h3 style="margin:0">📦 لسه متعدّش في المخزن ده</h3><span class="spacer"></span><button class="ghost" onclick="startCount(' + curWh.id + ')">الكل ‹</button></div>' +
@@ -11864,7 +11864,7 @@ function homeHtml(){
     h += '<div class="card"><h3>➡️ الخطوة الجاية</h3>';
     if (curRemaining > 0){
       h += '<p class="small">لسه فيه ' + num(curRemaining) + ' صنف متعدّش في «' + esc(curWh.name) + '» — كمّلوا العدّ الأول، وبعدها ييجي الاعتماد والتقارير.</p>' +
-        (hasPerm("count") ? '<button type="button" class="btn" onclick="startCount(' + curWh.id + ')">' + (curSt.counted > 0 ? '🧮 كمّل العدّ — ' : '▶ ابدأ العدّ — ') + esc(curWh.name) + '</button>' : '<p class="small mut">تسجيل العدّ محتاج صلاحية «العدّ».</p>');
+        (canCountS() ? '<button type="button" class="btn" onclick="startCount(' + curWh.id + ')">' + (curSt.counted > 0 ? '🧮 كمّل العدّ — ' : '▶ ابدأ العدّ — ') + esc(curWh.name) + '</button>' : '<p class="small mut">تسجيل العدّ محتاج صلاحية «العدّ».</p>');
     } else if (!allSigned){
       h += '<p class="small">العدّ خلص في «' + esc(curWh.name) + '» — الخطوة الجاية: اعتماد ' + esc(CHAIN_LABEL_S[curRole]) + '، وبعده باقي السلسلة بالترتيب لحد ما الأربعة يعتمدوا. بعد الاعتماد المحضر والتقرير النهائي جاهزين للتصدير والطباعة من تبويب التقارير.</p>' +
         (hasPerm("manageWarehouses") ? '<button type="button" class="btn" onclick="closeWhMinutesS(' + curWh.id + ')">اقفل المخزن وطلّع المحضر</button>' : '<p class="small mut">قفل المخزن وفتح المحضر محتاج صلاحية إدارة المخازن.</p>');
@@ -11893,10 +11893,10 @@ function homeHtml(){
     h += '<div class="card"><h2>🏭 المخزن الحالي: ' + esc(active.name) + '</h2>' +
       '<div class="bar"><i style="width:' + dpctA + '%"></i></div><p class="small mut">اتعد ' + num(st.counted) + ' من ' + num(denomA) + ' صنف (' + num(dpctA) + '٪) · وضع الشغل: ' + (active.work_mode === "together" ? "🤝 تسجيل و عدّ مع بعض" : "✂️ تقسيم الشغل") + (active.location ? ' · 📍 ' + esc(active.location) : "") + '</p>' +
       '<p class="small">' + esc(etaText(active)) + '</p>' +
-      (hasPerm("count") ? '<button type="button" class="btn" onclick="startCount(' + active.id + ')">🧮 كمّل العدّ</button>' : "") + '</div>';
+      (canCountS() ? '<button type="button" class="btn" onclick="startCount(' + active.id + ')">🧮 كمّل العدّ</button>' : "") + '</div>';
   } else {
     var nx = sectorWarehousesS().filter(function(w){ return w.status === "scheduled"; }).sort(function(a, b){ return (a.planned_date || "9999") < (b.planned_date || "9999") ? -1 : 1; })[0];
-    if (nx) h += '<div class="card"><h2>📅 المخزن الجاي: ' + esc(nx.name) + '</h2><p class="mut">موعد الجرد المخطط: ' + esc(nx.planned_date || "—") + ' الساعة ' + esc(nx.planned_time || "09:00") + (nx.location ? ' · 📍 ' + esc(nx.location) : "") + '</p>' + ((hasPerm("manageWarehouses") || hasPerm("count")) ? '<button type="button" class="btn" onclick="startCount(' + nx.id + ')">▶ ابدأ العدّ</button>' : "") + '</div>';
+    if (nx) h += '<div class="card"><h2>📅 المخزن الجاي: ' + esc(nx.name) + '</h2><p class="mut">موعد الجرد المخطط: ' + esc(nx.planned_date || "—") + ' الساعة ' + esc(nx.planned_time || "09:00") + (nx.location ? ' · 📍 ' + esc(nx.location) : "") + '</p>' + ((hasPerm("manageWarehouses") || canCountS()) ? '<button type="button" class="btn" onclick="startCount(' + nx.id + ')">▶ ابدأ العدّ</button>' : "") + '</div>';
   }
   }
   /* بانر «نشاط شركتك»: تحت الأرقام ولوحات المخزن مش فوقها — الدليل مرجع جانبي مش أول حاجة تشوفها العين */
@@ -12705,7 +12705,7 @@ function focusHtmlS(abc){
   var total = items.length;
   var countedN = items.filter(function(i){ return i.counted_qty != null; }).length;
   var head = '<div class="focus-wrap"><div class="rowflex"><button type="button" class="ghost" onclick="setFocusModeS(false)">☰ القائمة وكل الأدوات</button><b style="font-size:18px">العدّ</b><span class="spacer"></span><span class="chip" dir="ltr" style="font-weight:800">' + num(countedN) + ' / ' + num(total) + '</span></div>';
-  if (!hasPerm("count")) return head + '<div class="card" style="margin-top:10px"><p class="mut">دورك يقدر يشوف العدّ بس — تسجيل العدّ محتاج صلاحية «العدّ».</p></div></div>';
+  if (!canCountS()) return head + '<div class="card" style="margin-top:10px"><p class="mut">دورك يقدر يشوف العدّ بس — تسجيل العدّ محتاج صلاحية «العدّ».</p></div></div>';
   var sc0 = pickScopeS(whId);
   var scSet = sc0 ? scopeIdSetS(sc0) : null;
   var it = selItemId ? itemById(selItemId) : null;
@@ -12822,6 +12822,8 @@ function notesSeedDemoS(){
 }
 function notesForWhS(whId){ return notesAllS().filter(function(n){ return !n.wh || String(n.wh) === String(whId); }); }
 function canNoteS(){ var m = cmMeS(); return !!(m && m.canNote); }
+/* العدّ صلاحية عضو، مش دور. اللي مش في اللجنة خالص بيرجع لصلاحية الدور القديمة عشان محدش يخرج من الشغل بالغلط. */
+function canCountS(){ var m = cmMeS(); if (m) return !!m.canCount; return hasPerm("count"); }
 /* ---------- شاشة إدارة اللجنة (V31) ---------- */
 function cmAdminOpenS(){ openModal(cmAdminHtmlS()); }
 function cmAdminHtmlS(){
@@ -12840,8 +12842,9 @@ function cmAdminHtmlS(){
         '<button type="button" class="ghost" style="min-height:42px;padding:0 12px;color:var(--danger)" onclick="cmAdminDelS(\'' + m.id + '\')">حذف</button>' +
       '</div>' +
       '<label class="rowflex" style="gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox"' + (m.canNote ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canNote\',this.checked)" /><span class="small">يسجل ملاحظات</span></label>' +
+      '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canCount ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canCount\',this.checked)" /><span class="small">يعدّ</span></label>' +
       '<label class="rowflex" style="gap:8px;margin-top:6px;cursor:pointer"><input type="checkbox"' + (m.canSign !== false ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canSign\',this.checked)" /><span class="small">يوقّع المحضر</span></label>' +
-      (m.role === cmCountRoleS() ? '<div class="small mut" style="margin-top:6px">🔢 المقعد ده هو اللي بيعدّ</div>' : '') +
+
     '</div>';
   }).join('');
   h += '<button type="button" class="ghost" style="width:100%;justify-content:center;min-height:46px" onclick="cmAdminAddS()">+ عضو جديد</button>' +
@@ -13024,8 +13027,8 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
       w.status === "active" ? "الجرد شغال دلوقتي — كمّل العدّ من تبويب «العدّ»، واللي بيتم بيبان هنا لحظيًا." :
       "المخزن خلص جرده — راجع نتيجته في تبويب «التقارير» (التقرير النهائي ومحضر الجرد).";
     var ctrls = "";
-    if ((w.status === "scheduled" || w.status === "paused") && (hasPerm("manageWarehouses") || hasPerm("count"))) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">▶ ابدأ العدّ</button>';
-    if (w.status === "active" && hasPerm("count")) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>';
+    if ((w.status === "scheduled" || w.status === "paused") && (hasPerm("manageWarehouses") || canCountS())) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">▶ ابدأ العدّ</button>';
+    if (w.status === "active" && canCountS()) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>';
     var prints = hasPerm("print") ? '<button type="button" class="ghost" onclick="printLabels(' + w.id + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + w.id + ')">🧾 كشوف العدّ الورقية</button><button type="button" class="ghost" onclick="openBarcodePrint(' + w.id + ')">🏷️ طباعة باركود</button><button type="button" class="ghost" onclick="openWarehouseLabel(' + w.id + ')">🏷️ اطبع باركود المخزن</button>' : "";
     if (hasPerm("manageWarehouses")){
       if (w.status === "active"){ var gateW = whCloseGateS(w.id); ctrls += '<button type="button" class="ghost" onclick="setWhStatus(' + w.id + ',\'done\')"' + (gateW.ok ? "" : " disabled") + '>🏁 إنهاء واعتماد المخزن</button>'; }
@@ -15472,7 +15475,7 @@ function countMoreMenuS(){
   var rows = "";
   rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:8px" onclick="closeModal();toggleSimpleS()">' + (simpleModeS() ? "🔠 الرجوع للوضع العادي" : "🔡 الوضع المبسط (أزرار وخط كبير)") + '</button>';
   if (hasPerm("pause") && !S.paused) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();pausePrompt()">⏸️ إيقاف الجرد للصلاة</button>';
-  if (hasPerm("count")) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();toggleContScan()">' + (contScanS ? "⏹ إيقاف العدّ المتتابع بالمسح" : "🔁 عدّ متتابع بالمسح") + '</button>';
+  if (canCountS()) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();toggleContScan()">' + (contScanS ? "⏹ إيقاف العدّ المتتابع بالمسح" : "🔁 عدّ متتابع بالمسح") + '</button>';
   if (hasPerm("import")) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();goImportFromCount()">📥 استيراد أصناف من ملف</button>';
   if (hasPerm("print") && printWh) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();printLabels(' + printWh + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();printSheets(' + printWh + ')">🧾 كشوف العدّ</button>';
   rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();openBcLaterS()">🖨 قائمة طباعة الباركود بعد الجرد (' + num(bcLaterLoadS().length) + ')</button>';
@@ -16045,7 +16048,7 @@ function countHtml(){
   /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
   h += savedCountHtml();
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
-  if (focusModeS && hasPerm("count") && countMethod === "manual" && !isGoldCompany()) { h += focusHtmlS(abc); } else { if (hasPerm("count") && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 رجوع لشاشة العدّ المركّزة — صنف واحد في المرة</button>';
+  if (focusModeS && canCountS() && countMethod === "manual" && !isGoldCompany()) { h += focusHtmlS(abc); } else { if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 رجوع لشاشة العدّ المركّزة — صنف واحد في المرة</button>';
 h += '<div style="position:sticky;top:var(--topbar-h,64px);z-index:25;background:var(--bg);padding:6px 0">' + countSearchHtml() + '<div class="rowflex" style="margin-top:6px"><button type="button" class="btn" style="flex:1" onclick="openScanner(\'count\')">📷 مسح باركود</button><button type="button" class="ghost" onclick="countMoreMenuS()" aria-label="المزيد من أدوات شاشة العدّ">⋯ المزيد</button></div></div>';
   /* نموذج العدّ */
   h += '<div id="count-form">' + countFormHtml(abc) + '</div>';
@@ -16281,13 +16284,13 @@ function countFormHtml(abc){
   if (bizCompat() && (it.oem_no || it.alt_no || it.car_brand || it.car_model || it.car_years)) h += '<p class="small" style="margin:2px 0"><b>🚗 التوافق:</b> ' + esc([it.car_brand, it.car_model].filter(Boolean).join(" ")) + (it.car_years ? ' (' + esc(it.car_years) + ')' : '') + (it.oem_no ? ' · OEM <span dir="ltr">' + esc(it.oem_no) + '</span>' : '') + (it.alt_no ? ' · بديل <span dir="ltr">' + esc(it.alt_no) + '</span>' : '') + '</p>';
   if (it.compat_alt && actualQty(it) === 0) h += '<p class="okmsg">💡 الصنف ده مش موجود/خلصان — البديل المتوافق المقترح: <b>' + esc(it.compat_alt) + '</b> (دوره في البحث بالاسم أو الكود).</p>';
   if (hasPerm("manageItems")) h += '<div style="margin:8px 0;border:1px dashed var(--border);border-radius:12px;padding:10px"><label class="lbl" for="cf-barcode">🏷 الباركود — مسحه في العدّ بيفتح الصنف على طول</label><div class="rowflex"><input id="cf-barcode" class="inp" dir="ltr" style="flex:1;min-width:170px" value="' + esc(it.barcode || "") + '" placeholder="اكتب أو الصق الباركود…" /><button type="button" class="ghost" onclick="saveItemBarcode(' + it.id + ')">حفظ الباركود</button></div><p class="small mut" style="margin:4px 0">كل باركود بيتربط بصنف واحد بس في الشركة — لو مربوط بصنف تاني الحفظ هيترفض باسم الصنف التاني. سيبه فاضي واحفظ لو عايز تشيل الربط.</p></div>';
-  if (hasPerm("manageItems") || (hasPerm("count") && canCountItem(it))) h += '<div style="margin:8px 0;border:1px dashed var(--border);border-radius:12px;padding:10px"><label class="lbl" for="cf-locator">📍 اللوكيتور (المنطقة / الرف) — ضيفه أو عدّله وانت بتجرد</label><div class="rowflex"><input id="cf-locator" class="inp" style="flex:1;min-width:170px" maxlength="60" value="' + esc(it.zone || "") + '" placeholder="مثال: A — رف ٣ — بين ٢…" /><button type="button" class="ghost" onclick="saveItemLocator(' + it.id + ')">حفظ اللوكيتور</button></div><p class="small mut" style="margin:4px 0">اللوكيتور بيتحفظ على الصنف على طول وبيبان في بطاقته وملصقات الرفوف وكشوف العدّ — وبيتغيّر هو بس: الكميات والعدّات والأصناف زي ما هي.</p></div>';
+  if (hasPerm("manageItems") || (canCountS() && canCountItem(it))) h += '<div style="margin:8px 0;border:1px dashed var(--border);border-radius:12px;padding:10px"><label class="lbl" for="cf-locator">📍 اللوكيتور (المنطقة / الرف) — ضيفه أو عدّله وانت بتجرد</label><div class="rowflex"><input id="cf-locator" class="inp" style="flex:1;min-width:170px" maxlength="60" value="' + esc(it.zone || "") + '" placeholder="مثال: A — رف ٣ — بين ٢…" /><button type="button" class="ghost" onclick="saveItemLocator(' + it.id + ')">حفظ اللوكيتور</button></div><p class="small mut" style="margin:4px 0">اللوكيتور بيتحفظ على الصنف على طول وبيبان في بطاقته وملصقات الرفوف وكشوف العدّ — وبيتغيّر هو بس: الكميات والعدّات والأصناف زي ما هي.</p></div>';
   if (conflict) h += '<div class="err">⚖️ فيه تسجيلات عدّ متعارضة على الصنف ده — العدّ الرسمي واقف لحد اعتماد المشرف/المحاسب:<br>' + recs.map(function(r){ return '• ' + avatarHtmlByName(r.counted_by, 22) + ' ' + esc(r.counted_by) + ': <b>' + num(r.counted_qty) + '</b> ' + esc(it.unit) + ' (' + fmtDT(r.created_at) + ')' + (canApproveCount() ? ' <button type="button" class="ghost" onclick="resolveConflict(' + it.id + ',' + r.id + ')">اعتماد ده</button>' : ""); }).join("<br>") + (canApproveCount() ? '<br><button type="button" class="danger-btn" style="margin-top:8px" onclick="rejectConflict(' + it.id + ')">رفض الكل وإعادة العدّ</button>' : "") + '</div>';
   else if (recs.length > 1) h += '<p class="okmsg">🤝 ' + recs.length + ' تسجيلات متفقة على نفس الكمية — العدّ موحّد رسميًا.</p>';
   else if (itemAwaitingSecondS(it)) h += '<p class="warnmsg">🔂 <b>عدّ مزدوج إجباري:</b> «' + esc(recs[0].counted_by) + '» سجّل عدّة أولى على الصنف ده، ورقمها <b>مخفي عنك</b> لحد ما تسجّل رقمك بنفسك — لو رقمك طابقها العدّ بيتقفل، ولو اختلف بيبقى تعارض يستنى حسم المشرف أو المحاسب.</p>';
   else if (itemNeedsDoubleS(it)) h += '<p class="warnmsg">🔂 <b>عدّ مزدوج إجباري:</b> الصنف ده غالي — عدّتك هتبقى «عدّة أولى» ومش هتتقفل غير لما عدّاد تاني مختلف يسجّل نفس الرقم.</p>';
   if (it.counted_qty != null && !conflict) h += '<div class="warnmsg">⚠️ الصنف ده اتعدّ قبل كده: <b>' + num(it.counted_qty) + ' ' + esc(it.unit) + '</b> — عدّه ' + esc(it.counted_by || "—") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : '') + ' (الدفتري ' + num(it.book_qty) + ' ' + esc(it.unit) + ')<br>الرقم اللي هتكتبه تحت معناه إيه؟ اختر قبل ما تحفظ:<div class="rowflex" style="margin-top:8px"><button type="button" id="cm-add" class="' + (countEntryMode === "add" ? "btn" : "ghost") + '" onclick="setCountMode(\'add\')">➕ إضافة للعدّة الحالية</button><button type="button" id="cm-total" class="' + (countEntryMode === "total" ? "btn" : "ghost") + '" onclick="setCountMode(\'total\')">✏️ تعديل الإجمالي</button></div><p id="cm-preview" class="small" style="font-weight:700;margin-top:6px"></p></div>';
-  if (!hasPerm("count")){ h += '<p class="warnmsg">👀 دورك (' + esc(me ? rolesLabel(me) : "") + ') يقدر يشوف الصنف وعدّاته بس — تسجيل العدّ محتاج صلاحية «العدّ».</p></div>'; return h; }
+  if (!canCountS()){ h += '<p class="warnmsg">👀 دورك (' + esc(me ? rolesLabel(me) : "") + ') يقدر يشوف الصنف وعدّاته بس — تسجيل العدّ محتاج صلاحية «العدّ».</p></div>'; return h; }
   if (!canCountItem(it)){ h += '<p class="warnmsg">🔒 الصنف ده مش في نطاق عدّك' + (it.assigned_to ? ' — مُسند لـ«' + esc(it.assigned_to) + '»' : "") + (isStorekeeperScoped(me) ? ' — خارج مخزنك المُسند إليك' : "") + '.</p></div>'; return h; }
   if (S.paused){ h += '<p class="warnmsg">⏸️ الجرد متوقف مؤقتًا — التسجيل مقفول لحد الاستئناف.</p></div>'; return h; }
   var icsS = itemSessionGetS(it.id);
@@ -17695,18 +17698,18 @@ var ROLE_ORDER_S = ["storekeeper", "technical", "accountant", "cfo"];
 var ROLE_AR_S = { storekeeper: "أمين المخزن", technical: "العضو الفني", accountant: "المحاسب", cfo: "المدير المالي" };
 var CM_KEY_S = "inv_committee_v31";
 function cmDefaultS(){ return [
-  { id: "c1", name: "م. سامي عبد الرحمن", role: "storekeeper", canNote: true, ord: 0, active: true, canSign: true },
-  { id: "c2", name: "م. هشام فؤاد", role: "technical", canNote: true, ord: 0, active: true, canSign: true },
-  { id: "c3", name: "م. سلمى عبد الله", role: "technical", canNote: true, ord: 1, active: true, canSign: true },
-  { id: "c4", name: "أ. خالد منصور", role: "accountant", canNote: false, ord: 0, active: true, canSign: true },
-  { id: "c5", name: "م. عمرو زكي", role: "cfo", canNote: false, ord: 0, active: true, canSign: true }
+  { id: "c1", name: "م. سامي عبد الرحمن", role: "storekeeper", canNote: true, ord: 0, active: true, canSign: true, canCount: true },
+  { id: "c2", name: "م. هشام فؤاد", role: "technical", canNote: true, ord: 0, active: true, canSign: true, canCount: false },
+  { id: "c3", name: "م. سلمى عبد الله", role: "technical", canNote: true, ord: 1, active: true, canSign: true, canCount: false },
+  { id: "c4", name: "أ. خالد منصور", role: "accountant", canNote: false, ord: 0, active: true, canSign: true, canCount: false },
+  { id: "c5", name: "م. عمرو زكي", role: "cfo", canNote: false, ord: 0, active: true, canSign: true, canCount: false }
 ]; }
 function cmKeyS(){ try { return CM_KEY_S + ":" + (S && S.company ? S.company.id : "demo"); } catch(e){ return CM_KEY_S; } }
-function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "undefined") m.canSign = true; if (typeof m.canNote === "undefined") m.canNote = false; }); return a; }
+function cmNormS(a){ (a || []).forEach(function(m){ if (typeof m.canSign === "undefined") m.canSign = true; if (typeof m.canNote === "undefined") m.canNote = false; if (typeof m.canCount === "undefined") m.canCount = (m.role === "storekeeper"); }); return a; }
 function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return cmNormS(a); } catch(e){} return cmNormS(cmDefaultS()); }
 function cmSaveS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
 function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
-function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, id: m.id }; }); }
+function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, canSign: m.canSign !== false, canCount: !!m.canCount, id: m.id }; }); }
 /* المقاعد اللي بتوقّع بس هي اللي بتعمل السلسلة — اللي التوجل بتاعه مقفول بيحضر ومش بيوقّع */
 function cmSignSeatsS(){ return cmSeatsS().filter(function(s){ return s.canSign; }); }
 /* المقعد اللي بيعدّ. النهاردة أمين المخزن بس، ومتعمّد إنه يتقرأ من هنا بدل ما يتكتب في الكود،
@@ -19326,7 +19329,7 @@ function afterRender(){
 var SHOP_BIZ_S = ["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"];
 var SHOP_OVERDUE_DAYS_S = 7;
 function isShopBizS(){ return !!(S && S.company && SHOP_BIZ_S.indexOf(S.company.business_type) >= 0); }
-function shopCanOperateS(){ return hasPerm("count") || hasPerm("manageItems"); }
+function shopCanOperateS(){ return canCountS() || hasPerm("manageItems"); }
 function shopMoneyS(){ return hasPerm("viewMoney"); }
 var shopViewS = "home";
 var shopLoadedS = false, shopLoadingS = false, shopForCompanyS = 0, shopLoadErrS = "";
@@ -19795,7 +19798,7 @@ function shopHomeHtmlS(){
     h += out.slice(0, 4).map(function(i){ return '<div class="small" style="padding:3px 0">🔴 <b>' + esc(i.name) + '</b> — خلص خالص</div>'; }).join("");
     h += low.slice(0, 4).map(function(i){ return '<div class="small" style="padding:3px 0">🟠 <b>' + esc(i.name) + '</b> — فاضل ' + num(i.book_qty) + ' بس</div>'; }).join("");
     if (out.length + low.length > 8) h += '<div class="small mut">و' + num(out.length + low.length - 8) + ' صنف تاني…</div>';
-    if (hasPerm("count")) h += '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="goTab(\'count\')">📋 افتح الجرد</button></div>';
+    if (canCountS()) h += '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="goTab(\'count\')">📋 افتح الجرد</button></div>';
     h += '</div>';
   }
   /* كارت الوردية */
@@ -26573,7 +26576,7 @@ var entryChoicesShownS = false;
 function maybeShowEntryChoicesS(){
   if (entryChoicesShownS) return;
   if (!S || !me || adminMode || bootstrapMode) return;
-  if (!hasPerm("count")) return;
+  if (!canCountS()) return;
   entryChoicesShownS = true;
   setTimeout(function(){
     var tries = 0;
@@ -26604,7 +26607,7 @@ function entryChoiceSearchS(){
   setTimeout(function(){ var q = $("cf-q"); if (q){ q.focus(); if (q.scrollIntoView) q.scrollIntoView({ behavior: "smooth", block: "center" }); } }, 150);
 }
 function countBarHtmlS(){
-  if (!hasPerm("count")) return "";
+  if (!canCountS()) return "";
   var w = countBarWhS();
   if (!w) return "";
   var st = whStats(w.id);
@@ -26827,13 +26830,13 @@ function goldCan(view){
      الإدارة في الموديول زي مدير محل الدهب بالظبط (isGoldManager برّه
      الموديول بتفضل للذهب بس زي ما هي) */
   var mgr = isGoldManager() || myRoles().indexOf("manager") >= 0;
-  if (view === "goldpos" || view === "goldclose") return hasPerm("count") || hasPerm("manageItems");
+  if (view === "goldpos" || view === "goldclose") return canCountS() || hasPerm("manageItems");
   if (view === "goldbuy") return hasPerm("manageItems");
   if (view === "goldrates") return hasPerm("manageItems") || mgr;
   if (view === "goldportal") return hasPerm("manageItems") || mgr;
   if (view === "goldtag") return hasPerm("print");
   if (view === "goldledger" || view === "goldanalytics") return hasPerm("viewReports");
-  if (view === "goldstock") return hasPerm("count") || hasPerm("manageItems") || hasPerm("viewDashboard");
+  if (view === "goldstock") return canCountS() || hasPerm("manageItems") || hasPerm("viewDashboard");
   if (view === "goldprofit") return hasPerm("viewReports");
   if (view === "goldsave") return hasPerm("viewDashboard");
   if (view === "goldfin") return hasPerm("viewReports");
@@ -27312,9 +27315,9 @@ function pharmaCan(view){
   if (!pharmacyModuleOn()) return false;
   var id = view === "home" ? "pharmahome" : view === "receive" ? "pharmareceive" : (view === "items" || view === "item") ? "pharmaitems" : view === "short" ? "pharmashort" : view === "expiry" ? "pharmaexpiry" : view === "order" ? "pharmaorder" : view === "rx" ? "pharmarx" : view === "chronic" ? "pharmachronic" : "";
   if (id && !screenAllowedS(id)) return false;
-  if (view === "home") return hasPerm("viewDashboard") || hasPerm("count") || hasPerm("manageItems");
+  if (view === "home") return hasPerm("viewDashboard") || canCountS() || hasPerm("manageItems");
   if (view === "receive") return hasPerm("manageItems");
-  if (view === "items" || view === "item") return hasPerm("viewDashboard") || hasPerm("count") || hasPerm("manageItems") || hasPerm("viewReports");
+  if (view === "items" || view === "item") return hasPerm("viewDashboard") || canCountS() || hasPerm("manageItems") || hasPerm("viewReports");
   if (view === "short" || view === "order") return hasPerm("viewReports") || hasPerm("manageItems") || hasPerm("viewDashboard");
   if (view === "expiry") return hasPerm("manageItems") || hasPerm("viewReports");
   if (view === "rx") return hasPerm("manageItems") || hasPerm("viewReports");
