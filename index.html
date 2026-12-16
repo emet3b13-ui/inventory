@@ -17713,7 +17713,16 @@ function cmSaveS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } 
 function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
 function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, id: m.id }; }); }
 /* العضو الحالي في اللجنة: بالربط بالإيميل أو الاسم لو موجود، وإلا أول عضو بالدور بتاعه */
-function cmMeS(){ var a = cmSortedS(); if (!me) return null; var i, hit = null; for (i = 0; i < a.length; i++){ if (me.email && a[i].user && String(a[i].user) === String(me.email)) return a[i]; if (me.name && a[i].name && String(a[i].name) === String(me.name)) return a[i]; } var rs = memberRoles(me); for (i = 0; i < a.length; i++){ if (rs.indexOf(a[i].role) >= 0){ hit = a[i]; break; } } return hit; }
+function cmMeS(){
+  var a = cmSortedS(); if (!me) return null; var i;
+  for (i = 0; i < a.length; i++){ if (me.email && a[i].user && String(a[i].user) === String(me.email)) return a[i]; if (me.name && a[i].name && String(a[i].name) === String(me.name)) return a[i]; }
+  rebuildChainS();
+  var seats = cmSeatsS();
+  for (i = 0; i < seats.length; i++){
+    if (seatHasS(me, seats[i].key)){ var mid = seats[i].id; var f = a.filter(function(m){ return m.id === mid; })[0]; return f || null; }
+  }
+  return null;
+}
 var APPROVAL_CHAIN_S = [];
 var CHAIN_LABEL_S = {};
 var SEAT_ROLE_S = {};
