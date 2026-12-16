@@ -5013,6 +5013,14 @@ function pctFmtS(part, total){
 function moneyCell(v){ return hasPerm("viewMoney") ? money(v) : "—"; }
 function iso(ms){ return ms ? new Date(Number(ms)).toISOString() : null; }
 function fmtDT(ms){ if (!ms) return "—"; try { var d = new Date(Number(ms)); return d.toLocaleDateString(langIsEn() ? "en-GB" : "ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString(langIsEn() ? "en-GB" : "ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return new Date(Number(ms)).toLocaleString(); } }
+/* V51: تاريخ اليوم بصيغة العرض الموحّدة dd/mm/yyyy — التاريخ المخزّن yyyy-mm-dd بيتطبع
+   بنفس شكل باقي التواريخ في التطبيق بدل ما يطلع خام جنبها */
+function dateArS(v){
+  var s = String(v == null ? "" : v).trim();
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return s;
+  return m[3] + "/" + m[2] + "/" + m[1];
+}
 function fmtD(ms){ if (!ms) return "—"; try { return new Date(Number(ms)).toLocaleDateString(langIsEn() ? "en-GB" : "ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }); } catch(e){ return new Date(Number(ms)).toLocaleDateString(); } }
 function todayCairo(){ return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
 /* إزاحة Africa/Cairo الحقيقية عن UTC عند لحظة معينة (بالتوقيت الصيفي): بتتحسب من Intl نفسه —
@@ -11052,7 +11060,7 @@ function countDayHtml(){
     var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
     var done = wi.filter(function(i){ return i.counted_qty != null; }).length;
     var pct = wi.length ? Math.round(done / wi.length * 100) : 0;
-    return '<div style="margin-bottom:12px"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small">' + num(done) + ' / ' + num(wi.length) + ' صنف · <b>' + num(pct) + '%</b></span></div><div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px"><div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div>' + (w.planned_date ? '<div class="small mut">📅 مخطط: ' + esc(w.planned_date) + ' · ' + esc(w.planned_time || "09:00") + '</div>' : '') + '</div>';
+    return '<div style="margin-bottom:12px"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small">' + num(done) + ' / ' + num(wi.length) + ' صنف · <b>' + num(pct) + '%</b></span></div><div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px"><div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div>' + (w.planned_date ? '<div class="small mut">📅 مخطط: ' + esc(dateArS(w.planned_date)) + ' · ' + esc(w.planned_time || "09:00") + '</div>' : '') + '</div>';
   }).join("") : '<p class="mut small">مفيش مخازن لسه.</p>') + '</div>';
   /* النشطون والواقفون */
   var IDLE_MS = 45 * 60000, now = Date.now();
@@ -11109,7 +11117,7 @@ function countDayHtml(){
     var seen = seenMap[m.name];
     return myWh.map(function(w){
       var waR = waLinkS(m, "⏰ تذكير جرد من «" + S.company.name + "»: الجرد في مخزن «" + w.name + "» يوم " + (w.planned_date || "—") + " الساعة " + (w.planned_time || "09:00") + " — جهّز نفسك والأصناف المُسندة ليك هتلاقيها في تبويب «العدّ».");
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(m, 30) + '<b>' + esc(m.name) + '</b><span class="small mut">' + esc(w.name) + (w.planned_date ? ' · ' + esc(w.planned_date) + ' ' + esc(w.planned_time || "09:00") : '') + '</span><span class="spacer"></span>' + (seen ? '<span class="chip ok">✅ اتذكّر (' + fmtAgoS(seen.at) + ')</span>' : '<span class="chip warn">⏳ لسه ماشافش التذكير</span>') + (waR ? '<a class="btn" href="' + esc(waR) + '" target="_blank" rel="noreferrer">📲 تذكير واتساب</a>' : '') + '</div>';
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(m, 30) + '<b>' + esc(m.name) + '</b><span class="small mut">' + esc(w.name) + (w.planned_date ? ' · ' + esc(dateArS(w.planned_date)) + ' ' + esc(w.planned_time || "09:00") : '') + '</span><span class="spacer"></span>' + (seen ? '<span class="chip ok">✅ اتذكّر (' + fmtAgoS(seen.at) + ')</span>' : '<span class="chip warn">⏳ لسه ماشافش التذكير</span>') + (waR ? '<a class="btn" href="' + esc(waR) + '" target="_blank" rel="noreferrer">📲 تذكير واتساب</a>' : '') + '</div>';
     }).join("");
   }).join("") : '<p class="mut small">مفيش عدّادين معتمدين لسه.</p>') + '</div>';
   return h;
