@@ -11723,7 +11723,7 @@ function recordScreenS(){
         var fg = (sg || isCur) ? "#fff" : "var(--dim)";
         var st = sg ? '<span class="small" style="color:#15803d;font-weight:800">موقّع</span>' : isCur ? '<span class="small" style="color:var(--accent);font-weight:800">دورك</span>' : '<span class="small mut">مقفول</span>';
         return '<div style="border:1.5px solid var(--border);border-radius:14px;padding:10px">' +
-          '<div class="rowflex"><span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:' + bg + ';color:' + fg + ';font-weight:900">' + icon + '</span><span class="spacer"></span><b style="font-size:14px">' + esc(CHAIN_LABEL_S[r]) + '</b></div>' +
+          '<div class="rowflex"><span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:' + bg + ';color:' + fg + ';font-weight:900">' + icon + '</span><span class="spacer"></span><b style="font-size:14px">' + esc(CHAIN_LABEL_S[r]) + '</b></div>' + (SEAT_NAME_S[r] ? '<div class="small mut" style="text-align:center;margin-top:2px">' + esc(SEAT_NAME_S[r]) + '</div>' : '') +
           '<div class="rowflex" style="margin-top:8px"><span class="small mut" style="min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(nm) + '</span><span class="spacer"></span>' + st + '</div></div>';
       }).join("") +
     '</div></div>';
@@ -12829,7 +12829,44 @@ function notesSeedDemoS(){
   noteAddS({ id: "n2", wh: wh.id || 0, itemId: null, itemName: "", by: "م. سلمى عبد الله", role: "tech_engineer", roleAr: "عضو لجنة — ملاحظات", text: "ملصقات الأرفف في منطقة B مش مقروءة — الأصناف اتعدّت بالكود.", at: base - 1800e3, variance: false, photo: "" });
 }
 function notesForWhS(whId){ return notesAllS().filter(function(n){ return !n.wh || String(n.wh) === String(whId); }); }
-function canNoteS(){ return !!(me && (hasPerm("issues") || seatHasS(me, "technical") || memberRoles(me).some(function(r){ return APPROVAL_CHAIN_S.indexOf(r) >= 0; }))); }
+function canNoteS(){ var m = cmMeS(); return !!(m && m.canNote); }
+/* ---------- شاشة إدارة اللجنة (V31) ---------- */
+function cmAdminOpenS(){ openModal(cmAdminHtmlS()); }
+function cmAdminHtmlS(){
+  var a = cmLoadS().slice();
+  var h = '<h3 style="margin-top:0">👥 لجنة الجرد</h3>' +
+    '<p class="small mut" style="margin:0 0 10px">الترتيب من الدور: أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي. الأسهم ترتّب الأعضاء اللي في نفس الدور (زي ما يكون عندك أكتر من عضو فني). «يسجل ملاحظات» لكل عضو لوحده، والتعديل هنا بيسري من الجرد الجاي.</p>';
+  h += a.map(function(m){
+    return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px">' +
+      '<input class="inp" value="' + esc(m.name || "") + '" onchange="cmAdminSetS(\'' + m.id + '\',\'name\',this.value)" aria-label="اسم العضو" />' +
+      '<div class="rowflex" style="gap:6px;margin-top:6px">' +
+        '<select class="inp" style="flex:1;min-height:42px" onchange="cmAdminSetS(\'' + m.id + '\',\'role\',this.value)" aria-label="الدور">' +
+          ROLE_ORDER_S.map(function(r){ return '<option value="' + r + '"' + (m.role === r ? ' selected' : '') + '>' + ROLE_AR_S[r] + '</option>'; }).join('') +
+        '</select>' +
+        '<button type="button" class="ghost" style="min-height:42px;padding:0 12px" onclick="cmAdminMoveS(\'' + m.id + '\',-1)" aria-label="فوق">▲</button>' +
+        '<button type="button" class="ghost" style="min-height:42px;padding:0 12px" onclick="cmAdminMoveS(\'' + m.id + '\',1)" aria-label="تحت">▼</button>' +
+        '<button type="button" class="ghost" style="min-height:42px;padding:0 12px;color:var(--danger)" onclick="cmAdminDelS(\'' + m.id + '\')">حذف</button>' +
+      '</div>' +
+      '<label class="rowflex" style="gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox"' + (m.canNote ? ' checked' : '') + ' onchange="cmAdminSetS(\'' + m.id + '\',\'canNote\',this.checked)" /><span class="small">يسجل ملاحظات</span></label>' +
+    '</div>';
+  }).join('');
+  h += '<button type="button" class="ghost" style="width:100%;justify-content:center;min-height:46px" onclick="cmAdminAddS()">+ عضو جديد</button>' +
+       '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:50px;margin-top:8px" onclick="closeModal()">تم</button>';
+  return h;
+}
+function cmAdminSetS(id, f, v){ var a = cmLoadS(); a.forEach(function(m){ if (m.id === id) m[f] = v; }); cmSaveS(a); openModal(cmAdminHtmlS()); }
+function cmAdminMoveS(id, d){
+  var a = cmLoadS(); var m = null; a.forEach(function(x){ if (x.id === id) m = x; }); if (!m) return;
+  var same = a.filter(function(x){ return x.role === m.role; }).sort(function(x, y){ return (Number(x.ord) || 0) - (Number(y.ord) || 0); });
+  same.forEach(function(x, i){ x.ord = i; });
+  var i0 = same.indexOf(m), j0 = i0 + d;
+  if (j0 < 0 || j0 >= same.length) return;
+  var t = same[i0].ord; same[i0].ord = same[j0].ord; same[j0].ord = t;
+  cmSaveS(a); openModal(cmAdminHtmlS());
+}
+function cmAdminAddS(){ var a = cmLoadS(); a.push({ id: "c" + Date.now(), name: "عضو جديد", role: "technical", canNote: false, ord: 99, active: true }); cmSaveS(a); openModal(cmAdminHtmlS()); }
+function cmAdminDelS(id){ var a = cmLoadS().filter(function(x){ return x.id !== id; }); if (!a.length){ setMsg(errMsg(new Error("اللجنة مش تفضل فاضية — ضيف عضو قبل ما تحذف الأخير"))); return; } cmSaveS(a); openModal(cmAdminHtmlS()); }
+
 function noteOpenS(whId){
   var items = scopedItems().filter(function(i){ return !whId || String(i.warehouse_id) === String(whId); }).slice(0, 400);
   var h = '<h3 style="margin-top:0">📝 ملاحظة لجنة</h3>' +
@@ -12875,15 +12912,17 @@ function noteSaveS(whId){
   var itId = String(val("note-item") || "");
   var it = itId ? scopedItems().find(function(i){ return String(i.id) === itId; }) : null;
   var isVar = !!(it && it.counted_qty != null && Number(it.counted_qty) !== Number(it.book_qty));
-  var r0 = memberRoles(me)[0] || "";
+  var cmMe = cmMeS();
+  var r0 = cmMe ? cmMe.role : (memberRoles(me)[0] || "");
   noteAddS({
     id: "n" + Date.now(),
     wh: whId || (it ? it.warehouse_id : 0),
     itemId: it ? it.id : null,
     itemName: it ? it.name : "",
-    by: me.name || "",
+    by: (cmMe ? cmMe.name : (me.name || "")),
+    memberId: cmMe ? cmMe.id : "",
     role: r0,
-    roleAr: (ROLE_AR[r0] || "عضو لجنة") + " — ملاحظات",
+    roleAr: (ROLE_AR_S[r0] || ROLE_AR[r0] || "عضو لجنة") + " — ملاحظات",
     text: t,
     at: Date.now(),
     variance: isVar,
@@ -12919,6 +12958,7 @@ function committeeNotesHtmlS(whId){
         (n.variance && d ? '<span class="chip ok">سبب موثّق للفرق ' + (d > 0 ? '+' : '−') + num(Math.abs(d)) + '</span>' : '') +
       '</div></div>';
   });
+  if (me && memberRoles(me).indexOf("manager") >= 0) h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:10px;min-height:48px" onclick="cmAdminOpenS()">👥 إدارة اللجنة</button>';
   if (canNoteS()) h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:10px;min-height:48px" onclick="noteOpenS(' + (whId || 0) + ')">✏️ سجّل ملاحظة</button>';
   h += '</div>';
   return h;
@@ -12934,6 +12974,7 @@ function hubTopHtmlS(){
   var net = cntV - bookV;
   var pend = items.filter(function(i){ return Number(i.diff_pending) === 1; }).length;
   var undoc = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty) && !i.diff_reason; }).length;
+  rebuildChainS();
   var sigN = APPROVAL_CHAIN_S.filter(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }).length;
   var curRole = null;
   for (var ci = 0; ci < APPROVAL_CHAIN_S.length; ci++){ if (!S.signatures.some(function(s){ return s.role === APPROVAL_CHAIN_S[ci]; })){ curRole = APPROVAL_CHAIN_S[ci]; break; } }
@@ -17652,20 +17693,47 @@ async function createFromUnlinked(){
 /* ---------- التوقيعات الإلكترونية ---------- */
 var SIGN_ROLES = [["storekeeper", "أمين المخزن"], ["technical", "العضو الفني"], ["accountant", "المحاسب"], ["cfo", "المدير المالي"]];
 /* سلسلة اعتماد المحضر (V30): أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي — بالترتيب، ومفيش توقيع قبل اللي قبله */
-var APPROVAL_CHAIN_S = ["storekeeper", "technical", "accountant", "cfo"];
-var CHAIN_LABEL_S = { storekeeper: "أمين المخزن", technical: "العضو الفني", accountant: "المحاسب", cfo: "المدير المالي" };
+/* V31: لجنة الجرد بقت بيانات من شاشة الإدارة، مش ثابت في الكود.
+   العضو الفني يتكرر بأي عدد، وصلاحية الملاحظات لكل عضو لوحده مش للدور.
+   الترتيب: الدور الأول (أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي)،
+   وجوه الدور الواحد ترتيب العضو اللي المدير ظابطه. */
+var ROLE_ORDER_S = ["storekeeper", "technical", "accountant", "cfo"];
+var ROLE_AR_S = { storekeeper: "أمين المخزن", technical: "العضو الفني", accountant: "المحاسب", cfo: "المدير المالي" };
+var CM_KEY_S = "inv_committee_v31";
+function cmDefaultS(){ return [
+  { id: "c1", name: "م. سامي عبد الرحمن", role: "storekeeper", canNote: true, ord: 0, active: true },
+  { id: "c2", name: "م. هشام فؤاد", role: "technical", canNote: true, ord: 0, active: true },
+  { id: "c3", name: "م. سلمى عبد الله", role: "technical", canNote: true, ord: 1, active: true },
+  { id: "c4", name: "أ. خالد منصور", role: "accountant", canNote: false, ord: 0, active: true },
+  { id: "c5", name: "م. عمرو زكي", role: "cfo", canNote: false, ord: 0, active: true }
+]; }
+function cmKeyS(){ try { return CM_KEY_S + ":" + (S && S.company ? S.company.id : "demo"); } catch(e){ return CM_KEY_S; } }
+function cmLoadS(){ try { var a = JSON.parse(localStorage.getItem(cmKeyS()) || "null"); if (Array.isArray(a) && a.length) return a; } catch(e){} return cmDefaultS(); }
+function cmSaveS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} rebuildChainS(); }
+function cmSortedS(){ var a = cmLoadS().filter(function(m){ return m && m.active !== false && ROLE_ORDER_S.indexOf(m.role) >= 0; }); a.sort(function(x, y){ var rx = ROLE_ORDER_S.indexOf(x.role), ry = ROLE_ORDER_S.indexOf(y.role); if (rx !== ry) return rx - ry; return (Number(x.ord) || 0) - (Number(y.ord) || 0); }); return a; }
+function cmSeatsS(){ return cmSortedS().map(function(m){ return { key: m.role === "technical" ? ("technical:" + m.id) : m.role, role: m.role, name: m.name, canNote: !!m.canNote, id: m.id }; }); }
+/* العضو الحالي في اللجنة: بالربط بالإيميل أو الاسم لو موجود، وإلا أول عضو بالدور بتاعه */
+function cmMeS(){ var a = cmSortedS(); if (!me) return null; var i, hit = null; for (i = 0; i < a.length; i++){ if (me.email && a[i].user && String(a[i].user) === String(me.email)) return a[i]; if (me.name && a[i].name && String(a[i].name) === String(me.name)) return a[i]; } var rs = memberRoles(me); for (i = 0; i < a.length; i++){ if (rs.indexOf(a[i].role) >= 0){ hit = a[i]; break; } } return hit; }
+var APPROVAL_CHAIN_S = [];
+var CHAIN_LABEL_S = {};
+var SEAT_ROLE_S = {};
+var SEAT_NAME_S = {};
+function rebuildChainS(){ var st = cmSeatsS(); APPROVAL_CHAIN_S = st.map(function(s){ return s.key; }); CHAIN_LABEL_S = {}; SEAT_ROLE_S = {}; SEAT_NAME_S = {}; st.forEach(function(s){ CHAIN_LABEL_S[s.key] = ROLE_AR_S[s.role]; SEAT_ROLE_S[s.key] = s.role; SEAT_NAME_S[s.key] = s.name; }); return st; }
+function seatRoleS(seat){ return SEAT_ROLE_S[seat] || seat; }
+/* مقعد «أمين المخزن» هو مقعد العدّ، فبيوقّعه أمين المخزن أو العدّاد أو مشرف الجرد */
+function seatSignersS(seat){ var r = seatRoleS(seat); if (r === "storekeeper") return ["storekeeper", "counter", "manager"]; return [r]; }
 /* المقعد بيتوقّع من أي دور بيقوم بالشغل بتاعه: مقعد «أمين المخزن» هو مقعد العدّ، فبيوقّعه
    أمين المخزن أو العدّاد أو مشرف الجرد (الأدوار القديمة اتلمّت جواه). «العضو الفني»
    دور جديد بيسجل ملاحظات بس ومش بيعدّ. */
-var SEAT_SIGNERS_S = { storekeeper: ["storekeeper", "counter", "manager"], technical: ["tech_engineer"], accountant: ["accountant"], cfo: ["cfo"] };
-function seatSignersS(seat){ return SEAT_SIGNERS_S[seat] || [seat]; }
+rebuildChainS();
 function seatHasS(m, seat){ if (!m) return false; var rs = memberRoles(m); return seatSignersS(seat).some(function(r){ return rs.indexOf(r) >= 0; }); }
 function chainPrevMissingS(role){ var ci = APPROVAL_CHAIN_S.indexOf(role); if (ci <= 0) return null; for (var k = 0; k < ci; k++){ if (!S.signatures.some(function(s){ return s.role === APPROVAL_CHAIN_S[k]; })) return APPROVAL_CHAIN_S[k]; } return null; }
-function chainDoneS(){ return APPROVAL_CHAIN_S.every(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }); }
+function chainDoneS(){ rebuildChainS(); return APPROVAL_CHAIN_S.length > 0 && APPROVAL_CHAIN_S.every(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }); }
 function signaturesHtml(){
   var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير</h3>' +
     '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 اعتماد المحضر بالترتيب:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = S.signatures.find(function(s){ return s.role === r; }); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : miss ? " 🔒" : " — بانتظار التوقيع") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
-  (isGoldCompany() ? GOLD_SIGN_ROLES : SIGN_ROLES).forEach(function(sr){
+  rebuildChainS();
+  cmSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
     var sig = S.signatures.find(function(s){ return s.role === sr[0]; });
     var mine = me && seatHasS(me, sr[0]);
     /* مصدر صورة التوقيع: التوقيعات الجديدة من الحاوية الخاصة برابط موقّع قصير العمر (sigUrl)، والقديمة (قبل نقل التوقيعات للحاوية الخاصة) برابطها العام من «photos» — ولو الصورة معلّمتش بيظهر خطأ واضح مكانها مش صورة مكسورة */
@@ -17683,7 +17751,7 @@ function clearSig(role){ var c = $("sig-" + role); if (c) { var x = c.getContext
 /* صورة توقيع فشل تحميلها (رابط موقّع انتهى أو اتحذفت): بنخفي الصورة المكسورة ونظهر رسالة الخطأ الواضحة اللي بعدها */
 function sigImgErr(img){ img.style.display = "none"; var p = img.parentNode ? img.parentNode.querySelector(".sig-err") : null; if (p) p.style.display = "block"; }
 function bindSigPads(){
-  (isGoldCompany() ? GOLD_SIGN_ROLES : SIGN_ROLES).forEach(function(sr){
+  cmSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
     var c = $("sig-" + sr[0]); if (!c || c.dataset.bound) return;
     var x = null; try { x = c.getContext("2d"); } catch(e){}
     if (!x) return;
