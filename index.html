@@ -10398,13 +10398,20 @@ function showPopups(){
     var now2 = Date.now();
     activeInfoPops = activeInfoPops.filter(function(p){ return p.exp > now2; });
   }
-  var totalPops = decs.length + activeInfoPops.length;
-  if (!totalPops){ box.innerHTML = ""; return; }
+  /* V52: عدّاد الشريط بقى من نفس مصدر عدّاد الجرس (deriveNotifications) — كان بيعد
+     الكروت المعروضة بس، والكروت بتنتهي بعد ثواني فالجرس يقول 2 والشريط يقول 1 */
+  var totalPops = notifs.length || (decs.length + activeInfoPops.length);
+  /* العدّاد المعروض على الشريط = نفس عدّاد الجرس بالظبط (غير المقروء)، وإلا بعد «تعليم الكل كمقروء»
+     الجرس يفضل فاضي والشريط يقول «2 تنبيه» — نفس التناقض اللي اتظبط في V52 بس في الاتجاه التاني */
+  var unreadPops = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
+  if (!totalPops){ box.innerHTML = ""; try { document.body.style.paddingBottom = ""; } catch(e){} return; }
   if (!popsExpanded){
     /* مطويّة: عنصر واحد صغير بس (عدد + أحدث تنبيه) — مبيغطيش فورم العدّ أبدًا، والدوس عليه بيفتح الكروت */
     var latestPop = decs.length ? { icon: decs[0].icon, text: decs[0].title } : { icon: activeInfoPops[activeInfoPops.length - 1].icon, text: activeInfoPops[activeInfoPops.length - 1].text };
-    box.innerHTML = '<button type="button" class="pop-pill" onclick="expandPops()" aria-label="' + (langIsEn() ? "Open notifications" : "فتح التنبيهات") + '">🔔<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + num(totalPops) + ' تنبيه — ' + latestPop.icon + ' ' + esc(latestPop.text) + '</span><span class="small" style="color:var(--accent)">فتح ▾</span></button>';
+    box.innerHTML = '<button type="button" class="pop-pill" onclick="expandPops()" aria-label="' + (langIsEn() ? "Open notifications" : "فتح التنبيهات") + '">🔔<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (unreadPops ? num(unreadPops) + ' تنبيه — ' : '') + latestPop.icon + ' ' + esc(latestPop.text) + '</span><span class="small" style="color:var(--accent)">فتح ▾</span></button>';
     translateDom(box);
+    /* الشريط عايم فوق المحتوى — بنسيب مساحة تحته عشان مبيغطيش آخر زرار في أي شاشة */
+    try { var ph = box.offsetHeight || 44; document.body.style.paddingBottom = (ph + 14) + "px"; } catch(e){}
     return;
   }
   var h = '<div class="pop" style="padding:6px 10px"><button type="button" class="ghost" style="width:100%;justify-content:center" onclick="collapsePops()">🔔 طيّ التنبيهات ▴</button></div>';
@@ -10711,6 +10718,26 @@ function arabizeFileInputs(){
    والـ fixed مربوط بالشاشة نفسها فلا يتأثر بأي حاوية أو تمرير. بنقيس ارتفاع الهيدر الفعلي بعد كل رسم ونضبط padding-top للصفحة قدّه عشان المحتوى ميتغطاش —
    والارتفاع بيتغير (بانر تجريبي/أدمن، قائمة ☰ المفتوحة، موبايل/ديسكتوب)، فالقياس لازم يكون حي مش رقم ثابت. */
 function syncTopPad(){ try { var hd = document.querySelector("header.top"); document.body.style.paddingTop = hd ? hd.offsetHeight + "px" : ""; if (hd) document.documentElement.style.setProperty("--topbar-h", hd.offsetHeight + "px"); } catch(e){} }
+/* V52: الهيدر ثابت فوق المحتوى، وارتفاعه بيتغيّر (لفّ سطر، زرار بيظهر، دوران الشاشة).
+   كان الارتفاع بيتقاس مرة واحدة وقت الرسم، فأي تغيير بعده كان بيخلي الهيدر يغطي أول
+   عنصر في الشاشة وياخد اللمسة بدل الزرار اللي تحته. مراقب حجم بيعيد ضبط المسافة على طول. */
+try {
+  if (typeof ResizeObserver !== "undefined" && !window._topPadRO) {
+    window._topPadRO = new ResizeObserver(function(){ try { syncTopPad(); } catch(e){} });
+    var _hdWatch = function(){
+      try {
+        var hd = document.querySelector("header.top");
+        if (hd && !hd._padWatched) { hd._padWatched = 1; window._topPadRO.observe(hd); }
+        syncTopPad();
+      } catch(e){}
+    };
+    window.addEventListener("resize", _hdWatch);
+    window.addEventListener("orientationchange", function(){ setTimeout(_hdWatch, 120); });
+    document.addEventListener("DOMContentLoaded", _hdWatch);
+    setTimeout(_hdWatch, 300);
+    setTimeout(_hdWatch, 1200);
+  }
+} catch(e){}
 /* زرار الخروج الثابت (V19): يظهر في شاشات التطبيق بعد الدخول فقط — لا على شاشة الدخول العامة ولا في الوضع التجريبي (له زرار خروجه الخاص في البانر البرتقالي).
    في وضع الأدمن exitCompany() بترجع للوحة صاحب التطبيق. */
 /* زرار «🏠 الرئيسية» العائم: في الشاشات الفرعية اللي اتفتحت من الشاشة البسيطة (بيع/شراء/منتجات/
