@@ -40,12 +40,12 @@ a{color:var(--accent)}
 .card.hero h2,.card.hero h3,.card.hero b,.card.hero strong{color:#fff}
 .card.hero h2,.card.hero h3{font-size:19px}
 .card.hero p,.card.hero .mut,.card.hero .small,.card.hero .small.mut,.card.hero span.mut{color:rgba(255,255,255,.90)}
-.card.hero .chip{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.38);color:#fff}
-.card.hero .chip.ok,.card.hero .chip.warn,.card.hero .chip.grey,.card.hero .chip.danger{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.38);color:#fff}
+.card.hero .chip{background:#fff;border-color:rgba(255,255,255,.7);color:#7c2d12}
+.card.hero .chip.ok,.card.hero .chip.warn,.card.hero .chip.grey,.card.hero .chip.danger{background:#fff;border-color:rgba(255,255,255,.7);color:#7c2d12}
 /* بلاطات الأرقام جوه البطل: خلفية بيضا ونص غامق — عشان الأرقام اللي ليها خلفية خاصة (صافي/عجز/زيادة)
    ما يبقاش فيها نص أبيض على أرضية فاتحة */
 .card.hero .kpi{background:#fff;border-color:rgba(255,255,255,.55)}
-.card.hero .kpi b{color:var(--text)}
+.card.hero .kpi b{color:var(--text)!important}
 .card.hero .kpi span{color:var(--dim)}
 /* الفعل الأساسي جوه البطل: أبيض بنص برتقالي — ممنوع برتقالي على برتقالي */
 .card.hero .btn{min-height:52px;font-size:17px;background:#fff;color:#9a3412;border:1.5px solid #fff;font-weight:800}
@@ -10425,7 +10425,9 @@ var IC_S = {
   box: '<path d="M3.4 7.6 12 3.2l8.6 4.4v8.8L12 20.8l-8.6-4.4z"/><path d="M3.4 7.6 12 12l8.6-4.4M12 12v8.8"/>',
   chart: '<path d="M4 19.6V9.4M9.4 19.6V4.6M14.8 19.6v-6.4M20.2 19.6V7.2"/>',
   calendar: '<rect x="3.4" y="5.4" width="17.2" height="15.2" rx="2.4"/><path d="M3.4 10h17.2M8.2 3.4v3.6M15.8 3.4v3.6"/>',
-  warn: '<path d="M12 3.6 21 19.4H3z"/><path d="M12 9.4v4.2M12 16.6h.01"/>'
+  warn: '<path d="M12 3.6 21 19.4H3z"/><path d="M12 9.4v4.2M12 16.6h.01"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  alert: '<path d="M12 8v5M12 16h.01"/><circle cx="12" cy="12" r="9"/>'
 };
 function icS(name, size){
   var body = IC_S[name] || IC_S.doc;
@@ -11668,6 +11670,7 @@ function goldHomeHtml(){
   var items = scopedItems();
   var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div class="rowflex" style="gap:0;flex-wrap:nowrap"><img src="images/gate-gold.jpg" alt="محل ذهب وفضة" style="width:110px;height:86px;object-fit:cover" /><div style="padding:10px 12px"><b>نشاط شركتك: 💍 محل ذهب وفضة</b><div class="small mut">ذهب وفضة وألماظ وبلاتين وتنجستن وأحجار كريمة ولؤلؤ — الحقول والتقارير مظبوطة على نشاطك.</div><button type="button" class="ghost" style="margin-top:6px" onclick="openGuide()">📖 دليل نشاطي</button></div></div></div>';
   var h = backupReminderHtml() + divisionFilterHtml();
+  if (!(S.warehouses || []).some(function(w){ return w.status === "active"; })) h += readyEntryHtmlS();
   h += goldMarketWidgetHtml();
   h += goldProgressCard(items);
   /* بانر «نشاط شركتك» تحت أرقام التقدم مش فوقها */
@@ -24655,6 +24658,98 @@ function setSecFeatureS(key, titleHtml){
   var d = planFeatureDefS(key) || { icon: "🔒", label: key };
   return setSecShellS("feat-" + key, '<h3 style="margin-top:0">🔒 ' + d.icon + " " + esc(d.label) + "</h3>", featureLockHtmlS(key));
 }
+/* ---------- جاهزية الجرد: فحص حقيقي بالأرقام قبل ما الجرد يبدأ ---------- */
+function readyChecksS(){
+  var whs = (S && S.warehouses ? S.warehouses : []).filter(function(w){ return whInScope(w); });
+  var items = scopedItems();
+  var divs = (S && S.divisions ? S.divisions : []);
+  var out = [];
+  var noSec = divs.length ? whs.filter(function(w){ return !w.division_id; }) : [];
+  out.push({ key: "wh", title: "المخازن", n: whs.length, gap: noSec.length,
+    ok: whs.length > 0 && noSec.length === 0,
+    line: !whs.length ? "مفيش مخزن واحد مسجّل"
+      : (noSec.length ? noSec.length + " مخزن من غير قطاع: " + noSec.slice(0, 3).map(function(w){ return w.name; }).join("، ") + (noSec.length > 3 ? "…" : "")
+      : whs.length + " مخزن، كلهم ليهم قطاع"),
+    fix: "goTab('warehouses')", fixLabel: "صلّح" });
+  var noBook = items.filter(function(i){ return !Number(i.book_qty); });
+  var noBar = items.filter(function(i){ return !String(i.barcode || "").trim(); });
+  var noWh = items.filter(function(i){ return !i.warehouse_id; });
+  out.push({ key: "items", title: "الأصناف", n: items.length, gap: noBook.length + noBar.length + noWh.length,
+    ok: items.length > 0 && !noBook.length && !noBar.length && !noWh.length,
+    line: !items.length ? "مفيش أصناف مستوردة"
+      : noBook.length + " من غير رصيد دفتري · " + noBar.length + " من غير باركود · " + noWh.length + " مش مرتبط بمخزن",
+    fix: "goTab('warehouses')", fixLabel: "صلّح" });
+  var appr = (S.members || []).filter(function(m){ return m.status === "approved"; });
+  var noRole = appr.filter(function(m){ return !m.role || !String(m.role).trim(); });
+  var counters = appr.filter(function(m){ try { return memberEffPerms(m).count; } catch(e){ return false; } });
+  out.push({ key: "team", title: "الفريق", n: appr.length, gap: noRole.length + (counters.length ? 0 : 1),
+    ok: appr.length > 0 && !noRole.length && counters.length > 0,
+    line: (noRole.length ? noRole.length + " عضو من غير دور" : appr.length + " عضو كلهم بأدوار") + " · "
+      + (counters.length ? "صلاحية العدّ: " + counters.slice(0, 4).map(function(m){ return m.name; }).join("، ") + (counters.length > 4 ? "…" : "") : "مفيش حد عنده صلاحية العدّ"),
+    fix: "goTab('team')", fixLabel: "صلّح" });
+  var needRoles = ["storekeeper", "accountant", "cfo"];
+  var noCm = [], missCm = [], signers = [];
+  whs.forEach(function(w){
+    var own = cmWhListS(w.id);
+    if (!own) noCm.push(w);
+    var seats = []; try { seats = cmActiveSeatsS(w.id) || []; } catch(e){ seats = []; }
+    var miss = needRoles.filter(function(r){ return !seats.some(function(s2){ return s2.role === r; }); });
+    if (miss.length) missCm.push(w.name + ": " + miss.map(function(r){ return ROLE_AR_S[r]; }).join("، "));
+    if (!own && !signers.length) signers = seats.filter(function(s2){ return s2.canSign; }).map(function(s2){ return s2.name; });
+  });
+  out.push({ key: "cm", title: "لجان الجرد", n: whs.length, gap: noCm.length + missCm.length,
+    ok: whs.length > 0 && !noCm.length && !missCm.length,
+    line: !whs.length ? "مفيش مخازن" :
+      ((noCm.length ? noCm.length + " مخزن على اللجنة العامة" : "كل مخزن ليه لجنة") + " · "
+      + (missCm.length ? "ناقص أدوار في " + missCm.length + " مخزن" : "أمين المخزن والمحاسب والمدير المالي موجودين")
+      + (signers.length ? " · بيوقّعوا: " + signers.slice(0, 4).join("، ") : "")),
+    extra: missCm.slice(0, 3).join(" — "),
+    fix: "cmAdminOpenS()", fixLabel: "صلّح" });
+  var noDate = whs.filter(function(w){ return !w.planned_date; });
+  out.push({ key: "date", title: "مواعيد الجرد", n: whs.length, gap: noDate.length,
+    ok: whs.length > 0 && !noDate.length,
+    line: noDate.length ? noDate.length + " مخزن من غير موعد مخطط: " + noDate.slice(0, 3).map(function(w){ return w.name; }).join("، ") : "كل مخزن ليه موعد",
+    fix: "goTab('warehouses')", fixLabel: "صلّح" });
+  var lastBk = 0;
+  try { var lb = localBackups(); if (lb && lb.length) lastBk = Number(lb[0].at || 0); } catch(e){}
+  out.push({ key: "bk", title: "نسخة احتياطية", n: 1, gap: lastBk ? 0 : 1, ok: !!lastBk,
+    line: lastBk ? "آخر نسخة على الجهاز ده: " + fmtD(lastBk) : "مش معروف — مفيش نسخة محفوظة على الجهاز ده",
+    extra: lastBk ? "" : "التطبيق بيعرف النسخ اللي على الجهاز ده بس؛ آخر نسخة على مستوى الشركة محتاجة سجل على السيرفر",
+    fix: "goTab('company')", fixLabel: "نزّل نسخة" });
+  return out;
+}
+function readyGapsS(){ return readyChecksS().filter(function(c){ return !c.ok; }); }
+function readyRowS(c){
+  var ic = c.ok ? icS("check", 16) : icS("alert", 16);
+  return '<div class="rowflex" style="align-items:flex-start;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)">'
+    + '<span style="color:' + (c.ok ? "#15803d" : "#b91c1c") + ';flex:none;margin-top:2px">' + ic + '</span>'
+    + '<div style="flex:1;min-width:0"><b>' + esc(c.title) + '</b>'
+    + '<div class="small" style="color:var(--text);opacity:.9">' + esc(c.line) + '</div>'
+    + (c.extra ? '<div class="small mut">' + esc(c.extra) + '</div>' : '')
+    + '</div>'
+    + '<span class="chip ' + (c.ok ? "ok" : "danger") + '" style="flex:none">' + (c.ok ? "تمام" : (c.gap + " ناقص")) + '</span>'
+    + '<button type="button" class="ghost" style="flex:none" onclick="' + c.fix + '">' + esc(c.fixLabel) + '</button>'
+    + '</div>';
+}
+function readyHtmlS(){
+  var ch = readyChecksS();
+  var gaps = ch.filter(function(c){ return !c.ok; });
+  var h = '<div class="card hero" style="border-radius:20px"><div class="rowflex"><h2 style="margin:0">' + icS("check", 20) + ' جاهزية الجرد</h2><span class="spacer"></span>'
+    + '<span class="chip">' + (gaps.length ? gaps.length + " فحص ناقص" : "كله تمام") + '</span></div>'
+    + '<p style="margin:8px 0 0">' + (gaps.length ? "لسه فيه " + gaps.length + " حاجة ناقصة قبل ما الجرد يبدأ — كل بند تحت بيوديك للمكان اللي بيصلّحه." : "جاهز تبدأ") + '</p></div>';
+  h += '<div class="card">' + ch.map(readyRowS).join("") + '</div>';
+  h += '<div class="rowflex"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>';
+  return h;
+}
+function readyOpenS(){ openModal(readyHtmlS()); }
+function readyEntryHtmlS(){
+  var ch = readyChecksS(); var gaps = ch.filter(function(c){ return !c.ok; });
+  return '<div class="card" style="border-right:4px solid ' + (gaps.length ? "#b91c1c" : "#15803d") + '">'
+    + '<div class="rowflex"><b>' + icS("check", 18) + ' جاهزية الجرد</b><span class="spacer"></span>'
+    + '<span class="chip ' + (gaps.length ? "danger" : "ok") + '">' + (gaps.length ? gaps.length + " ناقص" : "جاهز تبدأ") + '</span></div>'
+    + '<div class="small mut" style="margin:6px 0">' + (gaps.length ? gaps.map(function(c){ return c.title; }).slice(0, 4).join(" · ") : "كل الفحوصات عدّت — تقدر تبدأ الجرد") + '</div>'
+    + '<button type="button" class="ghost" onclick="readyOpenS()">افتح فحص الجاهزية</button></div>';
+}
 function settingsHtmlS(){
   ensurePlusDataS();
   var canEdit = canEditSettingsS();
@@ -24668,7 +24763,7 @@ function settingsHtmlS(){
     if (!lastBackup || Date.now() - lastBackup > 7 * 86400000)
       h += '<div class="warnmsg">💾 تذكير نسخة احتياطية: ' + (lastBackup ? "آخر نسخة على الجهاز ده من " + esc(fmtD(lastBackup)) : "مفيش نسخة احتياطية على الجهاز ده") + " — نزّل نسخة من تبويب الشركة عشان بياناتك متضيعش.</div>";
   }
-  h += '<div class="rowflex"><button type="button" class="ghost" onclick="setupReopenFromSettingsS()">🚀 فتح كارت استيراد البيانات القديمة والرصيد الافتتاحي</button></div></div>';
+  h += '<div class="rowflex"><button type="button" class="ghost" onclick="setupReopenFromSettingsS()">🚀 فتح كارت استيراد البيانات القديمة والرصيد الافتتاحي</button><button type="button" class="ghost" onclick="readyOpenS()">✅ فحص جاهزية الجرد</button></div></div>';
   h += '<div class="card set-sec">' + setSecHeadS("appearance", '<h3 style="margin-top:0">المظهر</h3>') + '<div class="set-sec-body"' + setSecBodyAttrS("appearance") + '><p class="small mut">وضع العرض على جهازك — نهاري أو ليلي أو بهوية شركتك لو متاحة.</p><div class="rowflex">' + themeBtnHtml("") + '</div></div></div>';
   h += workHoursSettingsHtmlS(canEditWorkHoursS());
   var lastSection = "";
