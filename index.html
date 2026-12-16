@@ -5912,6 +5912,20 @@ function goldCarat(i, counted){
 function goldItemValue(i, counted){
   var m = goldNormMaterial(i.metal_type || "ذهب");
   var qty = counted ? (i.counted_qty != null ? Number(i.counted_qty) : Number(i.book_qty || 0)) : Number(i.book_qty || 0);
+  /* V46: القطعة اللي اتعدّت من غير ما يتسجل وزنها/قيراطها المعدود مالهاش قيمة معدودة
+     محسوبة — قيمة المعدود بتبقى زي الدفتري بالظبط (مفيش فرق مخترع)، والفرق الحقيقي
+     بيظهر بس لما يكون فيه وزن/قيراط معدود مسجّل فعلاً */
+  if (counted && i.counted_qty != null && i.weight_counted_g == null && i.carat_counted == null) {
+    var bookOnly = goldItemValue(i, false);
+    if (Number(bookOnly) > 0) {
+      var probe = 0;
+      try {
+        var mv0 = goldNormMaterial(i.metal_type || "ذهب");
+        if (goldIsGram(mv0)) { var nb = goldNet(i, false); var pg = Number(i.price_per_gram || 0) || goldPriceFor(mv0, i.karat); probe = Math.round((nb || 0) * pg * 100) / 100; }
+      } catch(e){ probe = 0; }
+      if (!probe) return Number(bookOnly);
+    }
+  }
   if (goldIsDiamond(m)){
     var cw = goldCarat(i, counted);
     var ppc = Number(i.price_per_carat || 0);
