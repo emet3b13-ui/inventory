@@ -5943,6 +5943,22 @@ function goldTotals(items){
   });
   return Object.keys(groups).map(function(k){ return groups[k]; }).sort(function(a, b){ return b.value - a.value; });
 }
+/* V46: مصدر واحد لقيم الذهب — المحضر والتقرير بيقروا من نفس الدالة دي.
+   قيمة المعدود = مجموع قيمة القطع المعدودة بوزنها (goldItemValue بنفس طريقة الشاشات)،
+   وصافي الفروقات = مجموع فروقات الوزن/العدد اللي بتتعرض في الجدول تحت المحضر بالظبط —
+   فمستحيل يظهر «صافي الفروقات 0» وفيه فرق وزن مسجّل. */
+function goldFiguresS(items){
+  var cntV = 0, bookV = 0, rows = [];
+  try { rows = goldVarianceRows(items) || []; } catch(e){ rows = []; }
+  (items || []).forEach(function(i){
+    if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return;
+    try { cntV += Number(goldItemValue(i, true) || 0); bookV += Number(goldItemValue(i, false) || 0); } catch(e){}
+  });
+  var shortV = 0, surpV = 0, shortN = 0, surpN = 0;
+  rows.forEach(function(r){ if (r.d < 0) { shortV += r.val; shortN++; } else if (r.d > 0) { surpV += r.val; surpN++; } });
+  var r2 = function(x){ return Math.round(x * 100) / 100; };
+  return { cntV: r2(cntV), bookV: r2(bookV), net: r2(surpV - shortV), shortV: r2(shortV), surpV: r2(surpV), shortN: shortN, surpN: surpN, varN: rows.length };
+}
 function goldWeightDiff(i){
   var m = goldNormMaterial(i.metal_type || "ذهب");
   if (i.counted_qty == null && i.weight_counted_g == null && i.carat_counted == null) return 0;
@@ -17664,7 +17680,7 @@ function goldKpiHtml(items){
   var netG = 0, val = 0;
   gt.forEach(function(g){ if (goldIsGram(g.material)) netG += g.netCounted; val += g.value; });
   var showMoney = hasPerm("viewMoney");
-  return '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>' + counted.length + ' / ' + items.length + '</b><span>أصناف اتعدت</span></div><div class="kpi"><b>' + num(netG) + ' جم</b><span>إجمالي الوزن الصافي (ذهب/فضة)</span></div><div class="kpi"><b>' + goldVarianceRows(items).length + '</b><span>قطع فيها فرق وزن</span></div>' + (showMoney ? '<div class="kpi"><b>' + money(val) + '</b><span>إجمالي القيمة</span></div>' : '<div class="kpi"><b>' + goldNeedsConfirmItems(items).length + '</b><span>قطع تحتاج تأكيد عدّاد تاني</span></div>') + '</div>';
+  return '<div class="grid g4" style="margin:12px 0"><div class="kpi"><b>' + counted.length + ' / ' + items.length + '</b><span>أصناف اتعدت</span></div><div class="kpi"><b>' + num(netG) + ' جم</b><span>إجمالي الوزن الصافي (ذهب/فضة)</span></div><div class="kpi"><b>' + goldVarianceRows(items).length + '</b><span>قطع فيها فرق وزن</span></div>' + (showMoney ? '<div class="kpi"><b>' + money(goldFiguresS(items).cntV) + '</b><span>قيمة المعدود (نفس المحضر)</span></div><div class="kpi" style="background:' + (goldFiguresS(items).net > 0 ? '#e7f6ec' : goldFiguresS(items).net < 0 ? 'var(--danger-soft)' : 'var(--quiet)') + '"><b dir="ltr">' + (goldFiguresS(items).net > 0 ? '+' : goldFiguresS(items).net < 0 ? '−' : '') + money(Math.abs(goldFiguresS(items).net)) + '</b><span>صافي الفروقات (مجموع الجدول)</span></div>' : '<div class="kpi"><b>' + goldNeedsConfirmItems(items).length + '</b><span>قطع تحتاج تأكيد عدّاد تاني</span></div>') + '</div>';
 }
 function goldVarianceHtml(items){
   var vr = goldVarianceRows(items);
@@ -18492,6 +18508,19 @@ function cmSnapFigsS(whId){
   var pendAmt = pendItems.reduce(function(s2, i){ return s2 + Math.abs(Number(i.counted_qty || 0) - Number(i.book_qty || 0)) * price(i); }, 0);
   var shortN = 0, surpN = 0, shortV = 0, surpV = 0, shortQty = 0, surpQty = 0;
   vr.forEach(function(r){ if (r.d < 0){ shortN++; shortV += r.val; shortQty += -r.d; } else if (r.d > 0){ surpN++; surpV += r.val; surpQty += r.d; } });
+  /* V46: محل الدهب بيقيس الفرق بالوزن مش بالقطعة — فقيمة المعدود وصافي الفروقات
+     بيتحسبوا من نفس مصدر تقرير الذهب (goldFiguresS) اللي بيعرض فروقات الوزن */
+  var isGoldFig = false;
+  try { isGoldFig = isGoldCompany(); } catch(e){ isGoldFig = false; }
+  if (isGoldFig) {
+    try {
+      var gfig = goldFiguresS(items);
+      bookV = gfig.bookV; cntV = gfig.cntV;
+      shortV = gfig.shortV; surpV = gfig.surpV; shortN = gfig.shortN; surpN = gfig.surpN;
+      varItems = items.filter(function(i){ return i.counted_qty != null && (Number(i.counted_qty) !== Number(i.book_qty) || (function(){ try { return goldWeightDiff(i) !== 0; } catch(e){ return false; } })()); });
+      docd = varItems.filter(function(i){ return !!i.diff_reason; }).length;
+    } catch(e){}
+  }
   var noSign = cmWhSeatsS(whId).filter(function(s2){ return !s2.canSign; }).map(function(s2){ return { name: s2.name || "", role: s2.role || "" }; });
   var notes = (notesForWhS(whId) || []).slice(0, 8).map(function(n){
     var it = n.itemId ? itemById(n.itemId) : null;
