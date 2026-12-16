@@ -9000,6 +9000,8 @@ async function joinTeamLight(name){
   } catch(e){ setMsg(errMsg(e)); }
 }
 function renderPicker(msg){
+  /* V51: شاشة «أنت مين؟» بتعرض أسماء وصور وأدوار الفريق — ممنوع تظهر على صفحة العملاء العامة */
+  if (portalScreenActiveS()) return;
   if (gateLightS) { renderLightPicker(msg); return; }
   screenName = "picker";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
@@ -10741,8 +10743,21 @@ function homeFabSyncS(){
   el.setAttribute("aria-hidden", show ? "false" : "true");
   el.tabIndex = show ? 0 : -1;
 }
+/* V51: صفحة العملاء (البوابة) شاشة عامة — ممنوع تترسم عليها شاشات الموظفين:
+   لا «أنت مين؟» ولا قائمة أعضاء ولا صورة/اسم/دور أي موظف. الحارس ده بيوقف
+   أي نداء رسم للتطبيق طول ما البوابة مفتوحة (زائر أو عميل مسجّل أو معاينة أدمن). */
+function portalScreenActiveS(){
+  try {
+    if (typeof screenName !== "undefined" && screenName === "portal") return true;
+    if (typeof portalPreview !== "undefined" && portalPreview) return true;
+    var b = document.body;
+    if (b && (b.classList.contains("portal-on") || b.classList.contains("cp-on"))) return true;
+  } catch(e){}
+  return false;
+}
 function render(){
   try { alogAppOpen(); } catch(e){}
+  if (portalScreenActiveS()) return;
   if (!S) { renderGate(""); return; }
   try { applyInvTheme(effectiveThemeModeS(), false); } catch(e){}
   /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
