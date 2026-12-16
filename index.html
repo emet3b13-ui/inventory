@@ -11294,11 +11294,10 @@ function closeModal(){ modalSrcHtmlS = ""; $("modal-root").innerHTML = ""; var s
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
 function whStats(whId){
-  var snF = null; try { snF = cmSnapGetS(whId); } catch(e){}
-  if (snF && snF.figs){
-    var f2 = snF.figs, t2 = Number(f2.itemsN || 0), c2 = Number(f2.countedN || 0);
-    return { total: t2, counted: c2, surplus: Number(f2.surpQty || 0), shortage: Number(f2.shortQty || 0), surplusVal: Number(f2.surpV || 0), shortageVal: Number(f2.shortV || 0), pct: t2 ? Math.round(c2 / t2 * 100) : 0 };
-  }
+  /* الأرقام دايمًا من الأصناف الحية. كانت بتقرأ الأول أرقام لقطة اللجنة المجمّدة (cmSnapGetS().figs)،
+     واللقطة بتتجمّد لحظة إقفال المحضر — فمخزن فيه 731 صنف كان بيقول «0 من 17» من لقطة قديمة على
+     جهاز المستخدم (بلاغ ٢٠٢٦-١٢-١٦). المحضر نفسه لسه بيقرأ أرقامه المجمّدة من cmSnapFigsS،
+     يعني المكان اللي اللقطة ليها معنى فيه ما اتغيّرش */
   var items = scopedItems().filter(function(i){ return i.warehouse_id === whId; });
   var countedItems = items.filter(function(i){ return i.counted_qty != null; });
   var surplus = 0, shortage = 0, surplusVal = 0, shortageVal = 0;
@@ -13545,7 +13544,13 @@ function warehousesHtml(){
       (S.divisions && S.divisions.length ? '<div><label class="lbl" for="wh-div">' + divisionWord() + (iAmDivMgr ? '' : ' (اختياري)') + '</label><select id="wh-div" class="inp" onchange="whDivChangedS()">' + (iAmDivMgr ? "" : '<option value="">عام — كل الشركة</option>') + divOpts.map(function(d){ return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join("") + '</select>' + (iAmDivMgr ? '<p class="small mut">بصفتك مدير مخازن القطاع، بتضيف مخازن في قطاعك بس.</p>' : "") + '</div>' : "") +
       '<div style="display:flex;align-items:flex-end"><button type="button" class="btn" onclick="addWarehouse()">إضافة المخزن</button></div></div></div></div>';
   }
-  h += '<div class="card"><div class="grid g4"><div class="kpi"><b>' + num(whPoolS.length) + '</b><span>مخازن</span></div><div class="kpi"><b>' + num(S.items.length) + '</b><span>أصناف</span></div><div class="kpi"><b style="color:#15803d">' + num(S.items.filter(function(i){ return i.counted_qty != null; }).length) + '</b><span>اتعدّت</span></div><div class="kpi"><b style="color:var(--accent)">' + num(S.items.filter(function(i){ return i.counted_qty == null; }).length) + '</b><span>باقي</span></div></div><p class="small mut" style="margin:6px 0 0">جارٍ الجرد ' + num(whPoolS.filter(function(w){ return w.status === "active"; }).length) + ' · خلص ' + num(whPoolS.filter(function(w){ return w.status === "done"; }).length) + ' · جرد ' + String(new Date().getFullYear()) + '</p></div>';
+  /* أرقام الكارت بنفس نطاق الشريط اللي تحته (مخازن العضو/القطاع المفتوح)، مش أصناف الشركة الخام:
+     كانت بتقرأ S.items فمريم (قطاع صناعي) كانت بتشوف 906 أصناف الشركة و13 اتعدّ جايين من مخزن هندسي،
+     وكارت المخازن نفسه يقول 8 مخازن — نطاقين مختلفين في كارت واحد (بلاغ ٢٠٢٦-١٢-١٦) */
+  var kpiPoolIds = {};
+  whPoolS.forEach(function(w){ kpiPoolIds[w.id] = 1; });
+  var kpiItems = scopedItems().filter(function(i){ return whPoolS.length ? !!kpiPoolIds[i.warehouse_id] : true; });
+  h += '<div class="card"><div class="grid g4"><div class="kpi"><b>' + num(whPoolS.length) + '</b><span>مخازن</span></div><div class="kpi"><b>' + num(kpiItems.length) + '</b><span>أصناف</span></div><div class="kpi"><b style="color:#15803d">' + num(kpiItems.filter(function(i){ return i.counted_qty != null; }).length) + '</b><span>اتعدّت</span></div><div class="kpi"><b style="color:var(--accent)">' + num(kpiItems.filter(function(i){ return i.counted_qty == null; }).length) + '</b><span>باقي</span></div></div><p class="small mut" style="margin:6px 0 0">جارٍ الجرد ' + num(whPoolS.filter(function(w){ return w.status === "active"; }).length) + ' · خلص ' + num(whPoolS.filter(function(w){ return w.status === "done"; }).length) + ' · جرد ' + String(new Date().getFullYear()) + '</p></div>';
 h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
   if (!whPoolS.length) h += '<p class="mut">' + (S.warehouses.length ? 'مفيش مخازن مضافة في الـ' + divisionWord() + ' الحالي لسه — بدّله من القائمة أو اختار «الكل».' : 'لسه مفيش مخازن.') + '</p>';
   h += whPoolS.map(function(w, idx){
@@ -13571,7 +13576,7 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
       ctrls += '<button type="button" class="danger-btn" onclick="deleteWarehouse(' + w.id + ')">حذف</button>';
     }
     if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
-    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + denom + ' صنف (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المسجّلة فعليًا: ' + s2.total : "") + '</span></div>' +
+    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + denom + ' صنف (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المسجّلة فعليًا: ' + s2.total : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
       '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' +
       '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(dateArS(w.planned_date) || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
       '<p class="small" style="margin:4px 0;color:var(--accent);font-weight:600">➡️ ' + hint + '</p>' + (w.status !== "done" ? whSkuDupeBannerHtmlS(w) : "") +
@@ -18601,6 +18606,30 @@ function cmSnapSetS(whId){ try { localStorage.setItem(cmSnapKeyS(whId), JSON.str
 function cmSnapCloseS(whId){ var sn = cmSnapGetS(whId); if (!sn) return; sn.closedAt = Date.now(); try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify(sn)); } catch(e){} }
 function cmSnapIsClosedS(whId){ var sn = cmSnapGetS(whId); return !!(sn && Number(sn.closedAt || 0) > 0); }
 function cmSnapClearS(whId){ try { localStorage.removeItem(cmSnapKeyS(whId)); } catch(e){} }
+/* لقطة لجنة قديمة: أرقامها المجمّدة بقت مخالفة للأصناف الحية والمخزن لسه مفتوح (مش خلص ومحضره مش مقفول).
+   الأرقام الحية بقت هي اللي بتظهر في الكروت، والمحضر هيفضل يطبع اللقطة — فاللي باقي إن المستخدم يقدر
+   يحدّث اللقطة نفسها بدل ما تفضل أرقام قديمة متجمّدة قدامه */
+function cmSnapFigsStaleS(whId){
+  var sn = null; try { sn = cmSnapGetS(whId); } catch(e){ return false; }
+  if (!sn || !sn.figs) return false;
+  if (Number(sn.closedAt || 0) > 0) return false;
+  var wh = null; try { wh = whById(whId); } catch(e){}
+  if (wh && wh.status === "done") return false;
+  var live = 0; try { live = scopedItems().filter(function(i){ return i.warehouse_id === whId; }).length; } catch(e){ return false; }
+  return Number(sn.figs.itemsN || 0) !== live;
+}
+function cmSnapRefreshFigsS(whId){
+  var sn = null; try { sn = cmSnapGetS(whId); } catch(e){ return false; }
+  if (!sn) return false;
+  try { sn.figs = cmSnapFigsS(whId); localStorage.setItem(cmSnapKeyS(whId), JSON.stringify(sn)); } catch(e){ return false; }
+  try { cmPushSnapS(whId).catch(function(){}); } catch(e){}
+  return true;
+}
+function cmSnapRefreshClickS(whId){
+  if (!cmSnapRefreshFigsS(whId)){ setMsg(errMsg(new Error("مفيش لقطة لجنة للمخزن ده — اللقطة بتتعمل أول ما العدّ يبدأ"))); return; }
+  setMsg(okMsg("✅ اتحدّثت أرقام لقطة اللجنة على الأصناف الحالية — المحضر هيطبع الأرقام الجديدة"));
+  render();
+}
 /* أرقام المحضر زي ما بتتطبع بالظبط: أصناف، معدود، قيمة المعدود، صافي الفرق، أسباب الفروق،
    الفروق المعلّقة، العجز/الزيادة، الحاضرين بدون توقيع، والملاحظات — بتتجمّد لحظة إقفال المحضر
    فالمحضر المقفول ما بيتحركش لو حد عدّل صنف أو سجّل ملاحظة بعد كده */
