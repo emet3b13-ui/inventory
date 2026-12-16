@@ -5787,7 +5787,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V47";
+var APP_VERSION = "V48";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -6963,7 +6963,8 @@ function openGateMore(){
    الصورة بتتولد محليًا كـ SVG بمكتبة QR المدمجة، وبتظهر صورة images/app-qr.png الجاهزة لحد ما تتولد
    (وهي نفسها باركود رابط التطبيق من غير كود — بتفضل ظاهرة لو المكتبة مش متاحة لأي سبب).
    والدوس على الصورة بيكبّرها في نافذة ملو الشاشة (openGateQrBig) بنفس الحمولة الحالية عشان تتسمح بسهولة. */
-var APP_LIVE_URL = "https://emet3b13-ui.github.io/inventory/";
+var APP_LIVE_URL = "https://inventory-eg.pages.dev/";
+var APP_OLD_LIVE_URL = "https://emet3b13-ui.github.io/inventory/"; /* اللينك القديم لسه شغال: بنتعرف عليه في الباركودات والإعلانات القديمة */
 function appEntryUrl(code){
   var c = String(code || "").trim().toUpperCase();
   return c ? APP_LIVE_URL + "?code=" + encodeURIComponent(c) : APP_LIVE_URL;
@@ -7590,8 +7591,10 @@ function adSelfLink(url){
     var path = a.pathname.replace(/\/+$/, "");
     var here = new URL(location.href);
     var live = new URL(APP_LIVE_URL);
+    var oldLive = new URL(APP_OLD_LIVE_URL);
     var same = (a.origin === here.origin && path === here.pathname.replace(/\/+$/, "")) ||
-               (a.origin === live.origin && path === live.pathname.replace(/\/+$/, ""));
+               (a.origin === live.origin && path === live.pathname.replace(/\/+$/, "")) ||
+               (a.origin === oldLive.origin && path === oldLive.pathname.replace(/\/+$/, ""));
     if (!same) return false;
     var code = "";
     try { code = a.searchParams.get("code") || ""; } catch(e){}
@@ -18156,7 +18159,7 @@ function handleScanResult(raw){
     if (code.indexOf("INVENTORY://company/") === 0) cc = code.slice("INVENTORY://company/".length).trim();
     else if (code === "INVENTORY://app") { renderGate(errMsg(new Error("الباركود ده باركود التطبيق العام — امسح باركود شركتك"))); return; }
     else if (/[?&]code=/i.test(code)) cc = extractGateCode(code);
-    else if (code.indexOf(APP_LIVE_URL) === 0) { renderGate(errMsg(new Error("الباركود ده باركود الدخول للتطبيق — بيفتح التطبيق نفسه؛ امسح باركود شركتك أو اكتب كودها"))); return; }
+    else if (code.indexOf(APP_LIVE_URL) === 0 || code.indexOf(APP_OLD_LIVE_URL) === 0) { renderGate(errMsg(new Error("الباركود ده باركود الدخول للتطبيق — بيفتح التطبيق نفسه؛ امسح باركود شركتك أو اكتب كودها"))); return; }
     else cc = code;
     /* رابط ملصق مخزن اتمسح على الغلاف: بنخزّن هدف مخزنه على الجهاز عشان بعد الدخول واختيار العضو والـ PIN يفتح أصنافه على طول */
     var wmScan = /[?&]wh=(\d+)/.exec(code);
