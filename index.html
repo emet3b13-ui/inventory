@@ -6729,7 +6729,7 @@ async function loadState(){
   var q = { select: "*", company_id: "eq." + cid };
   var rs = await Promise.all([
     sbSelect("warehouses", { select: "*", company_id: "eq." + cid, order: "sort_order.asc,id.asc" }),
-    sbSelect("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,created_at", company_id: "eq." + cid, order: "id.asc" }),
+    (portalScreenActiveS() ? Promise.resolve([]) : sbSelect("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,created_at", company_id: "eq." + cid, order: "id.asc" })),
     sbSelectAll("items", { select: "*", company_id: "eq." + cid, order: "id.asc" }),
     sbSelect("assets", { select: "*", company_id: "eq." + cid, order: "id.asc" }),
     sbSelect("issues", { select: "*", company_id: "eq." + cid, order: "id.desc" }),
@@ -6771,30 +6771,38 @@ async function loadState(){
   } catch(e){ S.members.forEach(function(m){ m.pin = "__set__"; }); }
   /* الصور الشخصية للأعضاء: عمود photo بييجي بطلب منفصل متسامح — لو ترحيل الصورة لسه متشغّلش في قاعدة البيانات الطلب بيترفض وبنتجاهله بهدوء (الأعضاء من غير صور وبيظهر أول حرف من الاسم)، وباقي التطبيق شغّال عادي */
   try {
-    var photoRows = await sbSelect("members", { select: "id,photo", company_id: "eq." + cid });
-    var photoMap = {}; (photoRows || []).forEach(function(r){ photoMap[r.id] = r.photo || ""; });
-    S.members.forEach(function(m){ m.photo = photoMap[m.id] || ""; });
+    if (!portalScreenActiveS()) {
+      var photoRows = await sbSelect("members", { select: "id,photo", company_id: "eq." + cid });
+      var photoMap = {}; (photoRows || []).forEach(function(r){ photoMap[r.id] = r.photo || ""; });
+      S.members.forEach(function(m){ m.photo = photoMap[m.id] || ""; });
+    }
   } catch(e){ S.members.forEach(function(m){ m.photo = ""; }); }
   /* تجاوزات الصلاحيات الفردية للأعضاء: عمود perm_overrides بييجي بطلب منفصل متسامح بنفس نمط الصورة — لو ترحيل صلاحيات الأعضاء لسه متشغّلش في قاعدة البيانات الطلب بيترفض وبنتجاهله بهدوء (الأعضاء بيتبعوا صلاحيات أدوارهم بس)، وباقي التطبيق شغّال عادي */
   try {
-    var ovRows = await sbSelect("members", { select: "id,perm_overrides", company_id: "eq." + cid });
-    var ovMap = {}; (ovRows || []).forEach(function(r){ ovMap[r.id] = r.perm_overrides || "{}"; });
-    S.members.forEach(function(m){ m.perm_overrides = ovMap[m.id] || "{}"; });
+    if (!portalScreenActiveS()) {
+      var ovRows = await sbSelect("members", { select: "id,perm_overrides", company_id: "eq." + cid });
+      var ovMap = {}; (ovRows || []).forEach(function(r){ ovMap[r.id] = r.perm_overrides || "{}"; });
+      S.members.forEach(function(m){ m.perm_overrides = ovMap[m.id] || "{}"; });
+    }
   } catch(e){ S.members.forEach(function(m){ m.perm_overrides = "{}"; }); }
   /* الفروع والقطاعات (V26): جدول divisions وعمود division_ids للأعضاء بييجوا بطلبات منفصلة متسامحة — قبل ما ترحيل الفروع والقطاعات يتشغّل القوائم فاضية والتطبيق شغّال عادي من غير تقسيم */
   S.divisions = [];
   try {
     var dvRows = await sbSelect("divisions", { select: "*", company_id: "eq." + cid, order: "id.asc" });
     S.divisions = dvRows || [];
-    var dvMapRows = await sbSelect("members", { select: "id,division_ids", company_id: "eq." + cid });
-    var dvMap = {}; (dvMapRows || []).forEach(function(r){ dvMap[r.id] = r.division_ids || "[]"; });
-    S.members.forEach(function(m){ m.division_ids = dvMap[m.id] || "[]"; });
+    if (!portalScreenActiveS()) {
+      var dvMapRows = await sbSelect("members", { select: "id,division_ids", company_id: "eq." + cid });
+      var dvMap = {}; (dvMapRows || []).forEach(function(r){ dvMap[r.id] = r.division_ids || "[]"; });
+      S.members.forEach(function(m){ m.division_ids = dvMap[m.id] || "[]"; });
+    }
   } catch(e){ S.members.forEach(function(m){ m.division_ids = "[]"; }); }
   /* شاشات الأعضاء (members.screen_visibility): طلب منفصل متسامح بنفس نمط الصورة والتجاوزات والقطاعات — من غيره تقييد الشاشات اللي صاحب التطبيق بيحفظه للعضو مبيوصلش لجهاز العضو نفسه أصلًا (القيمة مش في قائمة أعمدة الأعضاء الأساسية)، فالعضو كان بيشوف كل شاشات دوره مهما اتحفظ له. لو ترحيل شاشات العضو لسه متشغّلش الطلب بيترفض وبنتجاهله بهدوء (العضو غير مقيّد زي قبل كده) */
   try {
-    var scrRows = await sbSelect("members", { select: "id,screen_visibility", company_id: "eq." + cid });
-    var scrMap = {}; (scrRows || []).forEach(function(r){ scrMap[r.id] = r.screen_visibility; });
-    S.members.forEach(function(m){ m.screen_visibility = Object.prototype.hasOwnProperty.call(scrMap, m.id) ? scrMap[m.id] : null; });
+    if (!portalScreenActiveS()) {
+      var scrRows = await sbSelect("members", { select: "id,screen_visibility", company_id: "eq." + cid });
+      var scrMap = {}; (scrRows || []).forEach(function(r){ scrMap[r.id] = r.screen_visibility; });
+      S.members.forEach(function(m){ m.screen_visibility = Object.prototype.hasOwnProperty.call(scrMap, m.id) ? scrMap[m.id] : null; });
+    }
   } catch(e){ S.members.forEach(function(m){ m.screen_visibility = null; }); }
   /* طلبات إعادة تعيين أرصدة المخازن وطلبات تعديل الأصناف (طلب وموافقة): طلبات متسامحة بنفس النمط — قبل ما ترحيلاتهم تتشغّل في قاعدة البيانات القوائم فاضية والتطبيق شغّال عادي، والأزرار بتشرح إن الترحيل لازم يتشغّل */
   S.resetRequests = [];
@@ -8839,7 +8847,7 @@ async function gateLoadLightS(company){
   if (lm.ok) {
     mems = (lm.value || []).map(function(r){ return { id: r.id, name: r.display_name, roleLabel: r.role_label || "", temporary: 0, photo: "" }; });
   } else {
-    try { var rawMems = await sbSelect("members", { select: "id,name,status,temporary,photo", company_id: "eq." + company.id, status: "eq.approved", order: "name" }); mems = (rawMems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: "", temporary: m.temporary, photo: m.photo }; }); } catch(e){ mems = []; gateNamesFailedS = true; }
+    try { var rawMems = portalScreenActiveS() ? [] : await sbSelect("members", { select: "id,name,status,temporary,photo", company_id: "eq." + company.id, status: "eq.approved", order: "name" }); mems = (rawMems || []).map(function(m){ return { id: m.id, name: m.name, roleLabel: "", temporary: m.temporary, photo: m.photo }; }); } catch(e){ mems = []; gateNamesFailedS = true; }
   }
   /* فشل التحميل مش زي «الشركة فاضية»: لو الدالة مش موجودة/اترفضت والقراءة المباشرة
      اترفضت هي كمان (قفل الدخول على السيرفر)، القايمة الفاضية كذبة — بنعلّم الفشل
@@ -9000,6 +9008,8 @@ async function joinTeamLight(name){
   } catch(e){ setMsg(errMsg(e)); }
 }
 function renderPicker(msg){
+  /* V51: شاشة «أنت مين؟» بتعرض أسماء وصور وأدوار الفريق — ممنوع تظهر على صفحة العملاء العامة */
+  if (portalScreenActiveS()) return;
   if (gateLightS) { renderLightPicker(msg); return; }
   screenName = "picker";
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
@@ -10741,8 +10751,21 @@ function homeFabSyncS(){
   el.setAttribute("aria-hidden", show ? "false" : "true");
   el.tabIndex = show ? 0 : -1;
 }
+/* V51: صفحة العملاء (البوابة) شاشة عامة — ممنوع تترسم عليها شاشات الموظفين:
+   لا «أنت مين؟» ولا قائمة أعضاء ولا صورة/اسم/دور أي موظف. الحارس ده بيوقف
+   أي نداء رسم للتطبيق طول ما البوابة مفتوحة (زائر أو عميل مسجّل أو معاينة أدمن). */
+function portalScreenActiveS(){
+  try {
+    if (typeof screenName !== "undefined" && screenName === "portal") return true;
+    if (typeof portalPreview !== "undefined" && portalPreview) return true;
+    var b = document.body;
+    if (b && (b.classList.contains("portal-on") || b.classList.contains("cp-on"))) return true;
+  } catch(e){}
+  return false;
+}
 function render(){
   try { alogAppOpen(); } catch(e){}
+  if (portalScreenActiveS()) return;
   if (!S) { renderGate(""); return; }
   try { applyInvTheme(effectiveThemeModeS(), false); } catch(e){}
   /* حارس أمني (V21): التطبيق لا يُرسم بلا مستخدم مختار — إلا وضع الإعداد الأولي أو دخول الأدمن المباشر. أي مسار يحاول رسم التطبيق بلا هوية (رجوع/تقديم، تغيّر اتصال، تحديث…) يُحوَّل لشاشة اختيار الاسم */
