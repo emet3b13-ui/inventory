@@ -748,8 +748,7 @@ body.cp-on .support-panel{bottom:168px}
 
 /* شريط/قائمة شركاء بوابة الدخول كأزرار ضغط لصفحة عملاء الشريك — نفس شكل
    الشريط والقائمة بالظبط، والضغطة بس هي اللي اتضافت */
-.gate-strip-tap{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:1px solid var(--border);border-radius:16px;padding:8px 14px;background:#fff;margin-bottom:12px;cursor:pointer;font:inherit;color:inherit}
-.gate-wall-tap{border:1px solid var(--border);border-radius:14px;padding:10px;background:transparent;cursor:pointer;font:inherit;color:inherit;text-align:start;width:100%}
+.gate-strip-tap,.gate-wall-tap{display:none!important} /* V44: مفيش شركاء على بوابة الدخول */
 
 /* ---------- قسم الحسابات الذهبي 💎 + الوضع الليلي ----------
    كلاسات جديدة مسبوقة gold- / goldshop-، والوضع الليلي بيغيّر الألوان بس.
@@ -7418,10 +7417,10 @@ function renderGate(msg){
   /* كارت الإعلانات تحت كارت الدخول على طول — على الموبايل والديسكتوب زي بعض (بيتعبى من loadGateExtras، ومش بيظهر خالص لو مفيش إعلانات مفعّلة) */
   h += '<p class="small mut" style="text-align:center;margin:2px auto 10px">عدّ بالباركود · فرق بسببه وصورته · محضر جاهز للتوقيع</p><div style="border-top:1px solid var(--border);padding-top:10px" class="rowflex"><button type="button" class="gate-reglink" onclick="openGateMore()">معندكش كود؟ سجّل شركتك</button><span class="spacer"></span><button type="button" class="ghost" onclick="toggleSupport()">💬 الدعم</button></div>';
   h += '<div id="gate-ads"></div>';
-  /* شريط لوجوهات الشركات المسجّلة معانا: سلايدشو مضغوط تحت كارت الدخول على الموبايل والديسكتوب (بيتعبى من loadGateExtras، ومش بيظهر خالص لو مفيش شركات ظاهرة للعموم) */
-  h += '<div id="gate-logostrip"></div>';
-  /* قسم الشركات المسجّلة معانا على الديسكتوب بس */
-  h += '<div class="gate-desk"><div id="gate-wall"></div></div>';
+  /* V44: شريط وقسم «شركات مسجّلة معانا» اتشالوا من بوابة الدخول خلاص — بوابة الدخول
+     بتتفتح لأي حد على النت، واسم أي شركة عميلة فيها (وكمان لينك لصفحة عملائها) هو
+     كشف لهوية عملاء المنتج. مفيش قسم بديل ومفيش إخفاء بمقاس شاشة: الكود اللي كان
+     بيرسمهم اتشال كمان. مدخل صفحة العملاء بقى بكود الشركة/الرابط المباشر بس. */
   /* باقي الأقسام (تسجيل شركة جديدة + لوحة صاحب التطبيق + تعليمات الاستخدام) في «المزيد» مقفولة على كل المقاسات لحد ما تتفتح بزر «المزيد» — نفس ترتيب الموبايل على اللابتوب */
   h += '<button type="button" class="ghost gate-more-btn" id="gate-more-btn" onclick="toggleGateMore()" aria-expanded="false">المزيد ▾ — تسجيل شركة جديدة · لوحة صاحب التطبيق · تعليمات الاستخدام</button>';
   h += '<div class="gate-more" id="gate-more">';
@@ -7586,31 +7585,13 @@ document.addEventListener("visibilitychange", function(){
     gateAdRestart();
   }
 });
-/* لوجو شركة في شريط/قسم «الشركات المسجّلة معانا»: بيظهر بنسب أبعاده الطبيعية (ارتفاع ثابت وعرض تلقائي بسقف) — مش مربع ثابت يضغط اللوجوهات الطويلة (زي لوجو سيجما 130×226) لشريحة رفيعة ما تبانش. ولو الصورة فشلت في التحميل لأي سبب، gateLogoFallback بيبدّلها ببلاطة الحرف الأول — فالشركة عمرها ما تظهر كنص عاري */
-function gateLogoFallback(img){
-  var s = document.createElement("span");
-  s.className = "chip";
-  s.style.cssText = "font-size:" + (img.getAttribute("data-fs") || "16px") + ";padding:" + (img.getAttribute("data-pad") || "6px 11px");
-  s.textContent = img.getAttribute("data-letter") || "🏢";
-  img.replaceWith(s);
-}
-function gateLogoHtml(c, h, maxw, fs, pad){
-  if (!c.logo_blob_key) return '<span class="chip" style="font-size:' + fs + ";padding:" + pad + '">' + esc(c.name.slice(0, 1)) + "</span>";
-  return '<img src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="" data-letter="' + esc(c.name.slice(0, 1)) + '" data-fs="' + fs + '" data-pad="' + pad + '" onerror="gateLogoFallback(this)" style="height:' + h + ";width:auto;max-width:" + maxw + ';border-radius:9px;object-fit:contain;background:#fff;padding:2px;box-sizing:border-box" />';
-}
-/* شريط لوجوهات الشركات المسجّلة معانا: لوجو صغير واسم الشركة وبيتقلّب تلقائيًا كل ٣٫٥ ثانية — نفس مصدر قسم «شركات مسجّلة معانا» (show_public + active)، ومن غير شركات ظاهرة مش بيظهر خالص */
+/* V44: اتشالوا مع شريط/قسم «شركات مسجّلة معانا» (gateLogoHtml / gateLogoFallback /
+   renderGateLogoStrip / gateLogoRestart) — مفيش أي اسم شركة عميلة على بوابة الدخول. */
 var gateLogoPubs = [];
 var gateLogoIdx = 0;
 var gateLogoTimer = null;
-function renderGateLogoStrip(){
-  var el = $("gate-logostrip"); if (!el) return;
-  if (!gateLogoPubs.length) { el.innerHTML = ""; return; }
-  var c = gateLogoPubs[Math.min(gateLogoIdx, gateLogoPubs.length - 1)];
-  var logo = gateLogoHtml(c, "40px", "104px", "16px", "6px 11px");
-  var dots = "";
-  if (gateLogoPubs.length > 1) dots = '<span style="display:flex;gap:4px" aria-hidden="true">' + gateLogoPubs.map(function(x, i){ return '<span style="width:6px;height:6px;border-radius:50%;background:' + (i === gateLogoIdx ? "var(--accent)" : "var(--border)") + '"></span>'; }).join("") + "</span>";
-  el.innerHTML = '<button type="button" class="gate-strip-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '">' + logo + '<b style="font-size:14px">' + esc(c.name) + "</b>" + (modulePortalEnabled(c) ? '<span class="chip" style="background:var(--accent);color:#fff;font-size:12px;padding:3px 10px">🌐 صفحة العملاء — دوس للفتح</span>' : '<span class="small mut" style="font-size:12px">🌐 لسه مفيش صفحة عملاء</span>') + dots + "</button>";
-}
+function renderGateLogoStrip(){ var el = $("gate-logostrip"); if (el) el.innerHTML = ""; }
+function gateLogoRestart(){ if (gateLogoTimer) { clearInterval(gateLogoTimer); gateLogoTimer = null; } }
 /* ضغطة العميل على لوجو شريك في شريط/قائمة بوابة الدخول: لو قسم صفحة
    العملاء شغّال للشركة دي بيعدّي على بوابة التسجيل الأول (custPageGate):
    المسجّل على الجهاز ده بيفتح البوابة على طول، واللي مش مسجّل بتطلع له
@@ -7620,39 +7601,7 @@ function gatePartnerTap(code, hasPortal){
   if (hasPortal){ custPageGate(code); return; }
   openModal('<h3 style="margin-top:0">🌐 صفحة العملاء</h3><p>المحل ده لسه ملوش صفحة خاصة بالعملاء.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal()">تمام</button></div>');
 }
-function gateLogoRestart(){
-  if (gateLogoTimer) { clearInterval(gateLogoTimer); gateLogoTimer = null; }
-  if (gateLogoPubs.length < 2 || gateReduceMotion) return;
-  gateLogoTimer = setInterval(function(){
-    if (!document.getElementById("gate-logostrip")) { clearInterval(gateLogoTimer); gateLogoTimer = null; return; }
-    gateLogoIdx = (gateLogoIdx + 1) % gateLogoPubs.length;
-    renderGateLogoStrip();
-  }, 3500);
-}
 async function loadGateExtras(){
-  try {
-    /* حائط الشركات العامة من دالة public_companies (أعمدة العرض بس) — القراءة
-       المباشرة على companies اتقفلت على السيرفر، ولو ترحيل القفل لسه متشغّلش
-       على القاعدة بنرجع للاستعلام المباشر القديم */
-    var pubs = null;
-    var pco = await sbRpcMaybe("public_companies", {});
-    if (pco.ok) pubs = pco.value || [];
-    if (!pubs) {
-      var pubParams = { select: "name,business_type,logo_blob_key,created_at,code,module_portal", show_public: "eq.1", active: "eq.1", order: "id.asc", limit: "60" };
-      pubs = await sbSelect("companies", pubParams).catch(function(){ pubParams.select = "name,business_type,logo_blob_key,created_at,code"; return sbSelect("companies", pubParams); });
-    }
-    gateLogoPubs = pubs || [];
-    gateLogoIdx = 0;
-    renderGateLogoStrip();
-    gateLogoRestart();
-    var w = $("gate-wall");
-    if (w && pubs.length){
-      w.innerHTML = '<h3 class="secttl">🤝 شركات مسجّلة معانا</h3><div class="grid g3">' + pubs.map(function(c){
-        var logo = gateLogoHtml(c, "48px", "120px", "18px", "8px 13px");
-        return '<button type="button" class="gate-wall-tap" onclick="gatePartnerTap(\'' + jsq(String(c.code || "").toUpperCase()) + '\',' + (modulePortalEnabled(c) ? 1 : 0) + ')" aria-label="صفحة عملاء ' + esc(c.name) + '"><span class="rowflex">' + logo + '<span><b>' + esc(c.name) + '</b><span class="small mut" style="display:block">' + esc(bizLabel(c.business_type)) + '</span><span class="small" style="display:block;font-weight:700;color:' + (modulePortalEnabled(c) ? 'var(--accent)' : 'var(--dim)') + '">' + (modulePortalEnabled(c) ? '🌐 صفحة العملاء — دوس للفتح' : '🌐 لسه مفيش صفحة عملاء') + '</span></span></span></button>';
-      }).join("") + '</div>';
-    }
-  } catch(e){}
   try {
     var ads = await sbSelect("gate_ads", { select: "*", active: "eq.1", order: "sort_order.asc,id.asc" });
     /* استهداف الإعلانات: الشركة المعروفة على الجهاز ده (كودها محفوظ من آخر دخول) بتتحدد
