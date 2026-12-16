@@ -7195,6 +7195,34 @@ function adAudienceLabelS(ad){
   var all = (typeof ownerCache !== "undefined" && ownerCache && ownerCache.companies) || [];
   return "🎯 شركات: " + a.companyIds.map(function(id){ var c = all.find(function(x){ return Number(x.id) === id; }); return c ? c.name : ("#" + id); }).join("، ");
 }
+/* رابط إعلان بيشاور على صفحة التطبيق نفسها (رابط اللايف الرسمي أو رابط الصفحة الحالية، من غير كود شركة حقيقي):
+   فتحه كرابط خارجي كان بيفتح التطبيق من أول وجديد — فالزائر يحس إن الصفحة «رسترت» ورجعت لشاشة الفتح من الأول.
+   الرابط الذاتي بيتحوّل هنا لحركة جوه نفس الصفحة من غير أي إعادة تحميل: إعلان الوضع التجريبي بيدخّل الديمو،
+   وأي إعلان تاني بيفتح نموذج تسجيل الشركة. رابط فيه كود شركة حقيقي بيُستثنى وبيفضل رابط دخول زي ما هو. */
+function adSelfLink(url){
+  var u = String(url || "").trim();
+  if (!u) return false;
+  try {
+    var a = new URL(u, location.href);
+    if (!/^https?:$/.test(a.protocol)) return false;
+    var path = a.pathname.replace(/\/+$/, "");
+    var here = new URL(location.href);
+    var live = new URL(APP_LIVE_URL);
+    var same = (a.origin === here.origin && path === here.pathname.replace(/\/+$/, "")) ||
+               (a.origin === live.origin && path === live.pathname.replace(/\/+$/, ""));
+    if (!same) return false;
+    var code = "";
+    try { code = a.searchParams.get("code") || ""; } catch(e){}
+    if (code && normalizeGateCode(code) !== "DEMO") return false;
+    return true;
+  } catch(e){ return false; }
+}
+function gateAdSelfTap(){
+  var ad = gateAds[gateAdIdx]; if (!ad) return;
+  var hay = String(ad.title || "") + " " + String(ad.body || "");
+  if (/تجريب|ديمو|demo/i.test(hay)) { enterDemo(); return; }
+  openGateMore();
+}
 function renderGateAd(){
   var a = $("gate-ads"); if (!a) return;
   if (gateAdVideoSlowTimer) { clearTimeout(gateAdVideoSlowTimer); gateAdVideoSlowTimer = null; }
@@ -7213,7 +7241,7 @@ function renderGateAd(){
     var poster = ad.image_blob_key ? esc(pubUrl("company-logos", ad.image_blob_key)) : "";
     var vid = '<video id="gate-ad-video" src="' + vUrl + '"' + (poster ? ' poster="' + poster + '"' : "") + ' autoplay muted loop playsinline preload="auto" oncanplay="gateAdVideoOk()" onerror="gateAdVideoFallback()" onended="gateAdAdvance()" style="width:100%;height:132px;object-fit:cover;border-radius:14px;display:block" aria-label="' + esc(ad.title) + '"></video>';
     var fbImg = ad.image_blob_key ? '<img id="gate-ad-fbimg" src="' + poster + '" alt="" loading="lazy" style="display:none;width:100%;height:132px;object-fit:cover;border-radius:14px" />' : "";
-    media = '<div style="margin-bottom:8px">' + (ad.link_url ? '<a href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer" style="display:block">' + vid + '</a>' : vid) + fbImg + '</div>';
+    media = '<div style="margin-bottom:8px">' + (ad.link_url && !adSelfLink(ad.link_url) ? '<a href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer" style="display:block">' + vid + '</a>' : vid) + fbImg + '</div>';
     /* تحميل بطيء: لو الفيديو مبدأش خلال ٥ ثوانٍ بنعرض صورة البديل بدل ما يفضل مكان الوسائط فاضي */
     gateAdVideoSlowTimer = setTimeout(function(){ if (!gateAdVideoReady) gateAdVideoFallback(); }, 5000);
   } else if (ad.image_blob_key) {
@@ -7221,7 +7249,8 @@ function renderGateAd(){
   }
   a.innerHTML = media + '<section class="gad" aria-label="إعلان"><span class="ic" aria-hidden="true">📣</span><div style="flex:1;min-width:0"><b>' + esc(ad.title) + '</b> <span class="tag">إعلان</span>' +
     (ad.body ? '<div class="small mut" style="margin-top:2px">' + esc(ad.body) + '</div>' : "") +
-    (ad.link_url ? '<div style="margin-top:2px"><a href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer" style="color:var(--accent);font-weight:700;font-size:14px">اعرف أكثر ←</a></div>' : "") +
+    (ad.link_url && !adSelfLink(ad.link_url) ? '<div style="margin-top:2px"><a href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer" style="color:var(--accent);font-weight:700;font-size:14px">اعرف أكثر ←</a></div>' : "") +
+    (adSelfLink(ad.link_url) ? '<div style="margin-top:2px"><button type="button" onclick="gateAdSelfTap()" style="background:none;border:0;padding:0;color:var(--accent);font-weight:700;font-size:14px;cursor:pointer;text-decoration:underline">اعرف أكثر ←</button></div>' : "") +
     '</div></section>' + dots;
 }
 function gateAdVideoOk(){ gateAdVideoReady = true; if (gateAdVideoSlowTimer) { clearTimeout(gateAdVideoSlowTimer); gateAdVideoSlowTimer = null; } }
@@ -12484,7 +12513,7 @@ function paintHomeAdS(){
     el.innerHTML = '<button type="button" class="ad-slot" onclick="toggleSupport()"><span class="ad-tag">إعلان</span><span style="font-weight:800;color:var(--accent)">إعلانك هنا</span><span class="small mut">مساحة إعلانية في الرئيسية — كلّم صاحب التطبيق</span></button>';
     return;
   }
-  el.innerHTML = '<section class="ad-slot" aria-label="إعلان"><span class="ad-tag">إعلان</span>' + (ad.image_blob_key ? '<img src="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:12px" />' : '<span class="ad-ic">📦</span>') + '<div style="flex:1;min-width:0"><b>' + esc(ad.title) + '</b>' + (ad.body ? '<div class="small mut">' + esc(ad.body) + '</div>' : "") + '</div>' + (ad.link_url ? '<a class="ghost" style="text-decoration:none" href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer">اعرف أكثر</a>' : "") + '</section>';
+  el.innerHTML = '<section class="ad-slot" aria-label="إعلان"><span class="ad-tag">إعلان</span>' + (ad.image_blob_key ? '<img src="' + esc(pubUrl("company-logos", ad.image_blob_key)) + '" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:12px" />' : '<span class="ad-ic">📦</span>') + '<div style="flex:1;min-width:0"><b>' + esc(ad.title) + '</b>' + (ad.body ? '<div class="small mut">' + esc(ad.body) + '</div>' : "") + '</div>' + (ad.link_url && !adSelfLink(ad.link_url) ? '<a class="ghost" style="text-decoration:none" href="' + esc(ad.link_url) + '" target="_blank" rel="noreferrer">اعرف أكثر</a>' : "") + '</section>';
 }
 /* ---------- كارت محضر الجرد في التقارير (ملخص + توقيعات + مرفقات) ---------- */
 function minutesSignScrollS(){
