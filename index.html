@@ -11644,7 +11644,8 @@ function mvHomeTopS(){
       '<div class="kpi" style="flex:1 1 0;min-width:0;background:#e7f6ec"><b style="color:#15803d;font-size:17px" dir="ltr">' + money(surplusV) + '</b><span>زيادة</span></div>' +
       '<div class="kpi" style="flex:1 1 0;min-width:0;background:var(--danger-soft)"><b style="color:var(--danger);font-size:17px" dir="ltr">' + money(shortageV) + '</b><span>عجز</span></div>' +
       '<div class="kpi" style="flex:1 1 0;min-width:0"><b style="font-size:17px">' + (lastAt ? fmtClockS(lastAt) : '—') + '</b><span>آخر عدّ</span></div>' +
-    '</div></div>';
+    '</div>' +
+    '<p class="small mut" style="margin:10px 0 0;line-height:1.5">📌 الأرقام دي لمخزن «' + esc(wh.name) + '» بس — المخزن المفتوح حاليًا. صافي فروقات كل المخازن مع بعض بيظهر في المحضر والتقرير النهائي.</p></div>';
   /* (٣) ملاحظات اللجنة */
   var ns = notesForWhS(wh.id);
   var fresh = ns.filter(function(n){ return Number(n.at || 0) > Number((S.lastSeenNotesAt || 0)); }).length;
@@ -11816,17 +11817,6 @@ function homeHtml(){
         h += '<div class="card"><div class="rowflex"><b>🗂️ جرد جزئي — نطاق «' + esc(curScope.name) + '»</b><span class="spacer"></span><span class="chip">' + num(csCounted) + ' / ' + num(csItems.length) + '</span></div><div class="bar" style="margin-top:8px"><i style="width:' + csPct + '%"></i></div><p class="small mut" style="margin:6px 0 0">النطاق ' + num(csItems.length) + ' صنف من ' + num(curItems.length) + ' في المخزن — فاضل ' + num(csItems.length - csCounted) + ' صنف، والباقي برّه الجولة دي.</p></div>';
       }
       h += '<div id="home-ad-slot" style="margin-bottom:12px"></div>'; loadHomeAdS();
-      /* (٣) صافي الفرق عن القيمة الدفترية */
-    if (showMoney && curCounted.length){
-      h += '<div class="card"><div class="rowflex"><h3 style="margin:0">💰 صافي الفرق عن القيمة الدفترية</h3><span class="spacer"></span>' +
-        (curNet < 0 ? '<span class="chip danger">عجز صافي</span>' : curNet > 0 ? '<span class="chip warn">زيادة صافية</span>' : '<span class="chip ok">متطابق تمامًا</span>') + '</div>' +
-        '<div style="font-size:34px;font-weight:800;margin-top:8px" dir="ltr">' + moneyZ(Math.abs(curNet)) + '</div>' +
-        '<p class="small" style="margin-top:2px">📌 الرقم ده لمخزن «' + esc(curWh.name) + '» بس — المخزن المفتوح حاليًا. صافي فروقات كل المخازن مع بعض بيظهر في المحضر والتقرير النهائي.</p>' +
-        '<p class="small mut">' + (curBookVal > 0 ? 'يمثل ' + pctFmtS(Math.abs(curNet), curBookVal) + '٪ من القيمة الدفترية للمعدود' : 'لسه مفيش قيمة دفترية للمعدود') + (curVarItems.length === 1 ? ' · الفرق كله في صنف واحد' : curVarItems.length > 1 ? ' · الفرق موزّع على ' + num(curVarItems.length) + ' صنف' : '') + '</p>' +
-        '<div class="grid g2" style="margin-top:8px"><div class="kpi"><b style="color:var(--danger)">' + moneyZ(curShortageVal) + '</b><span>عجز — ' + numZ(curShortageItems.length) + ' صنف</span></div><div class="kpi" style="background:#e7f6ec"><b style="color:#15803d">' + moneyZ(curSurplusVal) + '</b><span>زيادة — ' + numZ(curSurplusItems.length) + ' صنف</span></div></div>' +
-        '<div style="margin-top:10px"><div class="rowflex"><span class="small mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(curBookVal) + '</b></div>' +
-        '<div class="rowflex" style="margin-top:4px"><span class="small mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(curCountVal) + '</b></div></div></div>';
-    }
     /* (٤) أكبر الفروقات */
     if (curTopVar){
       var tvD = Number(curTopVar.counted_qty) - Number(curTopVar.book_qty);
