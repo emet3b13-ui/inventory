@@ -4690,6 +4690,8 @@ function translateEnText(raw){
   if (!EN_PHRASES._sorted){ EN_PHRASES.sort(function(a,b){ return b[0].length - a[0].length; }); EN_PHRASES._sorted = 1; }
   EN_PHRASES.forEach(function(p){
     if (out.indexOf(p[0]) < 0) return;
+    if (p[0].indexOf(" ") < 0 && p[0].length < 4) return;
+    if (!/[A-Za-z]/.test(out) && p[0].length < out.length * 0.6) return;
     var escP = p[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     out = out.replace(new RegExp("(?<![\\u0621-\\u064A\\u066E-\\u06D3])" + escP + "(?![\\u0621-\\u064A\\u066E-\\u06D3])", "g"), p[1]);
   });
@@ -5948,7 +5950,7 @@ function planPreviewBarHtmlS(){
   if (planPreviewS) {
     return '<div role="status" style="background:#6d28d9;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700">👁️ <span style="flex:1;min-width:180px">معاينة كباقة ' + PLAN_PREVIEW_LABEL_S[planPreviewS] + ' — دي مش بيانات عميل حقيقي</span>' + btns + '<button type="button" style="background:#4c1d95;color:#fff;border:1px solid #fff;border-radius:999px;padding:7px 14px;font-weight:800" onclick="setPlanPreviewS(null)">✕ إنهاء المعاينة</button></div>';
   }
-  return '<div role="status" style="background:#f5f0ff;color:#6d28d9;border:1px solid #ddd0fa;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700"><span>👁️ معاينة كباقة:</span>' + ["trial", "basic", "pro", "business"].map(function(p){ return '<button type="button" style="background:#fff;color:#6d28d9;border:1px solid #ddd0fa;border-radius:999px;padding:7px 14px;font-weight:800" onclick="setPlanPreviewS(\'' + p + '\')">' + PLAN_PREVIEW_LABEL_S[p] + '</button>'; }).join("") + '<span class="small" style="color:var(--dim);font-weight:600">جرّب تشوف الديمو بعين عميل كل باقة — الأقفال هتظهر وتختفي حسب خريطة المزايا.</span></div>';
+  return '<div role="status" style="background:#f5f0ff;color:#6d28d9;border:1px solid #ddd0fa;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:700"><span>👁️ معاينة كباقة:</span>' + ["trial", "basic", "pro", "business"].map(function(p){ return '<button type="button" style="background:#fff;color:#6d28d9;border:1px solid #ddd0fa;border-radius:999px;padding:7px 14px;font-weight:800" onclick="setPlanPreviewS(\'' + p + '\')">' + PLAN_PREVIEW_LABEL_S[p] + '</button>'; }).join("") + '<span class="small" style="color:var(--dim);font-weight:600;flex:1 1 100%;min-width:0;white-space:normal">جرّب تشوف الديمو بعين عميل كل باقة — الأقفال هتظهر وتختفي حسب خريطة المزايا.</span></div>';
 }
 /* كارت المعاينة في لوحة صاحب التطبيق: الدوس على باقة بيفعّل المعاينة عليها وبيدخل الوضع التجريبي على طول — والأساسية هي الاختيار السريع الافتراضي */
 function ownerPlanPreviewCardHtmlS(){
@@ -11467,6 +11469,8 @@ function homeHtml(){
     var curSt = whStats(curWh.id);
     var curCounted = curItems.filter(function(i){ return i.counted_qty != null; });
     var curVarItems = curCounted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
+    var curRemainingItems = curItems.filter(function(i){ return i.counted_qty == null; });
+    var curLastCounted = curCounted.filter(function(i){ return Number(i.counted_at || 0) > 0; }).sort(function(a, b){ return Number(b.counted_at) - Number(a.counted_at); })[0] || null;
     var curHasPrices = showMoney && curItems.some(function(i){ return Number(i.price || 0) > 0; });
     var curBookVal = curCounted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
     var curCountVal = curCounted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
