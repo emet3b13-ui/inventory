@@ -12647,7 +12647,7 @@ function focusStepS(d){
   focusQtyChangedS();
 }
 function focusSetQtyS(v){ var q = $("c-qty"); if (!q) return; q.value = v; focusQtyChangedS(); }
-function focusQtyChangedS(){ countPending(); focusSyncChipsS(); try { if (selItemId){ var dq = $("c-qty"); if (dq) countDraftSetS(selItemId, dq.value); } } catch(e){} }
+function focusQtyChangedS(){ countPending(); focusSyncChipsS(); mvDiffSyncS(); try { if (selItemId){ var dq = $("c-qty"); if (dq) countDraftSetS(selItemId, dq.value); } } catch(e){} }
 function focusPickReasonS(r){
   var sel = $("c-reason"); if (sel) sel.value = r;
   reasonChanged();
@@ -12693,6 +12693,20 @@ function countDraftKeyS(id){ return "inv-count-draft-" + id; }
 function countDraftSetS(id, v){ try{ localStorage.setItem(countDraftKeyS(id), JSON.stringify({ v: String(v == null ? "" : v), at: Date.now() })); }catch(e){} }
 function countDraftGetS(id){ try{ var d = JSON.parse(localStorage.getItem(countDraftKeyS(id)) || "null"); return d && d.v !== "" && d.v != null ? d.v : null; }catch(e){ return null; } }
 function countDraftClearS(id){ try{ localStorage.removeItem(countDraftKeyS(id)); }catch(e){} }
+/* الفرق تحت الرقم على طول: شيب فيها الفرق بالوحدة، وجنبه النسبة عن الدفتري */
+function mvDiffSyncS(){
+  var el = document.getElementById("mv-diff"); if (!el) return;
+  var it = selItemId ? itemById(selItemId) : null;
+  if (!it){ el.innerHTML = ""; return; }
+  var q = pendingQty();
+  if (q == null){ el.innerHTML = ""; return; }
+  var d = Number(q) - Number(it.book_qty);
+  var unit = it.unit ? " " + esc(it.unit) : "";
+  if (d === 0){ el.innerHTML = '<span class="chip ok" style="font-weight:800;font-size:14px;padding:6px 12px">مطابق للدفتري</span>'; return; }
+  var pct = Number(it.book_qty) ? Math.abs(Math.round(d / Number(it.book_qty) * 1000) / 10) : null;
+  el.innerHTML = '<span class="chip" style="font-weight:800;font-size:15px;padding:8px 14px;border-color:transparent;background:' + (d > 0 ? "#e7f6ec" : "var(--danger-soft)") + ';color:' + (d > 0 ? "#15803d" : "var(--danger)") + '">' + (d > 0 ? "فرق +" : "فرق −") + num(Math.abs(d)) + unit + '</span>' +
+    (pct != null ? '<span class="small mut" style="font-weight:700">' + (d > 0 ? "+" : "−") + num(pct) + '% عن الدفتري</span>' : "");
+}
 function focusHtmlS(abc){
   var whId = scopeWhIdS();
   var items = countEffItemsS(whId);
@@ -12738,8 +12752,8 @@ function focusHtmlS(abc){
     '<div class="rowflex" style="align-items:center;gap:10px;flex-wrap:nowrap"><button type="button" class="fc-step" onclick="focusStepS(-1)" aria-label="ناقص واحد">−</button>' +
     '<input id="c-qty" type="number" step="any" min="0" class="inp" value="' + (draftV != null ? esc(String(draftV)) : "") + '" style="flex:1;text-align:center;font-size:50px;font-weight:900;height:88px;border-radius:16px" oninput="focusQtyChangedS()" aria-label="العدد اللي لقيته" />' +
     '<button type="button" class="fc-step" onclick="focusStepS(1)" aria-label="زائد واحد">+</button></div>' +
-    '<div class="rowflex" style="margin-top:10px;align-items:center;gap:8px;flex-wrap:wrap"><span id="fc-diff" class="chip" style="font-weight:800;font-size:14px;padding:6px 10px"></span><span id="fc-pct" class="small mut" style="font-weight:700"></span></div>' +
-    '<p id="c-live" class="small" style="font-weight:700;margin:6px 0 0"></p>';
+    '<div id="mv-diff" style="display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:10px"></div>' +
+    '<p id="c-live" class="small" style="font-weight:700;margin:6px 0 0;text-align:center"></p>';
   h += '<div id="c-var" style="display:none;border:1px dashed var(--warn);border-radius:14px;padding:12px;margin-top:10px">' +
     '<div class="rowflex" style="align-items:center;flex-wrap:wrap;gap:6px"><b style="font-size:17px">ليه الفرق؟</b><span class="spacer"></span><span class="chip grey">ظهر لأن الرقم مختلف</span></div><div class="rowflex" style="margin-top:8px;gap:8px">' + FC_REASONS.map(function(r){ return '<button type="button" class="fc-reason" data-r="' + esc(r) + '" onclick="focusPickReasonS(\'' + jsq(r) + '\')">' + esc(r) + '</button>'; }).join("") + '</div>' +
     '<select id="c-reason" class="inp" style="display:none" onchange="reasonChanged();focusSyncChipsS()" aria-label="سبب الفرق"></select>' +
