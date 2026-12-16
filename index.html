@@ -11963,10 +11963,12 @@ async function startCount(id){
       var patch = { status: "active" };
       if (!w.started_at) patch.started_at = Date.now();
       await sbUpdate("warehouses", { id: "eq." + id, company_id: "eq." + S.company.id }, patch);
+      if (!cmSnapGetS(id) || (w && w.status !== "active")) cmSnapSetS(id);
       logAudit("بدء العدّ", "اتفعّل مخزن «" + w.name + "» من زر ابدأ العدّ");
       await refresh(true);
     } catch(e){ setMsg(errMsg(e)); return; }
   }
+  if (!cmSnapGetS(id)) cmSnapSetS(id);
   countFilter.wh = String(id); countFilter.zone = ""; countFilter.q = "";
   tab = "count"; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 });
   if (w) setMsg(okMsg("🧮 بدأ العدّ في «" + w.name + "» — اختر صنفًا من القائمة وسجّل عدّه"));
@@ -17753,8 +17755,18 @@ var APPROVAL_CHAIN_S = [];
 var CHAIN_LABEL_S = {};
 var SEAT_ROLE_S = {};
 var SEAT_NAME_S = {};
-function rebuildChainS(){ var all = cmSeatsS(), st = all.filter(function(s){ return s.canSign; }); APPROVAL_CHAIN_S = st.map(function(s){ return s.key; }); CHAIN_LABEL_S = {}; SEAT_ROLE_S = {}; SEAT_NAME_S = {}; all.forEach(function(s){ CHAIN_LABEL_S[s.key] = ROLE_AR_S[s.role]; SEAT_ROLE_S[s.key] = s.role; SEAT_NAME_S[s.key] = s.name; }); return st; }
-function seatRoleS(seat){ return SEAT_ROLE_S[seat] || seat; }
+function rebuildChainS(){ var all = cmActiveSeatsS(), st = all.filter(function(s){ return s.canSign; }); APPROVAL_CHAIN_S = st.map(function(s){ return s.key; }); CHAIN_LABEL_S = {}; SEAT_ROLE_S = {}; SEAT_NAME_S = {}; all.forEach(function(s){ CHAIN_LABEL_S[s.key] = ROLE_AR_S[s.role]; SEAT_ROLE_S[s.key] = s.role; SEAT_NAME_S[s.key] = s.name; }); return st; }
+/* لقطة اللجنة لكل جرد: بتتكتب لحظة «ابدأ جرد» للمخزن، والمحضر بيقراها هي مش القايمة الحالية،
+   فالتعديل الإداري بيسري من الجرد الجاي ومش بيغيّر محضر جرد شغّال أو منتهي. */
+var CM_SNAP_KEY_S = "inv_stocktake_cm_v1";
+function cmSnapKeyS(whId){ try { return CM_SNAP_KEY_S + ":" + (S && S.company ? S.company.id : "demo") + ":" + whId; } catch(e){ return CM_SNAP_KEY_S + ":" + whId; } }
+function cmSnapGetS(whId){ try { var o = JSON.parse(localStorage.getItem(cmSnapKeyS(whId)) || "null"); return (o && Array.isArray(o.seats) && o.seats.length) ? o : null; } catch(e){ return null; } }
+function cmSnapSetS(whId){ try { localStorage.setItem(cmSnapKeyS(whId), JSON.stringify({ startedAt: Date.now(), seats: cmSeatsS() })); } catch(e){} }
+function cmSnapClearS(whId){ try { localStorage.removeItem(cmSnapKeyS(whId)); } catch(e){} }
+/* مقاعد المحضر: لقطة الجرد المفتوح لو موجودة، وإلا اللجنة الحالية */
+function cmActiveSeatsS(){ var wh = null; try { wh = mvOpenWhS(); } catch(e){} if (wh){ var sn = cmSnapGetS(wh.id); if (sn) return sn.seats; } return cmSeatsS(); }
+function cmSeatRoleOf(seat){ var r = String(seat || ""); var i = r.indexOf(":"); return i > 0 ? r.slice(0, i) : r; }
+function seatRoleS(seat){ return SEAT_ROLE_S[seat] || cmSeatRoleOf(seat); }
 /* مقعد «أمين المخزن» هو مقعد العدّ، فبيوقّعه أمين المخزن أو العدّاد أو مشرف الجرد */
 function seatSignersS(seat){ var r = seatRoleS(seat); if (r === "storekeeper") return ["storekeeper", "counter", "manager"]; return [r]; }
 /* المقعد بيتوقّع من أي دور بيقوم بالشغل بتاعه: مقعد «أمين المخزن» هو مقعد العدّ، فبيوقّعه
