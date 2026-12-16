@@ -6549,6 +6549,13 @@ function canCountItem(it){
   /* التوزيع بيفصل المسؤولية: الصنف المسنود لحد تاني مش بيتعدّ من غيره، والصنف اللي محدش مسنود له
      مفتوح لأي عدّاد في نطاقه — من غير السطر ده عضو عنده صلاحية العدّ كان بيدخل الشاشة وكل صنف يقول
      «مش في نطاق عدّك» لمجرد إن محدش وزّع الأصناف عليه (بلاغ ٢٠٢٦-١٢-١٦) */
+  /* صنف مسنود لمجموعة: أي عضو في المجموعة يقدر يعدّه، وغيرهم لأ */
+  if (isGroupAssignS(it.assigned_to)){
+    var gid = groupIdOfAssignS(it.assigned_to);
+    if (myGroupIdsS().indexOf(gid) >= 0) return true;
+    if (awaitingDbl) return true;
+    return false;
+  }
   if (isCounterScoped(me) && it.assigned_to && it.assigned_to !== me.name && !awaitingDbl) return false;
   if (it.assigned_to && it.assigned_to !== me.name && myRoles().indexOf("accountant") < 0 && myRoles().indexOf("manager") < 0 && !(adminMode && adminRole && !adminMemberId) && !awaitingDbl) return false;
   return true;
@@ -6811,6 +6818,16 @@ async function loadState(){
       S.members.forEach(function(m){ m.division_ids = dvMap[m.id] || "[]"; });
     }
   } catch(e){ S.members.forEach(function(m){ m.division_ids = "[]"; }); }
+  /* مجموعات التوزيع (طلب محمود ٢٠٢٦-١٢-١٦): مجموعة باسم وأعضاء، والتوزيع بيقسم على المجموعات كوحدات
+     زي الأفراد. الجدول count_groups لسه مش على القاعدة، فبنقرأه بتسامح وبنسقط على تخزين الجهاز —
+     وبكده الشاشة شغالة قبل الترحيل، لكن المجموعة بتتزامن بين الأجهزة بعد ما الجدول يتعمل بس */
+  S.countGroups = [];
+  try {
+    var gRows = await sbSelect("count_groups", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    S.countGroups = (gRows || []).map(function(r){ return { id: Number(r.id), name: r.name || "", members: String(r.members || "") }; });
+  } catch(e){
+    try { var gl = JSON.parse(localStorage.getItem("inv-count-groups:" + cid) || "[]"); S.countGroups = Array.isArray(gl) ? gl : []; } catch(e2){ S.countGroups = []; }
+  }
   /* شاشات الأعضاء (members.screen_visibility): طلب منفصل متسامح بنفس نمط الصورة والتجاوزات والقطاعات — من غيره تقييد الشاشات اللي صاحب التطبيق بيحفظه للعضو مبيوصلش لجهاز العضو نفسه أصلًا (القيمة مش في قائمة أعمدة الأعضاء الأساسية)، فالعضو كان بيشوف كل شاشات دوره مهما اتحفظ له. لو ترحيل شاشات العضو لسه متشغّلش الطلب بيترفض وبنتجاهله بهدوء (العضو غير مقيّد زي قبل كده) */
   try {
     if (!portalScreenActiveS()) {
@@ -17301,6 +17318,18 @@ function countingPeople(){
    التاني مايظهرش هنا أصلًا (لا بطاقة ولا قايمة إسناد ولا توزيع تلقائي) عشان اللخبطة
    (طلب محمود ٢٠٢٦-١٢-١٥: «أحمد هندسي بس»). الاستثناء الوحيد: اللي له أصناف مسندة فعلًا
    في المخزن ده بيظهر عشان إسناده القائم يفضل باين وقابل للإدارة */
+/* ---------- مجموعات التوزيع: علامة المجموعة بتتخزن في items.assigned_to بشكل «§g<id>§<name>» ---------- */
+function isGroupAssignS(v){ return /^\u00a7g[0-9]+\u00a7/.test(String(v || "")); }
+function groupIdOfAssignS(v){ var m = String(v || "").match(/^\u00a7g([0-9]+)\u00a7/); return m ? Number(m[1]) : 0; }
+function groupLabelOfAssignS(v){ var t = String(v || ""); var i = t.indexOf("\u00a7", 1); return t.slice(i + 1); }
+function groupAssignTagS(g){ return "\u00a7g" + g.id + "\u00a7" + (g.name || ""); }
+function groupMembersS(g){
+  var ids = []; try { ids = JSON.parse(g && g.members ? g.members : "[]"); } catch(e){ ids = []; }
+  return (Array.isArray(ids) ? ids : []).map(Number);
+}
+function groupHasMemberS(g, m){ return !!m && groupMembersS(g).indexOf(Number(m.id)) >= 0; }
+function myGroupIdsS(){ if (!me || !S || !S.countGroups) return []; return S.countGroups.filter(function(g){ return groupHasMemberS(g, me); }).map(function(g){ return Number(g.id); }); }
+function groupByIdS(id){ return (S && S.countGroups ? S.countGroups : []).filter(function(g){ return Number(g.id) === Number(id); })[0] || null; }
 function countingPeopleForWh(whId){
   var w = S.warehouses.find(function(x){ return x.id === whId; });
   var wd = w ? Number(w.division_id) || 0 : 0;
@@ -17311,6 +17340,64 @@ function countingPeopleForWh(whId){
     if (ids.indexOf(wd) >= 0) return true;
     return S.items.some(function(i){ return i.warehouse_id === whId && i.assigned_to === p.name; });
   });
+}
+/* ---------- مجموعات التوزيع: حالة الشاشة + إدارة المجموعات ---------- */
+var distGroups = null; /* { groupId: true } — مين داخل التوزيع التلقائي كوحدة */
+function distGroupsSelS(){ if (!distGroups) { distGroups = {}; (S.countGroups || []).forEach(function(g){ distGroups[g.id] = true; }); } return distGroups; }
+function groupUnitItemsS(whId, gid){
+  return scopedItems().filter(function(i){ return Number(i.warehouse_id) === Number(whId) && isGroupAssignS(i.assigned_to) && groupIdOfAssignS(i.assigned_to) === Number(gid); });
+}
+async function saveCountGroupS(){
+  var nm = val("grp-name").trim();
+  if (!nm) { setMsg(errMsg(new Error("اكتب اسم المجموعة"))); return; }
+  var ids = Array.prototype.slice.call(document.querySelectorAll(".grp-mem:checked")).map(function(x){ return Number(x.value); });
+  if (!ids.length) { setMsg(errMsg(new Error("اختار عضو واحد على الأقل في المجموعة"))); return; }
+  var row = { company_id: S.company.id, name: nm, members: JSON.stringify(ids) };
+  try {
+    var ins = await sbInsert("count_groups", [row]);
+    if (ins && ins[0]) S.countGroups.push({ id: Number(ins[0].id), name: nm, members: row.members });
+    else throw new Error("no id");
+  } catch(e){
+    /* الجدول لسه مش موجود: بنحفظ على الجهاز عشان الشاشة تفضل شغالة */
+    var local = (S.countGroups || []).slice();
+    local.push({ id: Date.now(), name: nm, members: row.members });
+    S.countGroups = local;
+    try { localStorage.setItem("inv-count-groups:" + S.company.id, JSON.stringify(local)); } catch(e2){}
+  }
+  setMsg(okMsg("✅ اتكوّنت مجموعة «" + nm + "» — " + ids.length + " عضو"));
+  render();
+}
+async function deleteCountGroupS(gid){
+  var g = groupByIdS(gid); if (!g) return;
+  S.countGroups = (S.countGroups || []).filter(function(x){ return Number(x.id) !== Number(gid); });
+  try { await sbDelete("count_groups", { company_id: "eq." + S.company.id, id: "eq." + Number(gid) }); } catch(e){}
+  try { localStorage.setItem("inv-count-groups:" + S.company.id, JSON.stringify(S.countGroups)); } catch(e){}
+  setMsg(okMsg("اتشالت مجموعة «" + (g.name || "") + "» — الأصناف المسنودة لها فضلت زي ما هي"));
+  render();
+}
+function groupCardsHtmlS(whId){
+  var people = countingPeopleForWh(whId);
+  var sel = distGroupsSelS();
+  var h = '<div class="card"><h3>👥 مجموعات التوزيع</h3><p class="small mut" style="margin:4px 0 10px">المجموعة بتتقسم عليها حصة واحدة في «توزيع متساوٍ»، وأي عضو فيها يقدر يعدّ أصنافها. العضو اللي داخل مجموعة مش بيتحسب كفرد في نفس التوزيع.</p>';
+  if (!(S.countGroups || []).length) h += '<p class="small mut">مفيش مجموعات لسه — كوّن واحدة من تحت.</p>';
+  h += '<div class="grid g3">' + (S.countGroups || []).map(function(g){
+    var its = groupUnitItemsS(whId, g.id);
+    var done = its.filter(function(i){ return i.counted_qty != null; }).length;
+    var memNames = groupMembersS(g).map(function(id){ var m = S.members.filter(function(x){ return Number(x.id) === Number(id); })[0]; return m ? m.name : ""; }).filter(Boolean);
+    return '<div class="person"><div class="rowflex"><b>👥 ' + esc(g.name) + '</b><span class="spacer"></span>' +
+      '<label class="small" style="display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer"><input type="checkbox" class="big" ' + (sel[g.id] ? "checked" : "") + ' onchange="distGroupsSelS()[' + g.id + ']=this.checked" /> داخل التوزيع</label></div>' +
+      '<p class="small mut" style="margin:6px 0">' + (memNames.length ? esc(memNames.join("، ")) : "مفيش أعضاء") + '</p>' +
+      '<p class="small" style="margin:6px 0"><b>' + num(its.length) + '</b> صنف · اتعدّ <b>' + num(done) + '</b> · لسه <b>' + num(its.length - done) + '</b></p>' +
+      '<button type="button" class="ghost" style="min-height:38px" onclick="deleteCountGroupS(' + g.id + ')">🗑️ حذف المجموعة</button></div>';
+  }).join("") + '</div>';
+  if (hasPerm("manageItems") || hasPerm("viewDashboard")){
+    h += '<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px"><b>➕ مجموعة جديدة</b>' +
+      '<div class="rowflex" style="margin-top:6px"><input id="grp-name" class="inp" style="max-width:260px" placeholder="اسم المجموعة" maxlength="60" /></div>' +
+      '<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:10px">' + people.map(function(p){ return '<label class="small" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" class="big grp-mem" value="' + p.id + '" /> ' + esc(p.name) + '</label>'; }).join("") + '</div>' +
+      '<div style="margin-top:8px"><button type="button" class="btn" onclick="saveCountGroupS()">تكوين المجموعة</button></div></div>';
+  }
+  h += '</div>';
+  return h;
 }
 function distributeHtml(){
   var distPoolS = sectorWarehousesS();
@@ -17338,6 +17425,7 @@ function distributeHtml(){
   var un = items.filter(function(i){ return !i.assigned_to; });
   var unDone = un.filter(function(i){ return i.counted_qty != null; }).length;
   h += '<div class="person" style="border-style:dashed" ondragover="event.preventDefault();this.classList.add(\'over\')" ondragleave="this.classList.remove(\'over\')" ondrop="dropOnPerson(event,\'\')"><b>📥 لسه من غير صاحب</b><p class="small mut" style="margin:6px 0">مُسند: ' + un.length + ' · اتعد منها ' + unDone + ' — اسحب صنف هنا لإلغاء إسناده</p></div>';
+  h += groupCardsHtmlS(distWh);
   h += '</div>';
   /* قائمة الأصناف */
   var selCount = Object.keys(distSel).filter(function(k){ return distSel[k]; }).length;
@@ -17448,26 +17536,36 @@ function bulkAssign(clear){
 }
 async function autoDistribute(mode){
   var people = countingPeopleForWh(distWh).filter(function(p){ return distPeople[p.name]; });
-  if (!people.length) { setMsg(errMsg(new Error("فعّل «توزيع تلقائي» عند شخص واحد على الأقل"))); return; }
+  /* الوحدات: المجموعات المختارة + الأفراد المختارين اللي مش داخلين في مجموعة مختارة (منع العدّ المزدوج) */
+  var gSel = distGroupsSelS();
+  var units = [];
+  (S.countGroups || []).forEach(function(g){ if (gSel[g.id]) units.push({ type: "group", g: g, key: groupAssignTagS(g) }); });
+  people.forEach(function(p){
+    var inSelGroup = units.some(function(u){ return u.type === "group" && groupHasMemberS(u.g, p); });
+    if (inSelGroup) return;
+    units.push({ type: "person", name: p.name, key: p.name });
+  });
+  if (!units.length) { setMsg(errMsg(new Error("فعّل «توزيع تلقائي» عند شخص أو مجموعة واحدة على الأقل"))); return; }
   var items = scopedItems().filter(function(i){ return i.warehouse_id === distWh && i.counted_qty == null; });
   var __dsc3 = pickScopeS(distWh); if (__dsc3) { var __dset3 = scopeIdSetS(__dsc3); items = items.filter(function(i){ return __dset3[i.id]; }); }
   if (!items.length) { setMsg(okMsg("مفيش أصناف غير معدودة في المخزن ده لتوزيعها")); return; }
-  var plan = {}; people.forEach(function(p){ plan[p.name] = []; });
+  var plan = {}; units.forEach(function(u){ plan[u.key] = []; });
+  var people2 = units;
   if (mode === "equal"){
     var sorted = items.slice().sort(function(a, b){ return (a.zone || "") < (b.zone || "") ? -1 : (a.zone || "") > (b.zone || "") ? 1 : a.id - b.id; });
-    sorted.forEach(function(it, idx){ plan[people[idx % people.length].name].push(it.id); });
+    sorted.forEach(function(it, idx){ plan[people2[idx % people2.length].key].push(it.id); });
   } else {
     var zones = {};
     items.forEach(function(it){ var z = mode === "section" ? (it.section || "—") : (it.zone || "—"); (zones[z] = zones[z] || []).push(it.id); });
-    var loads = {}; people.forEach(function(p){ loads[p.name] = S.items.filter(function(i){ return i.assigned_to === p.name && i.counted_qty != null; }).length; });
+    var loads = {}; units.forEach(function(u){ loads[u.key] = u.type === "group" ? groupUnitItemsS(distWh, u.g.id).filter(function(i){ return i.counted_qty != null; }).length : S.items.filter(function(i){ return i.assigned_to === u.key && i.counted_qty != null; }).length; });
     Object.keys(zones).sort(function(a, b){ return zones[b].length - zones[a].length; }).forEach(function(z){
-      var best = people[0].name; people.forEach(function(p){ if (loads[p.name] < loads[best]) best = p.name; });
+      var best = units[0].key; units.forEach(function(u){ if (loads[u.key] < loads[best]) best = u.key; });
       plan[best] = plan[best].concat(zones[z]); loads[best] += zones[z].length;
     });
   }
   try {
     for (var name in plan) if (plan[name].length) await assignItems(plan[name], name);
-    setMsg(okMsg("🎯 التوزيع التلقائي خلص: " + Object.keys(plan).map(function(n){ return n + ": " + plan[n].length; }).join(" · ")));
+    setMsg(okMsg("🎯 التوزيع التلقائي خلص: " + Object.keys(plan).map(function(k){ var u = units.filter(function(x){ return x.key === k; })[0]; var label = (u && u.type === "group") ? ("مجموعة «" + u.g.name + "»") : k; return label + ": " + plan[k].length; }).join(" · ")));
   } catch(e){ setMsg(errMsg(e)); }
 }
 async function addHelper(){
