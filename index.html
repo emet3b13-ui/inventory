@@ -11820,7 +11820,7 @@ function recordScreenS(){
     h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" disabled>اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button><p class="small mut" style="text-align:center;margin:6px 0 0">الدور دلوقتي على «' + esc(CHAIN_LABEL_S[curRole]) + '» — الزرار بيتفعّل لحسابه بس.</p>';
   }
   var curSeatR = curRole ? cmSeatByKeyS(wh.id, curRole) : null;
-  if (!chainDoneR && !frz && curRole && curSeatR){
+  if (!chainDoneR && !frz && curRole && curSeatR && !!cmSnapGetS(wh.id)){
     var iAmSeat = !!(me && seatHasS(me, curRole));
     if (cmMeS() && !iAmSeat){
       h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:8px;min-height:52px" onclick="cmProxyOpenS(' + wh.id + ',\'' + curRole + '\')">✍️ وقّع بالإنابة عن «' + esc(curSeatR.name) + '»</button>' +
@@ -18047,6 +18047,7 @@ async function cmProxySaveS(whId, role){
   var seat = cmSeatByKeyS(whId, role); if (!seat || !me) return;
   var reason = String(val("cmx-reason") || "").trim();
   if (reason.length < 3){ setMsg(errMsg(new Error("اكتب سبب الإنابة الأول"))); return; }
+  if (!cmSnapGetS(whId)){ setMsg(errMsg(new Error("مفيش لقطة لجنة للمخزن ده — ابدأ العدّ الأول عشان المحضر ياخد لقطة اللجنة"))); return; }
   var pend = cmPendingRoleS(rebuildChainS(whId), whId);
   if (pend && pend !== role){ setMsg(errMsg(new Error("اعتماد المحضر بالترتيب: «" + (CHAIN_LABEL_S[pend] || pend) + "» لسه ما اتقفلش"))); return; }
   try {
@@ -18073,6 +18074,7 @@ async function cmRefuseSaveS(whId, role){
   if (!cmIsSupervisorS()){ setMsg(errMsg(new Error("تسجيل الرفض من صلاحية مشرف الجرد بس"))); return; }
   var reason = String(val("cmx-reason") || "").trim();
   if (reason.length < 3){ setMsg(errMsg(new Error("اكتب سبب الرفض الأول"))); return; }
+  if (!cmSnapGetS(whId)){ setMsg(errMsg(new Error("مفيش لقطة لجنة للمخزن ده — ابدأ العدّ الأول عشان المحضر ياخد لقطة اللجنة"))); return; }
   var pend = cmPendingRoleS(rebuildChainS(whId), whId);
   if (pend && pend !== role){ setMsg(errMsg(new Error("اعتماد المحضر بالترتيب: «" + (CHAIN_LABEL_S[pend] || pend) + "» لسه ما اتقفلش"))); return; }
   cmSnapSetSigXS(whId, role, { kind: "refusal", by: me.name, about: seat.name, reason: reason, at: Date.now() });
