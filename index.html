@@ -17895,7 +17895,7 @@ function cmSrvOnS(){
 function cmSaveLocalOnlyS(a){ try { localStorage.setItem(cmKeyS(), JSON.stringify(a)); } catch(e){} }
 function cmSaveWhLocalOnlyS(whId, a){ try { localStorage.setItem(cmWhKeyS(whId), JSON.stringify(a)); } catch(e){} }
 function cmMemberToRowS(m, cid, whId){
-  return { id: m.id, company_id: Number(cid), warehouse_id: whId == null ? null : Number(whId),
+  return { id: m.id, warehouse_id: whId == null ? null : Number(whId),
     member_id: m.member_id ? Number(m.member_id) : null, name: m.name || "", role: m.role,
     can_count: !!m.canCount, can_sign: m.canSign !== false, can_note: !!m.canNote,
     sort_order: Number(m.ord) || 0, active: m.active !== false };
@@ -17914,7 +17914,7 @@ async function cmPushMembersS(whId){
   list = (list || []).map(function(m){ var o = {}; for (var k in m) o[k] = m[k]; if (!cmIsUuidS(o.id)) o.id = cmUuidS(); return o; });
   if (isGen) cmSaveLocalOnlyS(list); else cmSaveWhLocalOnlyS(whId, list);
   var rows = list.map(function(m){ return cmMemberToRowS(m, cid, isGen ? null : Number(whId)); });
-  await sbDelete("committee_members", { company_id: "eq." + cid, warehouse_id: isGen ? "is.null" : "eq." + Number(whId) });
+  await sbDelete("committee_members", { warehouse_id: isGen ? "is.null" : "eq." + Number(whId) });
   if (rows.length) await sbInsert("committee_members", rows);
   cmSrvAtS = Date.now();
   return true;
@@ -17925,11 +17925,11 @@ async function cmPushSnapS(whId){
   var cid = Number(S.company.id), sn = cmSnapGetS(whId);
   if (!sn) return false;
   var rows = (sn.seats || []).map(function(s2, i){
-    return { id: cmIsUuidS(s2.id) ? s2.id : cmUuidS(), stocktake_id: Number(whId), company_id: cid, warehouse_id: Number(whId),
+    return { id: cmIsUuidS(s2.id) ? s2.id : cmUuidS(), stocktake_id: Number(whId), warehouse_id: Number(whId),
       member_id: s2.memberId ? Number(s2.memberId) : null, name: s2.name || "", role: s2.role,
       can_count: !!s2.canCount, can_sign: s2.canSign !== false, can_note: !!s2.canNote, sort_order: i };
   });
-  await sbDelete("stocktake_committee", { company_id: "eq." + cid, warehouse_id: "eq." + Number(whId) });
+  await sbDelete("stocktake_committee", { warehouse_id: "eq." + Number(whId) });
   if (rows.length) await sbInsert("stocktake_committee", rows);
   return true;
 }
@@ -17937,7 +17937,7 @@ async function cmPushNoteS(n){
   if (!cmSrvOnS() || !n) return false;
   var cid = Number(S.company.id);
   var wh = Number(n.wh || 0) || 0;
-  var row = { id: cmIsUuidS(n.id) ? n.id : cmUuidS(), stocktake_id: wh, company_id: cid, warehouse_id: wh || null,
+  var row = { id: cmIsUuidS(n.id) ? n.id : cmUuidS(), stocktake_id: wh, warehouse_id: wh || null,
     item_id: n.itemId ? Number(n.itemId) : null, member_id: (n.memberId && cmIsUuidS(n.memberId)) ? n.memberId : null,
     member_name: n.by || "", body: n.text || "", photo_url: n.photo || "",
     diff_qty: (n.diffQty != null ? Number(n.diffQty) : null),
@@ -17951,7 +17951,7 @@ async function cmSyncLoadS(){
   if (cmSrvBusyS) return cmSrvBusyS;
   var cid = Number(S.company.id);
   cmSrvBusyS = (async function(){
-    var rows = await sbSelect("committee_members", { select: "*", company_id: "eq." + cid, order: "role.asc,sort_order.asc" });
+    var rows = await sbSelect("committee_members", { select: "*", order: "role.asc,sort_order.asc" });
     var gen = [], byWh = {};
     (rows || []).forEach(function(r){
       if (r.warehouse_id == null) gen.push(cmRowToMemberS(r));
@@ -17959,7 +17959,7 @@ async function cmSyncLoadS(){
     });
     if (gen.length) cmSaveLocalOnlyS(gen);
     Object.keys(byWh).forEach(function(k){ cmSaveWhLocalOnlyS(k, byWh[k]); });
-    var srows = await sbSelect("stocktake_committee", { select: "*", company_id: "eq." + cid, order: "sort_order.asc" });
+    var srows = await sbSelect("stocktake_committee", { select: "*", order: "sort_order.asc" });
     var snapByWh = {};
     (srows || []).forEach(function(r){
       var k = String(r.warehouse_id);
@@ -17968,7 +17968,7 @@ async function cmSyncLoadS(){
     Object.keys(snapByWh).forEach(function(k){
       if (!cmSnapGetS(k)){ try { localStorage.setItem(cmSnapKeyS(k), JSON.stringify({ startedAt: Date.now(), closedAt: 0, seats: snapByWh[k] })); } catch(e){} }
     });
-    var nrows = await sbSelect("committee_notes", { select: "*", company_id: "eq." + cid, order: "created_at.desc", limit: "200" });
+    var nrows = await sbSelect("committee_notes", { select: "*", order: "created_at.desc", limit: "200" });
     if (nrows && nrows.length){
       notesSaveS(nrows.map(function(r){
         return { id: String(r.id), wh: Number(r.stocktake_id) || 0, itemId: r.item_id != null ? Number(r.item_id) : null, itemName: "",

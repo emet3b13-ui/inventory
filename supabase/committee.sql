@@ -86,10 +86,17 @@ create index committee_notes_stocktake_idx on public.committee_notes (stocktake_
 create index committee_notes_item_idx on public.committee_notes (item_id);
 create index committee_notes_wh_idx on public.committee_notes (warehouse_id);
 
--- 5) الصلاحيات (من غيرها كل الجداول بترجع 401 للـ anon key).
+-- 5) الشركة بتتحدد من الخادم نفسه: العمود بياخد قيمته من هيدر x-company-code،
+--    فالتطبيق مش بيبعت company_id أصلًا ومستحيل يكتب صف في شركة تانية.
+alter table public.committees alter column company_id set default public.req_company_id();
+alter table public.committee_members alter column company_id set default public.req_company_id();
+alter table public.stocktake_committee alter column company_id set default public.req_company_id();
+alter table public.committee_notes alter column company_id set default public.req_company_id();
+
+-- 6) الصلاحيات (من غيرها كل الجداول بترجع 401 للـ anon key).
 grant select, insert, update, delete on public.committees, public.committee_members, public.stocktake_committee, public.committee_notes to anon, authenticated;
 
--- 6) عزل الشركات: نفس شكل count_records.
+-- 7) عزل الشركات: نفس شكل count_records.
 alter table public.committees enable row level security;
 alter table public.committee_members enable row level security;
 alter table public.stocktake_committee enable row level security;
