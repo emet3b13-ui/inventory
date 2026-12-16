@@ -10551,7 +10551,7 @@ function render(){
     '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + counted + ' of ' + items.length + ' items counted (' + pct + '%)' : 'Inventory · ' + counted + ' من ' + items.length + ' صنف اتعدّوا (' + pct + '٪)') + '</div></div>' +
     '<span class="spacer"></span>' +
     '<span id="live-chips" class="small mut hidesm"></span>' +
-    '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">🔔' + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
+    '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">' + icS("bell", 19) + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
     (bellOpen ? '<span class="drop">' + '<span class="rowflex"><b>الإشعارات</b><span class="spacer"></span><button type="button" class="ghost" onclick="markAllRead()">تعليم الكل كمقروء</button></span>' +
       (notifs.length ? notifs.map(function(n){ return '<button type="button" class="nitem" onclick="notifClick(\'' + n.id + '\',\'' + jsq(n.act || "") + '\')">' + (readNotifs[n.id] ? "" : "🔵 ") + n.icon + " " + esc(n.text) + (n.at ? '<span class="small mut" style="display:block">' + fmtDT(n.at) + '</span>' : "") + '</button>' + (n.code ? '<button type="button" class="ghost" style="margin:0 10px 8px" onclick="copyNoticeCode(\'' + n.code + '\')">📋 نسخ الكود: <b dir="ltr">' + esc(n.code) + "</b></button>" : ""); }).join("") : '<p class="mut small" style="padding:8px">مفيش إشعارات دلوقتي</p>') + '</span>' : "") +
     '</span>' +
@@ -11842,7 +11842,7 @@ function recordScreenS(){
     '<p class="small mut" style="margin:6px 0 0;line-height:1.6">«معلّقة» = فرق عليه إذن أو حركة مخزن لسه مفتوحة · «مستني تأكيد» = صنف عدّاه عدّادين برقمين مختلفين ومستني اعتماد واحد منهم.</p>' +
     '</div>';
   /* التوقيعات 2×2 */
-  h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex"><span class="small mut">' + num(doneN) + ' من 4</span><span class="spacer"></span><b style="font-size:18px">التوقيعات الإلكترونية</b></div>' +
+  h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex"><span class="small mut">' + num(doneN) + ' من 4</span><span class="spacer"></span><b style="font-size:18px">' + icS("sign", 18) + ' التوقيعات الإلكترونية</b></div>' +
     '<div class="grid g2" style="margin-top:10px;gap:8px">' +
       APPROVAL_CHAIN_S.map(function(r){
         var sg = sigByRole[r];
@@ -11872,9 +11872,9 @@ function recordScreenS(){
   /* الذيل */
   h += '<p class="small mut" style="margin:0 0 12px;line-height:1.6;padding:0 6px">⚠️ كل ملاحظة باسم صاحبها ووقتها، والملاحظة على صنف فيه فرق بتتحسب سبب موثّق جوه المحضر.</p>';
   if (chainDoneR){
-    h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" onclick="printOfficialMinutes()">📄 اطبع المحضر الرسمي · PDF</button>';
+    h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" onclick="printOfficialMinutes()">' + icS("print", 20) + ' اطبع المحضر الرسمي · PDF</button>';
   } else if (curRole && me && seatHasS(me, curRole)){
-    h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" onclick="minutesSignScrollS()">اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button>';
+    h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" onclick="minutesSignScrollS()">' + icS("sign", 20) + ' اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button>';
   } else if (curRole){
     h += '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:56px;font-size:18px;border-radius:16px" disabled>اعتمد ووقّع كـ' + esc(CHAIN_LABEL_S[curRole]) + '</button><p class="small mut" style="text-align:center;margin:6px 0 0">الدور دلوقتي على «' + esc(CHAIN_LABEL_S[curRole]) + '» — الزرار بيتفعّل لحسابه بس.</p>';
   }
@@ -11882,11 +11882,11 @@ function recordScreenS(){
   if (!chainDoneR && !frz && curRole && curSeatR && !!cmSnapGetS(wh.id)){
     var iAmSeat = !!(me && seatHasS(me, curRole));
     if (cmMeS() && !iAmSeat){
-      h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:8px;min-height:52px" onclick="cmProxyOpenS(' + wh.id + ',\'' + curRole + '\')">✍️ وقّع بالإنابة عن «' + esc(curSeatR.name) + '»</button>' +
+      h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:8px;min-height:52px" onclick="cmProxyOpenS(' + wh.id + ',\'' + curRole + '\')">' + icS("sign", 18) + ' وقّع بالإنابة عن «' + esc(curSeatR.name) + '»</button>' +
            '<p class="small mut" style="margin:4px 0 0;line-height:1.6;padding:0 6px">الإنابة معناها إنك بتوقّع بدل العضو الغايب — المحضر بيسجل اسمك واسمه والسبب، والتوقيع بيظهر «بالإنابة».</p>';
     }
     if (cmIsSupervisorS()){
-      h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:8px;min-height:52px" onclick="cmRefuseOpenS(' + wh.id + ',\'' + curRole + '\')">🚫 تسجيل رفض موثّق — «' + esc(curSeatR.name) + '»</button>' +
+      h += '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:8px;min-height:52px" onclick="cmRefuseOpenS(' + wh.id + ',\'' + curRole + '\')">' + icS("ban", 18) + ' تسجيل رفض موثّق — «' + esc(curSeatR.name) + '»</button>' +
            '<p class="small mut" style="margin:4px 0 0;line-height:1.6;padding:0 6px">الرفض بيتسجل من مشرف الجرد بسببه، والمحضر بيتقفل عليه بـ «مغلق بدون توقيع» بدل ما يفضل معلّق للأبد.</p>';
     }
   }
@@ -13048,7 +13048,7 @@ function cmGuideHtmlS(){
 function cmAdminOpenS(){ openModal(cmAdminHtmlS()); }
 function cmAdminHtmlS(){
   var a = cmLoadS().slice();
-  var h = '<h3 style="margin-top:0">👥 لجنة الجرد</h3>' +
+  var h = '<h3 style="margin-top:0">' + icS("users", 20) + ' لجنة الجرد</h3>' +
     '<p class="small mut" style="margin:0 0 10px">الترتيب من الدور: أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي. الأسهم ترتّب الأعضاء اللي في نفس الدور (زي ما يكون عندك أكتر من عضو فني). «يسجل ملاحظات» لكل عضو لوحده، والتعديل هنا بيسري من الجرد الجاي.</p>';
   h += a.map(function(m){
     return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px">' +
@@ -13165,7 +13165,7 @@ function noteSaveS(whId){
 function committeeNotesHtmlS(whId, frozenNotes){
   var frozen = Array.isArray(frozenNotes);
   var ns = frozen ? frozenNotes : notesForWhS(whId);
-  var h = '<div class="card" style="border-radius:20px"><div class="rowflex"><b style="font-size:18px">ملاحظات اللجنة</b>' + (ns.length ? ' <span class="chip warn">' + num(ns.length) + ' ملاحظات</span>' : '') + '</div>';
+  var h = '<div class="card" style="border-radius:20px"><div class="rowflex"><b style="font-size:18px">' + icS("users", 18) + ' ملاحظات اللجنة</b>' + (ns.length ? ' <span class="chip warn">' + num(ns.length) + ' ملاحظات</span>' : '') + '</div>';
   if (!ns.length){
     h += '<p class="small mut" style="margin:8px 0 0">' + (frozen ? 'مفيش ملاحظات مسجّلة في المحضر.' : 'مفيش ملاحظات لسه — أي عضو لجنة يقدر يسجل ملاحظة على المخزن أو على صنف.') + '</p>';
   }
@@ -16568,7 +16568,7 @@ setInterval(function(){
 }, 30000);
 function countFormHtml(abc){
   var it = selItemId ? itemById(selItemId) : null;
-  var h = '<div class="card"><h3>🧮 نموذج العدّ</h3>';
+  var h = '<div class="card"><h3>' + icS("count", 18) + ' نموذج العدّ</h3>';
   if (!it){ h += '<p class="mut">اختار صنف من القائمة اللي تحت (زر «عدّ») أو من لوحة التوزيع — النموذج هيتفتح عليه على طول.</p></div>'; return h; }
   var recs = itemRecords(it.id);
   var conflict = itemHasConflict(it);
@@ -24638,7 +24638,7 @@ function setSecFeatureS(key, titleHtml){
 function settingsHtmlS(){
   ensurePlusDataS();
   var canEdit = canEditSettingsS();
-  var h = '<div class="card"><h2 style="margin-top:0">⚙️ الإعدادات</h2>' + plusMigMsgHtmlS() +
+  var h = '<div class="card"><h2 style="margin-top:0">' + icS("gear", 20) + ' الإعدادات</h2>' + plusMigMsgHtmlS() +
     '<p class="small mut">إعدادات الشركة كلها — أي تعديل هنا بيظهر على كل أجهزة الشركة. ' +
     (canEdit ? "عدّل أي خيار وهيتحفظ على طول." : "دورك بيتابع بس — التعديل للمدير أو إدارة الأصناف/الصلاحيات.") + "</p>" +
     '<div class="rowflex" style="margin-top:8px;gap:6px"><input id="set-q" class="inp" style="flex:1;min-width:170px" placeholder="🔎 دوّر على إعداد… (مثال: باركود، طباعة، صلاحيات)" oninput="setSecFilterS(this.value)" aria-label="بحث في الإعدادات" /><span class="small mut" id="set-q-count" aria-live="polite"></span></div>';
