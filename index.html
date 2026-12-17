@@ -4997,6 +4997,33 @@ async function hardReloadAppS(btn){
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 function jsq(s){ return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;"); }
 function num(n){ if (n == null || isNaN(Number(n))) return "0"; var v = Number(n); return (Math.round(v * 1000) / 1000).toLocaleString(langIsEn() ? "en-US" : "ar-EG-u-nu-latn"); }
+/* صيغة العدد العربي: 1 صنف · 2 صنفان · 3-10 أصناف · 11+ صنفًا — كل اسم معدود بيمر من هنا */
+var AR_COUNT_S = {
+  "صنف": ["صنف", "صنفان", "أصناف", "صنفًا"],
+  "مخزن": ["مخزن", "مخزنان", "مخازن", "مخزنًا"],
+  "عضو": ["عضو", "عضوان", "أعضاء", "عضوًا"],
+  "سجل": ["سجل", "سجلان", "سجلات", "سجلًا"],
+  "منطقة": ["منطقة", "منطقتان", "مناطق", "منطقة"],
+  "قطعة": ["قطعة", "قطعتان", "قطع", "قطعة"],
+  "وثيقة": ["وثيقة", "وثيقتان", "وثائق", "وثيقة"],
+  "مستند": ["مستند", "مستندان", "مستندات", "مستندًا"],
+  "مستخدم": ["مستخدم", "مستخدمان", "مستخدمون", "مستخدمًا"],
+  "صف": ["صف", "صفان", "صفوف", "صفًا"],
+  "مخالفة": ["مخالفة", "مخالفتان", "مخالفات", "مخالفة"],
+  "طلب": ["طلب", "طلبان", "طلبات", "طلبًا"],
+  "إشعار": ["إشعار", "إشعاران", "إشعارات", "إشعارًا"],
+  "حركة": ["حركة", "حركتان", "حركات", "حركة"],
+  "فاتورة": ["فاتورة", "فاتورتان", "فواتير", "فاتورة"]
+};
+function arCountS(n, key){
+  var f = AR_COUNT_S[key] || [key, key, key, key];
+  var v = Math.abs(Number(n) || 0);
+  if (v === 0) return "0 " + f[2];
+  if (v === 1) return "1 " + f[0];
+  if (v === 2) return "2 " + f[1];
+  if (v <= 10) return num(v) + " " + f[2];
+  return num(v) + " " + f[3];
+}
 function money(n){ return num(n) + (langIsEn() ? " EGP" : " ج"); }
 /* الصفر المشرقي «٠» بيترسم كنقطة صغيرة في الخط فبيبان كأنه مش رقم (اتلاحظ في كارت «زيادة ٠ صنف») —
    numZ/moneyZ بيعرضوا الصفر الوحيد مكبّرًا ومثقّلًا (.z0) في القيم الإحصائية الكبيرة، وباقي الأرقام زي ما هي */
@@ -5796,7 +5823,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V62";
+var APP_VERSION = "V63";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -6464,7 +6491,7 @@ function sectorPickHtml(){
   if (!sc) h += '<button type="button" class="btn" style="justify-content:flex-start;padding:14px 16px;font-size:16px" onclick="chooseSectorS(0)">🌐 كل ' + divisionWordPl() + ' — إجمالي الشركة<span class="small" style="display:block;font-weight:600;opacity:.85">تشوف الشركة كلها بكل ' + divisionWordPl() + 'ها ومخازنها</span></button>';
   h += opts.map(function(d){
     var n = S.warehouses.filter(function(w){ return Number(w.division_id) === Number(d.id) && whInScope(w); }).length;
-    return '<button type="button" class="ghost" style="justify-content:flex-start;padding:14px 16px;font-size:16px;text-align:start" onclick="chooseSectorS(' + d.id + ')">🏢 ' + divisionWord() + ': ' + esc(d.name) + '<span class="small mut" style="display:block">' + num(n) + ' مخزن في ' + divisionWord() + ' ده</span></button>';
+    return '<button type="button" class="ghost" style="justify-content:flex-start;padding:14px 16px;font-size:16px;text-align:start" onclick="chooseSectorS(' + d.id + ')">🏢 ' + divisionWord() + ': ' + esc(d.name) + '<span class="small mut" style="display:block">' + arCountS(num(n), "مخزن") + ' في ' + divisionWord() + ' ده</span></button>';
   }).join("");
   h += '</div></div>';
   return h;
@@ -10459,7 +10486,7 @@ function tickerItems(){
   if (active){
     var wi = items.filter(function(i){ return i.warehouse_id === active.id; });
     var done = wi.filter(function(i){ return i.counted_qty != null; }).length;
-    out.push("🏭 المخزن الحالي: " + active.name + " — اتعد " + done + " من " + wi.length + " صنف ولسه " + (wi.length - done));
+    out.push("🏭 المخزن الحالي: " + active.name + " — اتعد " + done + " من " + arCountS(wi.length, "صنف") + ' ولسه ' + (wi.length - done));
     var nxt = wi.find(function(i){ return i.counted_qty == null; });
     if (nxt) out.push("➡️ الصنف الجاي: " + nxt.name + (nxt.zone ? " (منطقة " + nxt.zone + ")" : ""));
   }
@@ -10468,7 +10495,7 @@ function tickerItems(){
   var alerts = deriveNotifications().filter(function(n){ return n.tone === "danger" || n.tone === "warn"; }).slice(0, 3);
   alerts.forEach(function(a){ out.push(a.icon + " " + a.text); });
   if (!alerts.length){
-    if (me && isCounterScoped(me)) { var mine = items.filter(function(i){ return i.assigned_to === me.name && i.counted_qty == null; }); out.push(mine.length ? "🎯 خطوتك الجاية: عدّ أصنافك المُسندة إليك — لسه " + mine.length + " صنف" : "✅ خلصت كل أصنافك المُسندة — راجع المشرف"); }
+    if (me && isCounterScoped(me)) { var mine = items.filter(function(i){ return i.assigned_to === me.name && i.counted_qty == null; }); out.push(mine.length ? "🎯 خطوتك الجاية: عدّ أصنافك المُسندة إليك — لسه " + arCountS(mine.length, "صنف") + '' : "✅ خلصت كل أصنافك المُسندة — راجع المشرف"); }
     else if (hasPerm("manageItems")) out.push("🎯 خطوة جاية مقترحة: راجع لوحة التوزيع واتأكد إن كل صنف له صاحب");
     else out.push("✅ مفيش تنبيهات دلوقتي — الشغل ماشي حسب الخطة");
   }
@@ -10849,7 +10876,7 @@ function render(){
   var h = '<header class="top">' + (adminMode ? adminBannerHtml() : "") + (tab === "count" ? "" : demoBannerHtml() + planPreviewBarHtmlS()) + '<div class="row">' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
-    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + counted + ' of ' + items.length + ' items counted (' + pct + '%)' : 'Inventory · ' + counted + ' من ' + items.length + ' صنف اتعدّوا (' + pct + '٪)') + '</div></div>' +
+    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + counted + ' of ' + items.length + ' items counted (' + pct + '%)' : 'Inventory · ' + counted + ' من ' + arCountS(items.length, "صنف") + ' اتعدّوا (' + pct + '٪)') + '</div></div>' +
     '<span class="spacer"></span>' +
     '<span id="live-chips" class="small mut hidesm"></span>' +
     '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">' + icS("bell", 19) + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
@@ -10879,7 +10906,7 @@ function render(){
   } catch(e){}
   if (S.paused) h += '<div class="warnmsg">⏸️ الجرد متوقف مؤقتًا' + (S.pauseReason ? " — " + esc(S.pauseReason) : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + (pauseWhoS ? " · أوقفه <b>" + esc(pauseWhoS) + "</b>" : "") + (hasPerm("pause") ? ' <button type="button" class="ghost" onclick="setPaused(false)">▶️ استئناف الجرد</button>' : "") + '</div>';
   if (info.trialExpired) h += '<div class="err">🎁 انتهت التجربة المجانية لشركة «' + esc(c.name) + '» — تواصلوا مع صاحب التطبيق (Mahmoud Elalfy) لتفعيل باقة مدفوعة، وستُحدد الأسعار قريباً.</div>';
-  else if (info.plan === "trial") h += '<div class="warnmsg">🎁 الباقة: تجربة مجانية — باقي ' + info.trialDaysLeft + ' يوم (حدودها: ' + info.def.warehouses + ' مخازن · ' + info.def.members + ' عضو · ' + num(info.def.items) + ' صنف)</div>';
+  else if (info.plan === "trial") h += '<div class="warnmsg">🎁 الباقة: تجربة مجانية — باقي ' + info.trialDaysLeft + ' يوم (حدودها: ' + info.def.warehouses + ' مخازن · ' + info.def.members + ' عضو · ' + arCountS(num(info.def.items), "صنف") + ')</div>';
   h += '<div class="card usercard" style="padding:10px 14px"><div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? (adminMode ? '<b>' + esc(me.name) + '</b>' : '<button type="button" title="إعدادات ملفي الشخصي" aria-label="إعدادات ملفي الشخصي" onclick="openMyProfile()" style="background:none;border:none;padding:0;min-height:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">' + esc(me.name) + '</button>') + '<span class="chip">' + (adminMode ? (adminRole ? '🚪 ' + esc(goldRoleLabel(adminRole)) : '🛡️ أدمن') : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
     '<span class="spacer"></span>' +
     (queue.length ? '<span class="chip warn">⏳ ' + num(queue.length) + ' عدّ بانتظار المزامنة</span>' + (onlineNow ? '<button type="button" class="ghost" onclick="flushQueue()">🔄 مزامنة الآن</button>' : '<span class="chip danger">🔴 غير متصل</span>') : (!onlineNow ? '<span class="chip danger">🔴 غير متصل — العدّ يتحفظ على الجهاز</span>' : "")) +
@@ -11075,7 +11102,7 @@ async function remindUncountedS(name){
   if (!S) return;
   var mine = S.items.filter(function(i){ return i.counted_qty == null && itemRecords(i.id).length === 0 && i.assigned_to === name; });
   if (!mine.length){ setMsg(okMsg("مفيش أصناف لسه ماتعدّتش على «" + name + "»")); return; }
-  var text = "⏰ تذكير جرد: لسه عليك " + mine.length + " صنف ماتعدّش: " + mine.slice(0, 12).map(function(i){ return i.name; }).join("، ") + (mine.length > 12 ? "… وكمان " + (mine.length - 12) : "") + " — كمّل عدّهم من تبويب «العدّ».";
+  var text = "⏰ تذكير جرد: لسه عليك " + arCountS(mine.length, "صنف") + ' ماتعدّش: ' + mine.slice(0, 12).map(function(i){ return i.name; }).join("، ") + (mine.length > 12 ? "… وكمان " + (mine.length - 12) : "") + " — كمّل عدّهم من تبويب «العدّ».";
   try { await sbInsert("notices", [{ company_id: S.company.id, target_name: name, icon: "⏰", text: text, tone: "warn" }]); setMsg(okMsg("اتنبّه «" + esc(name) + "» جوه التطبيق ✓"));
     pushSendS({ memberNames: [name], title: "⏰ تذكير جرد", body: text, url: "./?push=count", dedupeKey: "remind-" + S.company.id + "-" + name + "-" + todayCairo() }); }
   catch(e){ setMsg(errMsg(new Error("التذكير ماوصلش — جرّب تاني"))); }
@@ -11095,7 +11122,7 @@ function countDayHtml(){
     var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
     var done = wi.filter(function(i){ return i.counted_qty != null; }).length;
     var pct = wi.length ? Math.round(done / wi.length * 100) : 0;
-    return '<div style="margin-bottom:12px"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small">' + num(done) + ' / ' + num(wi.length) + ' صنف · <b>' + num(pct) + '%</b></span></div><div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px"><div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div>' + (w.planned_date ? '<div class="small mut">📅 مخطط: ' + esc(dateArS(w.planned_date)) + ' · ' + esc(w.planned_time || "09:00") + '</div>' : '') + '</div>';
+    return '<div style="margin-bottom:12px"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small">' + num(done) + ' / ' + arCountS(num(wi.length), "صنف") + ' · <b>' + num(pct) + '%</b></span></div><div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px"><div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div>' + (w.planned_date ? '<div class="small mut">📅 مخطط: ' + esc(dateArS(w.planned_date)) + ' · ' + esc(w.planned_time || "09:00") + '</div>' : '') + '</div>';
   }).join("") : '<p class="mut small">مفيش مخازن لسه.</p>') + '</div>';
   /* النشطون والواقفون */
   var IDLE_MS = 45 * 60000, now = Date.now();
@@ -11106,13 +11133,13 @@ function countDayHtml(){
   counters.forEach(function(m){ var lb = lastBy[m.name]; if (lb && now - lb.at <= IDLE_MS) active.push({ m: m, lb: lb }); else idle.push({ m: m, lb: lb }); });
   active.sort(function(a, b){ return b.lb.at - a.lb.at; });
   h += '<div class="card"><h3 style="margin-top:0">🟢 العدّادين النشطون دلوقتي (' + num(active.length) + ')</h3>' + (active.length ? active.map(function(a){ var it = itemById(a.lb.itemId); return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(a.m, 30) + '<b>' + esc(a.m.name) + '</b><span class="small mut">آخر عدّة: ' + esc(it ? it.name : "—") + ' · ' + fmtAgoS(a.lb.at) + ' (' + fmtDT(a.lb.at) + ')</span></div>'; }).join("") : '<p class="mut small">مفيش عدّاد نشط في آخر ٤٥ دقيقة.</p>') + '</div>';
-  h += '<div class="card"><h3 style="margin-top:0">⏸️ العدّادين الواقفون (' + num(idle.length) + ')</h3><p class="small mut">معدّوش من أكتر من ٤٥ دقيقة (أو لسه مابدأوش).</p>' + (idle.length ? idle.map(function(a){ var pend = items.filter(function(i){ return i.counted_qty == null && i.assigned_to === a.m.name; }).length; return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(a.m, 30) + '<b>' + esc(a.m.name) + '</b><span class="small mut">' + (a.lb ? 'آخر عدّة ' + fmtAgoS(a.lb.at) : 'لسه مابدأش') + ' · لسه عليه ' + num(pend) + ' صنف</span></div>'; }).join("") : '<p class="mut small">الكل نشط 🎉</p>') + '</div>';
+  h += '<div class="card"><h3 style="margin-top:0">⏸️ العدّادين الواقفون (' + num(idle.length) + ')</h3><p class="small mut">معدّوش من أكتر من ٤٥ دقيقة (أو لسه مابدأوش).</p>' + (idle.length ? idle.map(function(a){ var pend = items.filter(function(i){ return i.counted_qty == null && i.assigned_to === a.m.name; }).length; return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0">' + avatarHtml(a.m, 30) + '<b>' + esc(a.m.name) + '</b><span class="small mut">' + (a.lb ? 'آخر عدّة ' + fmtAgoS(a.lb.at) : 'لسه مابدأش') + ' · لسه عليه ' + arCountS(num(pend), "صنف") + '</span></div>'; }).join("") : '<p class="mut small">الكل نشط 🎉</p>') + '</div>';
   /* التعارضات */
   var conflicts = items.filter(function(i){ return itemHasConflict(i); });
   h += conflictsLinkS();
   /* اللي لسه ماتعدّش */
   var uncounted = items.filter(function(i){ return i.counted_qty == null && itemRecords(i.id).length === 0; });
-  h += '<div class="card"><h3 style="margin-top:0">📋 اللي لسه ماتعدّش — فاضل ' + num(uncounted.length) + ' صنف ماتعدّش</h3>';
+  h += '<div class="card"><h3 style="margin-top:0">📋 اللي لسه ماتعدّش — فاضل ' + arCountS(num(uncounted.length), "صنف") + ' ماتعدّش</h3>';
   if (!uncounted.length) h += '<p class="mut small">🎉 كل الأصناف اتعدّت.</p>';
   else {
     var byCounter = {};
@@ -11121,7 +11148,7 @@ function countDayHtml(){
     Object.keys(byCounter).sort().forEach(function(name){
       var list = byCounter[name];
       var member = S.members.find(function(m){ return m.name === name; });
-      var waMsg = "⏰ تذكير جرد من «" + S.company.name + "»: لسه عليك " + list.length + " صنف ماتعدّش:\n" + list.slice(0, 15).map(function(i){ return "• " + i.name + " (" + ((whById(i.warehouse_id) || {}).name || "") + (i.zone ? " · منطقة " + i.zone : "") + ")"; }).join("\n") + (list.length > 15 ? "\n… وكمان " + (list.length - 15) + " صنف" : "");
+      var waMsg = "⏰ تذكير جرد من «" + S.company.name + "»: لسه عليك " + arCountS(list.length, "صنف") + ' ماتعدّش:\n' + list.slice(0, 15).map(function(i){ return "• " + i.name + " (" + ((whById(i.warehouse_id) || {}).name || "") + (i.zone ? " · منطقة " + i.zone : "") + ")"; }).join("\n") + (list.length > 15 ? "\n… وكمان " + (list.length - 15) + " صنف" : "");
       var wa = member ? waLinkS(member, waMsg) : "";
       h += '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px"><div class="rowflex"><b>' + esc(name || "غير مُسند لعدّاد") + '</b><span class="chip warn">' + num(list.length) + ' صنف</span><span class="spacer"></span>' + (name ? '<button type="button" class="ghost" onclick="remindUncountedS(\'' + esc(name).replace(/'/g, "\\'") + '\')">🔔 تذكير داخل التطبيق</button>' : '') + (wa ? '<a class="btn" href="' + esc(wa) + '" target="_blank" rel="noreferrer">📲 تذكير واتساب</a>' : '') + '</div>';
       var byWh = {};
@@ -11137,7 +11164,7 @@ function countDayHtml(){
           '<b>🏭 ' + esc(parts[0]) + '</b><span class="chip grey">' + esc(parts[1]) + '</span><span class="chip danger">' + num(grp.length) + ' صنف لسه ماتعدّش</span><span class="spacer"></span><span class="small" style="font-weight:700;color:var(--accent)">' + (open ? "🔼 طيّ الأصناف" : "🔽 عرض الأصناف") + '</span></button>' +
           (open
             ? '<div style="padding:10px 12px 4px">' + grp.map(function(i){ return '<span style="display:inline-block;border:1px solid var(--border);background:var(--bg);border-radius:999px;padding:3px 10px;margin:0 0 6px 6px;font-size:13px">' + esc(i.name) + (i.sku ? ' <span class="mut" dir="ltr">' + esc(i.sku) + '</span>' : "") + '</span>'; }).join("") + '</div>'
-            : '<p class="small mut" style="margin:0;padding:8px 12px">القايمة مطوية عشان الشاشة متطولش — أول أصناف: ' + preview + ' — دوس «🔽 عرض الأصناف» فوق عشان تشوف الـ' + num(grp.length) + ' صنف كلهم.</p>') +
+            : '<p class="small mut" style="margin:0;padding:8px 12px">القايمة مطوية عشان الشاشة متطولش — أول أصناف: ' + preview + ' — دوس «🔽 عرض الأصناف» فوق عشان تشوف الـ' + arCountS(num(grp.length), "صنف") + ' كلهم.</p>') +
           '</div>';
       });
       h += '</div>';
@@ -11648,7 +11675,7 @@ function goldlyKpisHtml(items){
   } else {
     h += '<div class="goldly-kpi"><div class="glbl">⚖️ قطع فيها فرق وزن</div><div class="gnum">' + num(diffs) + '</div><div class="gsub">فروقات وزن بالجرام (من غير فلوس)</div></div>';
   }
-  h += '<div class="goldly-kpi"><div class="glbl">🧮 القطع المعدودة</div><div class="gnum">' + num(counted) + ' / ' + num(items.length) + '</div><div class="gsub">من أصل ' + num(items.length) + ' صنف</div></div>';
+  h += '<div class="goldly-kpi"><div class="glbl">🧮 القطع المعدودة</div><div class="gnum">' + num(counted) + ' / ' + num(items.length) + '</div><div class="gsub">من أصل ' + arCountS(num(items.length), "صنف") + '</div></div>';
   h += '<div class="goldly-kpi"><div class="glbl">⏳ تأكيدات معلّقة</div><div class="gnum">' + num(pend) + '</div><div class="gsub' + (pend ? " red" : "") + '">' + (pend ? "تحتاج تأكيد عدّاد تاني" : "لا شيء معلّق ✅") + '</div></div>';
   return h + '</div>';
 }
@@ -11713,7 +11740,7 @@ function goldlyFilterTable(q){
   var n = document.getElementById("goldly-items-none");
   if (n) n.style.display = vis ? "none" : "block";
   var c = document.getElementById("goldly-items-count");
-  if (c) c.textContent = toks.length ? ("عرض " + vis + " صنف مطابق للبحث") : ("عرض " + vis + " من " + goldlyTotalItems + " صنف");
+  if (c) c.textContent = toks.length ? ("عرض " + arCountS(vis, "صنف") + ' مطابق للبحث') : ("عرض " + vis + " من " + arCountS(goldlyTotalItems, "صنف") + '');
 }
 function goldlyBuildCsv(items){
   function q(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
@@ -11732,7 +11759,7 @@ function goldlyExportCsv(){
     items = items.filter(function(i){ var hay = normSearch([i.name, i.sku, i.karat, goldNormMaterial(i.metal_type || "ذهب")].join(" ")); return toks.every(function(t){ return hay.indexOf(t) >= 0; }); });
   }
   download("أصناف-الذهب-" + S.company.name + ".csv", "﻿" + goldlyBuildCsv(items), "text/csv;charset=utf-8");
-  setMsg(okMsg("⬇️ اتصدّر ملف CSV بأصناف الذهب المعروضة (" + items.length + " صنف)"));
+  setMsg(okMsg("⬇️ اتصدّر ملف CSV بأصناف الذهب المعروضة (" + arCountS(items.length, "صنف") + ')'));
 }
 function goldlyAddItem(){
   goTab("warehouses");
@@ -11921,7 +11948,7 @@ function printZakat(){
 function goldProgressCard(items){
   var counted = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; });
   var pct = items.length ? Math.round(counted.length / items.length * 100) : 0;
-  return '<div class="card"><h3>📊 تقدّم الجرد</h3><div class="bar"><i style="width:' + pct + '%"></i></div><p class="small mut">اتعد ' + num(counted.length) + ' من ' + num(items.length) + ' صنف (' + numZ(pct) + '٪)</p>' +
+  return '<div class="card"><h3>📊 تقدّم الجرد</h3><div class="bar"><i style="width:' + pct + '%"></i></div><p class="small mut">اتعد ' + num(counted.length) + ' من ' + arCountS(num(items.length), "صنف") + ' (' + numZ(pct) + '٪)</p>' +
     sectorWarehousesS().map(function(w){
       var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
       var wc = wi.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
@@ -12048,7 +12075,7 @@ function mvHomeTopS(){
   /* (٢) تقدّم الجرد — أهدى من البطل */
   h += '<div class="card quiet" style="border-radius:20px">' +
     '<div class="rowflex" style="align-items:flex-start"><span style="font-size:26px;font-weight:800;color:var(--text);line-height:1">' + num(pct) + '%</span><span class="spacer"></span><b style="font-size:17px">تقدّم الجرد</b></div>' +
-    '<div class="rowflex" style="margin-top:12px;align-items:baseline"><span class="small mut">من ' + num(items.length) + ' أصناف' + (remaining > 0 ? ' · باقي ' + num(remaining) : '') + '</span><span class="spacer"></span><b style="font-size:24px">' + num(counted.length) + '</b></div>' +
+    '<div class="rowflex" style="margin-top:12px;align-items:baseline"><span class="small mut">من ' + arCountS(num(items.length), "صنف") + '' + (remaining > 0 ? ' · باقي ' + num(remaining) : '') + '</span><span class="spacer"></span><b style="font-size:24px">' + num(counted.length) + '</b></div>' +
     '<div class="bar" style="margin-top:10px;height:10px"><i style="width:' + pct + '%"></i></div>' +
     '<div class="rowflex" style="margin-top:12px;align-items:baseline;flex-wrap:wrap;gap:6px">' +
       (showM && (net || bookV) ? '<b style="color:' + (net > 0 ? '#15803d' : net < 0 ? 'var(--danger)' : 'var(--text)') + '">' + (net > 0 ? '+' : net < 0 ? '−' : '') + money(Math.abs(net)) + ' صافي</b>' : '') +
@@ -12267,7 +12294,7 @@ function homeHtml(){
         var csItems = curItems.filter(function(i){ return csSet[i.id]; });
         var csCounted = csItems.filter(function(i){ return i.counted_qty != null; }).length;
         var csPct = csItems.length ? Math.round(csCounted / csItems.length * 100) : 0;
-        h += '<div class="card"><div class="rowflex"><b>🗂️ جرد جزئي — نطاق «' + esc(curScope.name) + '»</b><span class="spacer"></span><span class="chip">' + num(csCounted) + ' / ' + num(csItems.length) + '</span></div><div class="bar" style="margin-top:8px"><i style="width:' + csPct + '%"></i></div><p class="small mut" style="margin:6px 0 0">النطاق ' + num(csItems.length) + ' صنف من ' + num(curItems.length) + ' في المخزن — فاضل ' + num(csItems.length - csCounted) + ' صنف، والباقي برّه الجولة دي.</p></div>';
+        h += '<div class="card"><div class="rowflex"><b>🗂️ جرد جزئي — نطاق «' + esc(curScope.name) + '»</b><span class="spacer"></span><span class="chip">' + num(csCounted) + ' / ' + num(csItems.length) + '</span></div><div class="bar" style="margin-top:8px"><i style="width:' + csPct + '%"></i></div><p class="small mut" style="margin:6px 0 0">النطاق ' + arCountS(num(csItems.length), "صنف") + ' من ' + num(curItems.length) + ' في المخزن — فاضل ' + num(csItems.length - csCounted) + ' صنف، والباقي برّه الجولة دي.</p></div>';
       }
       h += '<div id="home-ad-slot" style="margin-bottom:12px"></div>'; loadHomeAdS();
     /* (٤) أكبر الفروقات */
@@ -12314,7 +12341,7 @@ function homeHtml(){
     /* (٩) الخطوة الجاية */
     h += '<div class="card"><h3>➡️ الخطوة الجاية</h3>';
     if (curRemaining > 0){
-      h += '<p class="small">لسه فيه ' + num(curRemaining) + ' صنف ماتعدّش في «' + esc(curWh.name) + '» — كمّلوا العدّ الأول، وبعدها ييجي الاعتماد والتقارير.</p>' +
+      h += '<p class="small">لسه فيه ' + arCountS(num(curRemaining), "صنف") + ' ماتعدّش في «' + esc(curWh.name) + '» — كمّلوا العدّ الأول، وبعدها ييجي الاعتماد والتقارير.</p>' +
         '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><button type="button" class="ghost" style="min-height:48px" onclick="cmWhOpenS(' + curWh.id + ')">👥 لجنة الجرد' + (cmWhHasOwnS(curWh.id) ? ' (خاصة بالمخزن)' : '') + '</button>' +
         (canCountS() ? '<button type="button" class="btn" style="flex:1;justify-content:center" onclick="startCount(' + curWh.id + ')">' + (curSt.counted > 0 ? '🧮 كمّل العدّ — ' : '▶ ابدأ العدّ — ') + esc(curWh.name) + '</button>' : '<p class="small mut">تسجيل العدّ محتاج صلاحية «العدّ» — الصلاحية دي بيحددها المدير من «إدارة اللجنة».</p>') + '</div>';
     } else if (!allSigned){
@@ -12330,7 +12357,7 @@ function homeHtml(){
     if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + num(pendingN) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
   } else {
   h += '<div class="grid g4">' +
-    '<div class="kpi"><b>' + numZ(pct) + '٪</b><span>نسبة إنجاز الجرد (' + num(countedItems.length) + ' / ' + num(items.length) + ' صنف)</span></div>' +
+    '<div class="kpi"><b>' + numZ(pct) + '٪</b><span>نسبة إنجاز الجرد (' + num(countedItems.length) + ' / ' + arCountS(num(items.length), "صنف") + ')</span></div>' +
     '<div class="kpi"><b>' + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + ' / ' + num(sectorWarehousesS().length) + '</b><span>مخازن خلصت جردها</span></div>' +
     '<div class="kpi"><b>' + numZ(surplusN + shortageN) + '</b><span>أصناف فيها فروقات (' + num(surplusN) + ' زيادة · ' + num(shortageN) + ' عجز)</span></div>' +
     '<div class="kpi"><b>' + numZ(openIssues.length) + '</b><span>مشكلات طوارئ مفتوحة</span></div></div>';
@@ -12343,7 +12370,7 @@ function homeHtml(){
     var denomA = Number(active.planned_items) > 0 ? Number(active.planned_items) : st.total;
     var dpctA = denomA ? Math.round(st.counted / denomA * 100) : 0;
     h += '<div class="card"><h2>🏭 المخزن الحالي: ' + esc(active.name) + '</h2>' +
-      '<div class="bar"><i style="width:' + dpctA + '%"></i></div><p class="small mut">اتعد ' + num(st.counted) + ' من ' + num(denomA) + ' صنف (' + num(dpctA) + '٪) · وضع الشغل: ' + (active.work_mode === "together" ? "🤝 تسجيل و عدّ مع بعض" : "✂️ تقسيم الشغل") + (active.location ? ' · 📍 ' + esc(active.location) : "") + '</p>' +
+      '<div class="bar"><i style="width:' + dpctA + '%"></i></div><p class="small mut">اتعد ' + num(st.counted) + ' من ' + arCountS(num(denomA), "صنف") + ' (' + num(dpctA) + '٪) · وضع الشغل: ' + (active.work_mode === "together" ? "🤝 تسجيل و عدّ مع بعض" : "✂️ تقسيم الشغل") + (active.location ? ' · 📍 ' + esc(active.location) : "") + '</p>' +
       '<p class="small">' + esc(etaText(active)) + '</p>' +
       (canCountS() ? '<button type="button" class="btn" onclick="startCount(' + active.id + ')">🧮 كمّل العدّ</button>' : "") + '</div>';
   } else {
@@ -12385,7 +12412,7 @@ function homeHtml(){
       var t0 = cairoDayStartMs(todayCairo());
       var todayCounted = items.filter(function(i){ return i.counted_at && Number(i.counted_at) >= t0; });
       var topVar = todayCounted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); }).sort(function(a, b){ return Math.abs(Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0) - Math.abs(Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0); }).slice(0, 3);
-      var txt = "📊 ملخص جرد اليوم — " + S.company.name + "\nاتعد النهاردة: " + num(todayCounted.length) + " صنف\nإجمالي التقدم: " + num(pct) + "٪ (" + num(countedItems.length) + "/" + num(items.length) + ")\nمخازن خلصت: " + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + " من " + num(sectorWarehousesS().length) + (topVar.length ? "\nأكبر فروقات النهاردة:\n" + topVar.map(function(i){ return "• " + i.name + ": دفتري " + num(i.book_qty) + " / معدود " + num(i.counted_qty) + (i.diff_reason ? " (" + i.diff_reason + ")" : ""); }).join("\n") : "") + (openIssues.length ? "\n⚠️ مشكلات مفتوحة: " + num(openIssues.length) : "");
+      var txt = "📊 ملخص جرد اليوم — " + S.company.name + "\nاتعد النهاردة: " + arCountS(num(todayCounted.length), "صنف") + '\nإجمالي التقدم: ' + num(pct) + "٪ (" + num(countedItems.length) + "/" + num(items.length) + ")\nمخازن خلصت: " + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + " من " + num(sectorWarehousesS().length) + (topVar.length ? "\nأكبر فروقات النهاردة:\n" + topVar.map(function(i){ return "• " + i.name + ": دفتري " + num(i.book_qty) + " / معدود " + num(i.counted_qty) + (i.diff_reason ? " (" + i.diff_reason + ")" : ""); }).join("\n") : "") + (openIssues.length ? "\n⚠️ مشكلات مفتوحة: " + num(openIssues.length) : "");
       h += '<div class="card"><h3>📲 ملخص اليوم على واتساب</h3><div class="rowflex">' + withWa.map(function(m){ var dg = String(m.whatsapp).replace(/[^\d]/g, ""); return '<a class="ghost" style="text-decoration:none" target="_blank" rel="noreferrer" href="https://wa.me/' + dg + '?text=' + encodeURIComponent(txt) + '">إرسال لـ ' + esc(m.name) + '</a>'; }).join("") + '</div></div>';
     }
   }
@@ -12808,22 +12835,22 @@ function scopeBarHtmlS(whId){
   var list = scopesForWhS(whId); if (!list.length) return "";
   var sc = pickScopeS(whId);
   var whItems = scopedItems().filter(function(i){ return i.warehouse_id === Number(whId); });
-  var h = '<div class="card" style="border:2px solid var(--accent)"><div class="rowflex"><label for="cf-scope" style="font-weight:700">🗂️ نطاق العدّ</label><select id="cf-scope" class="inp" style="max-width:340px;font-weight:700" onchange="setCountScopeChoiceS(' + whId + ',this.value)"><option value="0"' + (!sc ? " selected" : "") + '>المخزن كله (' + num(whItems.length) + ' صنف)</option>' + list.map(function(s){ return '<option value="' + s.id + '"' + (sc && sc.id === s.id ? " selected" : "") + '>' + esc(s.name) + ' (' + num(s.itemIds.length) + ' صنف)</option>'; }).join("") + '</select>' +
+  var h = '<div class="card" style="border:2px solid var(--accent)"><div class="rowflex"><label for="cf-scope" style="font-weight:700">🗂️ نطاق العدّ</label><select id="cf-scope" class="inp" style="max-width:340px;font-weight:700" onchange="setCountScopeChoiceS(' + whId + ',this.value)"><option value="0"' + (!sc ? " selected" : "") + '>المخزن كله (' + arCountS(num(whItems.length), "صنف") + ')</option>' + list.map(function(s){ return '<option value="' + s.id + '"' + (sc && sc.id === s.id ? " selected" : "") + '>' + esc(s.name) + ' (' + arCountS(num(s.itemIds.length), "صنف") + ')</option>'; }).join("") + '</select>' +
     (sc ? '<button type="button" class="' + (scopeDelArmS === sc.id ? "danger-btn" : "ghost") + '" onclick="deleteCountScopeS(' + sc.id + ')">' + (scopeDelArmS === sc.id ? "متأكد؟ دوس تاني للحذف" : "حذف النطاق") + '</button>' : "") + '</div>';
   if (sc){
     var set = scopeIdSetS(sc);
     var inItems = whItems.filter(function(i){ return set[i.id]; });
     var counted = inItems.filter(function(i){ return i.counted_qty != null; }).length;
     var pct = inItems.length ? Math.round(counted / inItems.length * 100) : 0;
-    h += '<p class="small" style="margin:8px 0 0"><b>نطاق العدّ: ' + esc(sc.name) + '</b> — المخزن فيه ' + num(whItems.length) + ' صنف، النطاق ' + num(inItems.length) + ' صنف، و' + num(whItems.length - inItems.length) + ' صنف برّه النطاق مش هيتعدّوا في الجولة دي.</p>' +
-      '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div><p class="small mut" style="margin:4px 0 0">اتعدّ ' + num(counted) + ' من ' + num(inItems.length) + ' · فاضل ' + num(inItems.length - counted) + ' صنف</p>';
+    h += '<p class="small" style="margin:8px 0 0"><b>نطاق العدّ: ' + esc(sc.name) + '</b> — المخزن فيه ' + arCountS(num(whItems.length), "صنف") + '، النطاق ' + arCountS(num(inItems.length), "صنف") + '، و' + num(whItems.length - inItems.length) + ' صنف برّه النطاق مش هيتعدّوا في الجولة دي.</p>' +
+      '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div><p class="small mut" style="margin:4px 0 0">اتعدّ ' + num(counted) + ' من ' + num(inItems.length) + ' · فاضل ' + arCountS(num(inItems.length - counted), "صنف") + '</p>';
     var secs = []; inItems.forEach(function(i){ var s2 = i.section || "—"; if (secs.indexOf(s2) < 0) secs.push(s2); });
     if (secs.length > 1 || (secs.length === 1 && secs[0] !== "—")){
       h += '<div class="rowflex" style="margin-top:8px"><button type="button" class="qchip' + (!countFilter.section ? " on" : "") + '" onclick="countFilter.section=\'\';render()">كل الأقسام</button>' + secs.map(function(s2){ var si = inItems.filter(function(i){ return (i.section || "—") === s2; }); var sc2 = si.filter(function(i){ return i.counted_qty != null; }).length; return '<button type="button" class="qchip' + (countFilter.section === s2 ? " on" : "") + '" onclick="countFilter.section=\'' + jsq(s2) + '\';render()">' + esc(s2) + ' · ' + num(sc2) + '/' + num(si.length) + '</button>'; }).join("") + '</div>';
     }
     var outItems = whItems.filter(function(i){ return !set[i.id]; });
     if (outItems.length){
-      h += '<details style="margin-top:10px;border:1.5px dashed var(--border);border-radius:12px;padding:10px"><summary style="cursor:pointer;font-weight:700">برّه النطاق: ' + num(outItems.length) + ' صنف في المخزن برّه الشيت' + (hasPerm("viewMoney") ? ' — ' + money(outItems.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) : '') + ' (عرض بس — مش هيتعدّوا ومش داخلين في أرقام الجولة)</summary>' +
+      h += '<details style="margin-top:10px;border:1.5px dashed var(--border);border-radius:12px;padding:10px"><summary style="cursor:pointer;font-weight:700">برّه النطاق: ' + arCountS(num(outItems.length), "صنف") + ' في المخزن برّه الشيت' + (hasPerm("viewMoney") ? ' — ' + money(outItems.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) : '') + ' (عرض بس — مش هيتعدّوا ومش داخلين في أرقام الجولة)</summary>' +
         outItems.slice(0, 200).map(function(i){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span></div><span class="small mut">' + (i.section ? 'قسم ' + esc(i.section) + ' · ' : '') + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : '') + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + '</span></div>'; }).join("") + (outItems.length > 200 ? '<p class="small mut">بيتعرض أول 200 صنف برّه النطاق.</p>' : "") + '</details>';
     }
   }
@@ -12845,7 +12872,7 @@ function scopeExistingHtmlS(){
   var list = scopesForWhS(whSel);
   if (!list.length) return "";
   return '<div style="margin-top:12px;border-top:1px dashed var(--border);padding-top:10px"><b>النطاقات الموجودة في المخزن المختار:</b>' + list.map(function(s){
-    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(s.name) + '</b><div class="small mut">' + num(s.itemIds.length) + ' صنف' + (s.createdBy ? ' · عمله ' + esc(s.createdBy) : '') + '</div></div>' +
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(s.name) + '</b><div class="small mut">' + arCountS(num(s.itemIds.length), "صنف") + '' + (s.createdBy ? ' · عمله ' + esc(s.createdBy) : '') + '</div></div>' +
     '<button type="button" class="' + (scopeDelArmS === s.id ? "danger-btn" : "ghost") + '" onclick="deleteCountScopeS(' + s.id + ')">' + (scopeDelArmS === s.id ? "متأكد؟ دوس تاني للحذف" : "حذف النطاق") + '</button></div>';
   }).join("") + '<p class="small mut">حذف النطاق بيشيل تعريفه بس — الأصناف وأقسامها وموقعاتها وعدّاتها زي ما هي.</p></div>';
 }
@@ -12950,16 +12977,16 @@ function paintScopePreview(){
       if (r.status === "choice") sel = '<select class="inp" style="margin-top:4px" onchange="scopePickChoiceS(' + ix + ',this.value)" aria-label="اختيار الصنف المطابق"><option value="">— اختار الصنف —</option>' + r.candidates.map(function(c){ return '<option value="' + c.id + '">' + esc(c.name) + ' (' + esc(c.sku) + ')</option>'; }).join("") + '</select>';
       return '<tr><td>' + num(r.row) + '</td><td dir="ltr">' + esc(r.code || "—") + '</td><td><b>' + esc(r.name || "—") + '</b>' + (r.item ? '<div class="small mut">← ' + esc(r.item.name) + ' (' + esc(r.item.sku) + ')</div>' : "") + sel + '</td><td>' + esc(r.section || "—") + '</td><td>' + esc(r.zone || "—") + '</td><td>' + (lbl[r.status] || "") + (r.reason ? '<div class="small mut">' + esc(r.reason) + '</div>' : "") + '</td></tr>';
     }).join("") + '</tbody></table></div>' + (rows.length > 300 ? '<p class="small mut">المعاينة بتعرض أول 300 صف بس — التأكيد بيتنفذ على الكل.</p>' : "") +
-    '<p class="warnmsg" style="margin-top:8px">⚠️ التأكيد هيكتب القسم والموقع على ' + num(ok.length) + ' صنف مطابق — الكميات والأسعار والأرصدة مش هتتغيّر. النطاق هيبقى ' + num(ok.length) + ' من ' + num(whItems.length) + ' صنف في المخزن (تغطية ' + num(coverPct) + '٪) — والباقي مش هيتعدّ في الجولة دي.</p>' +
+    '<p class="warnmsg" style="margin-top:8px">⚠️ التأكيد هيكتب القسم والموقع على ' + num(ok.length) + ' صنف مطابق — الكميات والأسعار والأرصدة مش هتتغيّر. النطاق هيبقى ' + num(ok.length) + ' من ' + arCountS(num(whItems.length), "صنف") + ' في المخزن (تغطية ' + num(coverPct) + '٪) — والباقي مش هيتعدّ في الجولة دي.</p>' +
     (coverPct < 10 && ok.length ? '<p class="err">🛑 التغطية أقل من 10٪ من أصناف المخزن — اتأكد إنك مختار المخزن الصح والشيت الصح قبل التأكيد.</p>' : "");
   var existing = scopesForWhS(d.whId);
   if (existing.length){
     h += '<div style="margin-top:8px"><label class="switchrow" style="border:0"><input type="radio" name="scope-mode" class="big" ' + (d.mode === "create" ? "checked" : "") + ' onchange="scopeSetModeS(\'create\',0)" /> إنشاء نطاق جديد</label>' +
       existing.map(function(s){ return '<label class="switchrow" style="border:0"><input type="radio" name="scope-mode" class="big" ' + (d.mode === "update" && d.updateId === s.id ? "checked" : "") + ' onchange="scopeSetModeS(\'update\',' + s.id + ')" /> تحديث «' + esc(s.name) + '» (' + num(s.itemIds.length) + ' صنف) — الأصناف المعدودة اللي خرجت من الشيت الجديد هتفضل جوه النطاق</label>'; }).join("") + '</div>';
   }
-  if (!d.name) d.name = "شيت " + d.fileName.replace(/\.(xlsx|xls|csv)$/i, "") + " — " + ok.length + " صنف";
+  if (!d.name) d.name = "شيت " + d.fileName.replace(/\.(xlsx|xls|csv)$/i, "") + " — " + arCountS(ok.length, "صنف") + '';
   h += '<label class="lbl" for="scope-name">اسم النطاق</label><input id="scope-name" class="inp" maxlength="120" value="' + esc(d.name) + '" oninput="if(scopeDataS)scopeDataS.name=this.value" />' +
-    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" style="flex:1;justify-content:center;font-size:16px;min-height:52px" onclick="applyScopeSheetS()"' + (!ok.length || choice.length ? " disabled" : "") + '>تأكيد واعمل النطاق (' + num(ok.length) + ' صنف)</button>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" style="flex:1;justify-content:center;font-size:16px;min-height:52px" onclick="applyScopeSheetS()"' + (!ok.length || choice.length ? " disabled" : "") + '>تأكيد واعمل النطاق (' + arCountS(num(ok.length), "صنف") + ')</button>' +
     (rej.length || choice.length ? '<button type="button" class="ghost" onclick="scopeDownloadProblemsS()">⬇️ تنزيل الصفوف اللي فيها مشكلة</button>' : "") + '</div>' +
     (choice.length ? '<p class="small mut">لسه فيه ' + num(choice.length) + ' صف محتاج اختيارك — اختار الصنف الصح من القايمة اللي في صفّه عشان التأكيد يتفعّل.</p>' : "") +
     '</div>';
@@ -13035,10 +13062,10 @@ async function applyScopeSheetS(){
     return;
   }
   try { var all = readScopeChoicesS(); all[String(d.whId)] = scopeId; localStorage.setItem(scopeSelKeyS(), JSON.stringify(all)); } catch(e){}
-  logAudit("نطاق عدّ من شيت 🗂️", (d.mode === "update" && d.updateId ? "اتحدّث" : "اتعمل") + " نطاق «" + nm + "» في مخزن «" + ((whById(d.whId) || {}).name || "") + "» — " + newIds.length + " صنف من الشيت، والقسم والموقع اتكتبوا عليهم بس" + (kept ? "، واتساب " + kept + " صنف معدود برّه الشيت جوه النطاق" : "") + (failed ? "، وفشل " + failed + " صف" : ""));
+  logAudit("نطاق عدّ من شيت 🗂️", (d.mode === "update" && d.updateId ? "اتحدّث" : "اتعمل") + " نطاق «" + nm + "» في مخزن «" + ((whById(d.whId) || {}).name || "") + "» — " + newIds.length + " صنف من الشيت، والقسم والموقع اتكتبوا عليهم بس" + (kept ? "، واتساب " + arCountS(kept, "صنف") + ' معدود برّه الشيت جوه النطاق' : "") + (failed ? "، وفشل " + arCountS(failed, "صف") + '' : ""));
   scopeDataS = null;
   await refresh(true);
-  setMsg(okMsg("🗂️ اتعمل نطاق العدّ «" + nm + "» (" + num(newIds.length) + " صنف) — افتح تبويب العدّ واختاره من «نطاق العدّ»" + (kept ? " — واتساب " + num(kept) + " صنف معدود برّه الشيت الجديد جوه النطاق" : "") + (failed ? " — وفشل " + num(failed) + " صف" : "")));
+  setMsg(okMsg("🗂️ اتعمل نطاق العدّ «" + nm + "» (" + num(newIds.length) + " صنف) — افتح تبويب العدّ واختاره من «نطاق العدّ»" + (kept ? " — واتساب " + num(kept) + " صنف معدود برّه الشيت الجديد جوه النطاق" : "") + (failed ? " — وفشل " + arCountS(num(failed), "صف") + '' : "")));
 }
 /* ---------- ملخص العدّ (دونات + قيم + تقدم بالأقسام/المناطق) ---------- */
 function countSummaryHtmlS(whId){
@@ -13076,7 +13103,7 @@ function countSummaryHtmlS(whId){
   var topVars = varItems.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0)) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0)); }).slice(0, 3);
   return '<details class="card quiet"><summary style="cursor:pointer"><b>ملخص العدّ — ' + esc(wh.name) + '</b>' + (sc ? ' <span class="chip">نطاق: ' + esc(sc.name) + '</span>' : '') + '</summary>' +
     '<div class="rowflex" style="margin-top:10px">' + donut + '<div style="flex:1;min-width:170px"><b style="font-size:17px">اتعدّ ' + num(countedN) + ' من ' + num(total) + ' أصناف</b><div class="small mut">باقي ' + num(remaining) + ' · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div>' + (pendPermits ? '<span class="chip warn" style="margin-top:6px">' + num(pendPermits) + ' فرق معلّق على إذن</span>' : '') + '</div></div>' +
-    (showM && countedN ? '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px"><div class="rowflex"><span class="mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(bookV) + '</b></div><div class="rowflex" style="margin-top:4px"><span class="mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(cntV) + '</b></div><div class="rowflex" style="margin-top:6px"><b>صافي الفرق</b><span class="spacer"></span><b dir="ltr" style="color:' + (net > 0 ? '#15803d' : net < 0 ? '#b91c1c' : 'var(--text)') + '">' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) + '</b></div>' + (bookV > 0 ? '<p class="small mut" style="margin:4px 0 0">يمثل ' + pctFmtS(Math.abs(net), bookV) + '٪ من القيمة الدفترية · موزّع على ' + num(varItems.length) + ' صنف</p>' : '') + '</div>' : '') +
+    (showM && countedN ? '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px"><div class="rowflex"><span class="mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(bookV) + '</b></div><div class="rowflex" style="margin-top:4px"><span class="mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(cntV) + '</b></div><div class="rowflex" style="margin-top:6px"><b>صافي الفرق</b><span class="spacer"></span><b dir="ltr" style="color:' + (net > 0 ? '#15803d' : net < 0 ? '#b91c1c' : 'var(--text)') + '">' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) + '</b></div>' + (bookV > 0 ? '<p class="small mut" style="margin:4px 0 0">يمثل ' + pctFmtS(Math.abs(net), bookV) + '٪ من القيمة الدفترية · موزّع على ' + arCountS(num(varItems.length), "صنف") + '</p>' : '') + '</div>' : '') +
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:6px"><b>' + (useSection ? 'التقدم بالأقسام' : 'التقدم بالمناطق') + '</b>' + gRows + '</div>' +
     (topVars.length ? '<p class="small" style="margin-top:10px">أكبر فروقات: ' + topVars.map(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); return esc(i.name) + ' <b style="color:' + (d > 0 ? '#15803d' : '#b91c1c') + '">' + (d > 0 ? 'زيادة ' + num(d) : 'عجز ' + num(-d)) + '</b>'; }).join('، ') + '</p>' : '') +
     '<p class="small mut" style="margin-top:8px">⚠️ المخزن مايتحسبش «خلص جرده» غير بعد الاعتماد والتوقيع يكتملوا.</p>' +
@@ -13522,7 +13549,7 @@ function hubTopHtmlS(){
   var lastAt = counted.reduce(function(m, i){ return Math.max(m, Number(i.counted_at || 0)); }, 0);
   var h = '<div class="card hero"><div class="rowflex"><h3 style="margin:0">' + icS("chart", 18) + ' التقرير النهائي</h3><span class="spacer"></span><span class="chip ok">جاهز</span></div>' +
     (whH ? '<p class="small mut" style="margin:2px 0 0">🏭 ' + esc(whH.name) + (scH ? ' — نطاق «' + esc(scH.name) + '»' : '') + '</p>' : '') +
-    '<p class="small mut">' + num(figH.countedN) + ' من ' + num(figH.itemsN) + ' صنف' + (showM ? ' · قيمة معدود ' + money(cntV) + ' · صافي ' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) : '') + '</p>' +
+    '<p class="small mut">' + num(figH.countedN) + ' من ' + arCountS(num(figH.itemsN), "صنف") + '' + (showM ? ' · قيمة معدود ' + money(cntV) + ' · صافي ' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) : '') + '</p>' +
     (whH ? (function(){ var ln = whSnapLineS(whH.id); return ln ? '<p class="small mut" style="color:var(--dim)">' + ln + '</p>' : ''; })() : '') +
     '<div class="rowflex"><button type="button" class="btn" onclick="goReport()">عرض</button><button type="button" class="ghost" onclick="exportMinutes()">Excel</button>' + (cmMinutesDoneS() ? '<button type="button" class="ghost" onclick="printOfficialMinutes()">PDF</button>' : '<button type="button" class="ghost" onclick="printOfficialMinutes()">PDF (مسودة)</button>') + '</div></div>';
   h += '<div class="card quiet"><div class="rowflex"><h3 style="margin:0">' + icS("doc", 18) + ' محضر الجرد</h3><span class="spacer"></span><span class="chip ' + (cmMinutesDoneS() ? 'ok' : 'warn') + '">' + (cmMinutesDoneS() ? 'اكتملت التوقيعات' : 'مستني توقيع ' + esc(CHAIN_LABEL_S[curRole] || "")) + '</span></div>' +
@@ -13604,7 +13631,7 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
       ctrls += '<button type="button" class="danger-btn" onclick="deleteWarehouse(' + w.id + ')">حذف</button>';
     }
     if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
-    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + denom + ' صنف (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المسجّلة فعليًا: ' + s2.total : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
+    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المسجّلة فعليًا: ' + s2.total : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
       '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' +
       '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(dateArS(w.planned_date) || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
       '<p class="small" style="margin:4px 0;color:var(--accent);font-weight:600">➡️ ' + hint + '</p>' + (w.status !== "done" ? whSkuDupeBannerHtmlS(w) : "") +
@@ -13757,8 +13784,8 @@ async function planOnWarehouseDoneS(id){
   }
   planStoreSaveS(plan);
   if (dev === 0) return "📅 وخلص في معاده المخطط بالظبط (" + row.to + ") — مفيش انحراف والجدول زي ما هو.";
-  logAudit("انحراف خطة الجرد", "«" + row.name + "» خلص " + (dev < 0 ? "بدري" : "متأخر") + " " + Math.abs(dev) + " " + planDaysWordS(dev) + " (مخطط " + row.to + " — فعلي " + today + ")" + (shifted ? " واترحّل تاريخ " + shifted + " مخزن بعده" : ""));
-  return (dev < 0 ? "⏩ خلص بدري " : "⏪ خلص متأخر ") + num(Math.abs(dev)) + " " + planDaysWordS(dev) + " عن مخططه (كان يخلص " + row.to + " وخلص " + today + ")" + (shifted ? " — التطبيق رحّل اللي بعده تلقائيًا: " + nextTxt + "، واتحدّثت تواريخ " + num(shifted) + " مخزن." : nextTxt ? " — واترحّل جدول اللي بعده: " + nextTxt + "." : ".");
+  logAudit("انحراف خطة الجرد", "«" + row.name + "» خلص " + (dev < 0 ? "بدري" : "متأخر") + " " + Math.abs(dev) + " " + planDaysWordS(dev) + " (مخطط " + row.to + " — فعلي " + today + ")" + (shifted ? " واترحّل تاريخ " + arCountS(shifted, "مخزن") + ' بعده' : ""));
+  return (dev < 0 ? "⏩ خلص بدري " : "⏪ خلص متأخر ") + num(Math.abs(dev)) + " " + planDaysWordS(dev) + " عن مخططه (كان يخلص " + row.to + " وخلص " + today + ")" + (shifted ? " — التطبيق رحّل اللي بعده تلقائيًا: " + nextTxt + "، واتحدّثت تواريخ " + arCountS(num(shifted), "مخزن") + '.' : nextTxt ? " — واترحّل جدول اللي بعده: " + nextTxt + "." : ".");
 }
 function planLiveHtmlS(){
   var plan = planStoreLoadS(); if (!plan) return "";
@@ -13799,10 +13826,10 @@ function planCancelAsk(){
   var pending = 0, started = 0;
   plan.rows.forEach(function(r){ var w = S.warehouses.find(function(x){ return x.id === r.wh; }); if (!w) return; if (w.status === "scheduled" && !w.started_at) pending++; else started++; });
   openModal('<h3 style="margin-top:0">🗑️ إلغاء الخطة المطبّقة؟</h3>' +
-    '<p class="mut">الخطة دي اتطبّقت بتاريخ ' + esc(new Date(plan.appliedAt || Date.now()).toLocaleDateString("ar-EG-u-nu-latn")) + ' وجدولها ' + num(plan.rows.length) + ' مخزن. الإلغاء هيعمل كده:</p>' +
+    '<p class="mut">الخطة دي اتطبّقت بتاريخ ' + esc(new Date(plan.appliedAt || Date.now()).toLocaleDateString("ar-EG-u-nu-latn")) + ' وجدولها ' + arCountS(num(plan.rows.length), "مخزن") + '. الإلغاء هيعمل كده:</p>' +
     '<ul style="line-height:2;margin:0;padding-inline-start:20px">' +
     '<li>جدول المتابعة والترحيل التلقائي بيتمسحوا من الجهاز ده نهائيًا.</li>' +
-    '<li>«تاريخ الجرد المخطط» بيتفك من ' + num(pending) + ' مخزن لسه مابدأش جرده.</li>' +
+    '<li>«تاريخ الجرد المخطط» بيتفك من ' + arCountS(num(pending), "مخزن") + ' لسه مابدأش جرده.</li>' +
     (started ? '<li>' + num(started) + ' مخزن بدأ أو خلص جرده — ده مش هيتلمس خالص (لا تاريخ ولا عدّ).</li>' : '') +
     '<li>المخازن والحسابات اللي اتنشئت من الشيت <b>هتفضل زي ما هي</b> — لو عايز تشيل مخزن فاضي شيله من شاشة المخازن، وحساب من شاشة الفريق.</li>' +
     '<li>بعد الإلغاء تقدر ترفع شيت الخطة من الأول وتظبطه على راحتك.</li></ul>' +
@@ -13822,12 +13849,12 @@ async function planCancelDo(){
       } else kept++;
     }
     try { localStorage.removeItem(planStoreKeyS()); } catch(e){}
-    logAudit("إلغاء خطة الجرد المطبّقة", "اتشال جدول المتابعة واتفك تاريخ " + cleared + " مخزن لسه مابدأش" + (kept ? " — واتساب " + kept + " مخزن بدأ/خلص زي ما هو" : "") + (failed ? " — وتعذّر فك " + failed : ""));
+    logAudit("إلغاء خطة الجرد المطبّقة", "اتشال جدول المتابعة واتفك تاريخ " + arCountS(cleared, "مخزن") + ' لسه مابدأش' + (kept ? " — واتساب " + arCountS(kept, "مخزن") + ' بدأ/خلص زي ما هو' : "") + (failed ? " — وتعذّر فك " + failed : ""));
   }
   planDataS = null; planStartS = "";
   await refresh(true);
   render();
-  setMsg(okMsg("🗑️ اتلغت الخطة المطبّقة" + (plan ? " — اتفك تاريخ " + num(cleared) + " مخزن لسه مابدأش" + (kept ? "، و" + num(kept) + " مخزن بدأ أو خلص اتساب زي ما هو" : "") + (failed ? "، وتعذّر فك تاريخ " + num(failed) + " مخزن" : "") : "") + ". ارفع شيت الخطة من الأول من نفس الكارت واعملها من جديد."));
+  setMsg(okMsg("🗑️ اتلغت الخطة المطبّقة" + (plan ? " — اتفك تاريخ " + arCountS(num(cleared), "مخزن") + ' لسه مابدأش' + (kept ? "، و" + arCountS(num(kept), "مخزن") + ' بدأ أو خلص اتساب زي ما هو' : "") + (failed ? "، وتعذّر فك تاريخ " + arCountS(num(failed), "مخزن") + '' : "") : "") + ". ارفع شيت الخطة من الأول من نفس الكارت واعملها من جديد."));
 }
 /* إلغاء الشيت المرفوع قبل التطبيق: بيمسح المعاينة بس عشان ترفع شيت تاني — الخطة
    المطبّقة (لو فيه) ومتابعتها مش بيتلسموا من هنا */
@@ -13881,7 +13908,7 @@ function paintPlanPreview(){
   unmatched.forEach(function(r){ recs.push("🏭 «" + esc(r.name) + "» موجود في الشيت ومش موجود في مخازن التطبيق — دوس «إنشاء مخازن " + divisionWord() + " الناقصة من الشيت» تحت عشان يتنشئ في " + divisionWord() + "ه على طول، أو صحّح اسمه في الشيت."); });
   notInPlan.forEach(function(w){ recs.push("📦 مخزن «" + esc(w.name) + "» موجود في التطبيق ومش موجود في شيت الخطة — ضيفه للخطة أو اتأكد إنه برّه جرد السنة دي."); });
   if (totalDays >= 20) recs.push("📅 إجمالي المدد المحددة " + num(totalDays) + " يوم ورا بعض — فكّر في تقسيم الفريق لمجموعتين يشتغلوا بالتوازي على مخزنين في نفس الوقت، أو راجع مدد المخازن الطويلة.");
-  rows.forEach(function(r){ if (r.days && r.wh && r.items / r.days > 200) recs.push("🔥 كثافة عدّ عالية في «" + esc(r.name) + "»: " + num(r.items) + " صنف على " + num(r.days) + " يوم (≈" + num(Math.round(r.items / r.days)) + " صنف/يوم) — زوّد عدّادين للمخزن ده أو زوّد أيامه."); });
+  rows.forEach(function(r){ if (r.days && r.wh && r.items / r.days > 200) recs.push("🔥 كثافة عدّ عالية في «" + esc(r.name) + "»: " + arCountS(num(r.items), "صنف") + ' على ' + num(r.days) + " يوم (≈" + num(Math.round(r.items / r.days)) + " صنف/يوم) — زوّد عدّادين للمخزن ده أو زوّد أيامه."); });
   var longest = null;
   rows.forEach(function(r){ if (r.days && (!longest || r.days > longest.days)) longest = r; });
   if (longest && longest.days >= 5) recs.push("🏁 «" + esc(longest.name) + "» هو أطول مخزن (" + num(longest.days) + " يوم) — خليه في أول الجدول زي ما هو مقترح، وأي تأخير فيه بيرحّل باقي الخطة فجهّزه بدري.");
@@ -13898,7 +13925,7 @@ function paintPlanPreview(){
   var h = '<div role="alert" style="margin-top:10px;background:var(--warn-soft);border:1.5px solid #d97706;border-radius:12px;padding:10px 12px;color:#92400e"><p style="margin:0;font-weight:900">⚠️ تنبيه: دي معاينة بس — الرفع لوحده مش حفظ</p><p style="margin:4px 0 0;line-height:1.8">الخطة اللي تحت لسه ما اتحفظتش ولا اتطبّقت على أي مخزن أو حساب — الرفع بيعرض الشيت للمراجعة بس. الحفظ بيتم بس لما تدوس أزرار التطبيق اللي تحت المعاينة: «📅 تطبيق التواريخ المقترحة على المخازن المطابقة» بيحفظ الجدول والتواريخ، و«🏭 إنشاء مخازن القطاع الناقصة من الشيت» بينشئ المخازن الناقصة، وأزرار إنشاء حسابات لجنة الجرد وأعضاء المخازن بتنشئ حساباتهم. لو قفلت الصفحة أو لغيت الشيت من غير ما تدوس الأزرار دي، الخطة مش هتتحفظ. ولو رفعت شيت جديد وطبّقته، هيحدّث التواريخ والناس حسب الشيت الجديد.</p></div>' +
     '<div class="rowflex" style="margin-top:10px">' +
     '<button type="button" class="ghost" onclick="planDiscardSheet()">✖️ إلغاء الشيت المرفوع ورفع واحد تاني</button>' +
-    '<span class="chip">🏭 ' + num(rows.length) + ' مخزن في الخطة</span>' +
+    '<span class="chip">🏭 ' + arCountS(num(rows.length), "مخزن") + ' في الخطة</span>' +
     '<span class="chip">📅 إجمالي الأيام المحددة: ' + num(totalDays) + ' يوم</span>' +
     (unspecified.length ? '<span class="chip warn">⚠️ ' + num(unspecified.length) + ' من غير مدة محددة</span>' : "") +
     (unmatched.length ? '<span class="chip warn">🏭 ' + num(unmatched.length) + ' مش مطابق لمخزن</span>' : '<span class="chip ok">✅ كل مخازن الخطة مطابقة</span>') +
@@ -13985,11 +14012,11 @@ async function planApplyDates(){
     if (r.days) cur = planDateAdd(from, r.days); else if (r.end) cur = planDateAdd(r.end, 1);
   }
   if (sched.length) planStoreSaveS({ v: 1, start: planStartS || todayCairo(), appliedAt: Date.now(), rows: sched });
-  if (done) logAudit("تطبيق خطة الجرد من شيت", "اتظبط تاريخ " + done + " مخزن");
+  if (done) logAudit("تطبيق خطة الجرد من شيت", "اتظبط تاريخ " + arCountS(done, "مخزن") + '');
   await refresh(true);
   var ps = $("plan-start"); if (ps && planStartS) ps.value = planStartS;
   paintPlanPreview();
-  setMsg(done ? okMsg("🗓️ اتطبّقت تواريخ الخطة على " + num(done) + " مخزن" + (failed ? " — وتعذّر تحديث " + num(failed) : "") + (sched.length ? " — واتحفظ الجدول للمتابعة: أي مخزن يخلص بدري أو متأخر هيترحّل اللي بعده تلقائيًا وهيبان الانحراف في «متابعة الجدول المطبّق» تحت." : "")) : errMsg(new Error("مفيش مخازن مطابقة لتطبيق التواريخ عليها")));
+  setMsg(done ? okMsg("🗓️ اتطبّقت تواريخ الخطة على " + arCountS(num(done), "مخزن") + '' + (failed ? " — وتعذّر تحديث " + num(failed) : "") + (sched.length ? " — واتحفظ الجدول للمتابعة: أي مخزن يخلص بدري أو متأخر هيترحّل اللي بعده تلقائيًا وهيبان الانحراف في «متابعة الجدول المطبّق» تحت." : "")) : errMsg(new Error("مفيش مخازن مطابقة لتطبيق التواريخ عليها")));
 }
 /* إنشاء مخازن القطاع الناقصة من شيت الخطة بالمرة مع رفع الخطة (طلب محمود): المخازن اللي في الشيت
    ومش موجودة في التطبيق بتتنشئ جاهزة في القطاع المختار من المعاينة (والافتراضي القطاع المفتوح في
@@ -14021,11 +14048,11 @@ async function planCreateWarehouses(){
     try { await sbInsert("warehouses", [nw]); created.push(r.name); }
     catch(eIns){ var hadOpt = false; if (nw.division_id) { delete nw.division_id; hadOpt = true; } if ("double_threshold" in nw) { delete nw.double_threshold; hadOpt = true; } if (hadOpt) { try { await sbInsert("warehouses", [nw]); created.push(r.name); } catch(e2){ failed.push(r.name); } } else failed.push(r.name); }
   }
-  if (created.length) logAudit("إضافة مخازن من شيت خطة الجرد", "اتنشئ " + created.length + " مخزن من شيت الخطة" + (divName ? " — " + divisionWord() + " «" + divName + "»" : "") + ": " + created.join("، "));
+  if (created.length) logAudit("إضافة مخازن من شيت خطة الجرد", "اتنشئ " + arCountS(created.length, "مخزن") + ' من شيت الخطة' + (divName ? " — " + divisionWord() + " «" + divName + "»" : "") + ": " + created.join("، "));
   await refresh(true);
   var ps = $("plan-start"); if (ps && planStartS) ps.value = planStartS;
   paintPlanPreview();
-  setMsg(created.length ? okMsg("🏭 اتنشئ " + num(created.length) + " مخزن من شيت الخطة" + (divName ? " في " + divisionWord() + " «" + divName + "»" : "") + (failed.length ? " — وتعذّر إنشاء " + num(failed.length) + ": " + failed.join("، ") : "") + " — ودلوقتي تقدر تطبّق تواريخ الخطة عليهم وتعمل حسابات أعضاء المخازن من نفس الكارت.") : errMsg(new Error("تعذّر إنشاء أي مخزن من الشيت" + (failed.length ? " — " + failed.join("، ") : ""))));
+  setMsg(created.length ? okMsg("🏭 اتنشئ " + arCountS(num(created.length), "مخزن") + ' من شيت الخطة' + (divName ? " في " + divisionWord() + " «" + divName + "»" : "") + (failed.length ? " — وتعذّر إنشاء " + num(failed.length) + ": " + failed.join("، ") : "") + " — ودلوقتي تقدر تطبّق تواريخ الخطة عليهم وتعمل حسابات أعضاء المخازن من نفس الكارت.") : errMsg(new Error("تعذّر إنشاء أي مخزن من الشيت" + (failed.length ? " — " + failed.join("، ") : ""))));
 }
 /* تعديلات قايمة لجنة الجرد من المعاينة (طلب محمود): تغيير عضو (الاسم/الدور/المسمى/الموبايل من حقول الجدول)،
    إضافة عضو جديد، وحذف عضو من القايمة — والحذف والتغيير بيخصوا قايمة اللجنة اللي جاية من الشيت بس:
@@ -14158,7 +14185,7 @@ async function planCreateWhMembers(){
   }
   var pinEl = $("plan-wh-pin"); if (pinEl) pinEl.value = "";
   /* سجل التدقيق بيقول الأعداد بس — الرقم السري ممنوع يظهر في أي سجل */
-  if (created.length || linked.length) logAudit("إضافة أعضاء مخازن من شيت الخطة", "اتنشئ " + created.length + " حساب جديد" + (linked.length ? " واتربط " + linked.length + " عضو موجود بمخزنه" : "") + " برقم موحّد مؤقت يُفرض تغييره عند أول دخول");
+  if (created.length || linked.length) logAudit("إضافة أعضاء مخازن من شيت الخطة", "اتنشئ " + created.length + " حساب جديد" + (linked.length ? " واتربط " + arCountS(linked.length, "عضو") + ' موجود بمخزنه' : "") + " برقم موحّد مؤقت يُفرض تغييره عند أول دخول");
   await refresh(true);
   var psw = $("plan-start"); if (psw && planStartS) psw.value = planStartS;
   paintPlanPreview();
@@ -14227,7 +14254,7 @@ function renderItemsOnly(){
   var box = $("wh-items"); if (!box) return;
   var items = scopedItems().filter(function(i){ return i.warehouse_id === whSel; });
   if (whQ) { var q = normAr(whQ); items = items.filter(function(i){ return normAr(i.name).indexOf(q) >= 0 || normAr(i.sku).indexOf(q) >= 0 || normAr(i.common_name).indexOf(q) >= 0; }); }
-  var cnt = $("wh-count"); if (cnt) cnt.textContent = items.length + " صنف";
+  var cnt = $("wh-count"); if (cnt) cnt.textContent = arCountS(items.length, "صنف") + '';
   if (whQ) whItemsOpenS = true; /* البحث أو اختيار اقتراح بيفتح القايمة لوحده عشان النتيجة تبان */
   var tg = $("wh-items-toggle"); if (tg) tg.textContent = whItemsOpenS ? "🔼 طيّ الأصناف" : "🔽 عرض الأصناف";
   if (!whItemsOpenS){ box.innerHTML = items.length ? '<p class="small mut">قايمة الأصناف مطوية عشان الشاشة متطولش — دوس «🔽 عرض الأصناف» فوق عشان تفتحها.</p>' : '<p class="mut">مفيش أصناف في المخزن ده لسه.</p>'; return; }
@@ -14360,11 +14387,11 @@ async function doDeleteAllWhItems(wid){
         throw new Error("فشل مسح الدفعة " + (Math.floor(s / 200) + 1) + " من " + Math.ceil(ids.length / 200) + " (أصناف " + (s + 1) + "–" + (s + chunk.length) + " من " + ids.length + ") — الخطأ بالحرف: " + ((e && e.message) || e));
       }
     }
-    logAudit("مسح كل أصناف مخزن 🗑️", "اتمسح " + ids.length + " صنف نهائيًا من مخزن «" + w.name + "» بطلب «" + (me ? me.name : "") + "» بعد تنزيل نسخة احتياطية إجبارية — المخزن نفسه فاضي وموجود");
+    logAudit("مسح كل أصناف مخزن 🗑️", "اتمسح " + arCountS(ids.length, "صنف") + ' نهائيًا من مخزن «' + w.name + "» بطلب «" + (me ? me.name : "") + "» بعد تنزيل نسخة احتياطية إجبارية — المخزن نفسه فاضي وموجود");
     closeModal();
     await refresh(true);
     renderItemsOnly();
-    setMsg(okMsg("🗑️ اتمسح " + ids.length + " صنف من مخزن «" + w.name + "» نهائيًا — النسخة الاحتياطية اتنزّلت على جهازك، والمخزن فاضي دلوقتي وتقدر تنزّل عليه شيت من الأول"));
+    setMsg(okMsg("🗑️ اتمسح " + arCountS(ids.length, "صنف") + ' من مخزن «' + w.name + "» نهائيًا — النسخة الاحتياطية اتنزّلت على جهازك، والمخزن فاضي دلوقتي وتقدر تنزّل عليه شيت من الأول"));
   } catch(e){
     var msg = "المسح ما كملش: " + ((e && e.message) || e) + " — اللي اتمسح خلاص اتمسح، ودوس «تنزيل النسخة الاحتياطية والمسح نهائيًا» تاني بيكمّل مسح الباقي بأمان.";
     var errEl = $("daw-err");
@@ -14937,10 +14964,10 @@ async function applyLocators(){
     try { await sbUpdate("items", { id: "eq." + ups[i].item.id, company_id: "eq." + S.company.id }, { zone: ups[i].zone }); ups[i].item.zone = ups[i].zone; done++; }
     catch(e){ failed++; }
   }
-  logAudit("تحديث موقع من شيت 📍", "اتحدث موقع " + done + " صنف في مخزن «" + ((whById(locDataS.whId) || {}).name || "") + "» من شيت موقع — الموقع بس، والكميات والأصناف زي ما هي" + (failed ? " — وفشل " + failed : ""));
+  logAudit("تحديث موقع من شيت 📍", "اتحدث موقع " + arCountS(done, "صنف") + ' في مخزن «' + ((whById(locDataS.whId) || {}).name || "") + "» من شيت موقع — الموقع بس، والكميات والأصناف زي ما هي" + (failed ? " — وفشل " + failed : ""));
   locDataS = null;
   await refresh(true);
-  if (failed) setMsg(errMsg(new Error("اتحدث موقع " + num(done) + " صنف — وفشل " + num(failed) + " (ارفع الشيت وجرّب تاني)")));
+  if (failed) setMsg(errMsg(new Error("اتحدث موقع " + arCountS(num(done), "صنف") + ' — وفشل ' + num(failed) + " (ارفع الشيت وجرّب تاني)")));
   else setMsg(okMsg("📍 اتحدث موقع " + num(done) + " صنف — الموقع بس، والكميات والأصناف زي ما هي."));
 }
 function goImportFromCount(){
@@ -15050,7 +15077,7 @@ function renderImportPreview(){
   var totQty = toImport.reduce(function(sum, i){ return sum + i.book_qty; }, 0);
   var withBarcode = toImport.filter(function(i){ return i.barcode; }).length;
   var skipZero = $("imp-skipzero") && $("imp-skipzero").checked;
-  h += '<div class="okmsg">' + (importData.isTB ? '📌 الصيغة المعتمدة: ميزان مراجعة المخزون' : '📌 صيغة عامة — فهمت الشيت وطابقت أعمدته بالمعنى') + ' — اتقرأ ' + importAllItems.length + ' صنف، وهيتم استيراد ' + toImport.length + ' صنف' + (skipZero ? ' (بعد تخطي أرصدة الصفر)' : '') + ' · إجمالي الكمية الدفترية ' + num(totQty) + (hasPerm("viewMoney") ? ' · إجمالي القيمة ' + money(totVal) : '') + (withBarcode ? ' · 🏷 ' + withBarcode + ' صنف جايين بباركود من الشيت' : '') + '</div>';
+  h += '<div class="okmsg">' + (importData.isTB ? '📌 الصيغة المعتمدة: ميزان مراجعة المخزون' : '📌 صيغة عامة — فهمت الشيت وطابقت أعمدته بالمعنى') + ' — اتقرأ ' + arCountS(importAllItems.length, "صنف") + '، وهيتم استيراد ' + arCountS(toImport.length, "صنف") + '' + (skipZero ? ' (بعد تخطي أرصدة الصفر)' : '') + ' · إجمالي الكمية الدفترية ' + num(totQty) + (hasPerm("viewMoney") ? ' · إجمالي القيمة ' + money(totVal) : '') + (withBarcode ? ' · 🏷 ' + arCountS(withBarcode, "صنف") + ' جايين بباركود من الشيت' : '') + '</div>';
   if (importLayout && importData.isTB){
     h += '<p class="small mut">🧠 التطابق اللي اكتشفته: الكود ← «' + esc(importLayout.headers[importLayout.mapping.sku] || "كود") + '» · الاسم ← «' + esc(importLayout.headers[importLayout.mapping.name] || "الاسم") + '» · الكمية والقيمة من مجموعات الافتتاحي/الوارد/الصادر/الختامي في نفس صف العناوين</p>';
   }
@@ -15067,7 +15094,7 @@ function renderImportPreview(){
       '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:700"><input type="checkbox" id="imp-allow-samename" class="big"' + (impAllowSameName ? ' checked' : '') + ' onchange="impAllowSameNameToggle(this)" /> اسمح بإضافة أصناف بنفس الاسم (عن قصد — هيتعمل نسخة تانية، وفتح الخانة بيتسجل في سجل التدقيق)</label></div>';
   }
   h += '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>السعر</th><th>بيانات إضافية</th></tr></thead><tbody>' + toImport.slice(0, 8).map(function(i){ var extra = activityLabelS(i); var isDupe = dupes.indexOf(i) >= 0; var isSkuDupe = skuDupeRows.indexOf(i) >= 0; var isNameDupe = nameDupeRows.indexOf(i) >= 0; return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + esc(i.name) + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (hasPerm("viewMoney") ? num(i.price) : "—") + '</td><td class="small">' + esc(extra) + (isDupe ? ' <span class="chip danger">⚠️ باركود مكرر — هيتلغي ربطه</span>' : '') + (isSkuDupe ? ' <span class="chip danger">🚫 الكود موجود في المخزن — هيتخطى</span>' : '') + (isNameDupe ? ' <span class="chip danger">⚠️ نفس الاسم بكود مختلف — ' + (impAllowSameName ? 'هيتضاف كنسخة بسماحك' : 'هيتخطى') + '</span>' : '') + '</td></tr>'; }).join("") + '</tbody></table></div>';
-  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()"' + (impEffCount === 0 ? ' disabled style="opacity:.55"' : '') + '>✅ تأكيد استيراد ' + impEffCount + ' صنف لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + skuDupes.length + ' صنف كودهم موجود أصلًا)' : '') + (nameDupes.length && !impAllowSameName ? ' (وهيتخطى ' + nameDupes.length + ' صنف نفس الاسم بكود مختلف)' : '') + '</button> <button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>';
+  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()"' + (impEffCount === 0 ? ' disabled style="opacity:.55"' : '') + '>✅ تأكيد استيراد ' + arCountS(impEffCount, "صنف") + ' لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + arCountS(skuDupes.length, "صنف") + ' كودهم موجود أصلًا)' : '') + (nameDupes.length && !impAllowSameName ? ' (وهيتخطى ' + arCountS(nameDupes.length, "صنف") + ' نفس الاسم بكود مختلف)' : '') + '</button> <button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>';
   if (impEffCount === 0 && nameDupes.length && !impAllowSameName) h += '<p class="warnmsg">🚫 كل صفوف الشيت أسماء موجودة أصلًا في المخزن بكود مختلف — الاستيراد العادي مش هيضيف حاجة. لو عايز تحدّث أرصدة الأصناف دي من الشيت، استخدم زرار «🔄 تحديث المخزن من الشيت (دمج)» اللي تحت.</p>';
   h += '<div style="margin-top:8px"><button type="button" class="btn" style="background:var(--accent-deep)" onclick="confirmSyncSheet()">🔄 تحديث المخزن من الشيت (دمج) — مطابقة بالكود: يحدّث الموجود ويضيف الجديد، واللي مش في الشيت والعدّ المسجّل يفضلوا زي ما هم</button></div>';
   var existing = S.items.filter(function(x){ return x.warehouse_id === importData.targetWh; }).length;
@@ -15107,7 +15134,7 @@ function resetWarehousePrompt(id){
   var items = S.items.filter(function(x){ return x.warehouse_id === id; });
   var counted = items.filter(function(x){ return x.counted_qty != null; }).length;
   openModal('<h3 style="margin-top:0">♻️ إعادة تعيين مخزن «' + esc(w.name) + '»</h3>' +
-    '<p class="small mut">اللي هيحصل: الكميات الدفترية والمعدودة والقيم وحركات الافتتاحي/الوارد/الصادر وسجلات العدّ بتاعة <b style="color:var(--text)">' + num(items.length) + ' صنف</b> (منهم ' + num(counted) + ' اتعدّوا) هتتصفّر، والمخزن هيخرج من وضع البروفة لو كان فيه. الأصناف نفسها بأسمائها وأكوادها وباركودها — والمخزن نفسه وحالته — هيفضلوا زي ما هم.</p>' +
+    '<p class="small mut">اللي هيحصل: الكميات الدفترية والمعدودة والقيم وحركات الافتتاحي/الوارد/الصادر وسجلات العدّ بتاعة <b style="color:var(--text)">' + arCountS(num(items.length), "صنف") + '</b> (منهم ' + num(counted) + ' اتعدّوا) هتتصفّر، والمخزن هيخرج من وضع البروفة لو كان فيه. الأصناف نفسها بأسمائها وأكوادها وباركودها — والمخزن نفسه وحالته — هيفضلوا زي ما هم.</p>' +
     '<p class="warnmsg">⬇️ <b>نسخة احتياطية إجبارية:</b> مفيش إعادة تعيين من غير ما تتنزّل على جهازك الأول نسخة احتياطية (ملف JSON) فيها أصناف المخزن بعدّها الحالي وسجلات العدّ — الزرار اللي تحت بينزّلها وبعدين بينفّذ على طول.</p>' +
     '<p class="err" id="whreset-err" style="display:none"></p>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn" onclick="resetWarehouseWithBackupS(' + id + ')">⬇️ تنزيل النسخة الاحتياطية وإعادة التعيين</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
@@ -15122,7 +15149,7 @@ async function resetWarehouseWithBackupS(id){
     download("نسخة-مخزن-" + w.name + "-قبل-إعادة-التعيين.json", JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
     await resetWarehouseBalancesS(id);
     if (Number(w.trial_mode) === 1) { try { await sbUpdate("warehouses", { id: "eq." + id, company_id: "eq." + S.company.id }, { trial_mode: 0 }); } catch(e2){} }
-    logAudit("إعادة تعيين مخزن بزر المشرف ♻️", "مخزن «" + w.name + "»: اتنزّلت نسخة احتياطية إجبارية الأول، وبعدين اتصفّر عدّ وأرصدة " + items.length + " صنف");
+    logAudit("إعادة تعيين مخزن بزر المشرف ♻️", "مخزن «" + w.name + "»: اتنزّلت نسخة احتياطية إجبارية الأول، وبعدين اتصفّر عدّ وأرصدة " + arCountS(items.length, "صنف") + '');
     closeModal();
     await refresh(true);
     setMsg(okMsg("♻️ اتعادت تعيين مخزن «" + w.name + "» — النسخة الاحتياطية اتنزّلت على جهازك، وأرصدة وعدّ " + num(items.length) + " صنف اتصفّروا. الأصناف بأسمائها وأكوادها زي ما هي"));
@@ -15147,7 +15174,7 @@ async function resetWarehouseBalancesS(whId){
       throw new Error("فشل تصفير الدفعة " + (Math.floor(s / 200) + 1) + " من " + Math.ceil(ids.length / 200) + " (أصناف " + (s + 1) + "–" + (s + chunk.length) + " من " + ids.length + ") — الخطأ بالحرف: " + ((e && e.message) || e));
     }
   }
-  logAudit("إعادة تعيين أرصدة الأصناف ↩️", "اتشالت أرصدة " + items.length + " صنف في مخزن «" + ((whById(whId) || {}).name || "") + "» — الأصناف بأسمائها وأكوادها والمخزن نفسه زي ما هم، جاهز لشيت ميزان جديد");
+  logAudit("إعادة تعيين أرصدة الأصناف ↩️", "اتشالت أرصدة " + arCountS(items.length, "صنف") + ' في مخزن «' + ((whById(whId) || {}).name || "") + "» — الأصناف بأسمائها وأكوادها والمخزن نفسه زي ما هم، جاهز لشيت ميزان جديد");
   return items.length;
 }
 async function confirmReplaceSheet(){
@@ -15203,12 +15230,12 @@ async function submitResetRequest(wid){
     await sbInsert("reset_requests", [{ company_id: S.company.id, warehouse_id: wid, warehouse_name: w.name, requested_by: me ? me.name : "", items_count: items.length, total_book_qty: totQty, total_book_value: totVal, status: "pending", decided_by: "", decision_reason: "", created_at: Date.now(), decided_at: null }]);
     var approvers = resetApproversS(w);
     for (var ai = 0; ai < approvers.length; ai++) {
-      if (approvers[ai] !== (me ? me.name : "")) await notifyMember(approvers[ai], "↩️", "طلب إعادة تعيين أرصدة مخزن «" + w.name + "» من " + (me ? me.name : "") + ": هيتأثر " + items.length + " صنف بإجمالي أرصدة حالية " + totQty + " — راجع الطلب ووافق أو ارفض من تبويب «المخازن والأصناف»", "warn");
+      if (approvers[ai] !== (me ? me.name : "")) await notifyMember(approvers[ai], "↩️", "طلب إعادة تعيين أرصدة مخزن «" + w.name + "» من " + (me ? me.name : "") + ": هيتأثر " + arCountS(items.length, "صنف") + ' بإجمالي أرصدة حالية ' + totQty + " — راجع الطلب ووافق أو ارفض من تبويب «المخازن والأصناف»", "warn");
     }
-    logAudit("طلب إعادة تعيين أرصدة مخزن ↩️", "طلب من " + (me ? me.name : "") + " لإعادة تعيين أرصدة مخزن «" + w.name + "»: " + items.length + " صنف بإجمالي كمية دفترية " + totQty + " وقيمة " + totVal + " — بانتظار موافقة " + (approvers.join("، ") || "مدير المخازن/المشرف"));
+    logAudit("طلب إعادة تعيين أرصدة مخزن ↩️", "طلب من " + (me ? me.name : "") + " لإعادة تعيين أرصدة مخزن «" + w.name + "»: " + arCountS(items.length, "صنف") + ' بإجمالي كمية دفترية ' + totQty + " وقيمة " + totVal + " — بانتظار موافقة " + (approvers.join("، ") || "مدير المخازن/المشرف"));
     closeModal();
     await refresh(true);
-    setMsg(okMsg("📨 اتبعت طلب إعادة تعيين أرصدة مخزن «" + w.name + "» (" + items.length + " صنف) — بانتظار موافقة " + (approvers.join("، ") || "مدير المخازن/المشرف") + "، ومفيش أي رصيد اتمسح لحد ما يتوافق"));
+    setMsg(okMsg("📨 اتبعت طلب إعادة تعيين أرصدة مخزن «" + w.name + "» (" + arCountS(items.length, "صنف") + ') — بانتظار موافقة ' + (approvers.join("، ") || "مدير المخازن/المشرف") + "، ومفيش أي رصيد اتمسح لحد ما يتوافق"));
   } catch(e){ if (errEl) errEl.textContent = e.message || String(e); else setMsg(errMsg(e)); }
 }
 async function decideResetRequest(id, approve){
@@ -15245,7 +15272,7 @@ function resetRequestsHtml(){
     var approvers = resetApproversS(w);
     var canDecide = r.status === "pending" && me && approvers.indexOf(me.name) >= 0;
     var chip = r.status === "pending" ? '<span class="chip warn">⏳ معلّق — بانتظار ' + esc(approvers.join("، ") || "مدير المخازن/المشرف") + '</span>' : r.status === "approved" ? '<span class="chip ok">✅ اتنفذت إعادة التعيين</span>' : '<span class="chip danger">✋ اترفض</span>';
-    return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div class="rowflex"><b>«' + esc(r.warehouse_name) + '» — ' + num(r.items_count) + ' صنف · كمية دفترية ' + num(r.total_book_qty) + (Number(r.total_book_value) > 0 ? ' · ' + num(r.total_book_value) + ' ج' : "") + '</b>' + chip + '</div>' +
+    return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div class="rowflex"><b>«' + esc(r.warehouse_name) + '» — ' + arCountS(num(r.items_count), "صنف") + ' · كمية دفترية ' + num(r.total_book_qty) + (Number(r.total_book_value) > 0 ? ' · ' + num(r.total_book_value) + ' ج' : "") + '</b>' + chip + '</div>' +
       '<p class="small mut" style="margin:4px 0 0">طلبها ' + esc(r.requested_by) + ' · ' + fmtDT(r.created_at) + (r.decided_by ? ' · قررها ' + esc(r.decided_by) + (r.decided_at ? ' · ' + fmtDT(r.decided_at) : "") : "") + (r.decision_reason ? ' · السبب: ' + esc(r.decision_reason) : "") + '</p>' +
       (canDecide ? '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="decideResetRequest(' + r.id + ',true)">✅ موافقة وتنفيذ إعادة التعيين</button><input id="rr-reason-' + r.id + '" class="inp" style="flex:1;min-width:170px" placeholder="سبب الرفض (مطلوب عند الرفض)…" /><button type="button" class="danger-btn" onclick="decideResetRequest(' + r.id + ',false)">✋ رفض</button></div>' : "") +
       (r.status === "pending" && !canDecide ? '<p class="small mut" style="margin:6px 0 0">⏳ الطلب معلّق — الموافقة مش من صلاحيتك، هيقررها ' + esc(approvers.join("، ") || "مدير المخازن/المشرف") + '</p>' : "") + '</div>';
@@ -15703,7 +15730,7 @@ async function confirmImport(){
     var skippedZero = importAllItems.length - importData.rows.length;
     importData = null;
     impAllowSameName = false;
-    logAudit("استيراد أصناف", "اتستورد " + rows.length + " صنف من ملف" + (skuDupes.length ? " واتتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن (منع تكرار)" : "") + (nameDupesC.length && allowSame ? " واتضاف " + nameDupesC.length + " صنف بنفس الاسم بسماح صريح من المستخدم" : "")); await refresh(true);
+    logAudit("استيراد أصناف", "اتستورد " + arCountS(rows.length, "صنف") + ' من ملف' + (skuDupes.length ? " واتتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن (منع تكرار)" : "") + (nameDupesC.length && allowSame ? " واتضاف " + nameDupesC.length + " صنف بنفس الاسم بسماح صريح من المستخدم" : "")); await refresh(true);
     /* (هـ) فحص ما بعد الاستيراد (شبكة أمان): إعادة قراءة أصناف المخزن من السيرفر — أي اسم مطبع بقى له أكتر من صف، أو عدد أصناف المخزن زاد أكتر من الضعف بعد ما الاستيراد ضاف صفوف، بيطلع تحذير كبير فوق الشاشة وبيتسجل في التدقيق، ومفيش أي حفظ إضافي غير اللي اتكتب فعلًا */
     var afterItems = await fetchWarehouseItemsS(targetWhC);
     var postDupGroups = dupNameGroupsInS(afterItems);
@@ -15712,9 +15739,9 @@ async function confirmImport(){
     var postLine = postDupGroups.length ? " — ⚠️ فيه " + postDupGroups.length + " اسم مكرر في المخزن — استخدم «🧹 دمج الأصناف المكررة»" : " — ✔ اتأكد: مفيش أسماء مكررة في المخزن";
     var postWarn = "";
     if (doubledWarn || postDupGroups.length){
-      postWarn = '<div class="err" style="text-align:start;margin-top:8px">⚠️ <b>تحذير ما بعد الاستيراد:</b> أصناف مخزن «' + esc(whNameC) + '» بقت ' + num(afterItems.length) + ' صنف (كانت ' + num(beforeCount) + ')' + (postDupGroups.length ? ' — وفيه ' + num(postDupGroups.length) + ' اسم مكرر: ' + postDupGroups.slice(0, 8).map(function(g){ return '«' + esc(g.items[0].name) + '» ×' + g.items.length; }).join(" · ") : '') + '<div style="margin-top:8px"><button type="button" class="btn" onclick="openMergeDupesS(' + targetWhC + ')">🧹 دمج الأصناف المكررة</button></div></div>';
+      postWarn = '<div class="err" style="text-align:start;margin-top:8px">⚠️ <b>تحذير ما بعد الاستيراد:</b> أصناف مخزن «' + esc(whNameC) + '» بقت ' + arCountS(num(afterItems.length), "صنف") + ' (كانت ' + num(beforeCount) + ')' + (postDupGroups.length ? ' — وفيه ' + num(postDupGroups.length) + ' اسم مكرر: ' + postDupGroups.slice(0, 8).map(function(g){ return '«' + esc(g.items[0].name) + '» ×' + g.items.length; }).join(" · ") : '') + '<div style="margin-top:8px"><button type="button" class="btn" onclick="openMergeDupesS(' + targetWhC + ')">🧹 دمج الأصناف المكررة</button></div></div>';
     }
-    setMsg(okMsg("📥 اتستورد " + rows.length + " صنف بنجاح" + (skuDupes.length ? " — واتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن ومش هيتكرروا (" + skuDupes.slice(0, 10).map(function(d){ return String(d.row.sku); }).join("، ") + (skuDupes.length > 10 ? "، و" + (skuDupes.length - 10) + " كمان" : "") + ")" : "") + (skippedZero > 0 ? " — واتخطى " + skippedZero + " سطر (رصيد ختامي صفر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر (كل باركود لصنف واحد بس)" : "") + (stripped ? " — ملحوظة: حقول النشاط والباركود وحقول الذهب ماتخزنتش لأن ترحيل supabase-migration-activity-fields.sql أو supabase-migration-gold-fields.sql لسه متشغّلش في قاعدة البيانات" : "") + postLine) + postWarn);
+    setMsg(okMsg("📥 اتستورد " + arCountS(rows.length, "صنف") + ' بنجاح' + (skuDupes.length ? " — واتخطى " + skuDupes.length + " صنف كودهم موجود أصلًا في المخزن ومش هيتكرروا (" + skuDupes.slice(0, 10).map(function(d){ return String(d.row.sku); }).join("، ") + (skuDupes.length > 10 ? "، و" + (skuDupes.length - 10) + " كمان" : "") + ")" : "") + (skippedZero > 0 ? " — واتخطى " + skippedZero + " سطر (رصيد ختامي صفر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر (كل باركود لصنف واحد بس)" : "") + (stripped ? " — ملحوظة: حقول النشاط والباركود وحقول الذهب ماتخزنتش لأن ترحيل supabase-migration-activity-fields.sql أو supabase-migration-gold-fields.sql لسه متشغّلش في قاعدة البيانات" : "") + postLine) + postWarn);
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* تحديث المخزن كله من شيت الميزان (لايف): مطابقة بالكود مع أصناف المخزن المستهدف الحاليين — الموجود يتحدّث رصيده الدفتري وقيمته وسعر وحدته (قيمة الختامي ÷ كمية الختامي) وحركته من الشيت، والعدّ المسجّل والإسناد وسبب الفرق والباركود يفضلوا زي ما هم؛ والجديد في الشيت يتضاف للمخزن؛ واللي في المخزن ومش في الشيت يفضل زي ما هو من غير ما يتمسح */
@@ -15773,11 +15800,11 @@ async function confirmSyncSheet(){
     }
     var whName = (whById(wh) || {}).name || "";
     importData = null;
-    logAudit("تحديث مخزن من شيت ميزان", "اتحدّث " + updated + " صنف واتضاف " + toAdd.length + " صنف جديد في مخزن «" + whName + "» بالمطابقة بالكود");
+    logAudit("تحديث مخزن من شيت ميزان", "اتحدّث " + arCountS(updated, "صنف") + ' واتضاف ' + arCountS(toAdd.length, "صنف") + ' جديد في مخزن «' + whName + "» بالمطابقة بالكود");
     await refresh(true);
     var syncDupGroups = dupNameGroupsInS(S.items.filter(function(x){ return x.warehouse_id === wh; }));
     if (syncDupGroups.length) logAudit("فحص ما بعد الاستيراد 🔍", "مخزن «" + whName + "» بعد تحديث الشيت (دمج): فيه " + syncDupGroups.length + " اسم مكرر (" + syncDupGroups.slice(0, 5).map(function(g){ return g.items[0].name; }).join("، ") + ")");
-    setMsg(okMsg("🔄 اتحدّث مخزن «" + whName + "» من الشيت: " + updated + " صنف اتحدّث بالمطابقة بالكود و" + toAdd.length + " صنف اتضاف جديد — الكميات الدفترية في العدّ والتقارير بقت مطابقة للشيت، والعدّ المسجّل قبل كده زي ما هو" + (sheetDupes ? " — واتتخطى " + sheetDupes + " صف مكرر في الشيت نفسه (نفس الكود متكرر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر من الأصناف الجديدة" : "") + (syncDupGroups.length ? " — ⚠️ فيه " + syncDupGroups.length + " اسم مكرر في المخزن — استخدم «🧹 دمج الأصناف المكررة» من كارت الاستيراد" : " — ✔ اتأكد: مفيش أسماء مكررة في المخزن")));
+    setMsg(okMsg("🔄 اتحدّث مخزن «" + whName + "» من الشيت: " + arCountS(updated, "صنف") + ' اتحدّث بالمطابقة بالكود و' + toAdd.length + " صنف اتضاف جديد — الكميات الدفترية في العدّ والتقارير بقت مطابقة للشيت، والعدّ المسجّل قبل كده زي ما هو" + (sheetDupes ? " — واتتخطى " + sheetDupes + " صف مكرر في الشيت نفسه (نفس الكود متكرر)" : "") + (conflicts ? " — واتلغى ربط " + conflicts + " باركود مكرر من الأصناف الجديدة" : "") + (syncDupGroups.length ? " — ⚠️ فيه " + syncDupGroups.length + " اسم مكرر في المخزن — استخدم «🧹 دمج الأصناف المكررة» من كارت الاستيراد" : " — ✔ اتأكد: مفيش أسماء مكررة في المخزن")));
   } catch(e){ setMsg(errMsg(new Error("التحديث ما كملش: " + ((e && e.message) || e) + " — اللي اتحدّث خلاص اتحفظ زي ما هو، ودوس الزرار تاني بيكمّل الباقي بأمان من غير ما يكرر اللي اتعمل"))); }
 }
 /* ---------- 🧹 دمج الأصناف المكررة: معاينة (dry run) الأول من غير أي كتابة، ونسخة احتياطية متأكدة قبل التنفيذ، وبعدين تجميع الأرصدة والحركات ونقل سجلات العدّ للصف المحفوظ وحذف النسخ ----------
@@ -15889,7 +15916,7 @@ async function doMergeDupesS(wh){
       await sbDelete("items", { company_id: "eq." + S.company.id, id: "in.(" + dupeIds.join(",") + ")" });
       removed += dupeIds.length;
     }
-    logAudit("دمج الأصناف المكررة 🧹", "مخزن «" + w.name + "»: اتاخدت نسخة احتياطية قبل الدمج (اتحفظت على الجهاز واتنزّل ملفها)، واتدمجت " + plan.length + " مجموعة أسماء مكررة — اتشال " + removed + " صف مكرر واتنقل " + movedRecords + " سجل عدّ للصفوف المحفوظة. عدد أصناف المخزن " + countBefore + " ← " + (countBefore - removed) + "، وإجمالي الكمية الدفترية قبل الدمج " + totalBookBefore + " واتجمعت على الصفوف المحفوظة");
+    logAudit("دمج الأصناف المكررة 🧹", "مخزن «" + w.name + "»: اتاخدت نسخة احتياطية قبل الدمج (اتحفظت على الجهاز واتنزّل ملفها)، واتدمجت " + plan.length + " مجموعة أسماء مكررة — اتشال " + arCountS(removed, "صف") + ' مكرر واتنقل ' + movedRecords + " سجل عدّ للصفوف المحفوظة. عدد أصناف المخزن " + countBefore + " ← " + (countBefore - removed) + "، وإجمالي الكمية الدفترية قبل الدمج " + totalBookBefore + " واتجمعت على الصفوف المحفوظة");
     closeModal();
     await refresh(true);
     var afterItems = S.items.filter(function(x){ return x.warehouse_id === wh; });
@@ -15967,7 +15994,7 @@ async function confirmArrivals(){
       }
     }
     importData = null;
-    logAudit("تسجيل وصول أثناء الجرد", added + " صنف جديد و" + increased + " زيادة"); await refresh(true); setMsg(okMsg("📥 اتسجل الوصول: " + added + " صنف جديد و" + increased + " زيادة"));
+    logAudit("تسجيل وصول أثناء الجرد", arCountS(added, "صنف") + ' جديد و' + increased + " زيادة"); await refresh(true); setMsg(okMsg("📥 اتسجل الوصول: " + arCountS(added, "صنف") + ' جديد و' + increased + " زيادة"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 
@@ -16094,7 +16121,7 @@ function countBarcodeGoS(){
   if (!hit){
     var part = pool.filter(function(i){ return String(i.barcode || "").indexOf(q) >= 0 || String(i.sku || "").toLowerCase().indexOf(low) >= 0; });
     if (part.length === 1) hit = part[0];
-    else if (part.length > 1){ setMsg(errMsg(new Error("فيه " + part.length + " صنف مطابق — حدّد الكود أكتر"))); return; }
+    else if (part.length > 1){ setMsg(errMsg(new Error("فيه " + arCountS(part.length, "صنف") + ' مطابق — حدّد الكود أكتر'))); return; }
   }
   if (!hit){ setMsg(errMsg(new Error("مفيش صنف بالباركود أو الكود ده في المخزن ده"))); return; }
   openCountItem(hit.id);
@@ -16113,7 +16140,7 @@ function countStartBarHtmlS(){
     : '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:9px" disabled>✅ مفيش أصناف لسه ماتعدّتش</button>';
   return '<div class="card hero"><div class="rowflex"><b>' + icS("warehouse", 18) + ' ' + esc(p.wh.name) + '</b><span class="spacer"></span><b style="font-size:16px">فاضل ' + num(left) + ' من ' + num(p.total) + '</b></div>' +
     '<div class="bar" style="margin-top:8px"><span style="display:block;height:100%;width:' + pct + '%;background:var(--accent);border-radius:99px" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"></span></div>' +
-    ((p.team > 0 || p.mine > 0) ? '<p class="small mut" style="margin:6px 0 0">الفريق عدّ ' + num(p.team) + ' صنف' + (p.mine ? ' · إنت عدّيت ' + num(p.mine) : '') + ' من المخزن ده</p>' : "") +
+    ((p.team > 0 || p.mine > 0) ? '<p class="small mut" style="margin:6px 0 0">الفريق عدّ ' + arCountS(num(p.team), "صنف") + '' + (p.mine ? ' · إنت عدّيت ' + num(p.mine) : '') + ' من المخزن ده</p>' : "") +
     countStatusStripHtmlS() + countEtaByCounterS() + countBarcodeBoxHtmlS() + btn + '</div>';
 }
 /* قائمة «⋯ المزيد»: كل أدوات شاشة العدّ الثانوية في مكان واحد عشان الشاشة تفضل نضيفة */
@@ -16338,7 +16365,7 @@ function goldCounterCountHtml(){
   var done = items.filter(function(i){ return i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null; }).length;
   var h = '<div class="card" style="border:2px solid var(--accent)"><h3 style="margin-top:0">🧮 العدّ — أصنافك الموزعة عليك بس</h3>' +
     '<div class="bar"><i style="width:' + (items.length ? Math.round(done / items.length * 100) : 0) + '%"></i></div>' +
-    '<p style="font-weight:800;margin:8px 0 0">تقدمك: عدّيت ' + done + ' من ' + items.length + ' قطعة موزعة عليك' + (items.length - done > 0 ? ' · فاضل ' + (items.length - done) + ' قطعة' : ' — خلصت كل أصنافك ✅') + '</p>' +
+    '<p style="font-weight:800;margin:8px 0 0">تقدمك: عدّيت ' + done + ' من ' + arCountS(items.length, "قطعة") + ' موزعة عليك' + (items.length - done > 0 ? ' · فاضل ' + (items.length - done) + ' قطعة' : ' — خلصت كل أصنافك ✅') + '</p>' +
     '<p class="small mut">كل قطعة باسمها وكودها ووزنها الدفتري بالجرام — اكتب الوزن المعدود، ولو فيه فرق صوّر القطعة واكتب السبب.</p></div>';
   h += countSearchHtml();
   h += '<div class="card">' + zeroToggleHtml("renderCountList()") + '</div>';
@@ -16399,12 +16426,12 @@ function uncountedByWhHtml(items){
   unc.forEach(function(i){ var k = String(i.warehouse_id); if (!byWh[k]) { byWh[k] = []; keys.push(k); } byWh[k].push(i); });
   var order = sectorWarehousesS().map(function(w){ return String(w.id); });
   keys.sort(function(a, b){ var ia = order.indexOf(a), ib = order.indexOf(b); if (ia < 0) ia = 9999; if (ib < 0) ib = 9999; return ia - ib; });
-  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 اللي لسه ماتعدّش — فاضل ' + num(unc.length) + ' صنف في ' + num(keys.length) + (keys.length === 1 ? ' مخزن' : ' مخازن') + '</h3><span class="spacer"></span><button type="button" class="ghost" aria-expanded="' + (uncountedWhOpenS ? "true" : "false") + '" onclick="toggleUncountedWhS()">' + (uncountedWhOpenS ? "🔼 طيّ اللي لسه ماتعدّتش" : "🔽 عرض اللي لسه ماتعدّتش") + '</button></div>';
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 اللي لسه ماتعدّش — فاضل ' + arCountS(num(unc.length), "صنف") + ' في ' + num(keys.length) + (keys.length === 1 ? ' مخزن' : ' مخازن') + '</h3><span class="spacer"></span><button type="button" class="ghost" aria-expanded="' + (uncountedWhOpenS ? "true" : "false") + '" onclick="toggleUncountedWhS()">' + (uncountedWhOpenS ? "🔼 طيّ اللي لسه ماتعدّتش" : "🔽 عرض اللي لسه ماتعدّتش") + '</button></div>';
   if (!uncountedWhOpenS) return h + '<p class="small mut" style="margin:8px 0 0">القايمة مطوية عشان الشاشة متطولش — دوس «🔽 عرض اللي لسه ماتعدّتش» فوق عشان تشوف الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن.</p></div>';
   keys.forEach(function(k){
     var list = byWh[k];
     var wh = whById(list[0].warehouse_id);
-    h += '<h4 style="margin:12px 0 4px">🏭 ' + esc(wh ? wh.name : "مخزن") + ' — فاضل ' + num(list.length) + ' صنف ماتعدّش</h4>';
+    h += '<h4 style="margin:12px 0 4px">🏭 ' + esc(wh ? wh.name : "مخزن") + ' — فاضل ' + arCountS(num(list.length), "صنف") + ' ماتعدّش</h4>';
     h += list.slice(0, 200).map(function(i){
       return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : '') + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.assigned_to ? ' · مُسند إلى ' + esc(i.assigned_to) : '') + '</div></div>' +
         (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
@@ -17325,7 +17352,7 @@ function distributeHtml(){
   var __dsc = pickScopeS(distWh); if (__dsc) { var __dset = scopeIdSetS(__dsc); items = items.filter(function(i){ return __dset[i.id]; }); }
   var h = '';
   var dScopes = scopesForWhS(distWh);
-  if (dScopes.length) { h += '<div class="card"><div class="rowflex"><label for="dist-scope" style="font-weight:700">🗂️ نطاق العدّ</label><select id="dist-scope" class="inp" style="max-width:340px" onchange="setCountScopeChoiceS(distWh,this.value)"><option value="0"' + (!__dsc ? ' selected' : '') + '>المخزن كله</option>' + dScopes.map(function(s){ return '<option value="' + s.id + '"' + (__dsc && __dsc.id === s.id ? ' selected' : '') + '>' + esc(s.name) + ' (' + num(s.itemIds.length) + ' صنف)</option>'; }).join("") + '</select></div><p class="small mut" style="margin:6px 0 0">التوزيع هنا بيشتغل على أصناف النطاق المختار بس.</p></div>'; }
+  if (dScopes.length) { h += '<div class="card"><div class="rowflex"><label for="dist-scope" style="font-weight:700">🗂️ نطاق العدّ</label><select id="dist-scope" class="inp" style="max-width:340px" onchange="setCountScopeChoiceS(distWh,this.value)"><option value="0"' + (!__dsc ? ' selected' : '') + '>المخزن كله</option>' + dScopes.map(function(s){ return '<option value="' + s.id + '"' + (__dsc && __dsc.id === s.id ? ' selected' : '') + '>' + esc(s.name) + ' (' + arCountS(num(s.itemIds.length), "صنف") + ')</option>'; }).join("") + '</select></div><p class="small mut" style="margin:6px 0 0">التوزيع هنا بيشتغل على أصناف النطاق المختار بس.</p></div>'; }
   h += '<div class="card"><h3>🎯 توزيع الأصناف على الفريق — مخزن</h3><div class="rowflex"><select class="inp" style="max-width:260px" onchange="distWh=Number(this.value);distSel={};render()">' + distPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === distWh ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
     '<span class="small mut">اسحب صنف على بطاقة شخص عشان تسنده له (سحب صنف محدد بيسحب كل المحدد معاه)، أو حدّد بالأزرار واستخدم «إسناد المحدد». العدّات المسجّلة مبتتنقلش أبدًا.</span></div>' +
     '<div class="rowflex" style="margin-top:10px"><span class="small bold">التوزيع التلقائي على المشمولين:</span><button type="button" class="btn" onclick="autoDistribute(\'equal\')">⚖️ توزيع متساوٍ</button><button type="button" class="ghost" onclick="autoDistribute(\'zone\')">🗺️ توزيع بالمناطق (كل منطقة لواحد)</button><button type="button" class="ghost" onclick="autoDistribute(\'section\')">🗂️ توزيع بالأقسام (كل قسم لواحد)</button></div></div>';
@@ -17438,9 +17465,9 @@ async function assignItems(ids, name){
       await sbUpdate("items", { company_id: "eq." + S.company.id, id: "in.(" + chunk.join(",") + ")" }, { assigned_to: name || "" });
     }
     distSel = {};
-    logAudit("إسناد أصناف", ids.length + " صنف" + (name ? " لـ«" + name + "»" : " (إلغاء إسناد)"));
+    logAudit("إسناد أصناف", arCountS(ids.length, "صنف") + '' + (name ? " لـ«" + name + "»" : " (إلغاء إسناد)"));
     await refresh(true);
-    setMsg(okMsg(name ? "🎯 اتسند " + ids.length + " صنف لـ«" + name + "»" : "اتلغى إسناد " + ids.length + " صنف"));
+    setMsg(okMsg(name ? "🎯 اتسند " + arCountS(ids.length, "صنف") + ' لـ«' + name + "»" : "اتلغى إسناد " + arCountS(ids.length, "صنف") + ''));
   } catch(e){ setMsg(errMsg(e)); }
 }
 function bulkAssign(clear){
@@ -17779,7 +17806,7 @@ function compareHtml(){
     h += '<div class="rowflex"><input id="bl-name" class="inp" style="flex:2;min-width:140px" placeholder="اسم الصنف" maxlength="160" /><input id="bl-sku" class="inp" style="flex:1;min-width:100px" placeholder="الكود" dir="ltr" maxlength="60" /><input id="bl-book" type="number" class="inp" style="max-width:120px" placeholder="دفتري السنة اللي فاتت" /><input id="bl-qty" type="number" class="inp" style="max-width:120px" placeholder="معدود السنة اللي فاتت" /><input id="bl-wh" class="inp" style="flex:1;min-width:110px" placeholder="اسم المخزن" maxlength="80" /><button type="button" class="btn" onclick="addBaseline()">إضافة</button></div>' +
       '<div class="rowflex" style="margin-top:8px"><span class="small mut">أو ارفع شيت أرصدة السنة اللي فاتت (أعمدة: كود، اسم، دفتري، معدود، مخزن):</span><input type="file" id="bl-file" accept=".xlsx,.xls,.csv" class="inp" style="max-width:280px" /></div>';
   }
-  h += S.baselines.length ? '<p class="small mut" style="margin-top:8px">' + S.baselines.length + ' صنف محفوظ من جرد ' + (S.baselines[0] ? S.baselines[0].year : "") + '</p>' : '<p class="mut small" style="margin-top:8px">مفيش أرصدة محفوظة — ضيفها يدويًا أو بشيت عشان المقارنة والعجز المتكرر يشتغلوا.</p>';
+  h += S.baselines.length ? '<p class="small mut" style="margin-top:8px">' + arCountS(S.baselines.length, "صنف") + ' محفوظ من جرد ' + (S.baselines[0] ? S.baselines[0].year : "") + '</p>' : '<p class="mut small" style="margin-top:8px">مفيش أرصدة محفوظة — ضيفها يدويًا أو بشيت عشان المقارنة والعجز المتكرر يشتغلوا.</p>';
   h += '</div>';
   /* المقارنة صنف بصنف */
   if (S.baselines.length){
@@ -17851,7 +17878,7 @@ function goldTotalsHtml(items){
   if (!gt.length) return '<p class="mut">مفيش أصناف ذهب مسجّلة لسه.</p>';
   return '<h3 class="secttl">💍 الإجماليات حسب الخامة والعيار</h3><div class="tblwrap"><table><thead><tr><th>الخامة</th><th>العيار / النقاء</th><th>عدد القطع</th><th>الوزن الإجمالي</th><th>الوزن الصافي</th>' + (showMoney ? '<th>القيمة (ج)</th>' : '') + '</tr></thead><tbody>' + gt.map(function(g){
     var unit = goldUnitFor(g.material);
-    var w = goldIsDiamond(g.material) ? (num(g.grossCounted) + " قيراط") : goldIsGram(g.material) ? (num(g.grossCounted) + " جم") : (num(g.pieces) + " قطعة");
+    var w = goldIsDiamond(g.material) ? (num(g.grossCounted) + " قيراط") : goldIsGram(g.material) ? (num(g.grossCounted) + " جم") : (arCountS(num(g.pieces), "قطعة") + '');
     var wn = goldIsDiamond(g.material) ? (num(g.netCounted) + " قيراط") : goldIsGram(g.material) ? (num(g.netCounted) + " جم") : "—";
     return '<tr><td><b>' + esc(g.material) + '</b></td><td>' + esc(g.karat || "—") + '</td><td>' + num(g.pieces) + '</td><td>' + w + '</td><td>' + wn + '</td>' + (showMoney ? '<td><b>' + money(g.value) + '</b></td>' : '') + '</tr>';
   }).join("") + '</tbody></table></div><p class="small mut">' + esc(goldFrozenPricesText()) + '</p>';
@@ -18978,7 +19005,7 @@ function exportMinutes(){
       var __inX = wi.filter(function(i){ return __setX[i.id]; });
       var __cntX = __inX.filter(function(i){ return i.counted_qty != null; }).length;
       var __pctX = wi.length ? Math.round(__inX.length / wi.length * 100) : 0;
-      rows.push(["جرد جزئي — نطاق «" + __scX.name + "»: اتعدّ " + __cntX + " من " + __inX.length + " صنف في النطاق من أصل " + wi.length + " صنف في المخزن — الـ" + (wi.length - __inX.length) + " الباقيين مش معدودين في الجولة دي — نسبة التغطية " + __pctX + "٪"]);
+      rows.push(["جرد جزئي — نطاق «" + __scX.name + "»: اتعدّ " + __cntX + " من " + arCountS(__inX.length, "صنف") + ' في النطاق من أصل ' + arCountS(wi.length, "صنف") + ' في المخزن — الـ' + (wi.length - __inX.length) + " الباقيين مش معدودين في الجولة دي — نسبة التغطية " + __pctX + "٪"]);
     }
     rows.push([]);
     rows.push(HEAD);
@@ -19063,7 +19090,7 @@ function divisionsHtml(){
     h += '<div style="border-top:1px solid var(--border);padding:10px 0"><div class="rowflex"><input id="dv-ren-' + d.id + '" class="inp" style="max-width:240px" maxlength="80" value="' + esc(d.name) + '" /><button type="button" class="ghost" onclick="renameDivisionS(' + d.id + ')">حفظ الاسم</button>' +
       '<button type="button" class="ghost" onclick="toggleDivisionS(' + d.id + ')">' + (Number(d.active) === 1 ? "⏸️ إيقاف" : "▶️ تفعيل") + '</button>' +
       '<button type="button" class="danger-btn" onclick="deleteDivisionS(' + d.id + ')">حذف</button>' +
-      (Number(d.active) === 1 ? "" : '<span class="chip grey">موقوف</span>') + '<span class="small mut">' + whs.length + ' مخزن</span></div>' +
+      (Number(d.active) === 1 ? "" : '<span class="chip grey">موقوف</span>') + '<span class="small mut">' + arCountS(whs.length, "مخزن") + '</span></div>' +
       '<div class="small" style="margin-top:6px"><b>المخازن:</b> ' + (whs.length ? whs.map(function(x){ return esc(x.name) + ' <button type="button" class="linkbtn" onclick="unassignWarehouseDivisionS(' + x.id + ')">✕</button>'; }).join(" · ") : '<span class="mut">مفيش مخازن مسندة لسه</span>') + '</div>' +
       '<div class="rowflex" style="margin-top:6px"><select id="dv-wh-' + d.id + '" class="inp" style="max-width:260px"><option value="">— اسند مخزن —</option>' + S.warehouses.filter(function(x){ return Number(x.division_id) !== d.id; }).map(function(x){ return '<option value="' + x.id + '">' + esc(x.name) + (x.division_id ? " (مسند لغيره)" : "") + '</option>'; }).join("") + '</select><button type="button" class="ghost" onclick="assignWarehouseDivisionS(' + d.id + ')">إسناد المخزن</button></div>' +
       '<div class="small" style="margin-top:6px"><b>الأعضاء المسندون:</b> ' + S.members.filter(function(m){ return m.status === "approved"; }).map(function(m){ var on = memberDivisionIds(m).indexOf(d.id) >= 0; return '<button type="button" class="chip' + (on ? "" : " grey") + '" style="cursor:pointer" onclick="toggleMemberDivisionS(' + m.id + ',' + d.id + ')">' + (on ? "✅ " : "") + esc(m.name) + '</button>'; }).join(" ") + '<div class="small mut">العضو اللي مش مسند لأي ' + w + ' بيشوف الشركة كلها.</div></div></div>';
@@ -19570,7 +19597,7 @@ function exportBackupExcel(){
     styledWorkbookDownload(sheets, fileName);
     var totalRows = summaryRows.length + itemRows.length + whRows.length + recRows.length + memberRows.length + varRows.length;
     try { recordBackupS("excel", 0); } catch(e){}
-    logAudit("تصدير Excel منظم", "نسخة احتياطية Excel منظمة — " + totalRows + " صف في ٦ أوراق");
+    logAudit("تصدير Excel منظم", "نسخة احتياطية Excel منظمة — " + arCountS(totalRows, "صف") + ' في ٦ أوراق');
     setMsg(okMsg("✅ اتصدّر ملف Excel المنظم «" + fileName + "» — " + num(totalRows) + " صف بيانات في ٦ أوراق (ملخص، أصناف، مخازن، سجلات عدّ، أعضاء، حركات وفروقات)"));
   } catch(e){ setMsg(errMsg(new Error("تعذّر تصدير ملف Excel المنظم — حاولوا تاني"))); }
 }
@@ -19627,8 +19654,8 @@ function exportDailyExcel(){
   if (canMoney) total.push(xlR2S(rows.reduce(function(s, r){ return s + r.diffValue; }, 0)));
   var fileName = "تقرير-يومي-" + xlSafeNameS(S.company.name) + "-" + day + ".xlsx";
   styledWorkbookDownload([{ name: "التقرير اليومي", widths: [12, 30, 20, 12, 16, 13, 13, 9, 26, 12].concat(canMoney ? [14] : []), headers: headers, rows: body, totalRow: total }], fileName);
-  logAudit("تصدير التقرير اليومي Excel", "يوم " + day + " — " + rows.length + " صف");
-  setMsg(okMsg("✅ اتصدّر التقرير اليومي «" + fileName + "» — " + num(rows.length) + " صف عدّات ليوم " + day));
+  logAudit("تصدير التقرير اليومي Excel", "يوم " + day + " — " + arCountS(rows.length, "صف") + '');
+  setMsg(okMsg("✅ اتصدّر التقرير اليومي «" + fileName + "» — " + arCountS(num(rows.length), "صف") + ' عدّات ليوم ' + day));
 }
 function exportBackup(){
   var payload = buildBackupObj();
@@ -20980,8 +21007,8 @@ function shopHomeHtmlS(){
   if (!shift) h += shopOpenShiftFormHtmlS();
   h += '<div style="background:linear-gradient(135deg,var(--accent),var(--accent-deep));color:#fff;border-radius:20px;padding:18px;margin-bottom:12px">' +
     '<div style="font-size:14px;opacity:.92">💰 مبيعات النهاردة</div>' +
-    (showM ? '<div style="font-size:32px;font-weight:800;margin:4px 0">' + money(day.salesTotal) + '</div>' : '<div style="font-size:32px;font-weight:800;margin:4px 0">' + num(day.salesCount) + ' فاتورة</div>') +
-    '<div style="font-size:13px;opacity:.92">' + num(day.salesCount) + ' فاتورة' + (showM && day.salesCredit > 0 ? ' · منها آجل ' + money(day.salesCredit) : "") + '</div></div>';
+    (showM ? '<div style="font-size:32px;font-weight:800;margin:4px 0">' + money(day.salesTotal) + '</div>' : '<div style="font-size:32px;font-weight:800;margin:4px 0">' + arCountS(num(day.salesCount), "فاتورة") + '</div>') +
+    '<div style="font-size:13px;opacity:.92">' + arCountS(num(day.salesCount), "فاتورة") + '' + (showM && day.salesCredit > 0 ? ' · منها آجل ' + money(day.salesCredit) : "") + '</div></div>';
   var creditAtCustomers = shopSumS(shopPartiesS.filter(function(p){ return p.kind === "customer"; }), function(p){ return Math.max(shopBalanceS(p), 0); });
   h += '<div class="rowflex" style="align-items:stretch">' +
     '<div class="card" style="flex:1;min-width:150px;margin-bottom:12px"><div class="small mut">🧮 الكاش المتوقع في الدرج</div><div style="font-size:21px;font-weight:800">' + (showM ? (so ? money(so.expectedCash) : "—") : "—") + '</div><div class="small mut">' + (shift ? "كاش أول الوردية + حركة الكاش لحد دلوقتي" : "افتح وردية عشان يتحسب") + '</div></div>' +
@@ -21019,7 +21046,7 @@ function shopHomeHtmlS(){
     h += '<div class="card" style="border-color:var(--warn)"><h3 style="margin-top:0">⚠️ أصناف محتاجة انتباه</h3>';
     h += out.slice(0, 4).map(function(i){ return '<div class="small" style="padding:3px 0">🔴 <b>' + esc(i.name) + '</b> — خلص خالص</div>'; }).join("");
     h += low.slice(0, 4).map(function(i){ return '<div class="small" style="padding:3px 0">🟠 <b>' + esc(i.name) + '</b> — فاضل ' + num(i.book_qty) + ' بس</div>'; }).join("");
-    if (out.length + low.length > 8) h += '<div class="small mut">و' + num(out.length + low.length - 8) + ' صنف تاني…</div>';
+    if (out.length + low.length > 8) h += '<div class="small mut">و' + arCountS(num(out.length + low.length - 8), "صنف") + ' تاني…</div>';
     if (canCountS()) h += '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="goTab(\'count\')">📋 افتح الجرد</button></div>';
     h += '</div>';
   }
@@ -21032,7 +21059,7 @@ function shopHomeHtmlS(){
   }
   var closedToday = shopShiftsS.filter(function(x){ return x.closed_at && shopCairoDayS(x.opened_at) === todayCairo(); });
   if (closedToday.length) {
-    h += '<div class="card"><h3 style="margin-top:0">🌙 ورديات اتقفلت النهاردة</h3>' + closedToday.map(function(x){ var o = shopShiftOutS(x); return '<div class="rowflex" style="padding:5px 0;border-bottom:1px solid var(--border)"><span style="flex:1;min-width:130px">وردية ' + esc(o.periodName) + ' رقم ' + num(o.number) + '</span><span class="small mut">' + num(o.salesCount) + ' فاتورة</span>' + (showM ? '<b>' + money(o.salesTotal) + '</b>' : "") + '<button type="button" class="ghost" onclick="shopPrintShiftS(' + x.id + ')">🖨 المحضر</button></div>'; }).join("") + '</div>';
+    h += '<div class="card"><h3 style="margin-top:0">🌙 ورديات اتقفلت النهاردة</h3>' + closedToday.map(function(x){ var o = shopShiftOutS(x); return '<div class="rowflex" style="padding:5px 0;border-bottom:1px solid var(--border)"><span style="flex:1;min-width:130px">وردية ' + esc(o.periodName) + ' رقم ' + num(o.number) + '</span><span class="small mut">' + arCountS(num(o.salesCount), "فاتورة") + '</span>' + (showM ? '<b>' + money(o.salesTotal) + '</b>' : "") + '<button type="button" class="ghost" onclick="shopPrintShiftS(' + x.id + ')">🖨 المحضر</button></div>'; }).join("") + '</div>';
   }
   return h;
 }
@@ -21096,7 +21123,7 @@ function partsCartLineInfoS(x){
   parts.push(esc(PARTS_QUALITY_AR[x.l.pQuality || it.quality_grade || "aftermarket"] || ""));
   if (it.part_brand) parts.push(esc(it.part_brand));
   if (Number(x.l.pWarranty) > 0) parts.push("ضمان " + num(x.l.pWarranty) + " شهر");
-  if ((Number(x.l.pFactor) || 1) !== 1) parts.push(num(x.qty) + " " + esc(x.l.pUnit) + " = " + num(x.baseQty) + " قطعة");
+  if ((Number(x.l.pFactor) || 1) !== 1) parts.push(num(x.qty) + " " + esc(x.l.pUnit) + " = " + arCountS(num(x.baseQty), "قطعة") + '');
   var lastLog = partsPriceLogS.find(function(g){ return Number(g.item_id) === Number(it.id) && (Date.now() - (Number(g.changed_at) || 0)) <= 30 * 86400000; });
   if (lastLog) parts.push("آخر تغيير سعر " + esc(fmtD(lastLog.changed_at)));
   return '<div class="small mut">' + parts.join(" · ") + (x.l.pWorkshop ? ' <span class="chip ok">سعر ورشة</span>' : "") + '</div>';
@@ -21506,7 +21533,7 @@ function partsItemEditorHtmlS(it, canEdit){
   } else if (partsItemTabS === "units") {
     var units = partsUnitsOfS(it.id);
     h += units.length ? units.map(function(u){
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><b style="flex:1;min-width:110px">' + esc(u.unit_name) + '</b><span class="small mut">فيها ' + num(u.factor) + ' قطعة' + (u.sell_price != null && shopMoneyS() ? ' · سعرها ' + money(u.sell_price) : "") + (u.barcode ? ' · <span dir="ltr">' + esc(u.barcode) + '</span>' : "") + '</span>' +
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><b style="flex:1;min-width:110px">' + esc(u.unit_name) + '</b><span class="small mut">فيها ' + arCountS(num(u.factor), "قطعة") + '' + (u.sell_price != null && shopMoneyS() ? ' · سعرها ' + money(u.sell_price) : "") + (u.barcode ? ' · <span dir="ltr">' + esc(u.barcode) + '</span>' : "") + '</span>' +
         (Number(u.is_default) === 1 ? '<span class="chip ok">الافتراضية</span>' : (canEdit ? '<button type="button" class="ghost" onclick="partsSetDefaultUnitS(' + u.id + ')">خليها الافتراضية</button>' : "")) +
         (canEdit && !(u.unit_name === "قطعة" && Number(u.factor) === 1) ? '<button type="button" class="ghost" onclick="partsDelUnitS(' + u.id + ')" aria-label="حذف الوحدة">🗑</button>' : "") + '</div>';
     }).join("") : '<p class="small mut">مفيش وحدات مسجّلة لسه.</p>';
@@ -22031,7 +22058,7 @@ function partsPricingHtmlS(){
         var pct = Math.abs(Number(partsBulkPctS) || 0);
         if (pct > 50) h += '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px;color:var(--danger)"><input type="checkbox"' + (partsBulkConfirmS ? " checked" : "") + ' onchange="partsBulkConfirmS=this.checked;render()" /> النسبة أكبر من ٥٠٪ — أيوه، متأكد</label>';
         var selCount = partsBulkPreviewS.filter(function(r){ return partsBulkSelS[r.itemId]; }).length;
-        h += '<button type="button" class="btn" style="width:100%;border-radius:14px;padding:13px;font-size:16px;margin-top:10px" onclick="partsBulkApplyS()">🏷️ تطبيق على ' + num(selCount) + ' صنف مختار</button>';
+        h += '<button type="button" class="btn" style="width:100%;border-radius:14px;padding:13px;font-size:16px;margin-top:10px" onclick="partsBulkApplyS()">🏷️ تطبيق على ' + arCountS(num(selCount), "صنف") + ' مختار</button>';
       }
     }
     h += '</div>';
@@ -22082,10 +22109,10 @@ async function partsBulkApplyS(){
         pct: r.oldPrice > 0 ? Math.round((r.newPrice - r.oldPrice) / r.oldPrice * 1000) / 10 : 0, reason: "تسعير جماعي", batch_id: batchId, changed_by: me.name, changed_at: Date.now() });
     }
     if (logRows.length) await sbInsert("part_price_log", logRows);
-    await logAudit("تسعير جماعي — قطع غيار", num(logRows.length) + " صنف — نسبة " + num(pct) + "٪ " + (partsBulkDirS === "down" ? "خصم" : "زيادة") + " — دفعة " + batchId + " — بواسطة " + me.name);
+    await logAudit("تسعير جماعي — قطع غيار", arCountS(num(logRows.length), "صنف") + ' — نسبة ' + num(pct) + "٪ " + (partsBulkDirS === "down" ? "خصم" : "زيادة") + " — دفعة " + batchId + " — بواسطة " + me.name);
     partsBulkPreviewS = null;
     await partsReloadS(); render();
-    setMsg(okMsg("✅ اتطبق التسعير الجماعي على " + num(logRows.length) + " صنف"));
+    setMsg(okMsg("✅ اتطبق التسعير الجماعي على " + arCountS(num(logRows.length), "صنف") + ''));
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* ----- تبويب التقارير: ستة تقارير من مستندات المحل نفسها ----- */
@@ -22114,13 +22141,13 @@ function partsReportsHtmlS(){
   h += '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">🚗 المبيعات حسب الموديل</h3>' +
     (Object.keys(byModel).length ? Object.keys(byModel).sort(function(a, b){ return byModel[b].revenue - byModel[a].revenue; }).map(function(k){
       var a = byModel[k];
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0"><b style="flex:1;min-width:130px">' + esc(k) + '</b><span class="small mut">' + num(a.qty) + ' قطعة</span>' + (shopMoneyS() ? '<b>' + money(a.revenue) + '</b>' + (canCost ? '<span class="small mut">هامش ' + money(a.margin) + '</span>' : "") : "") + '</div>';
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0"><b style="flex:1;min-width:130px">' + esc(k) + '</b><span class="small mut">' + arCountS(num(a.qty), "قطعة") + '</span>' + (shopMoneyS() ? '<b>' + money(a.revenue) + '</b>' + (canCost ? '<span class="small mut">هامش ' + money(a.margin) + '</span>' : "") : "") + '</div>';
     }).join("") : '<p class="small mut">مفيش مبيعات في الفترة دي.</p>') + '</div>';
   var byQuality = aggBy(function(l){ var it = l.item_id ? itemById(l.item_id) : null; return l.quality_grade || (it ? (it.quality_grade || "aftermarket") : "aftermarket"); });
   h += '<div class="card"><h3 style="margin-top:0">⭐ المبيعات حسب الجودة</h3>' +
     (Object.keys(byQuality).length ? Object.keys(byQuality).sort(function(a, b){ return byQuality[b].revenue - byQuality[a].revenue; }).map(function(k){
       var a = byQuality[k];
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0"><b style="flex:1;min-width:130px">' + esc(PARTS_QUALITY_AR[k] || k) + '</b><span class="small mut">' + num(a.qty) + ' قطعة</span>' + (shopMoneyS() ? '<b>' + money(a.revenue) + '</b>' + (canCost ? '<span class="small mut">هامش ' + money(a.margin) + '</span>' : "") + '<span class="small mut">' + (totalRev > 0 ? num(Math.round(a.revenue / totalRev * 1000) / 10) : 0) + '٪ من المبيعات</span>' : "") + '</div>';
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0"><b style="flex:1;min-width:130px">' + esc(PARTS_QUALITY_AR[k] || k) + '</b><span class="small mut">' + arCountS(num(a.qty), "قطعة") + '</span>' + (shopMoneyS() ? '<b>' + money(a.revenue) + '</b>' + (canCost ? '<span class="small mut">هامش ' + money(a.margin) + '</span>' : "") + '<span class="small mut">' + (totalRev > 0 ? num(Math.round(a.revenue / totalRev * 1000) / 10) : 0) + '٪ من المبيعات</span>' : "") + '</div>';
     }).join("") : '<p class="small mut">مفيش مبيعات في الفترة دي.</p>') + '</div>';
   var len = to - from, prevSaleIds = {};
   shopDocsS.forEach(function(d){ if (d.kind === "sale" && d.created_at >= from - len && d.created_at < from) prevSaleIds[d.id] = 1; });
@@ -22153,7 +22180,7 @@ function partsReportsHtmlS(){
     .sort(function(a, b){ return b.days - a.days; });
   h += '<div class="card"><h3 style="margin-top:0">🐌 الراكدة من ٩٠ يوم (' + num(stale.length) + ')</h3>' +
     (stale.length ? stale.slice(0, 30).map(function(s){
-      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0"><b style="flex:1;min-width:130px">' + esc(s.item.name) + '</b><span class="small mut">' + num(s.item.book_qty) + ' قطعة · آخر حركة من ' + num(s.days) + ' يوم</span>' + (shopMoneyS() ? '<b>' + money(s.value) + '</b>' : "") + '</div>';
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:5px 0"><b style="flex:1;min-width:130px">' + esc(s.item.name) + '</b><span class="small mut">' + arCountS(num(s.item.book_qty), "قطعة") + ' · آخر حركة من ' + num(s.days) + ' يوم</span>' + (shopMoneyS() ? '<b>' + money(s.value) + '</b>' : "") + '</div>';
     }).join("") : '<p class="small mut">مفيش أصناف راكدة.</p>') + '</div>';
   var retLines = shopLinesS.filter(function(l){ return retIds[l.document_id]; });
   var byReason = {};
@@ -22526,7 +22553,7 @@ function shopCloseHtmlS(){
     h += shopOpenShiftFormHtmlS();
     var closed = shopShiftsS.filter(function(x){ return !!x.closed_at; }).slice(-5).reverse();
     if (closed.length) {
-      h += '<div class="card"><h3 style="margin-top:0">🌙 آخر ورديات اتقفلت</h3>' + closed.map(function(x){ var o = shopShiftOutS(x); return '<div class="rowflex" style="padding:6px 0;border-bottom:1px solid var(--border)"><span style="flex:1;min-width:130px">وردية ' + esc(o.periodName) + ' رقم ' + num(o.number) + '<div class="small mut">' + esc(fmtDT(x.opened_at)) + '</div></span><span class="small mut">' + num(o.salesCount) + ' فاتورة</span>' + (showM ? '<b>' + money(o.salesTotal) + '</b>' : "") + '<button type="button" class="ghost" onclick="shopPrintShiftS(' + x.id + ')">🖨 المحضر</button></div>'; }).join("") + '</div>';
+      h += '<div class="card"><h3 style="margin-top:0">🌙 آخر ورديات اتقفلت</h3>' + closed.map(function(x){ var o = shopShiftOutS(x); return '<div class="rowflex" style="padding:6px 0;border-bottom:1px solid var(--border)"><span style="flex:1;min-width:130px">وردية ' + esc(o.periodName) + ' رقم ' + num(o.number) + '<div class="small mut">' + esc(fmtDT(x.opened_at)) + '</div></span><span class="small mut">' + arCountS(num(o.salesCount), "فاتورة") + '</span>' + (showM ? '<b>' + money(o.salesTotal) + '</b>' : "") + '<button type="button" class="ghost" onclick="shopPrintShiftS(' + x.id + ')">🖨 المحضر</button></div>'; }).join("") + '</div>';
     }
     return h + '</div>';
   }
@@ -22553,7 +22580,7 @@ function shopCloseHtmlS(){
     mv("📈 ربح النهاردة (تقريبي)", so.approxProfit, true) +
     '<p class="small mut">الربح التقريبي = مجموع (سعر البيع − آخر تكلفة شراء) × الكمية لفواتير الوردية.</p></div>';
   var outCount = S.items.filter(function(i){ return Number(i.book_qty || 0) <= 0; }).length;
-  h += '<div class="card"><div class="rowflex"><span style="flex:1">🕗 وردية ' + esc(so.periodName) + ' · بدأت ' + esc(fmtDT(so.openedAt)) + (so.openedBy ? ' · فتحها ' + esc(so.openedBy) : "") + ' · ' + num(so.salesCount) + ' فاتورة</span>' + (outCount ? '<span class="chip warn">🔴 ' + num(outCount) + ' صنف خلص</span>' : '<span class="chip ok">مفيش نواقص 🎉</span>') + '</div></div>';
+  h += '<div class="card"><div class="rowflex"><span style="flex:1">🕗 وردية ' + esc(so.periodName) + ' · بدأت ' + esc(fmtDT(so.openedAt)) + (so.openedBy ? ' · فتحها ' + esc(so.openedBy) : "") + ' · ' + arCountS(num(so.salesCount), "فاتورة") + '</span>' + (outCount ? '<span class="chip warn">🔴 ' + arCountS(num(outCount), "صنف") + ' خلص</span>' : '<span class="chip ok">مفيش نواقص 🎉</span>') + '</div></div>';
   if (canOp && settingS("dailyWhatsappSummary") && showM) h += '<button type="button" class="ghost" onclick="shopDailySummaryWaS()" style="width:100%;margin-bottom:8px;border-radius:14px;padding:12px;font-weight:800">📲 ملخص اليوم على واتساب</button>';
   if (canOp) h += '<button type="button" onclick="shopCloseShiftActionS()" style="width:100%;border:0;border-radius:14px;background:var(--accent);color:#fff;font-size:17px;font-weight:800;padding:14px;cursor:pointer">🌙 اعتماد التقفيل</button>';
   h += '<button type="button" class="ghost" onclick="shopPrintShiftS(' + shift.id + ')" style="width:100%;margin-top:8px;border-radius:14px;padding:12px;font-weight:800">🖨 محضر اليوم PDF</button>';
@@ -23096,7 +23123,7 @@ function impParsePlusS(kind, rows){
 function impPreviewHtmlS(){
   var p = impPlusS; if (!p) return "";
   var h = '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">' +
-    "<b>معاينة الاستيراد:</b> اتقرأ " + num(p.total) + " صف — الصالح " + num(p.valid.length) +
+    "<b>معاينة الاستيراد:</b> اتقرأ " + arCountS(num(p.total), "صف") + ' — الصالح ' + num(p.valid.length) +
     (p.errors.length ? ' · <span style="color:var(--danger)">أخطاء ' + num(p.errors.length) + "</span>" : "") +
     (p.dupes.length ? ' · <span style="color:var(--warn)">تنبيهات مكرر/موجود ' + num(p.dupes.length) + "</span>" : "") +
     '<div class="small mut">لسه مفيش حاجة اتكتبت — راجع وبعدين أكّد.</div>';
@@ -23109,7 +23136,7 @@ function impPreviewHtmlS(){
       return (v.kind === "sale" ? "بيع" : "شراء") + " " + esc(fmtD(v.at)) + " — " + esc(v.item || v.sku) + " × " + num(v.qty) + (hasPerm("viewMoney") ? " · " + money(v.qty * v.price) : "");
     });
     h += '<ul class="small" style="margin:6px 0;padding-inline-start:18px">' + sample.map(function(s){ return "<li>" + s + "</li>"; }).join("") + "</ul>";
-    h += '<div class="rowflex"><button type="button" class="btn" onclick="setupApplyImportS()">✅ تأكيد الاستيراد (' + num(p.valid.length) + ' صف)</button>' +
+    h += '<div class="rowflex"><button type="button" class="btn" onclick="setupApplyImportS()">✅ تأكيد الاستيراد (' + arCountS(num(p.valid.length), "صف") + ')</button>' +
       '<button type="button" class="ghost" onclick="impPlusS=null;render()">إلغاء</button></div>';
   } else h += '<p class="small" style="color:var(--danger)">مفيش صفوف صالحة للاستيراد — صلّح الأخطاء وارفعه تاني.</p>';
   return h + "</div>";
@@ -23166,8 +23193,8 @@ async function impApplyItemsS(rows){
     if (it && it.id) moves.push({ warehouse_id: whId, item_id: it.id, kind: "opening", qty: v.qty, unit_cost: v.cost, ref_type: "import", reason: "رصيد افتتاحي مستورد من Excel" });
   }
   await recordStockMovesS(moves);
-  await logAudit("استيراد أصناف ورصيد افتتاحي — إعداد أول مرة", "اتستورد " + rows.length + " صنف من Excel (جديد " + created + " — تحديث " + updated + ") — بواسطة " + me.name);
-  setMsg(okMsg("✅ اتستوردت الأصناف والرصيد الافتتاحي: " + num(rows.length) + " صنف (جديد " + num(created) + "، تحديث " + num(updated) + ")"));
+  await logAudit("استيراد أصناف ورصيد افتتاحي — إعداد أول مرة", "اتستورد " + arCountS(rows.length, "صنف") + ' من Excel (جديد ' + created + " — تحديث " + updated + ") — بواسطة " + me.name);
+  setMsg(okMsg("✅ اتستوردت الأصناف والرصيد الافتتاحي: " + arCountS(num(rows.length), "صنف") + ' (جديد ' + num(created) + "، تحديث " + num(updated) + ")"));
 }
 async function impApplyPartiesS(rows){
   var created = 0, updated = 0;
@@ -23250,7 +23277,7 @@ async function impApplyHistoryS(rows){
     await sbInsert("shop_document_lines", lineRows);
     docCount++;
   }
-  await logAudit("استيراد فواتير فترات سابقة — إعداد أول مرة", "اتستورد " + docCount + " مستند تاريخي (" + lineCount + " سطر) من Excel — من غير أي تغيير في رصيد المخزون أو أرصدة الأطراف — بواسطة " + me.name);
+  await logAudit("استيراد فواتير فترات سابقة — إعداد أول مرة", "اتستورد " + arCountS(docCount, "مستند") + ' تاريخي (' + lineCount + " سطر) من Excel — من غير أي تغيير في رصيد المخزون أو أرصدة الأطراف — بواسطة " + me.name);
   setMsg(okMsg("✅ اتستوردت الفواتير السابقة: " + num(docCount) + " مستند — هتظهر في تقارير فترتها، ورصيد المخزون وأرصدة الأطراف زي ما هما"));
 }
 
@@ -23289,7 +23316,7 @@ function productsHtmlS(){
   var cats = [];
   items.forEach(function(i){ var c = (i.category || "").trim(); if (c && cats.indexOf(c) < 0) cats.push(c); });
   cats.sort();
-  var h = '<div class="card"><h2 style="margin-top:0">📦 الأصناف</h2><p class="small mut" style="margin:0 0 6px">' + num(items.length) + ' صنف في ' + num(sectorWarehousesS().length) + ' مخزن</p>' + plusMigMsgHtmlS();
+  var h = '<div class="card"><h2 style="margin-top:0">📦 الأصناف</h2><p class="small mut" style="margin:0 0 6px">' + arCountS(num(items.length), "صنف") + ' في ' + num(sectorWarehousesS().length) + ' مخزن</p>' + plusMigMsgHtmlS();
   h += '<div class="shop2-strip">' +
     '<div class="shop2-stat"><b>' + num(items.length) + "</b><span>عدد الأصناف</span></div>" +
     '<div class="shop2-stat"><b>' + (showM ? money(value) : "—") + "</b><span>قيمة المخزون بالتكلفة</span></div>" +
@@ -23306,7 +23333,7 @@ function productsHtmlS(){
     [["", "كل الحالات"], ["ok", "متوفر"], ["low", "قرب يخلص"], ["out", "خلص"], ["exp", "⏰ قربت تنتهي"]].map(function(o){ return '<option value="' + o[0] + '"' + (prodStateS.status === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
     '<label class="small">الترتيب <select class="inp" onchange="prodStateS.sort=this.value;prodRenderListS()" aria-label="ترتيب المنتجات">' +
     [["name", "الاسم"], ["qty", "الكمية"], ["price", "السعر"], ["move", "آخر حركة"]].map(function(o){ return '<option value="' + o[0] + '"' + (prodStateS.sort === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label></div>";
-  h += '<div id="prod-list" style="margin-top:10px"></div><p class="small mut">' + num(S.items.length) + ' صنف · ' + num(S.items.filter(function(i){ return i.counted_qty == null; }).length) + ' لسه ماتعدّش · ' + num(S.items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); }).length) + ' فيهم فرق</p>';
+  h += '<div id="prod-list" style="margin-top:10px"></div><p class="small mut">' + arCountS(num(S.items.length), "صنف") + ' · ' + num(S.items.filter(function(i){ return i.counted_qty == null; }).length) + ' لسه ماتعدّش · ' + num(S.items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); }).length) + ' فيهم فرق</p>';
   if (canImportPlusS()) h += '<button type="button" class="shop2-fab" onclick="prodAddItemPromptS()">＋ صنف جديد</button>';
   return h + "</div>";
 }
@@ -23347,7 +23374,7 @@ function prodRenderListS(){
       (showM ? '<div class="small mut">' + money(i.price) + "</div>" : "") + "</div>" +
       '<span class="chip ' + st.cls + '">' + st.label + "</span>" +
       '<button type="button" class="shop2-plus" onclick="prodQuickActionsS(' + i.id + ')" aria-label="إجراءات سريعة لصنف ' + esc(i.name) + '">+</button></div>';
-  }).join("") + (items.length > shown.length ? '<p class="small mut">معروض أول ' + num(shown.length) + " من " + num(items.length) + " صنف — ضيّق البحث أو الفلاتر.</p>" : "");
+  }).join("") + (items.length > shown.length ? '<p class="small mut">معروض أول ' + num(shown.length) + " من " + arCountS(num(items.length), "صنف") + ' — ضيّق البحث أو الفلاتر.</p>' : "");
 }
 function prodQuickActionsS(id){
   var it = itemById(id); if (!it) return;
@@ -24374,8 +24401,8 @@ function companyAnalyticsHtmlS(b){
   var diffQty = shopSumS(counted, function(i){ return Number(i.counted_qty) - Number(i.book_qty || 0); });
   var diffVal = shopSumS(counted, function(i){ return (Number(i.counted_qty) - Number(i.book_qty || 0)) * itemCostS(i).cost; });
   var h = '<div class="an-kpis">' +
-    '<div class="an-kpi"><span>📦 قيمة المخزون بالتكلفة</span><b>' + (showM ? money(stockValue) : "—") + '</b><span class="small mut">' + num(items.length) + " صنف</span></div>" +
-    '<div class="an-kpi"><span>📊 تقدّم الجرد</span><b>' + num(pct) + '٪</b><span class="small mut">اتعدّ ' + num(counted.length) + " من " + num(items.length) + " صنف</span></div>" +
+    '<div class="an-kpi"><span>📦 قيمة المخزون بالتكلفة</span><b>' + (showM ? money(stockValue) : "—") + '</b><span class="small mut">' + arCountS(num(items.length), "صنف") + '</span></div>' +
+    '<div class="an-kpi"><span>📊 تقدّم الجرد</span><b>' + num(pct) + '٪</b><span class="small mut">اتعدّ ' + num(counted.length) + " من " + arCountS(num(items.length), "صنف") + '</span></div>' +
     '<div class="an-kpi"><span>⚖️ فروقات الجرد (كمية)</span><b>' + num(diffQty) + '</b><span class="small">' + (diffQty > 0 ? '<span class="shop2-pos">▲ زيادة</span>' : diffQty < 0 ? '<span class="shop2-neg">▼ عجز</span>' : '<span class="shop2-zero">— متطابق</span>') + "</span></div>" +
     '<div class="an-kpi"><span>⚖️ فروقات الجرد (قيمة)</span><b>' + (showM ? money(Math.abs(diffVal)) : "—") + '</b><span class="small">' + (showM ? moneySignHtmlS(diffVal, "زيادة", "عجز") : "مخفي عن دورك") + "</span></div></div>";
   /* أداء العدّادين من سجلات العدّ */
@@ -24673,8 +24700,8 @@ async function intApplyImportS(){
     } catch(e) { failed++; }
   }
   intImportPreviewS = null;
-  await logAudit("الربط مع البرامج الأخرى", "استيراد ملف تبادل: " + done + " صف اتطبق" + (failed ? " و" + failed + " فشل" : "") + " — بواسطة " + (me ? me.name : ""));
-  setMsg(okMsg("✅ اتطبق الاستيراد: " + num(done) + " صنف (الجديد اتضاف والموجود اتحدّث في مكانه من غير تكرار)" + (failed ? " — و" + num(failed) + " صف فشل" : "")));
+  await logAudit("الربط مع البرامج الأخرى", "استيراد ملف تبادل: " + arCountS(done, "صف") + ' اتطبق' + (failed ? " و" + failed + " فشل" : "") + " — بواسطة " + (me ? me.name : ""));
+  setMsg(okMsg("✅ اتطبق الاستيراد: " + num(done) + " صنف (الجديد اتضاف والموجود اتحدّث في مكانه من غير تكرار)" + (failed ? " — و" + arCountS(num(failed), "صف") + ' فشل' : "")));
   if (typeof refresh === "function") await refresh(true); else render();
 }
 /* مزامنة Odoo عن طريق Edge Function */
@@ -24749,8 +24776,8 @@ async function intOdooApplyPullS(){
     } catch(e) { failed++; }
   }
   intOdooPreviewS = null;
-  await logAudit("الربط مع البرامج الأخرى", "سحب من Odoo: " + done + " صنف" + (failed ? " و" + failed + " فشل" : "") + " — بواسطة " + (me ? me.name : ""));
-  setMsg(okMsg("✅ اتطبق السحب من Odoo: " + num(done) + " صنف من غير تكرار" + (failed ? " — و" + num(failed) + " فشل" : "")));
+  await logAudit("الربط مع البرامج الأخرى", "سحب من Odoo: " + arCountS(done, "صنف") + '' + (failed ? " و" + failed + " فشل" : "") + " — بواسطة " + (me ? me.name : ""));
+  setMsg(okMsg("✅ اتطبق السحب من Odoo: " + arCountS(num(done), "صنف") + ' من غير تكرار' + (failed ? " — و" + num(failed) + " فشل" : "")));
   if (typeof refresh === "function") await refresh(true); else render();
 }
 function intOdooPushPreviewS(){
@@ -24768,8 +24795,8 @@ async function intOdooPushS(){
     var j = await intOdooCallS("/odoo/push-count", { items: intOdooPreviewS.items });
     intOdooPreviewS = null;
     await logAudit("الربط مع البرامج الأخرى", "دفع نتائج الجرد لـ Odoo: " + (j.applied || 0) + " صنف اتسوّى — بواسطة " + (me ? me.name : ""));
-    setMsg(okMsg("✅ اتدفعت نتائج الجرد لـ Odoo واتعملت تسوية مخزون لـ " + num(j.applied || 0) + " صنف" +
-      ((j.skipped || []).length ? " — واتخطى " + num(j.skipped.length) + " صنف مش موجود في Odoo" : "")));
+    setMsg(okMsg("✅ اتدفعت نتائج الجرد لـ Odoo واتعملت تسوية مخزون لـ " + arCountS(num(j.applied || 0), "صنف") + '' +
+      ((j.skipped || []).length ? " — واتخطى " + arCountS(num(j.skipped.length), "صنف") + ' مش موجود في Odoo' : "")));
     intLoadedS = false; await loadIntDataS();
   } catch(e) { setMsg(errMsg(e)); }
   intBusyS = ""; render();
@@ -24914,7 +24941,7 @@ function integrationHtmlS(){
     '<button type="button" class="btn" onclick="intDownloadTemplateS()">⬇️ تنزيل القالب</button></div>' +
     '<div class="rowflex" style="margin-top:10px"><label class="small" style="flex:1;min-width:200px">استيراد ملف من نظامك (أصناف/أرصدة — بمعاينة قبل التطبيق) ' +
     '<input type="file" class="inp" accept=".xlsx,.xls,.csv" aria-label="استيراد ملف تبادل" onchange="intImportFileS(this)" /></label></div>';
-  if (intImportPreviewS) h += '<b>📋 معاينة الاستيراد (' + num(intImportPreviewS.length) + ' صف)</b>' + intPreviewTableS(intImportPreviewS, "intApplyImportS()", "intImportPreviewS");
+  if (intImportPreviewS) h += '<b>📋 معاينة الاستيراد (' + arCountS(num(intImportPreviewS.length), "صف") + ')</b>' + intPreviewTableS(intImportPreviewS, "intApplyImportS()", "intImportPreviewS");
   /* مزامنة Odoo */
   var oc = intOdooConnS || {};
   h += '<h4 style="margin-top:18px">🟣 مزامنة Odoo المباشرة</h4>' +
@@ -24930,7 +24957,7 @@ function integrationHtmlS(){
     '<button type="button" class="ghost" onclick="intOdooTestS()" ' + (intBusyS ? "disabled" : "") + '>🔌 اختبار الاتصال</button>' +
     '<button type="button" class="ghost" onclick="intOdooPullS()" ' + (intBusyS ? "disabled" : "") + '>⬇️ سحب الأصناف والمخزون من Odoo</button>' +
     '<button type="button" class="ghost" onclick="intOdooPushPreviewS()">⬆️ دفع نتائج الجرد لـ Odoo</button></div>';
-  if (intOdooPreviewS && intOdooPreviewS.dir === "pull") h += '<b>📋 معاينة السحب من Odoo (' + num(intOdooPreviewS.items.length) + ' صنف)</b>' + intPreviewTableS(intOdooPreviewS.items, "intOdooApplyPullS()", "intOdooPreviewS");
+  if (intOdooPreviewS && intOdooPreviewS.dir === "pull") h += '<b>📋 معاينة السحب من Odoo (' + arCountS(num(intOdooPreviewS.items.length), "صنف") + ')</b>' + intPreviewTableS(intOdooPreviewS.items, "intOdooApplyPullS()", "intOdooPreviewS");
   if (intOdooPreviewS && intOdooPreviewS.dir === "push") h += '<b>📋 معاينة دفع الجرد لـ Odoo (' + num(intOdooPreviewS.items.length) + ' صنف — هيتسجلوا كمية معدودة وتتطبق التسوية)</b>' + intPreviewTableS(intOdooPreviewS.items, "intOdooPushS()", "intOdooPreviewS");
   /* ربط Dirac */
   var dc = intCfgGetS("dirac");
@@ -25241,8 +25268,8 @@ function readyChecksS(){
   out.push({ key: "wh", title: "المخازن", n: whs.length, gap: noSec.length,
     ok: whs.length > 0 && noSec.length === 0,
     line: !whs.length ? "مفيش مخزن واحد مسجّل"
-      : (noSec.length ? noSec.length + " مخزن من غير قطاع: " + noSec.slice(0, 3).map(function(w){ return w.name; }).join("، ") + (noSec.length > 3 ? "…" : "")
-      : whs.length + " مخزن، كلهم ليهم قطاع"),
+      : (noSec.length ? arCountS(noSec.length, "مخزن") + ' من غير قطاع: ' + noSec.slice(0, 3).map(function(w){ return w.name; }).join("، ") + (noSec.length > 3 ? "…" : "")
+      : arCountS(whs.length, "مخزن") + '، كلهم ليهم قطاع'),
     fix: "goTab('warehouses')", fixLabel: "صلّح" });
   var noBook = items.filter(function(i){ return !Number(i.book_qty); });
   var noBar = items.filter(function(i){ return !String(i.barcode || "").trim(); });
@@ -25257,7 +25284,7 @@ function readyChecksS(){
   var counters = appr.filter(function(m){ try { return memberEffPerms(m).count; } catch(e){ return false; } });
   out.push({ key: "team", title: "الفريق", n: appr.length, gap: noRole.length + (counters.length ? 0 : 1),
     ok: appr.length > 0 && !noRole.length && counters.length > 0,
-    line: (noRole.length ? noRole.length + " عضو من غير دور" : appr.length + " عضو كلهم بأدوار") + " · "
+    line: (noRole.length ? arCountS(noRole.length, "عضو") + ' من غير دور' : arCountS(appr.length, "عضو") + ' كلهم بأدوار') + " · "
       + (counters.length ? "صلاحية العدّ: " + counters.slice(0, 4).map(function(m){ return m.name; }).join("، ") + (counters.length > 4 ? "…" : "") : "مفيش حد عنده صلاحية العدّ"),
     fix: "goTab('team')", fixLabel: "صلّح" });
   var needRoles = ["storekeeper", "accountant", "cfo"];
@@ -25273,15 +25300,15 @@ function readyChecksS(){
   out.push({ key: "cm", title: "لجان الجرد", n: whs.length, gap: noCm.length + missCm.length,
     ok: whs.length > 0 && !noCm.length && !missCm.length,
     line: !whs.length ? "مفيش مخازن" :
-      ((noCm.length ? noCm.length + " مخزن على اللجنة العامة" : "كل مخزن ليه لجنة") + " · "
-      + (missCm.length ? "ناقص أدوار في " + missCm.length + " مخزن" : "أمين المخزن والمحاسب والمدير المالي موجودين")
+      ((noCm.length ? arCountS(noCm.length, "مخزن") + ' على اللجنة العامة' : "كل مخزن ليه لجنة") + " · "
+      + (missCm.length ? "ناقص أدوار في " + arCountS(missCm.length, "مخزن") + '' : "أمين المخزن والمحاسب والمدير المالي موجودين")
       + (signers.length ? " · بيوقّعوا: " + signers.slice(0, 4).join("، ") : "")),
     extra: missCm.slice(0, 3).join(" — "),
     fix: "cmAdminOpenS()", fixLabel: "صلّح" });
   var noDate = whs.filter(function(w){ return !w.planned_date; });
   out.push({ key: "date", title: "مواعيد الجرد", n: whs.length, gap: noDate.length,
     ok: whs.length > 0 && !noDate.length,
-    line: noDate.length ? noDate.length + " مخزن من غير موعد مخطط: " + noDate.slice(0, 3).map(function(w){ return w.name; }).join("، ") : "كل مخزن ليه موعد",
+    line: noDate.length ? arCountS(noDate.length, "مخزن") + ' من غير موعد مخطط: ' + noDate.slice(0, 3).map(function(w){ return w.name; }).join("، ") : "كل مخزن ليه موعد",
     fix: "goTab('warehouses')", fixLabel: "صلّح" });
   var lastBk = 0;
   try { var lb = localBackups(); if (lb && lb.length) lastBk = Number(lb[0].at || 0); } catch(e){}
@@ -25460,8 +25487,8 @@ function noCostItemsS(){
 }
 function noCostWarnTextS(nc){
   var parts = [];
-  if (nc.zero.length) parts.push("⚠️ " + num(nc.zeroPieces) + " قطعة (" + num(nc.zero.length) + " صنف) من غير تكلفة مسجّلة — قيمتها مش محسوبة في المخزون، فالأصول وحقوق الملكية ناقصين بقيمتها الحقيقية.");
-  if (nc.priceFallback.length) parts.push("⚠️ " + num(nc.priceFallbackPieces) + " قطعة (" + num(nc.priceFallback.length) + " صنف) من غير تكلفة مسجّلة — محسوبة في المخزون بسعر البيع مش بالتكلفة.");
+  if (nc.zero.length) parts.push("⚠️ " + arCountS(num(nc.zeroPieces), "قطعة") + ' (' + num(nc.zero.length) + " صنف) من غير تكلفة مسجّلة — قيمتها مش محسوبة في المخزون، فالأصول وحقوق الملكية ناقصين بقيمتها الحقيقية.");
+  if (nc.priceFallback.length) parts.push("⚠️ " + arCountS(num(nc.priceFallbackPieces), "قطعة") + ' (' + num(nc.priceFallback.length) + " صنف) من غير تكلفة مسجّلة — محسوبة في المخزون بسعر البيع مش بالتكلفة.");
   return parts.join(" ");
 }
 function noCostNamesTextS(nc, cap){
@@ -25775,7 +25802,7 @@ function adviceDataS(b){
     var deadValue = shopSumS(dead, function(i){ return Number(i.book_qty || 0) * itemCostS(i).cost; });
     var invValue = shopSumS(scopedItems(), function(i){ return Number(i.book_qty || 0) * itemCostS(i).cost; });
     if (dead.length && deadValue > 0) {
-      risks.push("مخزون راكد: " + num(dead.length) + " صنف ماتباعش من ٩٠ يوم بقيمة " + money(deadValue) + (invValue > 0 ? " (" + num(Math.round(deadValue / invValue * 1000) / 10) + "٪ من قيمة المخزون)" : "") + ".");
+      risks.push("مخزون راكد: " + arCountS(num(dead.length), "صنف") + ' ماتباعش من ٩٠ يوم بقيمة ' + money(deadValue) + (invValue > 0 ? " (" + num(Math.round(deadValue / invValue * 1000) / 10) + "٪ من قيمة المخزون)" : "") + ".");
       tips.push("اعمل عرض أو خصم على أرخص الأصناف الراكدة، ووقف شراء أي صنف شبهها لحد ما تتحرك — ابدأ من تقرير «الأصناف الراكدة» في مركز التقارير.");
     }
     var overdue = shopPartiesS.filter(function(p){ return p.kind === "customer" && plusIsOverdueS(p); })
@@ -26939,7 +26966,7 @@ function shopUnitSelectHtmlS(l, idx){
     var punits = partsUnitsOfS(it.id);
     if (punits.length > 1 || (punits.length === 1 && Number(punits[0].factor) !== 1)) {
       return '<label class="small">الوحدة <select class="inp" onchange="shopPartsLineUnitS(' + idx + ',this.value)" aria-label="وحدة ' + esc(it.name) + '">' +
-        punits.map(function(u){ return '<option value="' + u.id + '"' + ((l.pUnitId === u.id || (!l.pUnitId && l.pUnit === u.unit_name)) ? " selected" : "") + '>' + esc(u.unit_name) + ' (فيها ' + num(u.factor) + ' قطعة)</option>'; }).join("") + '</select></label>';
+        punits.map(function(u){ return '<option value="' + u.id + '"' + ((l.pUnitId === u.id || (!l.pUnitId && l.pUnit === u.unit_name)) ? " selected" : "") + '>' + esc(u.unit_name) + ' (فيها ' + arCountS(num(u.factor), "قطعة") + ')</option>'; }).join("") + '</select></label>';
     }
     return "";
   }
@@ -27376,7 +27403,7 @@ async function shopSaveDocS(mode){
       if (wRows.length) { try { await sbInsert("part_warranties", wRows); partsLoadedS = false; } catch(e5){} }
     }
     var kindLabel = isSale ? "بيع — وضع المحل" : isReturn ? "مرتجع بيع — وضع المحل" : isReceive ? "استلام بضاعة — وضع المحل" : isPurchReturn ? "مرتجع شراء — وضع المحل" : "شراء/استلام — وضع المحل";
-    await logAudit(kindLabel, "مستند رقم " + number + " — " + lines.length + " صنف — الإجمالي " + total + " ج" +
+    await logAudit(kindLabel, "مستند رقم " + number + " — " + arCountS(lines.length, "صنف") + ' — الإجمالي ' + total + " ج" +
       (calc.discountTotal > 0 ? " — خصم " + calc.discountTotal + " ج" : "") + (calc.taxTotal > 0 ? " — ضريبة " + calc.taxTotal + " ج" : "") +
       " — " + (isReceive ? "استلام من غير فاتورة مورد" : payType === "cash" ? "نقدي" : "آجل") +
       (docRow.collection_account_id ? " — على حساب " + collLabelByIdS(docRow.collection_account_id) : "") + " — بواسطة " + me.name);
@@ -27925,7 +27952,7 @@ function toolRowS(icon, title, sub, onclick){
 }
 function toolsSecHtmlS(abcDueTotal){
   var rows = "";
-  if (abcDueTotal !== null && abcDueTotal !== undefined) rows += toolRowS("cycle", "العدّ الدوري ABC", "مستحق اليوم: " + num(abcDueTotal) + " صنف", "document.getElementById('count-form').scrollIntoView({behavior:'smooth'})");
+  if (abcDueTotal !== null && abcDueTotal !== undefined) rows += toolRowS("cycle", "العدّ الدوري ABC", "مستحق اليوم: " + arCountS(num(abcDueTotal), "صنف") + '', "document.getElementById('count-form').scrollIntoView({behavior:'smooth'})");
   if (hasPerm("import")) rows += toolRowS("imp", "استيراد أصناف من ملف", "Excel أو CSV", "goImportFromCount()");
   if (hasPerm("pause") && !S.paused) rows += toolRowS("pause", "إيقاف الجرد", "إيقاف مؤقت — للصلاة أو استراحة", "pausePrompt()");
   rows += toolRowS("support", "المساعدة والدعم", "كلّمنا لو حاجة واقفة", "toggleSupport()");
@@ -28898,7 +28925,7 @@ function pharmaHomeHtml(){
     '<button type="button" class="pharma-kpi" onclick="pharmaGo(\'short\')"><div class="n" style="color:var(--danger)">' + num(shortGs.length) + '<span class="pharma-dot" style="background:var(--danger)"></span></div><div class="t">نواقص<br>خلصت من الرف</div></button>' +
     '<button type="button" class="pharma-kpi" onclick="pharmaGo(\'expiry\')"><div class="n" style="color:var(--warn)">' + num(near60.length) + '<span class="pharma-dot" style="background:var(--warn)"></span></div><div class="t">قربت تنتهي<br>خلال 60 يوم</div></button>' +
     '<button type="button" class="pharma-kpi" onclick="pharmaGo(\'expiry\')"><div class="n" style="color:var(--accent-deep)">' + num(exp90.length) + '<span class="pharma-dot" style="background:var(--accent)"></span></div><div class="t">صلاحيات<br>خلال 90 يوم</div></button></div>';
-  h += '<div class="card"><div class="rowflex"><div style="flex:1;min-width:170px"><b style="font-size:17px">🛒 طلبية مقترحة</b>' + pharmaDemoChip() + '<div class="small mut">' + num(needGs.length) + ' صنف ناقص أو تحت الحد' + (sugValue > 0 ? ' · القيمة التقديرية ' + money(Math.round(sugValue * 100) / 100) : '') + '</div></div>' +
+  h += '<div class="card"><div class="rowflex"><div style="flex:1;min-width:170px"><b style="font-size:17px">🛒 طلبية مقترحة</b>' + pharmaDemoChip() + '<div class="small mut">' + arCountS(num(needGs.length), "صنف") + ' ناقص أو تحت الحد' + (sugValue > 0 ? ' · القيمة التقديرية ' + money(Math.round(sugValue * 100) / 100) : '') + '</div></div>' +
     '<button type="button" class="btn" onclick="pharmaGo(\'order\')">راجع الطلبية</button></div></div>';
   h += '<div class="rowflex" style="margin:14px 0 8px"><h3 style="margin:0;flex:1">قربت تنتهي</h3>' + (near60.length ? '<button type="button" class="ghost" onclick="pharmaGo(\'expiry\')">الكل (' + num(near60.length) + ')</button>' : "") + '</div>';
   h += near60.length ? near60.slice(0, 3).map(function(x){ return pharmaBatchRowHtml(x.g, x.b, x.st, false); }).join("") : '<div class="card"><p class="mut" style="margin:0">مفيش دفعات هتنتهي خلال ٦٠ يوم — الصلاحيات في أمان.</p></div>';
@@ -31083,7 +31110,7 @@ function goldSaleResultsHtml(){
   if (!items.length) return '<p class="mut small">مفيش صنف مطابق أو متاح للبيع.</p>';
   return items.map(function(i){
     var m = goldNormMaterial(i.metal_type || "ذهب");
-    var w = goldIsDiamond(m) ? num(i.carat_weight) + " قيراط" : Number(i.weight_book_g || 0) > 0 ? num(i.weight_book_g) + " جم" : num(i.book_qty) + " قطعة";
+    var w = goldIsDiamond(m) ? num(i.carat_weight) + " قيراط" : Number(i.weight_book_g || 0) > 0 ? num(i.weight_book_g) + " جم" : arCountS(num(i.book_qty), "قطعة") + '';
     return '<button type="button" class="gold-result" onclick="goldSaleSelect(' + i.id + ')"><span style="flex:1;min-width:130px"><b>' + esc(i.name) + '</b><span class="small mut" style="display:block">' + esc(m) + (i.karat ? " عيار " + num(Number(i.karat)) : "") + " · " + w + (i.sku ? ' · <span dir="ltr">' + esc(i.sku) + '</span>' : "") + '</span></span><span>اختيار ←</span></button>';
   }).join("");
 }
@@ -31615,7 +31642,7 @@ function goldTagHtmlFor(item, forPrint){
   var m = goldNormMaterial(item.metal_type || "ذهب");
   var weight = goldIsDiamond(m) ? num(item.carat_weight) + " قيراط"
     : Number(item.weight_book_g || 0) > 0 ? num(item.weight_book_g) + " جم" + (Number(item.stone_weight_g || 0) > 0 ? " · صافي " + num(goldNet(item, false) || 0) : "")
-    : num(item.book_qty) + " قطعة";
+    : arCountS(num(item.book_qty), "قطعة") + '';
   var code = item.barcode || item.sku || String(item.id);
   return '<div class="gold-tag" style="width:' + size[0] + 'mm;height:' + size[1] + 'mm">' +
     '<div class="gold-tag-shop">' + esc(S.company.name) + '</div>' +
@@ -31667,12 +31694,12 @@ function goldTagHtml(){
       '<option value="60x40"' + (goldTagSize === "60x40" ? " selected" : "") + '>٦٠×٤٠ مم</option></select></div></div>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="ghost gold-touch" onclick="goldTagSelectZone()">اختيار كل اللي في المنطقة</button>' +
     '<button type="button" class="ghost gold-touch" onclick="goldTagSel={};render()">إلغاء الاختيار</button>' +
-    '<span class="chip">مختار ' + num(selected.length) + ' قطعة</span></div>' +
+    '<span class="chip">مختار ' + arCountS(num(selected.length), "قطعة") + '</span></div>' +
     '<div class="gold-results" style="margin-top:10px">' +
     (items.length ? items.map(function(i){
       var m = goldNormMaterial(i.metal_type || "ذهب");
       return '<label class="gold-result" style="cursor:pointer"><input type="checkbox" class="big" ' + (goldTagSel[i.id] ? "checked" : "") + ' onchange="goldTagToggle(' + i.id + ',this.checked)" />' +
-        '<span style="flex:1;min-width:130px"><b>' + esc(i.name) + '</b><span class="small mut" style="display:block">' + esc(m) + (i.karat ? " عيار " + num(Number(i.karat)) : "") + " · " + (Number(i.weight_book_g || 0) > 0 ? num(i.weight_book_g) + " جم" : num(i.book_qty) + " قطعة") + (i.zone ? " · منطقة " + esc(i.zone) : "") + (Number(i.gold_tag_printed || 0) > 0 ? " · اتطبع قبل كده" : "") + '</span></span>' +
+        '<span style="flex:1;min-width:130px"><b>' + esc(i.name) + '</b><span class="small mut" style="display:block">' + esc(m) + (i.karat ? " عيار " + num(Number(i.karat)) : "") + " · " + (Number(i.weight_book_g || 0) > 0 ? num(i.weight_book_g) + " جم" : arCountS(num(i.book_qty), "قطعة") + '') + (i.zone ? " · منطقة " + esc(i.zone) : "") + (Number(i.gold_tag_printed || 0) > 0 ? " · اتطبع قبل كده" : "") + '</span></span>' +
         (hasPerm("viewMoney") ? '<b>' + money(goldTagPrice(i)) + '</b>' : "") + '</label>';
     }).join("") : '<p class="mut small">مفيش قطع متاحة في الاختيار ده.</p>') + '</div></div>' +
     '<div class="card"><h3 style="margin-top:0">👁️ معاينة التيكيتات</h3>' +
@@ -32281,10 +32308,10 @@ function goldStockDone(){
   var all = scopedItems();
   var left = all.filter(function(i){ return !goldStockCounted(i); });
   if (left.length){
-    setMsg(errMsg(new Error("لسه " + gold2Num(left.length) + " قطعة ما اتعدّتش من أصل " + gold2Num(all.length) + " — كمّل عدّهم الأول وبعدين دوس «تم الجرد».")));
+    setMsg(errMsg(new Error("لسه " + arCountS(gold2Num(left.length), "قطعة") + ' ما اتعدّتش من أصل ' + gold2Num(all.length) + " — كمّل عدّهم الأول وبعدين دوس «تم الجرد».")));
     return;
   }
-  logAudit("جرد المتجر — قسم الدهب", "اكتمل عدّ " + all.length + " صنف من شاشة جرد المتجر");
+  logAudit("جرد المتجر — قسم الدهب", "اكتمل عدّ " + arCountS(all.length, "صنف") + ' من شاشة جرد المتجر');
   goldGo("hub");
   setMsg(okMsg("✅ تم الجرد — كل قطع المتجر اتعدّت (" + gold2Num(all.length) + " من " + gold2Num(all.length) + ")."));
 }
@@ -32555,7 +32582,7 @@ function goldSaveResultHtml(){
   if (missing.length){
     return '<div class="warnmsg" style="margin-top:12px"><b>محتاج رقمين كمان</b><div class="small" style="margin-top:4px">لسه ناقص: ' +
       missing.map(esc).join(" · ") + '. أول ما الأرقام دي تكمل، التوفير هيتحسب قدامك بالمعادلة.</div></div>' +
-      (measured ? '<p class="small mut">ساعات الجرد الحالية المقيسة من البرنامج: <b>' + num(measured.hours) + ' ساعة</b> من ' + num(measured.warehouses) + ' مخزن.</p>' : "");
+      (measured ? '<p class="small mut">ساعات الجرد الحالية المقيسة من البرنامج: <b>' + num(measured.hours) + ' ساعة</b> من ' + arCountS(num(measured.warehouses), "مخزن") + '.</p>' : "");
   }
   var counts = Number(d.countsPerYear), before = Number(d.beforeHours);
   var team = Number(d.teamSize), hourCost = Number(d.hourCost);
@@ -32631,7 +32658,7 @@ function goldSaveHtml(){
     field("gsv-recovery", "نسبة استرجاع الفروقات ٪ — إدخال يدوي", d.recoveryPct, "صفر لحد ما تقرر نسبة") +
     '</div>' +
     '<p class="small mut" style="margin-top:10px">ساعات الجرد الحالية: ' +
-      (measured ? '<b>' + num(measured.hours) + ' ساعة</b> — مقيس من البرنامج من بداية جرد ' + num(measured.warehouses) + ' مخزن لآخر عدّة مسجّلة فيه.'
+      (measured ? '<b>' + num(measured.hours) + ' ساعة</b> — مقيس من البرنامج من بداية جرد ' + arCountS(num(measured.warehouses), "مخزن") + ' لآخر عدّة مسجّلة فيه.'
         : 'لسه مش مقيسة — محتاجة مخزن له وقت بدء جرد وعدّات مسجّلة بعده.') + '</p>' +
     '<div id="gsv-result">' + goldSaveResultHtml() + '</div>' +
     '<button type="button" class="btn gold-touch" style="margin-top:12px" onclick="goldSaveSettingsSave()">💾 حفظ أرقام الحاسبة</button></div>';
@@ -34226,7 +34253,7 @@ function ownerPaintPanel(){
   var notifReadSet = ownerNotifReadSet();
   var unreadNotifs = notifs.filter(function(n){ return !notifReadSet[n.key]; }).length;
   var nb = $("owner-notif-badge");
-  if (nb) nb.innerHTML = unreadNotifs ? '<span role="button" tabindex="0" onclick="ownerOpenNotifs()" style="cursor:pointer;background:var(--warn);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:800">🔔 ' + num(unreadNotifs) + ' إشعار جديد</span>' : '';
+  if (nb) nb.innerHTML = unreadNotifs ? '<span role="button" tabindex="0" onclick="ownerOpenNotifs()" style="cursor:pointer;background:var(--warn);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:800">🔔 ' + arCountS(num(unreadNotifs), "إشعار") + ' جديد</span>' : '';
   var pendingCount = companies.filter(function(c){ return Number(c.active) !== 1; }).length;
   var h = '';
   if (pendingCount) h += '<div class="card" style="border:2px solid var(--warn);background:#fff7e6"><div class="rowflex"><b style="font-size:17px">🆕 في ' + num(pendingCount) + ' شركة جديدة مستنية تفعيلك</b><span class="spacer"></span><button type="button" class="btn" onclick="ownerShowPendingCompanies()">عرض الشركات للتفعيل</button></div><p class="small mut" style="margin:6px 0 0">الشركات دي اتسجلت ولسه متفعّلتش — فريقها مش هيقدر يدخل بالكود لحد ما تفعّلها من قسم الشركات تحت.</p></div>';
@@ -34563,7 +34590,7 @@ function ownerOpenNotifs(){ ownerSections.notifs = true; ownerSecStore(); ownerM
 function ownerNotifsHtml(notifs, readSet, unread){
   var h = '<div class="card" id="owner-notifs-card">' + ownerSecHead("🔔 إشعارات الأدمن" + (unread ? ' <span class="chip warn">' + num(unread) + ' جديد</span>' : ''), "notifs");
   if (!ownerSecOpen("notifs")) {
-    h += '<p class="mut">' + (notifs.length === 0 ? 'مفيش حاجة مستنية ردك 🎉' : num(notifs.length) + ' إشعار — ' + num(unread) + ' غير مقروء — دوس «المزيد» لعرضها') + '</p>';
+    h += '<p class="mut">' + (notifs.length === 0 ? 'مفيش حاجة مستنية ردك 🎉' : arCountS(num(notifs.length), "إشعار") + ' — ' + num(unread) + ' غير مقروء — دوس «المزيد» لعرضها') + '</p>';
   } else if (!notifs.length) {
     h += '<p class="mut">مفيش حاجة مستنية ردك 🎉</p>';
   } else {
@@ -37805,7 +37832,7 @@ function ownerBillingHtml(){
   h += '<p class="small mut">من هنا بتعمل باقاتك الخاصة بأسعارك وحدودك وتربطها بأي شركة من اختيار الباقة في صفها فوق، وبتعمل خصومات على باقة أو على شركة بعينها — الخصم الساري بيتحسب تلقائيًا في الفاتورة وبيبان في صف الشركة. الباقات الافتراضية الأربع كمان تقدر تعدّل اسمها وأسعارها وحدودها من زرار «تعديل» جنب كل باقة — التعديل بيطبق على الفواتير الجاية بس، والفواتير اللي اتصدرت قبل كده بتفضل بمبالغها.</p>';
   h += '<div style="margin:8px 0">' + Object.keys(PLANS).map(function(k){ var p = defaultPlanDefS(k); var assignedN = companies.filter(function(c){ return c.plan === k; }).length;
     return '<div class="rowflex" style="border:1px solid var(--border);border-radius:12px;padding:8px 10px;margin-top:6px"><b>' + (k === "trial" ? "🎁 " : "💳 ") + esc(p.label) + '</b>' +
-      '<span class="small mut">' + (p.priceMonthly === 0 ? "مجانًا ٣٠ يوم" : num(p.priceMonthly) + " ج/شهر — سنوي " + num(p.priceYearly) + " ج") + " · " + num(p.warehouses) + " مخزن / " + num(p.members) + " عضو / " + num(p.items) + " صنف · مربوطة بـ " + num(assignedN) + ' شركة</span>' +
+      '<span class="small mut">' + (p.priceMonthly === 0 ? "مجانًا ٣٠ يوم" : num(p.priceMonthly) + " ج/شهر — سنوي " + num(p.priceYearly) + " ج") + " · " + arCountS(num(p.warehouses), "مخزن") + ' / ' + arCountS(num(p.members), "عضو") + ' / ' + arCountS(num(p.items), "صنف") + ' · مربوطة بـ ' + num(assignedN) + ' شركة</span>' +
       '<span class="spacer"></span><button type="button" class="ghost" aria-label="تعديل ' + esc(p.label) + '" onclick="ownerDefaultPlanEdit(\'' + k + '\')">تعديل</button></div>';
   }).join("") + '</div>';
   /* خريطة الشاشات والمزايا حسب الباقة: بتتحفظ على السيرفر وبتتفرض منه */
@@ -37836,7 +37863,7 @@ function ownerBillingHtml(){
       var assigned = companies.filter(function(c){ return c.plan === "custom:" + p.id; }).length;
       return '<div class="rowflex" style="border:1px solid var(--border);border-radius:12px;padding:8px 10px;margin-top:6px"><b>' + esc(p.name) + '</b>' +
         '<span class="chip ' + (Number(p.active) === 1 ? "ok" : "danger") + '">' + (Number(p.active) === 1 ? "مفعّلة" : "موقوفة") + '</span>' +
-        '<span class="small mut">' + (Number(p.price_monthly) === 0 ? "مجانية — تجربة " + num(p.trial_days) + " يوم" : num(p.price_monthly) + " ج/شهر — سنوي " + num(p.price_yearly) + " ج") + " · " + num(p.max_warehouses) + " مخزن / " + num(p.max_members) + " عضو / " + num(p.max_items) + " صنف · مربوطة بـ " + num(assigned) + " شركة</span>" +
+        '<span class="small mut">' + (Number(p.price_monthly) === 0 ? "مجانية — تجربة " + num(p.trial_days) + " يوم" : num(p.price_monthly) + " ج/شهر — سنوي " + num(p.price_yearly) + " ج") + " · " + arCountS(num(p.max_warehouses), "مخزن") + ' / ' + arCountS(num(p.max_members), "عضو") + ' / ' + arCountS(num(p.max_items), "صنف") + ' · مربوطة بـ ' + num(assigned) + " شركة</span>" +
         '<span class="spacer"></span><button type="button" class="ghost" onclick="ownerPlanEdit(' + p.id + ')">تعديل</button><button type="button" class="ghost" onclick="ownerPlanDelete(' + p.id + ')">حذف</button></div>';
     }).join("") + '</div>';
   }
@@ -38234,7 +38261,7 @@ async function ownerDoDeleteCompany(cid){
     /* سجل التدقيق: سطر الحذف نفسه بيفضل في جدول سجل التدقيق برقم الشركة المحذوفة (اسمها وكودها والعدّادات ووقت الحذف) — بيتكتب بـ return=minimal عشان قراءة الصف راجع مش مطلوبة */
     try { await obFetch("/audit_log", { method: "POST", prefer: "return=minimal", body: [{ company_id: cid, action: "حذف شركة نهائيًا (صاحب التطبيق) 🗑️", detail: c.name + " — كود الدخول: " + c.code + " — اتحذفت نهائيًا بواسطة صاحب التطبيق مع كل بياناتها (" + n.w + " مخزن، " + n.i + " صنف، " + n.m + " عضو، " + n.cr + " سجل عدّ، " + n.sg + " تقرير موقّع، " + n.a + " أصل) وكودها بطل يصلح للدخول", created_at: Date.now() }] }); } catch(e){}
     ownerDelCompanyCounts = null;
-    await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذفت شركة «" + esc(c.name) + "» (كود " + esc(c.code) + ") نهائيًا مع كل بياناتها: " + num(n.w) + " مخزن، " + num(n.i) + " صنف، " + num(n.m) + " عضو، " + num(n.cr) + " سجل عدّ، " + num(n.sg) + " تقرير موقّع، " + num(n.a) + " أصل — وكودها بطل يصلح للدخول، واتسجل الحذف في سجل التدقيق"));
+    await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذفت شركة «" + esc(c.name) + "» (كود " + esc(c.code) + ") نهائيًا مع كل بياناتها: " + arCountS(num(n.w), "مخزن") + '، ' + arCountS(num(n.i), "صنف") + '، ' + arCountS(num(n.m), "عضو") + '، ' + arCountS(num(n.cr), "سجل") + ' عدّ، ' + num(n.sg) + " تقرير موقّع، " + num(n.a) + " أصل — وكودها بطل يصلح للدخول، واتسجل الحذف في سجل التدقيق"));
   } catch(e){ setMsg(errMsg(new Error("متحذفتش الشركة — غالبًا ترحيل حذف الشركة لسه متشغّلش: شغّل ملف supabase-migration-owner-company-delete.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 /* جمهور الإعلان في لوحة المالك: اختيار «للكل/أنشطة معينة/شركات بعينها» لكل إعلان —
@@ -38555,14 +38582,14 @@ function ownerMembersHtml(){
   var h = '<div class="card" id="owner-members-card">' + ownerSecHead("🛡️ صلاحيات الأعضاء — كل الشركات", "members");
   if (!ownerSecOpen("members")) {
     if (!d) return h + '<p class="mut">تعذّر تحميل الأعضاء — اتأكد إن ترحيل صلاحيات الأعضاء اتنفذ في SQL Editor.</p></div>';
-    return h + '<p class="mut">' + num(d.members.length) + ' عضو في ' + num(d.companies.length) + ' شركة</p></div>';
+    return h + '<p class="mut">' + arCountS(num(d.members.length), "عضو") + ' في ' + num(d.companies.length) + ' شركة</p></div>';
   }
   h += '<p class="mut small">دي قائمة أعضاء كل شركة مسجّلة بأدوارهم وصلاحياتهم الحالية. تقدر تعدّل دور أي عضو، أو قطاعاته اللي بيشوف مخازنها، أو تفعّل/توقّف صلاحية فردية لعضو بعينه (عدّ، تعديل، تصدير، إدارة، اعتماد...) من غير ما تغيّر أدوار شركته كلها، أو تحذف عضوًا من شركته نهائيًا (الحذف محتاج ترحيل <b dir="ltr">supabase-migration-owner-member-delete.sql</b>) — أي تغيير بيتطبق فورًا على الواجهة وقاعدة البيانات وبيتسجل في سجل تدقيق شركته. القسم ده محتاج ترحيل <b dir="ltr">supabase-migration-member-perms.sql</b> يكون اتشغّل في SQL Editor.</p>';
   if (!d) return h + '<p class="mut">تعذّر تحميل الأعضاء — اتأكد إن ترحيل صلاحيات الأعضاء اتنفذ في SQL Editor.</p></div>';
   if (!d.companies.length) return h + '<p class="mut">لسه مفيش شركات مسجّلة.</p></div>';
   d.companies.forEach(function(c){
     var ms = d.members.filter(function(m){ return Number(m.company_id) === Number(c.id); });
-    h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:12px"><div class="rowflex"><b>' + esc(c.name) + '</b><span class="chip">كود: <b dir="ltr">' + esc(c.code) + '</b></span>' + (Number(c.active) !== 1 ? '<span class="chip danger">موقوفة</span>' : '') + '<span class="small mut">' + num(ms.length) + ' عضو</span></div>';
+    h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:12px"><div class="rowflex"><b>' + esc(c.name) + '</b><span class="chip">كود: <b dir="ltr">' + esc(c.code) + '</b></span>' + (Number(c.active) !== 1 ? '<span class="chip danger">موقوفة</span>' : '') + '<span class="small mut">' + arCountS(num(ms.length), "عضو") + '</span></div>';
     h += ownerCustomRolesHtml(c);
     if (!ms.length) { h += '<p class="mut small" style="margin:8px 0 0">لسه مفيش أعضاء مسجّلين في الشركة دي</p></div>'; return; }
     ms.forEach(function(m){
@@ -39160,10 +39187,10 @@ function ownerAnalyticsHtml(){
   h += '<p style="font-weight:700;margin:16px 0 6px">🏢 تقدم كل شركة</p>' + (d.companies.length ? d.companies.map(function(c){
     return '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:8px"><div class="rowflex"><b>' + esc(c.name) + '</b><span class="chip">' + esc(c.planLabel) + '</span>' + (c.finished ? '<span class="chip ok">🏁 خلصت جردها</span>' : "") + (!c.active ? '<span class="chip danger">موقوفة</span>' : "") + '<span class="spacer"></span><span class="small mut">مسجّلة في ' + fmtD(c.createdAt) + (c.lastActivityAt ? " · آخر نشاط " + fmtD(c.lastActivityAt) : "") + '</span></div>' +
       '<div class="rowflex" style="margin-top:8px"><span style="flex:1">' + ownerProgHtml(c.completionPct, c.finished ? "#128c4a" : null) + '</span><b class="small">' + num(c.completionPct) + '٪</b></div>' +
-      '<p class="small mut" style="margin:6px 0 0">' + num(c.members) + " عضو · " + num(c.warehouses) + " مخزن · اتعدّ " + num(c.countedItems) + " من " + num(c.items) + " صنف" +
-      (c.openHelp > 0 ? ' · <b style="color:var(--danger)">🆘 ' + num(c.openHelp) + " طلب مساعدة مفتوح</b>" : "") +
+      '<p class="small mut" style="margin:6px 0 0">' + arCountS(num(c.members), "عضو") + ' · ' + arCountS(num(c.warehouses), "مخزن") + ' · اتعدّ ' + num(c.countedItems) + " من " + arCountS(num(c.items), "صنف") + '' +
+      (c.openHelp > 0 ? ' · <b style="color:var(--danger)">🆘 ' + arCountS(num(c.openHelp), "طلب") + ' مساعدة مفتوح</b>' : "") +
       (c.unresolvedIssues > 0 ? ' · <b style="color:var(--danger)">⚠️ ' + num(c.unresolvedIssues) + " مشكلة لم تُحسم</b>" : "") +
-      (c.pendingMembers > 0 ? ' · <b style="color:#92400e">👤 ' + num(c.pendingMembers) + " عضو بانتظار الموافقة</b>" : "") +
+      (c.pendingMembers > 0 ? ' · <b style="color:#92400e">👤 ' + arCountS(num(c.pendingMembers), "عضو") + ' بانتظار الموافقة</b>' : "") +
       (c.pendingVariances > 0 ? ' · <b style="color:#92400e">⏳ ' + num(c.pendingVariances) + " فرق معلّق</b>" : "") +
       (c.bigVariances > 0 ? ' · <b style="color:var(--danger)">📉 ' + num(c.bigVariances) + " فرق كبير (٥٠٪+)</b>" : "") + "</p></div>";
   }).join("") : '<p class="mut">لسه مفيش شركات مسجّلة.</p>');
@@ -39178,12 +39205,12 @@ function ownerAnalyticsHtml(){
   h += '<p style="font-weight:700;margin:16px 0 6px">🚨 المشاكل اللي بتواجه الناس <span style="font-size:11px;font-weight:700;color:var(--accent)">👆 دوس على أي مشكلة تروح لمكانها على طول — والرجوع من زرار الخروج في لافتة الدخول المباشر</span></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">' +
     probList("🆘 طلبات مساعدة مفتوحة", P.openHelp, "مفيش طلبات مساعدة مفتوحة", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'help'," + (r.itemId || 0) + "," + (r.warehouseId || 0) + ")", "فتح مكان المشكلة: " + r.requestedBy, "<b>" + esc(r.requestedBy) + "</b> (" + esc(r.companyName) + ")" + (r.itemName ? " — واقف في صنف «" + esc(r.itemName) + "»" : "") + (r.note ? " — " + esc(r.note) : "") + ' <span class="mut">· ' + fmtD(r.createdAt) + "</span>"); }) +
     probList("⏰ مخازن متأخرة عن موعدها", P.lateWarehouses, "مفيش مخازن متأخرة", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'warehouse'," + r.warehouseId + ")", "فتح شاشة المخزن: " + r.warehouseName, "«" + esc(r.warehouseName) + "» (" + esc(r.companyName) + ") — موعد الجرد كان " + esc(r.plannedDate) + " · الحالة: " + esc(OWNER_STATUS_AR[r.status] || r.status)); }) +
-    probList("🐢 عدّ شغّال ومتعطّل", P.stalledWarehouses, "مفيش عدّ متعطّل", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'warehouse'," + r.warehouseId + ")", "فتح شاشة المخزن: " + r.warehouseName, "«" + esc(r.warehouseName) + "» (" + esc(r.companyName) + ") — شغّال من " + num(r.daysRunning) + " يوم · اتعدّ " + num(r.countedItems) + " من " + num(r.totalItems) + " صنف" + (r.startedAt ? " · بدأ " + fmtD(r.startedAt) : "")); }, "مخازن بدأ جردها من يومين أو أكتر ولسه ماخلصتش") +
+    probList("🐢 عدّ شغّال ومتعطّل", P.stalledWarehouses, "مفيش عدّ متعطّل", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'warehouse'," + r.warehouseId + ")", "فتح شاشة المخزن: " + r.warehouseName, "«" + esc(r.warehouseName) + "» (" + esc(r.companyName) + ") — شغّال من " + num(r.daysRunning) + " يوم · اتعدّ " + num(r.countedItems) + " من " + arCountS(num(r.totalItems), "صنف") + '' + (r.startedAt ? " · بدأ " + fmtD(r.startedAt) : "")); }, "مخازن بدأ جردها من يومين أو أكتر ولسه ماخلصتش") +
     probList("📉 فروقات كبيرة متكررة (٥٠٪ أو أكتر من الدفتري)", P.bigVariances, "مفيش فروقات كبيرة", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'item'," + r.itemId + ")", "فتح الصنف لحسم الفرق: " + r.itemName, "«" + esc(r.itemName) + "»" + (r.sku ? " (" + esc(r.sku) + ")" : "") + " (" + esc(r.companyName) + ") — دفتري " + num(r.bookQty) + " ← معدود " + num(r.countedQty) + " · فرق " + num(r.diffPct) + "٪" + (r.countedAt ? " · " + fmtD(r.countedAt) : "")); }) +
     probList("⏳ فروقات معلّقة بانتظار إقفال إذن", P.pendingVariances, "مفيش فروقات معلّقة", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'item'," + r.itemId + ")", "فتح الصنف لحسم الفرق: " + r.itemName, "«" + esc(r.itemName) + "» (" + esc(r.companyName) + ") — " + esc(r.diffReason) + (r.diffPermitNo ? " · إذن " + esc(r.diffPermitNo) : "") + (r.countedAt ? " · " + fmtD(r.countedAt) : "")); }) +
     probList("👤 أعضاء بانتظار الموافقة", P.pendingMembers, "مفيش طلبات انضمام معلّقة", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'member'," + r.memberId + ")", "فتح الموافقة على العضو: " + r.name, "<b>" + esc(r.name) + "</b> (" + esc(r.companyName) + ") — " + esc(r.rolesLabel) + " · طلب في " + fmtD(r.createdAt)); }) +
     probList("⚠️ مشكلات مبلغ عنها ولسه لم تُحسم", P.unresolvedIssues, "مفيش مشكلات مفتوحة", function(r){ return probBtn("ownerProblemNav(" + r.companyId + ",'issues'," + (r.warehouseId || 0) + ")", "فتح مكان المشكلة: " + r.title, "«" + esc(r.title) + "» (" + esc(r.companyName) + ")" + (r.itemName ? " — " + esc(r.itemName) : "") + " · بلّغها " + esc(r.reportedBy) + " · " + fmtD(r.createdAt)); }) +
-    probList("💤 شركات مش نشطة", P.inactiveCompanies, "كل الشركات القديمة نشطة", function(r){ return probBtn("ownerShowCompanyRow(" + r.companyId + ")", "فتح صف الشركة: " + r.name, '<b>' + esc(r.name) + '</b> (<b dir="ltr">' + esc(r.code) + "</b>) — مسجّلة في " + fmtD(r.createdAt) + " · " + num(r.members) + " عضو · " + num(r.items) + " صنف مسجّل"); }, "مسجّلة من أسبوع أو أكتر ولسه معندهاش أي صنف معدود") +
+    probList("💤 شركات مش نشطة", P.inactiveCompanies, "كل الشركات القديمة نشطة", function(r){ return probBtn("ownerShowCompanyRow(" + r.companyId + ")", "فتح صف الشركة: " + r.name, '<b>' + esc(r.name) + '</b> (<b dir="ltr">' + esc(r.code) + "</b>) — مسجّلة في " + fmtD(r.createdAt) + " · " + arCountS(num(r.members), "عضو") + ' · ' + arCountS(num(r.items), "صنف") + ' مسجّل'); }, "مسجّلة من أسبوع أو أكتر ولسه معندهاش أي صنف معدود") +
     "</div>";
   return h + "</div>";
 }
@@ -41165,8 +41192,8 @@ function cpCatCountTxt(n){
   if (n === 0) return "لا أصناف";
   if (n === 1) return "صنف واحد";
   if (n === 2) return "صنفان";
-  if (n <= 10) return n + " أصناف";
-  return n + " صنفًا";
+  if (n <= 10) return arCountS(n, "صنف") + '';
+  return arCountS(n, "صنف") + '';
 }
 function cpCatShown(d){
   var q = normSearch(portalView.q || "");
@@ -42307,8 +42334,8 @@ function guestWork(){
 function guestWorkText(){
   var w = guestWork();
   var parts = [];
-  if (w.docs > 0) parts.push(num(w.docs) + " مستندات بيع/شراء");
-  if (w.counted > 0) parts.push(num(w.counted) + " أصناف اتعدّت");
+  if (w.docs > 0) parts.push(arCountS(num(w.docs), "مستند") + 'ات بيع/شراء');
+  if (w.counted > 0) parts.push(arCountS(num(w.counted), "صنف") + ' اتعدّت');
   return parts.length ? parts.join(" · ") : "لسه ماعملش فواتير ولا عدّ";
 }
 /* تسجيل زيارة الضيف صامتًا (صف واحد لكل جهاز في guest_leads): من غير أي بيانات شخصية — ولو الضيف مسجّل أصلًا بنفس الجهاز بنبعت بيانات تسجيله عشان الصف ما يرجعش «زائر» */
