@@ -1139,7 +1139,7 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 
 
 
-/* ===== V80: عرض مكتبي للرئيسية والتحليل =====
+/* ===== V81: عرض مكتبي للرئيسية والتحليل =====
    الهيكل مقفول على إطار موبايل 430 (V36). على الشاشات العريضة، الرئيسية والتحليل بس
    بيفتحوا لعرض مكتبي: كارتيتن جانب بعض، كروت الأرقام فوق الطية، جداول وشرائط بالعرض
    الكامل، وشريط تبويبات قصير بسطر واحد. من V77: شريط الديمو ومعاينة الباقة سطر واحد
@@ -5865,7 +5865,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V80";
+var APP_VERSION = "V81";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -12151,9 +12151,11 @@ function mvEtaS(wh, remaining, countedN){
   var rate = countedN / hrs;
   if (!rate) return "";
   var eh = remaining / rate;
-  if (eh < 1) return "حوالي " + num(Math.max(1, Math.round(eh * 60))) + " دقيقة";
-  if (eh < 48) return "حوالي " + num(Math.round(eh * 10) / 10) + " ساعة";
-  return "حوالي " + num(Math.round(eh / 24 * 10) / 10) + " يوم";
+  var when = "";
+  try { when = fmtClockS(Date.now() + eh * 3600000); } catch(e){ when = ""; }
+  if (eh < 1) return (when ? when + " " : "") + "(خلال " + num(Math.max(1, Math.round(eh * 60))) + " دقيقة)";
+  if (eh < 48) return (when ? when + " " : "") + "(خلال " + num(Math.round(eh * 10) / 10) + " ساعة)";
+  return (when ? when + " " : "") + "(خلال " + num(Math.round(eh / 24 * 10) / 10) + " يوم)";
 }
 function mvCommitteeN(){
   var n = S.members.filter(function(m){ return m.status === "approved" && (memberRoles(m).indexOf("tech_engineer") >= 0 || seatHasS(m, "technical")); }).length;
@@ -24759,6 +24761,54 @@ function anFilterBarHtmlS(){
     '</div>';
   return h;
 }
+/* فلتر التحليل (V78): مخزن وقطاع — بيقصر الأرقام والجداول على الاختيار */
+var anFilterS = { wh: "", sec: "" };
+function anFilterResetS(){ anFilterS = { wh: "", sec: "" }; render(); }
+function anFilterActiveS(){ return !!(anFilterS.wh || anFilterS.sec); }
+function anScopeItemsS(){
+  var items = scopedItems();
+  if (anFilterS.wh) items = items.filter(function(i){ return i.warehouse_id === anFilterS.wh; });
+  if (anFilterS.sec) {
+    var ok = {};
+    sectorWarehousesS().forEach(function(w){ if (String(w.division_id || "") === anFilterS.sec) ok[w.id] = 1; });
+    items = items.filter(function(i){ return ok[i.warehouse_id]; });
+  }
+  return items;
+}
+function anScopeRecordsS(items, from, to){
+  var ids = {};
+  items.forEach(function(i){ ids[i.id] = 1; });
+  return (S.countRecords || []).filter(function(r){
+    if (r.status === "rejected") return false;
+    if (!ids[r.item_id]) return false;
+    var t = Number(r.created_at) || 0;
+    return t >= from && t < to;
+  });
+}
+/* نشاط الفترة: سجلات العدّ لو موجودة، وإلا آخر عدّة مسجّلة على الصنف نفسه */
+function anPeriodEntriesS(items, from, to){
+  var recs = anScopeRecordsS(items, from, to);
+  if (recs.length) return recs.map(function(r){ return { item_id: r.item_id, by: r.counted_by || r.member_name || "—", at: Number(r.created_at) || 0 }; });
+  var out = [];
+  items.forEach(function(i){
+    if (i.counted_qty == null) return;
+    var t = Number(i.counted_at) || 0;
+    if (t >= from && t < to) out.push({ item_id: i.id, by: i.counted_by || "—", at: t });
+  });
+  return out;
+}
+function anFilterBarHtmlS(){
+  var whs = sectorWarehousesS();
+  var divs = (S.divisions || []);
+  var h = '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin:8px 0;align-items:end">' +
+    '<label class="small">المخزن<br><select class="inp" onchange="anFilterS.wh=this.value;render()" aria-label="فلتر المخزن">' +
+      '<option value="">كل المخازن</option>' + whs.map(function(w){ return '<option value="' + esc(w.id) + '"' + (anFilterS.wh === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></label>' +
+    '<label class="small">القطاع<br><select class="inp" onchange="anFilterS.sec=this.value;render()" aria-label="فلتر القطاع">' +
+      '<option value="">كل القطاعات</option>' + divs.map(function(d){ return '<option value="' + esc(d.id) + '"' + (anFilterS.sec === d.id ? " selected" : "") + '>' + esc(d.name) + '</option>'; }).join("") + '</select></label>' +
+    (anFilterActiveS() ? '<button type="button" class="ghost" onclick="anFilterResetS()">✕ مسح الفلتر</button>' : "") +
+    '</div>';
+  return h;
+}
 function companyAnalyticsHtmlS(b){
   var showM = hasPerm("viewMoney");
   var items = anScopeItemsS();
@@ -24827,13 +24877,20 @@ function companyAnalyticsHtmlS(b){
     var wItems = items.filter(function(i){ return i.warehouse_id === w.id && i.counted_qty != null; });
     var dv = shopSumS(wItems, function(i){ return (Number(i.counted_qty) - Number(i.book_qty || 0)) * unitValS(i); });
     var div = (S.divisions || []).find(function(d){ return d.id === w.division_id; });
-    return [w.name, div ? div.name : "—", num(st.counted) + " / " + num(st.total), num(st.pct) + "٪",
+    return [w.name, div ? div.name : "من غير قطاع", num(st.counted) + " / " + num(st.total), num(st.pct) + "٪",
       showM ? money(Math.abs(dv)) + (dv > 0.005 ? " زيادة" : dv < -0.005 ? " عجز" : " متطابق") : "—"];
   });
   h += anTableHtmlS("🏭 الفروقات والتقدم حسب المخزن والقطاع", ["المخزن", "القطاع", "اتعدّ", "التقدم", "قيمة الفرق"], whRows);
-  var low = lowStockItemsS().concat(outStockItemsS()).slice(0, 15);
-  h += anTableHtmlS("⚠️ أصناف قربت تخلص أو خلصت", ["الصنف", "المخزن", "الموجود", "الحالة"],
-    low.map(function(i){ return [i.name, whNameS(i.warehouse_id), num(i.book_qty), prodStatusS(i).label]; }));
+  var low = lowStockItemsS().concat(outStockItemsS()).slice(0, 20);
+  h += anTableHtmlS("⚠️ نواقص ومحتاجة طلب", ["الصنف", "المخزن", "دفتري", "معدود", "الحد الأدنى", "الحالة", "الفرق"],
+    low.map(function(i){
+      var cnt = (i.counted_qty == null) ? null : Number(i.counted_qty);
+      var open = cnt != null && cnt !== Number(i.book_qty || 0);
+      return [i.name, whNameS(i.warehouse_id), num(i.book_qty), cnt == null ? "لسه ما اتعدّش" : num(cnt),
+        Number(i.min_qty || 0) > 0 ? num(i.min_qty) : "مفيش حد أدنى", prodStatusS(i).label,
+        open ? "⚠️ فرق مفتوح" : (cnt == null ? "—" : "مطابق")];
+    }));
+  h += '<div class="card"><p class="small mut" style="margin:0">الحد الأدنى بيتقرا من بطاقة الصنف نفسه؛ الأصناف اللي مالهاش حد أدنى مسجّل مش بتظهر هنا. عمود «الفرق» بيقول لو العدّ الفعلي مختلف عن الدفتري ولسه محتاج تسوية.</p></div>';
   var cutoff = Date.now() - 90 * 86400000;
   var dead = items.filter(function(i){ return Number(i.book_qty || 0) > 0 && prodLastMoveS(i) > 0 && prodLastMoveS(i) < cutoff; })
     .map(function(i){ return { name: i.name, qty: Number(i.book_qty || 0), value: shopRound2S(Number(i.book_qty || 0) * unitValS(i)), last: fmtD(prodLastMoveS(i)) }; })
