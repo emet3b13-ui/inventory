@@ -5890,7 +5890,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V88";
+var APP_VERSION = "V89";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -19336,7 +19336,10 @@ function exportMinutes(){
   sectorWarehousesS().forEach(function(w){
     var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
     var t = totalsBlock(wi);
-    sum.push([w.name, wi.filter(function(i){ return i.origin === "system"; }).length, t.counted, SM ? Math.round(t.surplusVal * 100) / 100 : "", SM ? Math.round(t.shortageVal * 100) / 100 : "", wi.filter(function(i){ return i.origin === "found_new"; }).length, wi.filter(function(i){ return i.origin === "found_skip"; }).length, wi.filter(function(i){ return i.origin === "arrived"; }).length]);
+    /* (V89) نفس مقام العدّ الواحد: عمود «عدد الأصناف» كان بيعد أصناف origin=system بس،
+       وعمود «اتعد» بيعد المضافة كمان — فتطلع 8 و7 بينما الكارت والبوابة والتطبيق بيقولوا 6 من 9 */
+    var obX = whObligationS(w.id);
+    sum.push([w.name, obX.total, obX.counted, SM ? Math.round(t.surplusVal * 100) / 100 : "", SM ? Math.round(t.shortageVal * 100) / 100 : "", wi.filter(function(i){ return i.origin === "found_new"; }).length, wi.filter(function(i){ return i.origin === "found_skip"; }).length, wi.filter(function(i){ return i.origin === "arrived"; }).length]);
   });
   sum.push([]);
   sum.push([OWNER_CREDIT]);
