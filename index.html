@@ -5242,87 +5242,109 @@ function normSearch(s){
 /* ---------- طبقة الاتصال بـ Supabase (PostgREST + Storage) ---------- */
 var companyCode = localStorage.getItem("inv-code") || "";
 /* معرّف جهاز عشوائي محلي (مش بصمة تتبّع — رقم عشوائي بيتولّد مرة واحدة على الجهاز ده): بيتبعت مع كل طلب عشان السيرفر يطبّق حدود التسجيل (شركة واحدة في الساعة و٣ شركات كحد أقصى من نفس الجهاز) وحد قبول ٥ شركات في الأسبوع */
-/* ---------- سجل النشاط: مين فتح التطبيق، من أنهي جهاز، وعمل إيه ----------
-   كل حدث بيتكتب صف في جدول activity_log (شركة + عضو + نوع الحدث + وقت + جهاز + إصدار + تفصيل).
-   الكتابة من المتصفح نفسه وقت الحدث، و«اطلق وانسى»: مفيش await ومفيش رسالة خطأ ولا انتظار —
-   فشل التسجيل (الجدول لسه مش متعمل، النت قطع، صلاحية مرفوضة) بيتجاهل بهدوء ومبيوقفش اللي
-   المستخدم بيعمله ومبيبطّئوش. السجل ده فوق سجل التدقيق القديم (audit_log) مش بديل عنه. */
-var _alogOpenDone = false;
-function alogDeviceLabel(){
-  try {
-    var ua = navigator.userAgent || "";
-    var os = /iphone|ipad|ipod/i.test(ua) ? "iOS" : (/android/i.test(ua) ? "Android" : (/windows/i.test(ua) ? "Windows" : (/macintosh|mac os/i.test(ua) ? "macOS" : (/linux/i.test(ua) ? "Linux" : ""))));
-    var br = "أخرى";
-    if (/edg\//i.test(ua)) br = "Edge";
-    else if (/opr\/|opera/i.test(ua)) br = "Opera";
-    else if (/firefox\//i.test(ua)) br = "Firefox";
-    else if (/chrome\//i.test(ua) || /crios\//i.test(ua)) br = "Chrome";
-    else if (/safari\//i.test(ua)) br = "Safari";
-    var kind = /ipad|tablet/i.test(ua) ? "تابلت" : (/mobile|iphone|ipod|android/i.test(ua) ? "موبايل" : "كمبيوتر");
-    var mode = (typeof installIsStandalone === "function" && installIsStandalone()) ? "التطبيق المثبّت" : "المتصفح";
-    return (os ? os + " — " : "") + br + " · " + kind + " · " + mode;
-  } catch(e){ return ""; }
+/* Activity browser signals only. Committed counts/settings/permissions and PIN
+   token changes come from the database, not from these client reports. */
+var invActIdentity = "", invActTimer = 0, invActRetryAt = 0, invActSending = false;
+var invActDemoRows = [], invActDemoPresence = {}, invActDemoEpoch = 0;
+function invActDemoAdd(kind, subject, before, after, source){
+  if (!LOCAL_DEMO || !me || !S || !S.company) return;
+  invActDemoRows.unshift({ id: ++invActDemoEpoch, occurred_at: new Date().toISOString(), member_id: me.id,
+    member_name: me.name, device: "الجهاز التجريبي", kind: kind, source: source || "database", subject: subject || "",
+    before_value: before == null ? null : before, after_value: after == null ? null : after });
 }
-function alogRow(type, detail){
-  var row = null;
+function invActDemoMutation(table, a, b){
   try {
-    if (!S || !S.company || !S.company.id) return null;
-    if (!companyCode) return null;
-    var nm = me ? (me.name || "") : "";
-    var roles = "";
-    try { roles = me ? myRoles().join(",") : ""; } catch(e){}
-    if (adminMode) { nm = "دخول مباشر من لوحة صاحب التطبيق"; roles = "owner_entry"; }
-    var dk = ""; try { dk = deviceId() || ""; } catch(e){}
-    row = {
-      company_id: S.company.id,
-      member_id: (me && !adminMode) ? Number(me.id) : null,
-      member_name: nm,
-      member_role: roles,
-      event_type: String(type || "").slice(0, 40),
-      detail: String(detail || "").slice(0, 300),
-      screen: String(screenName || "").slice(0, 30),
-      device: alogDeviceLabel().slice(0, 120),
-      device_key: dk,
-      app_version: String(APP_VERSION || ""),
-      created_at: Date.now()
-    };
-  } catch(e){ return null; }
-  return row;
-}
-/* إرسال الصف: بيرجّع الوعد زي ما هو (من غير catch) عشان اللي عايز يعرف النجاح يقدر يربط عليه */
-function alogSend(row){
-  try {
-    if (!row) return null;
-    return fetch(REST + "/activity_log", { method: "POST", headers: baseHeaders({ "Prefer": "return=minimal" }), body: JSON.stringify([row]), keepalive: true });
-  } catch(e){ return null; }
-}
-function alog(type, detail){
-  try {
-    if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) return;
-    var p = alogSend(alogRow(type, detail));
-    if (p && p.catch) p.catch(function(){});
+    if (!LOCAL_DEMO || !me || !S) return;
+    var row = b || a, kind = "", before = null, after = null, title = row.name || row.role || "";
+    if (table === "count_records") {
+      if (!a) kind = "count_save";
+      else if (!b || (a.status !== "rejected" && b.status === "rejected")) kind = "count_delete";
+      else if (a.status !== b.status && b.status === "approved") kind = "approval";
+      else if (a.counted_qty !== b.counted_qty || a.created_at !== b.created_at) kind = "count_edit";
+      else return;
+      var it = itemById(row.item_id);
+      title = it ? it.name + " · " + it.sku : "صنف #" + row.item_id;
+      if (a) before = { qty: a.counted_qty, status: a.status };
+      if (b && kind !== "count_delete") after = { qty: b.counted_qty, status: b.status };
+    } else if (table === "items") {
+      if (!a) kind = "item_add";
+      else if (!b) kind = "item_del";
+      else if (a.assigned_to !== b.assigned_to) { kind = "assignment"; before = { assigned_to: a.assigned_to }; after = { assigned_to: b.assigned_to }; }
+    } else if (table === "signatures") kind = b ? "signature" : "signature_remove";
+    else if (table === "members") {
+      if (!a || !b || a.role !== b.role || a.roles !== b.roles || a.perm_overrides !== b.perm_overrides) kind = "permissions";
+      else if (a.status !== b.status) kind = "approval";
+      else if (a.warehouse_id !== b.warehouse_id) kind = "assignment";
+    } else if (table === "role_permissions" || table === "custom_roles") kind = "permissions";
+    else if (table === "count_groups") kind = "assignment";
+    else if (["companies","company_settings","warehouses","divisions"].indexOf(table) >= 0) kind = "settings";
+    if (kind) invActDemoAdd(kind, title, before, after);
   } catch(e){}
 }
-/* فتحة التطبيق: حدث «open» مرة واحدة في كل تحميل صفحة، ومعاها «أول فتح على الجهاز» أول مرة
-   بس لكل (شركة + عضو + جهاز) — العلامة على الجهاز نفسه وبتتحفظ بعد نجاح الكتابة مش قبلها */
-function alogAppOpen(){
+function invActQueuePrefix(){ return S && S.company && me ? "inv-act94-" + S.company.id + ":" + me.id + ":" : ""; }
+function invActSoon(delay){
+  if (!invActTimer) invActTimer = setTimeout(function(){ invActTimer = 0; invActPulse(false); }, delay || 400);
+}
+function alog(kind){
   try {
-    if (_alogOpenDone) return;
-    if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) return;
-    if (adminMode) return;
-    if (!S || !S.company || !me) return;
-    _alogOpenDone = true;
-    var dk = ""; try { dk = deviceId() || ""; } catch(e){}
-    var fk = "inv-alog-first-" + S.company.id + "-" + me.id + "-" + dk;
-    var first = false;
-    try { first = localStorage.getItem(fk) !== "1"; } catch(e){ first = false; }
-    if (first) {
-      var p = alogSend(alogRow("device_first", "أول فتح للتطبيق من الجهاز ده"));
-      if (p && p.then) p.then(function(r){ if (r && r.ok) { try { localStorage.setItem(fk, "1"); } catch(e){} } }, function(){});
+    if (!S || !me || adminMode) return;
+    if (LOCAL_DEMO) {
+      if (kind === "signin" && invActIdentity !== invActQueuePrefix()) return;
+      if (["signin","signout","open","export","count_start"].indexOf(kind) >= 0) invActDemoAdd(kind,"",null,null,"browser");
+      if (kind === "signout") delete invActDemoPresence[me.id];
+      return;
     }
-    alog("open", "فتح التطبيق");
+    if (kind === "signin") kind = "resume";
+    if (["open","resume","export","count_start"].indexOf(kind) < 0 || !mySessionToken) return;
+    var id = crypto.randomUUID(), prefix = invActQueuePrefix();
+    if (!prefix) return;
+    // Only a UUID, kind and enqueue timestamp are stored locally, never a token.
+    setTimeout(function(){
+      try { localStorage.setItem(prefix + id, JSON.stringify({ id: id, kind: kind, queued: Date.now() })); invActSoon(300); } catch(e){}
+    },0);
   } catch(e){}
 }
+function alogAppOpen(){
+  var k = invActQueuePrefix();
+  if (!k || adminMode || (!LOCAL_DEMO && !mySessionToken) || k === invActIdentity) return;
+  invActIdentity = k;
+  invActRetryAt = 0;
+  if (LOCAL_DEMO) invActDemoAdd("signin","",null,null,"browser");
+  alog("open");
+  invActSoon(200);
+}
+async function invActPulse(force){
+  var prefix = invActQueuePrefix();
+  if (!prefix || adminMode || document.visibilityState === "hidden") return;
+  if (LOCAL_DEMO) {
+    invActDemoPresence[me.id] = {member_id:me.id,member_name:me.name,device:"الجهاز التجريبي",last_seen:new Date().toISOString()};
+    return;
+  }
+  if (!mySessionToken || !navigator.onLine || invActSending || (!force && Date.now() < invActRetryAt)) return;
+  invActSending = true;
+  var keys = [], rows = [], deadline = Date.now() - 7*86400000;
+  try {
+    for (var i=0;i<localStorage.length;i++) {
+      var k=localStorage.key(i); if (k && k.indexOf(prefix)===0) keys.push(k);
+    }
+    keys.forEach(function(k){
+      var r; try { r=JSON.parse(localStorage.getItem(k)); } catch(e){}
+      if (!r || r.queued < deadline) localStorage.removeItem(k); else rows.push(r);
+    });
+    rows.sort(function(a,b){return a.queued-b.queued;});
+    var batch=rows.slice(0,20);
+    var accepted = await sbRpc("inventory_activity_touch",{p_events:batch.map(function(r){return {id:r.id,kind:r.kind};})});
+    if (accepted === true) {
+      batch.forEach(function(r){ localStorage.removeItem(prefix+r.id); });
+      invActRetryAt=0;
+      if (rows.length>batch.length && prefix===invActQueuePrefix()) invActSoon(1500);
+    } else invActRetryAt=Date.now()+60000;
+  } catch(e){ invActRetryAt=Date.now()+(/\(404\)|PGRST202/.test(String(e)) ? 600000 : 60000); }
+  finally { invActSending=false; }
+}
+setInterval(function(){ invActPulse(false); },60000);
+window.addEventListener("online",function(){invActSoon(500);});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")invActSoon(250);});
 function deviceId(){
   try {
     var d = localStorage.getItem("inv-device-id");
@@ -5811,7 +5833,7 @@ function ldbInsert(table, rows, opts){
     if (opts.upsert && (table === "role_permissions" || table === "gold_rates" || table === "company_settings")) {
       var ex = null;
       for (var j = 0; j < d.tables[table].length; j++) { var cand = d.tables[table][j]; if (cand.company_id === r.company_id && (table === "gold_rates" ? cand.day === r.day : cand.role === r.role)) { ex = cand; break; } }
-      if (ex) { for (var k in r) ex[k] = r[k]; out.push(ldbClone(ex)); continue; }
+      if (ex) { var oldEx = ldbClone(ex); for (var k in r) ex[k] = r[k]; invActDemoMutation(table,oldEx,ex); out.push(ldbClone(ex)); continue; }
     }
     var defs = ldbDefaults(table);
     for (var dk in defs) if (r[dk] === undefined) r[dk] = defs[dk];
@@ -5819,6 +5841,7 @@ function ldbInsert(table, rows, opts){
     else if (r.id >= (d.seq[table] || 1)) d.seq[table] = r.id + 1;
     if (r.created_at === undefined && table !== "campaign_state") r.created_at = Date.now();
     d.tables[table].push(r);
+    invActDemoMutation(table,null,r);
     out.push(ldbClone(r));
   }
   ldbSave();
@@ -5829,14 +5852,14 @@ function ldbUpdate(table, params, patch){
   var d = ldbLoad(); var out = [];
   for (var i = 0; i < d.tables[table].length; i++) {
     var r = d.tables[table][i];
-    if (ldbMatch(r, params || {})) { for (var k in patch) r[k] = patch[k]; out.push(ldbClone(r)); }
+    if (ldbMatch(r, params || {})) { var previous = ldbClone(r); for (var k in patch) r[k] = patch[k]; invActDemoMutation(table,previous,r); out.push(ldbClone(r)); }
   }
   ldbSave();
   return table === "members" ? [] : out;
 }
 function ldbDelete(table, params){
   var d = ldbLoad();
-  d.tables[table] = d.tables[table].filter(function(r){ return !ldbMatch(r, params || {}); });
+  d.tables[table] = d.tables[table].filter(function(r){ if (!ldbMatch(r, params || {})) return true; invActDemoMutation(table,r,null); return false; });
   ldbSave();
   return true;
 }
@@ -5928,7 +5951,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V93";
+var APP_VERSION = "V94";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -8068,6 +8091,7 @@ async function enterDemo(btype){
     resetCompanyCachesS();
     /* الوضع التجريبي المحلي (الحل أ): نسخة نضيفة من بيانات الزرع بتتجهز على جهاز الزائر نفسه في localStorage — مفيش أي قراءة أو كتابة في قاعدة البيانات، وكل زائر يبدأ من الزرع الأصلي النضيف مهما عمل اللي قبله */
     LOCAL_DEMO = true;
+    invActDemoRows = []; invActDemoPresence = {}; invActIdentity = ""; invActViews.inv = null;
     ldbReset();
     var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: bt === "gold" ? 1 : 0, module_parts: bt === "car_parts" ? 1 : 0, module_pos: 0, module_pos_plan: null, company_kind: bt === "gold" ? "gold" : (["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"].indexOf(bt) >= 0 ? "shop" : "company"), created_at: Date.now() };
     ldbLoad().tables.companies = [c];
@@ -8700,6 +8724,8 @@ function sessionTokenLoadFor(code, memberId){
   return false;
 }
 function sessionTokenClear(){
+  if (LOCAL_DEMO && invActIdentity) alog("signout");
+  invActIdentity = ""; if (invActViews) invActViews.inv = null;
   var oldTok = mySessionToken, oldMe = me;
   mySessionToken = "";
   try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch(e){}
@@ -9434,7 +9460,7 @@ async function autoEnterWithToken(id, token){
   playLoginChimeS();
   retryIntroSoundAfterLoginS();
   applyLastTab();
-  alog("signin", "دخول تلقائي بالجلسة المحفوظة على الجهاز");
+  alog("resume");
   render();
 }
 async function submitPinGate(id, setup){
@@ -9534,7 +9560,6 @@ async function submitPinGate(id, setup){
   playLoginChimeS();
   retryIntroSoundAfterLoginS();
   applyLastTab();
-  alog("signin", "دخول بالرقم السري (PIN)");
   render();
 }
 /* وضع الإعداد الأولي بيتقفل أوتوماتيك أول ما يبقى فيه أول عضو معتمد — بعدها الدخول بالأسماء والـ PIN بس */
@@ -10765,7 +10790,7 @@ var TABS = [
   ["coportal", "🌐 صفحة العملاء", function(){ return !isGoldCompany() && modulePortalEnabled() && (hasPerm("manageItems") || hasPerm("viewDashboard")); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("managePermissions"); }],
   ["screens", "🖥️ شاشات الأعضاء", function(){ return !isGoldCompany() && canEditScreensS(); }],
-  ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
+  ["log", "🧭 سجل النشاط", invActAllowed],
   ["pos", "🛒 الكاشير", function(){ if (modulePosOnS()) return hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost"); return !isGoldCompany() && isShopBizS() && (hasPerm("viewDashboard") || canCountS()); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
@@ -10965,6 +10990,7 @@ function goTab(t){
     window.scrollTo({ top: 0 });
     return;
   }
+  if (t === "log" && tab !== t && invActViews.inv) invActViews.inv.started = false;
   tab = t; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 });
 }
 function toggleMobileMenu(){ mobileMenuOpen = !mobileMenuOpen; render(); }
@@ -17216,14 +17242,122 @@ function requestsHtml(){
     }).join("") : '<p class="mut small">مفيش طلبات تعريف لسه.</p>') + '</div>';
   return h;
 }
-/* ---------- تبويب سجل التدقيق ---------- */
-function logHtml(){
-  var rows = S.auditLog || [];
-  var h = '<div class="card"><h3>📜 سجل التدقيق — آخر الأحداث في شركتك</h3>';
-  if (auditDenied) h += '<div class="warnmsg">سجل التدقيق لسه مش متفعل في قاعدة البيانات — صاحب التطبيق يشغّل ملف <b dir="ltr">supabase-migration-auditlog.sql</b> مرة واحدة في SQL Editor في Supabase، وبعدها كل الأحداث (عدّ، موافقات، تعديلات…) هتتسجل وتظهر هنا.</div>';
-  if (!rows.length) h += '<p class="mut">لسه مفيش أحداث مسجّلة.</p>';
-  else h += '<div class="tblwrap"><table><thead><tr><th>الوقت</th><th>الحدث</th><th>التفاصيل</th></tr></thead><tbody>' + rows.map(function(r){ return '<tr><td style="white-space:nowrap">' + fmtDT(r.created_at) + '</td><td><b>' + esc(r.action) + '</b></td><td>' + esc(r.detail) + '</td></tr>'; }).join("") + '</tbody></table></div>';
-  return h + '</div>';
+/* Inventory activity viewer. Never reads demos from the server. */
+var INV_ACT_LABEL = { signin:"دخول", signout:"خروج", resume:"فتح جلسة محفوظة", open:"فتح التطبيق",
+  export:"تصدير ملف",count_start:"بدأ العدّ", count_save:"تسجيل عدّ", count_edit:"تعديل عدّ", count_delete:"حذف / إلغاء عدّ",
+  assignment:"تغيير إسناد", approval:"اعتماد / قرار", signature:"توقيع", signature_remove:"إزالة توقيع",
+  settings:"تغيير إعدادات", permissions:"تغيير صلاحيات", item_add:"إضافة صنف",item_del:"حذف صنف" };
+var invActViews = { inv: null, ow: null }, invActOwnerCid = 0;
+function invActAllowed(){ return !!(S && (adminMode || (me && (hasPerm("manageMembers") || hasPerm("managePermissions"))))); }
+function invActContext(id){
+  if (id === "ow") return ownerPw && ownerSecOpen("activity") && invActOwnerCid ? { cid: Number(invActOwnerCid), key:"owner:"+invActOwnerCid } : null;
+  return invActAllowed() && screenAllowedS("log") ? { cid:Number(S.company.id), key: S.company.id+":"+(me ? me.id : "owner")+":"+(LOCAL_DEMO ? invActIdentity : "server") } : null;
+}
+function invActView(id){
+  var c=invActContext(id); if(!c)return null;
+  if(!invActViews[id] || invActViews[id].key!==c.key) invActViews[id]={key:c.key,cid:c.cid,mode:"events",rows:[],actors:[],member:"",kind:"",day:"",q:"",started:false,pending:false,error:"",more:false,request:0,loaded:0};
+  return invActViews[id];
+}
+function invActOptions(obj, value){ return Object.keys(obj).map(function(k){return '<option value="'+esc(k)+'"'+(k===value?' selected':'')+'>'+esc(obj[k])+'</option>';}).join(""); }
+function invActHtml(id){
+  var s=invActView(id); if(!s)return "";
+  var prefix="inv-act-"+id, arg="'"+id+"'", demo=id==="inv" && LOCAL_DEMO;
+  var h='<section aria-label="سجل النشاط" style="overflow-wrap:anywhere">'+(id==="inv"?'<h3 style="margin-top:0">🧭 سجل النشاط</h3>':'')+
+    '<p class="small mut">'+(demo?'معاينة تجريبية على الجهاز فقط. الشركة الحقيقية لا تستخدم السجل المحلي.':'التسجيلات المثبتة في قاعدة البيانات بتظهر بعد المزامنة. الأحداث اللي قبل التفعيل مش موجودة هنا.')+'</p>'+
+    '<div class="rowflex" style="flex-wrap:wrap;margin-bottom:10px">'+
+    '<button type="button" class="'+(s.mode==='events'?'btn':'ghost')+'" aria-pressed="'+(s.mode==='events')+'" onclick="invActMode('+arg+',false)">📋 الأحداث</button>'+
+    '<button type="button" class="'+(s.mode==='online'?'btn':'ghost')+'" aria-pressed="'+(s.mode==='online')+'" onclick="invActMode('+arg+',true)">🟢 مين متصل دلوقتي</button></div>';
+  if(s.mode==='events'){
+    var members={}; s.actors.forEach(function(r){members[String(r.member_id)]=r.member_name;});
+    if(id==='inv') (S.members||[]).forEach(function(r){if(!members[r.id])members[String(r.id)]=r.name;});
+    h+='<form onsubmit="event.preventDefault();invActApply('+arg+')" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px">'+
+      '<label class="small">العضو<select class="inp" id="'+prefix+'-member" style="width:100%;min-width:0"><option value="">كل الأعضاء</option>'+invActOptions(members,s.member)+'</select></label>'+
+      '<label class="small">نوع الحركة<select class="inp" id="'+prefix+'-kind" style="width:100%;min-width:0"><option value="">كل الحركات</option>'+invActOptions(INV_ACT_LABEL,s.kind)+'</select></label>'+
+      '<label class="small">التاريخ<input type="date" class="inp" id="'+prefix+'-day" style="width:100%;min-width:0" value="'+esc(s.day)+'"></label>'+
+      '<label class="small">بحث في الحركات<input type="search" class="inp" id="'+prefix+'-q" style="width:100%;min-width:0" maxlength="120" value="'+esc(s.q)+'" placeholder="اسم، كود، كمية…"></label>'+
+      '<button type="submit" class="btn">تطبيق / تحديث</button><button type="button" class="ghost" onclick="invActClear('+arg+')">مسح الفلاتر</button></form>';
+  } else h+='<p class="small mut">نشاط خلال آخر ٣ دقائق من جهاز عليه التطبيق مفتوح وفي الواجهة. دي إشارة تقريبية؛ إغلاق التطبيق أو انقطاع النت بيبان بعد انتهاء المهلة.</p>'+
+    '<button type="button" class="ghost" onclick="invActFetch('+arg+',false)">🔄 تحديث المتصلين</button>';
+  h+='<div id="'+prefix+'-body" aria-live="polite">'+invActBody(id,s)+'</div></section>';
+  if(!s.started && !s.pending) setTimeout(function(){if($(prefix+"-body") && invActViews[id]===s && !s.started)invActFetch(id,false);},0);
+  return h;
+}
+function invActValue(v){
+  if(v==null)return "—";
+  if(Object.prototype.hasOwnProperty.call(v,"qty"))return num(v.qty);
+  if(Object.prototype.hasOwnProperty.call(v,"assigned_to"))return v.assigned_to||"بدون إسناد";
+  return ({active:"مسجّل",approved:"معتمد",rejected:"ملغى",pending:"في الانتظار",answered:"تم الرد"})[v.status]||v.status||"—";
+}
+function invActBody(id,s){
+  if(s.error)return '<p class="warnmsg">'+esc(s.error)+'</p><button type="button" class="ghost" onclick="invActFetch(\''+id+'\',false)">جرّب تاني</button>';
+  if(s.pending && !s.rows.length)return '<p class="small mut">جارٍ التحميل…</p>';
+  if(!s.rows.length)return '<p class="small mut">'+(s.mode==='online'?'مفيش أعضاء ظهروا متصلين.':'مفيش حركات مطابقة للفلاتر.')+'</p>';
+  var h=s.rows.map(function(r){
+    if(s.mode==='online')return '<article style="border-bottom:1px solid var(--border);padding:10px 0"><b>🟢 '+esc(r.member_name)+'</b><div class="small mut">'+esc(r.device)+' · آخر ظهور '+esc(fmtDT(Date.parse(r.last_seen)))+'</div></article>';
+    return '<article style="border-bottom:1px solid var(--border);padding:10px 0"><b>'+esc(INV_ACT_LABEL[r.kind]||r.kind)+'</b>'+
+      (r.subject?'<div>'+esc(r.subject)+'</div>':'')+
+      (r.before_value!=null||r.after_value!=null?'<div class="small" style="display:flex;gap:14px;flex-wrap:wrap"><span>قبل: <b>'+esc(invActValue(r.before_value))+'</b></span><span>بعد: <b>'+esc(invActValue(r.after_value))+'</b></span></div>':'')+
+      '<div class="small mut">'+esc(r.member_name)+' · <time datetime="'+esc(r.occurred_at)+'">'+esc(fmtDT(Date.parse(r.occurred_at)))+'</time>'+(r.device?' · '+esc(r.device):'')+(r.source==='browser'?' · من المتصفح':'')+'</div></article>';
+  }).join('');
+  return h+(s.more?'<button type="button" class="ghost" onclick="invActFetch(\''+id+'\',true)" '+(s.pending?'disabled':'')+'>عرض الأقدم</button>':'');
+}
+function invActPaint(id,whole){
+  var s=invActView(id); if(!s)return;
+  var target=$("inv-act-"+id+(whole?"-panel":"-body"));
+  if(target) target.innerHTML=whole?invActHtml(id):invActBody(id,s);
+}
+function invActApply(id){
+  var s=invActView(id); if(!s)return;
+  var p="inv-act-"+id+"-";
+  s.member=$(p+"member").value; s.kind=$(p+"kind").value; s.day=$(p+"day").value; s.q=$(p+"q").value.trim();
+  invActFetch(id,false);
+}
+function invActClear(id){var s=invActView(id);if(!s)return;s.member=s.kind=s.day=s.q="";invActFetch(id,false);invActPaint(id,true);}
+function invActMode(id,online){var s=invActView(id);if(!s)return;s.mode=online?"online":"events";invActFetch(id,false);invActPaint(id,true);}
+function invActRpc(id,name,args){return id==='ow'?obFetch('/rpc/'+name,{method:'POST',body:args}):sbRpc(name,args);}
+async function invActFetch(id,append){
+  var c=invActContext(id),s=invActView(id); if(!c||!s||(append&&s.pending))return;
+  var n=++s.request, mode=s.mode, last=append?s.rows[s.rows.length-1]:null, demo=id==='inv'&&LOCAL_DEMO;
+  if(!append){s.rows=[];s.more=false;} s.started=true; s.pending=true; s.error=""; invActPaint(id,false);
+  try {
+    var rows, actors;
+    if(mode==='online'){
+      if(demo){await invActPulse(true);rows=Object.values(invActDemoPresence).filter(function(r){return Date.now()-Date.parse(r.last_seen)<180000;});}
+      else rows=await invActRpc(id,'inventory_activity_online',{p_company:c.cid});
+    } else {
+      var from=s.day?new Date(s.day+'T00:00:00'):null,to=from?new Date(from):null;
+      if(to)to.setDate(to.getDate()+1);
+      if(demo){
+        var q=normSearch(s.q);
+        rows=invActDemoRows.filter(function(r){var d=Date.parse(r.occurred_at);return (!last||r.id<last.id)&&(!s.member||String(r.member_id)===s.member)&&(!s.kind||r.kind===s.kind)&&(!from||(d>=+from&&d<+to))&&(!q||normSearch([r.subject,r.member_name,r.device,INV_ACT_LABEL[r.kind],invActValue(r.before_value),invActValue(r.after_value)].join(' ')).indexOf(q)>=0);}).slice(0,41);
+      } else {
+        var params={p_company:c.cid,p_member:s.member?Number(s.member):null,p_kind:s.kind||null,p_from:from?from.toISOString():null,p_to:to?to.toISOString():null,p_query:s.q||null,p_cursor_at:last?last.occurred_at:null,p_cursor_id:last?last.id:null};
+        var pair=await Promise.all([invActRpc(id,'inventory_activity_page',params),append||s.actors.length?null:invActRpc(id,'inventory_activity_actors',{p_company:c.cid})]);
+        rows=pair[0]; actors=pair[1];
+      }
+    }
+    if(invActView(id)!==s || n!==s.request)return;
+    var hasActors=actors&&actors.length;
+    if(hasActors)s.actors=actors;
+    s.more=mode==='events'&&rows.length>40; s.rows=s.rows.concat(mode==='events'?rows.slice(0,40):rows);
+    // Update only the actor choices so the response cannot erase in-progress filter text.
+    if(hasActors){var member=$("inv-act-"+id+"-member");if(member){var selected=member.value;actors.forEach(function(r){var v=String(r.member_id);if(!Array.from(member.options).some(function(o){return o.value===v;}))member.add(new Option(r.member_name,v));});member.value=selected;}}
+  } catch(e){
+    if(invActView(id)!==s || n!==s.request)return;
+    var err=String(e);
+    s.error=/\(404\)|PGRST202/.test(err)?"سجل النشاط لسه مش متفعّل على الخادم. صاحب التطبيق يراجع ويركّب ملف inventory-activity-v94.sql؛ العدّ باقي شغّال.":/\(401\)|\(403\)/.test(err)?"صلاحية قراءة سجل النشاط على الخادم مش مفعّلة للحساب ده.":"سجل النشاط مش متاح دلوقتي. جرّب تاني بعد ما تتأكد من الاتصال؛ العدّ باقي شغّال.";
+  } finally { if(invActView(id)===s&&n===s.request){s.pending=false;s.loaded=Date.now();invActPaint(id,false);} }
+}
+function logHtml(){ return invActAllowed()?'<div class="card" id="inv-act-inv-panel">'+invActHtml('inv')+'</div>':''; }
+function ownerActivityHtml(){
+  var companies=ownerCache&&ownerCache.companies||[]; if(!companies.length)return "";
+  if(!companies.some(function(c){return Number(c.id)===Number(invActOwnerCid);}))invActOwnerCid=companies[0].id;
+  var h='<div class="card" id="owner-activity-card">'+ownerSecHead("🧭 سجل النشاط — مين فتح التطبيق وعمل إيه","activity");
+  if(ownerSecOpen("activity")){
+    var choices={}; companies.forEach(function(c){choices[c.id]=c.name;});
+    h+='<label class="lbl">الشركة<select class="inp" onchange="invActOwnerCid=Number(this.value);invActPaint(\'ow\',true)">'+invActOptions(choices,String(invActOwnerCid))+'</select></label><div id="inv-act-ow-panel">'+invActHtml('ow')+'</div>';
+  }
+  return h+'</div>';
 }
 function renderCountList(){
   var box = $("count-list"); if (!box) return;
@@ -35446,195 +35580,6 @@ function ownerPaintPanel(){
     h += '<div class="rowflex"><button type="button" class="ghost" onclick="renderGate(\'\')">→ شاشة الدخول</button><button type="button" class="danger-btn" onclick="ownerLogout()">خروج من اللوحة</button></div>';
     body.innerHTML = h;
     applyLangChrome();
-    ownerActivityKick();
-}
-/* ---------- سجل النشاط في لوحة صاحب التطبيق ----------
-   بيقرأ جدول activity_log بسياسة «صاحب التطبيق بس» (is_owner) لكل شركة على حدة، وبيعرض:
-   قايمة الناس (آخر ظهور، مرات الفتح، أول فتح، الأجهزة) + خط زمني لأحداث الشخص المختار،
-   بفلتر شخص وفلتر يوم. الجلب بيتم عند فتح القسم مش مع تحميل اللوحة كلها. */
-var OW_ACT = { cid: 0, rows: null, loading: false, err: "", person: "", day: "" };
-var ACT_EVENT_AR = {
-  open: ["🟢", "فتح التطبيق"],
-  device_first: ["📱", "أول فتح على الجهاز"],
-  signin: ["🔑", "تسجيل دخول"],
-  count_start: ["▶️", "بدء العدّ"],
-  count_save: ["🧮", "تسجيل العدّ"],
-  variance: ["⚖️", "تسجيل فرق"],
-  signature: ["✍️", "توقيع محضر"],
-  item_add: ["📦", "إضافة صنف"],
-  item_edit: ["✏️", "تعديل صنف"],
-  item_del: ["🗑️", "حذف صنف"],
-  export: ["⬇️", "تصدير ملف"],
-  settings: ["⚙️", "تغيير إعدادات"],
-  member_approve: ["✅", "اعتماد عضو"],
-  backup: ["💾", "نسخة احتياطية"],
-  action: ["•", "حركة"]
-};
-function actEventMeta(t){ return ACT_EVENT_AR[t] || ACT_EVENT_AR.action; }
-function actDayKey(ms){ try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Number(ms))); } catch(e){ return ""; } }
-function actClock(ms){ try { return new Date(Number(ms)).toLocaleTimeString("ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return ""; } }
-function actScreenAr(sc){
-  if (!sc) return "";
-  try {
-    if (sc === "app") return "التطبيق";
-    if (sc === "gate") return "شاشة الدخول";
-    if (sc === "picker") return "اختيار العضو";
-    if (sc === "portal") return "صفحة العملاء";
-    var tr = TAB_TR[sc]; if (tr) return tr[1];
-  } catch(e){}
-  return String(sc);
-}
-/* دور العضو المخزّن كمعرّفات (counter / chairman,cfo …) بيتعرض بالاسم العربي */
-function actRoleAr(role){
-  var raw = String(role || "");
-  if (!raw) return "—";
-  if (raw === "owner_entry") return "دخول مباشر من لوحة صاحب التطبيق";
-  var out = raw.split(",").map(function(r){
-    r = String(r).trim();
-    if (!r) return "";
-    if (/^custom_\d+$/.test(r)) {
-      var cid = Number(r.slice(7));
-      try {
-        var cr = (ownerMembersData && ownerMembersData.customRoles) ? ownerMembersData.customRoles.filter(function(x){ return Number(x.id) === cid; })[0] : null;
-        if (cr && cr.name) return cr.name;
-      } catch(e){}
-      return "دور مخصص";
-    }
-    return (typeof ROLE_AR !== "undefined" && ROLE_AR[r]) ? ROLE_AR[r] : r;
-  }).filter(function(x){ return !!x; });
-  return out.length ? out.join(" · ") : "—";
-}
-function actPersonKey(r){ return String(r.member_id || 0) + "|" + (r.member_name || ""); }
-function ownerActPeople(rows){
-  var by = {}, order = [];
-  rows.forEach(function(r){
-    var k = actPersonKey(r);
-    if (!by[k]) { by[k] = { key: k, name: r.member_name || "غير معروف", role: r.member_role || "", last: 0, first: 0, opens: 0, events: 0, devices: {}, screen: "" }; order.push(k); }
-    var p = by[k]; var t = Number(r.created_at) || 0;
-    p.events++;
-    if (t > p.last) { p.last = t; p.screen = r.screen || ""; }
-    if (!p.first || t < p.first) p.first = t;
-    if (r.event_type === "open") p.opens++;
-    if (r.device_key) p.devices[r.device_key] = r.device || "";
-  });
-  return order.map(function(k){ return by[k]; }).sort(function(a, b){ return b.last - a.last; });
-}
-function ownerActivityHtml(){
-  var d = ownerCache; if (!d) return "";
-  var companies = d.companies || [];
-  if (!companies.length) return "";
-  if (!OW_ACT.cid) OW_ACT.cid = companies[0].id;
-  var h = '<div class="card" id="owner-activity-card">' + ownerSecHead("🧭 سجل النشاط — مين فتح التطبيق وعمل إيه", "activity");
-  if (!ownerSecOpen("activity")) {
-    var cur = companies.filter(function(c){ return Number(c.id) === Number(OW_ACT.cid); })[0];
-    h += '<p class="mut">آخر الأحداث لكل عضو في «' + esc(cur ? cur.name : "") + '» — مين فتح التطبيق، من أنهي جهاز، وعمل إيه. دوس «المزيد» تفتح السجل.</p>';
-    return h + '</div>';
-  }
-  var opts = companies.map(function(c){ return '<option value="' + c.id + '"' + (Number(OW_ACT.cid) === Number(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>'; }).join("");
-  h += '<p class="small mut">كل فتح وكل حركة، باسم صاحبها ووقتها وجهازه. السجل بيتكتب من التطبيق نفسه ساعة الحدث، ولو الكتابة فشلت بتتجاهل بهدوء ومش بتوقف اللي المستخدم بيعمله.</p>';
-  h += '<label class="lbl" for="ow-act-co">الشركة</label><select id="ow-act-co" class="inp" onchange="ownerActPickCompany(this.value)">' + opts + '</select>';
-  h += '<label class="lbl" for="ow-act-day" style="margin-top:8px">اليوم</label><input id="ow-act-day" type="date" class="inp" value="' + esc(OW_ACT.day) + '" onchange="ownerActPickDay(this.value)" />';
-  h += '<div class="rowflex" style="margin-top:8px;flex-wrap:wrap"><button type="button" class="btn" onclick="ownerActReload()">🔄 تحديث السجل</button><button type="button" class="ghost" onclick="ownerActPickDay(\'\')">كل الأيام</button><span class="spacer"></span><span class="small mut" id="ow-act-count"></span></div>';
-  h += '<div id="owner-activity-body"><p class="mut">جارٍ تحميل السجل…</p></div>';
-  h += '<p class="small mut" style="margin-top:10px">⚠️ حدود لازم تعرفها: الجهاز اللي ثبّت التطبيق وما فتحوش ولا مرة مش بيبعت أي حاجة، وإلغاء التثبيت مش بنقدر نعرفه. السجل بيبدأ من أول فتح فعلي للتطبيق على كل جهاز، وأي حركة قبل ما التحديث ده يوصل للجهاز مش موجودة فيه.</p>';
-  h += '</div>';
-  return h;
-}
-function ownerActPickCompany(v){
-  var cid = Number(v) || 0;
-  if (!cid || cid === Number(OW_ACT.cid)) return;
-  OW_ACT.cid = cid; OW_ACT.rows = null; OW_ACT.err = ""; OW_ACT.person = ""; OW_ACT.day = "";
-  var dayEl = $("ow-act-day"); if (dayEl) dayEl.value = "";
-  ownerActReload();
-}
-function ownerActPickDay(v){ OW_ACT.day = String(v || ""); ownerActivityPaintBody(); }
-function ownerActPickPerson(k){
-  OW_ACT.person = (String(k || "") === String(OW_ACT.person)) ? "" : String(k || "");
-  ownerActivityPaintBody();
-  try { var b = $("owner-activity-body"); if (b && b.scrollIntoView) b.scrollIntoView({ block: "start" }); } catch(e){}
-}
-function ownerActivityKick(){ if ($("owner-activity-body") && OW_ACT.rows === null && !OW_ACT.loading) ownerActReload(); }
-async function ownerActReload(){
-  var cid = Number(OW_ACT.cid) || 0; if (!cid) return;
-  OW_ACT.loading = true; OW_ACT.err = "";
-  var box = $("owner-activity-body");
-  if (box) box.innerHTML = '<p class="mut">جارٍ تحميل السجل…</p>';
-  try {
-    var rows = await obSelect("activity_log", { select: "id,company_id,member_id,member_name,member_role,event_type,detail,screen,device,device_key,app_version,created_at", company_id: "eq." + cid, order: "created_at.desc", limit: "3000" });
-    OW_ACT.rows = Array.isArray(rows) ? rows : [];
-  } catch(e){
-    OW_ACT.rows = null;
-    OW_ACT.err = "قراءة السجل مرفوضة — غالبًا جدول activity_log لسه مش متعمل في قاعدة البيانات. شغّل ملف supabase/activity-log.sql مرة واحدة في SQL Editor في Supabase وبعدين دوس «تحديث السجل». (" + (e && e.message ? e.message : e) + ")";
-  }
-  OW_ACT.loading = false;
-  ownerActivityPaintBody();
-}
-/* صف شخص واحد: الاسم والدور فوق، وآخر ظهور تحته، والأرقام في سطر صغير — يتقرأ على الموبايل */
-function actPersonRowHtml(p, active){
-  var devN = Object.keys(p.devices).length;
-  return '<div role="button" tabindex="0" onclick="ownerActPickPerson(\'' + jsq(p.key) + '\')" style="border:1px solid ' + (active ? "#cfe0ff" : "var(--border)") + ';background:' + (active ? "#f6f9ff" : "transparent") + ';border-radius:14px;padding:9px 10px;margin-bottom:8px">' +
-    '<div class="rowflex"><b style="font-size:15px">' + esc(p.name) + '</b><span class="spacer"></span><span class="chip">' + esc(actRoleAr(p.role)) + '</span></div>' +
-    '<div class="small" style="margin-top:3px">آخر ظهور: <b>' + fmtDT(p.last) + '</b>' + (p.screen ? ' — كان في «' + esc(actScreenAr(p.screen)) + '»' : '') + '</div>' +
-    '<div class="small mut" style="margin-top:2px">مرات الفتح: ' + num(p.opens) + ' · الأحداث: ' + num(p.events) + ' · أول فتح: ' + fmtDT(p.first) + ' · أجهزة: ' + num(devN) + '</div>' +
-    '</div>';
-}
-function ownerActivityPaintBody(){
-  var box = $("owner-activity-body"); if (!box) return;
-  var cnt = $("ow-act-count");
-  if (OW_ACT.err) { box.innerHTML = '<div class="warnmsg">⚠️ ' + esc(OW_ACT.err) + '</div>'; if (cnt) cnt.textContent = ""; return; }
-  if (OW_ACT.rows === null) { box.innerHTML = '<p class="mut">جارٍ تحميل السجل…</p>'; return; }
-  var rows = OW_ACT.rows;
-  if (!rows.length) { box.innerHTML = '<p class="mut">مفيش نشاط مسجل لسه في الشركة دي — السجل بيبدأ من أول فتح للتطبيق بعد ما التحديث ده يوصل للأجهزة.</p>'; if (cnt) cnt.textContent = ""; return; }
-  var people = ownerActPeople(rows);
-  var sel = null;
-  if (OW_ACT.person) sel = people.filter(function(p){ return String(p.key) === String(OW_ACT.person); })[0] || null;
-  if (!sel) OW_ACT.person = "";
-  var h = '';
-  if (!sel) {
-    h += '<div class="small mut" style="margin:6px 0 8px">' + num(people.length) + ' عضو ليهم نشاط — دوس على الاسم تشوف خط أحداثه لوحده.</div>';
-    people.forEach(function(p){ h += actPersonRowHtml(p, false); });
-  } else {
-    h += actPersonRowHtml(sel, true);
-    var devList = Object.keys(sel.devices).map(function(k){ return sel.devices[k] || "جهاز"; });
-    h += '<div class="small mut" style="margin:0 0 8px">دوس على الاسم تاني ترجع لكل الفريق · الأجهزة: ' + esc(devList.join(" · ")) + '</div>';
-  }
-  var list = rows.filter(function(r){
-    if (OW_ACT.person && actPersonKey(r) !== String(OW_ACT.person)) return false;
-    if (OW_ACT.day && actDayKey(r.created_at) !== OW_ACT.day) return false;
-    return true;
-  });
-  var LIMIT = 400;
-  var shown = list.slice(0, LIMIT);
-  if (cnt) cnt.textContent = num(list.length) + ' حدث' + (list.length > LIMIT ? ' — بيظهر آخر ' + num(LIMIT) : '');
-  if (!list.length) { h += '<p class="mut">مفيش أحداث في الفلتر ده.</p>'; }
-  else {
-    var lastDay = "";
-    shown.forEach(function(r){
-      var dk = actDayKey(r.created_at);
-      if (dk !== lastDay) { lastDay = dk; h += '<div class="small" style="font-weight:800;margin:10px 0 2px;color:#777">' + esc(fmtD(r.created_at)) + '</div>'; }
-      var meta = actEventMeta(r.event_type);
-      h += '<div style="border-top:1px solid var(--border);padding:7px 0">' +
-        '<div class="rowflex" style="align-items:flex-start"><span class="small" style="font-weight:800;min-width:40px;padding-top:2px">' + actClock(r.created_at) + '</span>' +
-        '<span style="font-size:15px;padding-top:1px">' + meta[0] + '</span>' +
-        '<span class="small" style="flex:1"><b>' + esc(meta[1]) + '</b>' + (!OW_ACT.person ? ' — ' + esc(r.member_name || "غير معروف") : '') +
-        (r.detail ? '<div class="mut">' + esc(r.detail) + '</div>' : '') +
-        '<div class="mut" style="margin-top:2px">' + (r.screen ? '«' + esc(actScreenAr(r.screen)) + '» · ' : '') + esc(r.device || '') + (r.app_version ? ' · إصدار ' + esc(r.app_version) : '') + '</div>' +
-        '</span></div></div>';
-    });
-    if (list.length > LIMIT) h += '<p class="small mut">فيه ' + num(list.length - LIMIT) + ' حدث أقدم مش ظاهرين — ضيّق باليوم أو بالشخص عشان تشوفهم.</p>';
-  }
-  box.innerHTML = h;
-}
-/* زرار بانر الشركات الجديدة: يفتح قسم الشركات من الكاش وينزل له */
-function ownerShowPendingCompanies(){ ownerShowSection("companies"); }
-/* فتح أي قسم في اللوحة من الكاش وإنزال الشاشة له (من بانر أو من إشعار) */
-function ownerShowSection(id){
-  ownerSections[id] = true; ownerSecStore();
-  if (id === "notifs") ownerMarkNotifsRead();
-  renderOwnerPanel();
-  var map = { notifs: "owner-notifs-card", companies: "owner-companies-card", members: "owner-members-card", analytics: "owner-analytics-card", ads: "owner-ads-card", support: "owner-support-card", deploy: "owner-deploy-card" };
-  var el = $(map[id] || "");
-  if (el && el.scrollIntoView) { try { el.scrollIntoView(); } catch(e){} }
 }
 /* ---------- مركز إشعارات الأدمن (V20): بيتبني من نفس بيانات اللوحة اللي اتجلبت أصلاً — مفيش أي جلب إضافي ---------- */
 function ownerBuildNotifs(){
