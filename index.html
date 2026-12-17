@@ -5091,11 +5091,37 @@ function arCountS(n, key){
   if (v <= 10) return num(v) + " " + f[2];
   return num(v) + " " + f[3];
 }
-function money(n){ return num(n) + (langIsEn() ? " EGP" : " ج"); }
+/* ---------- V92: القيم المالية للمدير المالي ومشرف الجرد بس ----------
+   بوابة واحدة على مستوى الدور: أي دور تاني (رئيس مجلس الإدارة، مدير القطاع المالي،
+   محاسب، مدير مخازن القطاع، أمين مخزن، عدّاد، مهندس فني، كاشير، مشرف البرنامج،
+   والأدوار المخصصة) بيشوف «—» مكان أي رقم مالي — الكميات والأوزان زي ما هي. */
+var MONEY_ROLES = ["cfo", "manager"];
+var MONEY_HIDDEN = "—";
+function canSeeMoney(m){
+  try {
+    if (typeof adminMode !== "undefined" && adminMode && !adminRole) return true; /* لوحة صاحب التطبيق */
+    var mm = m || ((typeof me !== "undefined") ? me : null);
+    if (!mm) return !!(typeof bootstrapMode !== "undefined" && bootstrapMode);
+    var r = memberRoles(mm);
+    for (var i = 0; i < MONEY_ROLES.length; i++) if (r.indexOf(MONEY_ROLES[i]) >= 0) return true;
+    return false;
+  } catch(e){ return false; }
+}
+/* مواضع البيع/العرض للعميل بطبيعتها (الكاشير وبوابة العملاء) بتفضل بأرقامها — إخفاء
+   المبالغ فيها بيمنع البيع نفسه؛ قيم الجرد والتقارير والمحضر كلها وراء canSeeMoney */
+function moneyHereS(){
+  if (canSeeMoney()) return true;
+  try {
+    if (typeof portalScreenActiveS === "function" && portalScreenActiveS()) return true;
+    if (typeof tab !== "undefined" && tab === "pos") return true;
+  } catch(e){}
+  return false;
+}
+function money(n){ if (!moneyHereS()) return MONEY_HIDDEN; return num(n) + (langIsEn() ? " EGP" : " ج"); }
 /* الصفر المشرقي «٠» بيترسم كنقطة صغيرة في الخط فبيبان كأنه مش رقم (اتلاحظ في كارت «زيادة ٠ صنف») —
    numZ/moneyZ بيعرضوا الصفر الوحيد مكبّرًا ومثقّلًا (.z0) في القيم الإحصائية الكبيرة، وباقي الأرقام زي ما هي */
 function numZ(n){ if (!langIsEn() && Number(n) === 0) return '<span class="z0">0</span>'; return num(n); }
-function moneyZ(n){ if (!langIsEn() && Number(n) === 0) return '<span class="z0">0</span> ج'; return money(n); }
+function moneyZ(n){ if (!moneyHereS()) return MONEY_HIDDEN; if (!langIsEn() && Number(n) === 0) return '<span class="z0">0</span> ج'; return money(n); }
 /* نسبة مئوية كنص معروض (من غير علامة ٪): النسب الصغيرة غير الصفرية (أقل من ٠٫١٪) بتتعرض برقمين عشريين
    عشان نسبة حقيقية زي ٠٫٠٣٪ ما تظهرش «٠٪» بالتقريب لرقم عشري واحد — والباقي برقم عشري واحد زي ما كان */
 function pctFmtS(part, total){
@@ -5105,7 +5131,7 @@ function pctFmtS(part, total){
   if (Math.abs(p) < 0.1) return p.toLocaleString(langIsEn() ? "en-US" : "ar-EG-u-nu-latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (Math.round(p * 10) / 10).toLocaleString(langIsEn() ? "en-US" : "ar-EG-u-nu-latn", { maximumFractionDigits: 1 });
 }
-function moneyCell(v){ return hasPerm("viewMoney") ? money(v) : "—"; }
+function moneyCell(v){ return moneyHereS() ? money(v) : MONEY_HIDDEN; }
 function iso(ms){ return ms ? new Date(Number(ms)).toISOString() : null; }
 function fmtDT(ms){ if (!ms) return "—"; try { var d = new Date(Number(ms)); return d.toLocaleDateString(langIsEn() ? "en-GB" : "ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }) + " " + d.toLocaleTimeString(langIsEn() ? "en-GB" : "ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return new Date(Number(ms)).toLocaleString(); } }
 /* V51: تاريخ اليوم بصيغة العرض الموحّدة dd/mm/yyyy — التاريخ المخزّن yyyy-mm-dd بيتطبع
@@ -5890,7 +5916,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V91";
+var APP_VERSION = "V92";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -5917,13 +5943,13 @@ var PERM_KEYS = ["count","viewDashboard","viewReports","viewMoney","export","pri
 var PERM_LABEL_AR = { count: "العدّ", viewDashboard: "عرض لوحة المتابعة", viewReports: "عرض التقارير والقيمة النهائية", viewMoney: "عرض القيمة المالية والأسعار", export: "التصدير", print: "الطباعة", manageWarehouses: "إضافة وتعديل المخازن", addWarehouse: "إضافة مخزن جديد", manageItems: "إضافة وتعديل الأصناف", manageMembers: "إضافة وتعديل الأعضاء", approveMembers: "الموافقة على الأعضاء", import: "الاستيراد", manageAssets: "إدارة الأصول الثابتة", verifyAssets: "التحقق من الأصول", issues: "تسجيل وحسم المشكلات", attendance: "تسجيل الحضور والمغادرة", pause: "إيقاف واستئناف الجرد", backup: "النسخة الاحتياطية والاستعادة", viewAudit: "عرض سجل التدقيق", managePermissions: "إدارة الصلاحيات", parts_view: "عرض قسم قطع الغيار (الأرقام والتوافق والوحدات والطلبيات والضمانات)", parts_sell: "البيع في قسم قطع الغيار", parts_cost: "عرض التكلفة والهامش في قطع الغيار", parts_price: "تعديل سعر صنف في قطع الغيار", parts_bulk_price: "التسعير الجماعي في قطع الغيار", parts_return: "عمل مرتجع في قطع الغيار", parts_order: "الطلبيات الخاصة وأوامر الشراء في قطع الغيار", parts_settings: "إعدادات قسم قطع الغيار", pos_sell: "البيع من الكاشير", pos_void: "إلغاء فاتورة كاشير بعد الدفع", pos_discount: "خصم في الكاشير", pos_return: "مرتجعات الكاشير", pos_shift: "فتح وتقفيل وردية الكاشير", pos_cash: "حركات نقدية (توريد/سحب/مصروف)", pos_cost: "عرض التكلفة وتعديل الأسعار في الكاشير", pos_reports: "تقارير الكاشير والورديات" };
 function P(o){ var base = { count:false, viewDashboard:false, viewReports:false, viewMoney:false, export:false, print:false, manageWarehouses:false, addWarehouse:false, manageItems:false, manageMembers:false, approveMembers:false, import:false, manageAssets:false, verifyAssets:false, issues:false, attendance:false, pause:false, backup:false, viewAudit:false, managePermissions:false, parts_view:false, parts_sell:false, parts_cost:false, parts_price:false, parts_bulk_price:false, parts_return:false, parts_order:false, parts_settings:false }; for (var k in o) base[k] = o[k]; return base; }
 var DEFAULT_PERMS = {
-  chairman: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
+  chairman: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
   cfo: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, pause:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
   /* مدير القطاع المالي: نفس صلاحيات المدير المالي بالظبط على مستوى الشركة كلها (مش مقيّد بقطاع) — وهما الدوران الوحيدان داخل الشركة اللي عندهم «إدارة الصلاحيات»، وسجل التدقيق لصاحب التطبيق فقط فمقفول عن كل الأدوار */
-  finance_sector_manager: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, pause:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
-  accountant: P({ count:true, viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, verifyAssets:true, attendance:true, pause:true, parts_view:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true }),
+  finance_sector_manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, import:true, pause:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
+  accountant: P({ count:true, viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, import:true, verifyAssets:true, attendance:true, pause:true, parts_view:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true }),
   /* حوكمة القيم (V26): «عرض القيم المالية» مقفولة افتراضيًا لمدير المخازن/مشرف الجرد — القيم للمحاسب والمدير المالي ورئيس مجلس الإدارة بس، وبتتفتح للمشرف بقرار صريح من صفحة الصلاحيات */
-  manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, manageWarehouses:true, addWarehouse:true, manageItems:true, manageMembers:true, approveMembers:true, import:true, manageAssets:true, verifyAssets:true, issues:true, backup:true, pause:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true }),
+  manager: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, manageWarehouses:true, addWarehouse:true, manageItems:true, manageMembers:true, approveMembers:true, import:true, manageAssets:true, verifyAssets:true, issues:true, backup:true, pause:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true }),
   /* مدير مخازن القطاع: مدير مخازن خاص بقطاعه — هو بس اللي يضيف مخزن جديد (في قطاعه)، ويدير مخازن وأصناف وأصول قطاعه */
   division_manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, manageWarehouses:true, addWarehouse:true, manageItems:true, import:true, manageAssets:true, issues:true, pause:true, parts_view:true, parts_sell:true, parts_return:true, parts_order:true }),
   storekeeper: P({ count:true, viewDashboard:true, print:true, manageItems:true, import:true, manageAssets:true, verifyAssets:true, issues:true, attendance:true, pause:true, parts_view:true, parts_return:true, parts_order:true }),
@@ -6114,9 +6140,9 @@ function goldVarianceRows(items){
 function goldNeedsConfirmItems(items){ return items.filter(function(i){ return Number(i.gold_needs_confirm) === 1; }); }
 /* صلاحيات الذهب الأربعة — تجاوز خاص بالذهب فقط، لا يمسّ DEFAULT_PERMS ولا شركات الأنشطة الأخرى */
 var GOLD_PERMS = {
-  manager: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: false, export: true, print: true, manageWarehouses: true, manageItems: true, manageMembers: true, approveMembers: true, import: true, manageAssets: true, verifyAssets: true, issues: true, attendance: true, pause: true, backup: true, viewAudit: true, managePermissions: true }),
+  manager: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: true, export: true, print: true, manageWarehouses: true, manageItems: true, manageMembers: true, approveMembers: true, import: true, manageAssets: true, verifyAssets: true, issues: true, attendance: true, pause: true, backup: true, viewAudit: true, managePermissions: true }),
   supervisor: P({ count: false, viewDashboard: true, viewReports: true, viewMoney: false, export: false, print: true, manageWarehouses: false, manageItems: true, manageMembers: false, approveMembers: true, import: false, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: false, backup: false, viewAudit: false, managePermissions: false }),
-  accountant: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: true, export: true, print: true, manageWarehouses: false, manageItems: false, manageMembers: false, approveMembers: false, import: true, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: true, backup: false, viewAudit: true, managePermissions: false }),
+  accountant: P({ count: true, viewDashboard: true, viewReports: true, viewMoney: false, export: true, print: true, manageWarehouses: false, manageItems: false, manageMembers: false, approveMembers: false, import: true, manageAssets: false, verifyAssets: true, issues: true, attendance: true, pause: true, backup: false, viewAudit: true, managePermissions: false }),
   counter: P({ count: true, viewDashboard: false, viewReports: false, viewMoney: false, export: false, print: false, manageWarehouses: false, manageItems: false, manageMembers: false, approveMembers: false, import: false, manageAssets: false, verifyAssets: false, issues: true, attendance: true, pause: false, backup: false, viewAudit: false, managePermissions: false })
 };
 var adminMode = false;
@@ -6235,7 +6261,7 @@ function hasFullAccessS(m){
   for (var i = 0; i < FULL_ACCESS_ROLES.length; i++) if (r.indexOf(FULL_ACCESS_ROLES[i]) >= 0) return true;
   return false;
 }
-function memberEffPerms(m, noFullAccess){
+function memberEffPermsRaw(m, noFullAccess){
   var roles = memberRoles(m);
   var out = {};
   /* صاحب الشركة: كل الصلاحيات مفتوحة له من دوره، مش من صف على العضو */
@@ -6261,8 +6287,11 @@ function memberEffPerms(m, noFullAccess){
   out.viewAudit = adminMode ? true : false;
   return out;
 }
+/* V92: viewMoney مش من جدول الصلاحيات — بيتحسب من الدور دايمًا (المدير المالي ومشرف الجرد) */
+function memberEffPerms(m, noFullAccess){ var o = memberEffPermsRaw(m, noFullAccess); o.viewMoney = canSeeMoney(m); return o; }
 function hasPerm(k){
   if (!S) return false;
+  if (k === "viewMoney") return canSeeMoney(); /* V92: بوابة الدور قبل أي صلاحية أو تجاوز */
   /* بلا مستخدم مختار لا صلاحيات إطلاقاً — إلا في وضع الإعداد الأولي (bootstrapMode) أو دخول الأدمن المباشر، وهما الحالتان الوحيدتان اللتان يُرسم فيهما التطبيق بلا me (V21: الكود وحده لا يعطي أي صلاحية قبل اختيار الاسم والـ PIN) */
   if (!me) return bootstrapMode || adminMode;
   if (hasFullAccessS(me)) return true;
@@ -15513,7 +15542,7 @@ function resetRequestsHtml(){
     var approvers = resetApproversS(w);
     var canDecide = r.status === "pending" && me && approvers.indexOf(me.name) >= 0;
     var chip = r.status === "pending" ? '<span class="chip warn">⏳ معلّق — بانتظار ' + esc(approvers.join("، ") || "مدير المخازن/المشرف") + '</span>' : r.status === "approved" ? '<span class="chip ok">✅ اتنفذت إعادة التعيين</span>' : '<span class="chip danger">✋ اترفض</span>';
-    return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div class="rowflex"><b>«' + esc(r.warehouse_name) + '» — ' + arCountS(num(r.items_count), "صنف") + ' · كمية دفترية ' + num(r.total_book_qty) + (Number(r.total_book_value) > 0 ? ' · ' + num(r.total_book_value) + ' ج' : "") + '</b>' + chip + '</div>' +
+    return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px"><div class="rowflex"><b>«' + esc(r.warehouse_name) + '» — ' + arCountS(num(r.items_count), "صنف") + ' · كمية دفترية ' + num(r.total_book_qty) + (Number(r.total_book_value) > 0 && hasPerm("viewMoney") ? ' · ' + money(r.total_book_value) : "") + '</b>' + chip + '</div>' +
       '<p class="small mut" style="margin:4px 0 0">طلبها ' + esc(r.requested_by) + ' · ' + fmtDT(r.created_at) + (r.decided_by ? ' · قررها ' + esc(r.decided_by) + (r.decided_at ? ' · ' + fmtDT(r.decided_at) : "") : "") + (r.decision_reason ? ' · السبب: ' + esc(r.decision_reason) : "") + '</p>' +
       (canDecide ? '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="decideResetRequest(' + r.id + ',true)">✅ موافقة وتنفيذ إعادة التعيين</button><input id="rr-reason-' + r.id + '" class="inp" style="flex:1;min-width:170px" placeholder="سبب الرفض (مطلوب عند الرفض)…" /><button type="button" class="danger-btn" onclick="decideResetRequest(' + r.id + ',false)">✋ رفض</button></div>' : "") +
       (r.status === "pending" && !canDecide ? '<p class="small mut" style="margin:6px 0 0">⏳ الطلب معلّق — الموافقة مش من صلاحيتك، هيقررها ' + esc(approvers.join("، ") || "مدير المخازن/المشرف") + '</p>' : "") + '</div>';
@@ -20329,17 +20358,18 @@ function permsHtml(){
   var customs = gold ? [] : (S.customRoles || []);
   var h = '<div class="card"><h3>🔐 صلاحيات الأدوار' + (canEdit ? "" : " (عرض فقط — التعديل للمدير المالي أو مدير القطاع المالي)") + '</h3><p class="small mut">كل دور وصلاحياته في شركتك. العضو اللي له أكتر من دور صلاحياته اتحاد أدواره. صلاحية «إدارة الصلاحيات» عند المدير المالي ومدير القطاع المالي مقفولة دائمًا عشان محدش يقفل على نفسه، وسجل التدقيق لا يظهر إلا لصاحب التطبيق فهو مقفول عن كل الأدوار.' + (gold ? ' <b>لشركات الذهب الصلاحيات ثابتة حسب الدور (صاحب المحل / مشرف البرنامج / محاسب / عادّ) — التعديل من هنا لا يغيّرها.</b>' : ' تقدر كمان تعمل <b>دور مخصص</b> جديد من زرار «إضافة دور جديد»: بتكتب اسم الدور ووصفه الأول، وبعدها تختار نوع الوظيفة من قوالب جاهزة فتتعبّى الصلاحيات المناسبة لوحدها، وتقدر تقلّب أي صلاحية قبل الحفظ — والدور الجديد بيظهر هنا وبيتعيّن لأي عضو وصلاحياته بتتطبق فورًا زي الأدوار الثابتة، وبيتعدل أو يتحذف من هنا في أي وقت (الأدوار الثابتة الأصلية مبتتمسحش).') + '</p>';
   if (canEdit && !gold) h += '<div class="rowflex" style="margin-bottom:10px"><button type="button" class="btn" onclick="openRoleWizard()">➕ إضافة دور جديد</button></div>';
+  h += '<p class="small" style="margin:0 0 10px;color:var(--accent);font-weight:700">🔒 «عرض القيمة المالية والأسعار» ثابتة على مستوى الدور: المدير المالي ومشرف الجرد بس — مقفولة عن باقي الأدوار ومش بتتفتح من هنا.</p>';
   h += '<div class="tblwrap"><table><thead><tr><th>الصلاحية</th>' + goldRoleList().map(function(r){ return '<th>' + goldRoleLabel(r) + '</th>'; }).join("") + customs.map(function(cr){
     return '<th>' + esc(cr.name) + '<br /><span class="small" style="font-weight:600;color:var(--accent)">دور مخصص</span>' + (cr.description ? '<br /><span class="small mut" style="font-weight:400">' + esc(cr.description) + '</span>' : '') + (canEdit ? '<br /><button type="button" class="ghost" style="padding:2px 8px" onclick="openRoleWizard(\'' + cr.key + '\')">✏️ تعديل</button> <button type="button" class="ghost" style="padding:2px 8px;color:var(--danger)" onclick="askDeleteCustomRole(\'' + cr.key + '\')">🗑️ حذف</button>' : '') + '</th>';
   }).join("") + '</tr></thead><tbody>';
   PERM_KEYS.forEach(function(k){
     h += '<tr><td><b>' + PERM_LABEL_AR[k] + '</b></td>' + goldRoleList().map(function(r){
-      var on = gold ? !!GOLD_PERMS[r][k] : (S.permissions[r] && S.permissions[r][k]);
-      var locked = ((r === "cfo" || r === "finance_sector_manager") && k === "managePermissions") || k === "viewAudit" || gold;
+      var on = (k === "viewMoney") ? (MONEY_ROLES.indexOf(r) >= 0) : (gold ? !!GOLD_PERMS[r][k] : (S.permissions[r] && S.permissions[r][k]));
+      var locked = ((r === "cfo" || r === "finance_sector_manager") && k === "managePermissions") || k === "viewAudit" || gold || k === "viewMoney";
       return '<td><label class="perm-check"><input type="checkbox" class="big" ' + (on ? "checked" : "") + ((canEdit && !locked) ? ' onchange="setPerm(\'' + r + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + goldRoleLabel(r) + '" /></label></td>';
     }).join("") + customs.map(function(cr){
-      var on2 = S.permissions[cr.key] && S.permissions[cr.key][k];
-      var locked2 = k === "viewAudit";
+      var on2 = (k === "viewMoney") ? false : (S.permissions[cr.key] && S.permissions[cr.key][k]);
+      var locked2 = k === "viewAudit" || k === "viewMoney";
       return '<td><label class="perm-check"><input type="checkbox" class="big" ' + (on2 ? "checked" : "") + ((canEdit && !locked2) ? ' onchange="setPerm(\'' + cr.key + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + esc(cr.name) + '" /></label></td>';
     }).join("") + '</tr>';
   });
@@ -20351,6 +20381,7 @@ async function setPerm(role, key, value){
   if (isGoldCompany()){ setMsg(errMsg(new Error("صلاحيات شركات الذهب ثابتة حسب الدور ولا تتغير من هنا"))); return; }
   if (key === "managePermissions" && (role === "cfo" || role === "finance_sector_manager") && !value){ setMsg(errMsg(new Error("لا يمكن إيقاف صلاحية «إدارة الصلاحيات» عن المدير المالي أو مدير القطاع المالي — حتى لا يُقفل باب تعديل الصلاحيات عن الجميع"))); return; }
   if (key === "viewAudit"){ setMsg(errMsg(new Error("سجل التدقيق لا يظهر إلا لصاحب التطبيق — لا تُفعَّل صلاحية «عرض سجل التدقيق» لأي دور داخل الشركة"))); return; }
+  if (key === "viewMoney"){ setMsg(errMsg(new Error("صلاحية «عرض القيمة المالية والأسعار» ثابتة بالدور: المدير المالي ومشرف الجرد بس — مش بتتغيّر من هنا"))); return; }
   var full = {}; for (var k in S.permissions[role]) full[k] = S.permissions[role][k];
   full[key] = value;
   try {
@@ -20363,6 +20394,7 @@ async function setPerm(role, key, value){
 /* قلب صلاحية واحدة لدور مخصص: بيحدّث صف الدور في جدول custom_roles وبيتطبق فورًا زي الأدوار الثابتة */
 async function setCustomRolePerm(roleKey, key, value){
   if (key === "viewAudit"){ setMsg(errMsg(new Error("سجل التدقيق لا يظهر إلا لصاحب التطبيق — لا تُفعَّل صلاحية «عرض سجل التدقيق» لأي دور داخل الشركة"))); return; }
+  if (key === "viewMoney"){ setMsg(errMsg(new Error("صلاحية «عرض القيمة المالية والأسعار» ثابتة بالدور: المدير المالي ومشرف الجرد بس — والأدوار المخصصة مالهاش قيم مالية"))); return; }
   var cr = customRoleByKey(roleKey);
   if (!cr){ setMsg(errMsg(new Error("الدور المخصص ده مش موجود — حدّث الصفحة وحاول تاني"))); return; }
   var full = parsePermSetS(cr.perms); full[key] = value;
@@ -39406,6 +39438,7 @@ function ownerMemberEffPerms(cid, m){
   var ov = memberPermOverrides(m);
   for (var k2 in ov) out[k2] = ov[k2];
   if (roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0) out.managePermissions = true;
+  out.viewMoney = canSeeMoney(m);
   out.viewAudit = false;
   return out;
 }
@@ -39463,11 +39496,12 @@ function ownerMembersHtml(){
           PERM_KEYS.map(function(k){
             var hasOv = typeof ov[k] === "boolean";
             var lockMgr = k === "managePermissions" && (roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0);
-            return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><span style="flex:1;min-width:170px" class="small">' + esc(PERM_LABEL_AR[k]) + (lockMgr ? '<br /><span class="mut" style="font-size:11px">لا تُوقَف عن حامل دور المدير المالي أو مدير القطاع المالي أبدًا (قفل أمان)</span>' : '') + '</span>' +
+            var lockMoney = k === "viewMoney";
+            return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><span style="flex:1;min-width:170px" class="small">' + esc(PERM_LABEL_AR[k]) + (lockMoney ? '<br /><span class="mut" style="font-size:11px">ثابتة بالدور: المدير المالي ومشرف الجرد بس</span>' : "") + (lockMgr ? '<br /><span class="mut" style="font-size:11px">لا تُوقَف عن حامل دور المدير المالي أو مدير القطاع المالي أبدًا (قفل أمان)</span>' : '') + '</span>' +
               '<span class="chip ' + (eff[k] ? "ok" : "danger") + '">' + (eff[k] ? "مفعّلة ✓" : "موقوفة ✕") + ' · ' + (hasOv ? "فردي" : "من الدور") + '</span>' +
-              '<span class="rowflex" style="gap:4px"><button type="button" class="ghost" ' + (hasOv && ov[k] === true ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'on\')">فعّل فرديًا</button>' +
-              '<button type="button" class="ghost" ' + (lockMgr || (hasOv && ov[k] === false) ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'off\')">وقّف فرديًا</button>' +
-              '<button type="button" class="ghost" ' + (!hasOv ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'role\')">حسب الدور</button></span></div>';
+              '<span class="rowflex" style="gap:4px"><button type="button" class="ghost" ' + (lockMoney || (hasOv && ov[k] === true) ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'on\')">فعّل فرديًا</button>' +
+              '<button type="button" class="ghost" ' + (lockMgr || lockMoney || (hasOv && ov[k] === false) ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'off\')">وقّف فرديًا</button>' +
+              '<button type="button" class="ghost" ' + (lockMoney || !hasOv ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'role\')">حسب الدور</button></span></div>';
           }).join("") + '</div>';
       }
       h += '</div>';
@@ -39814,6 +39848,7 @@ async function ownerDoDeleteMember(cid, mid){
 async function ownerSetMemberPerm(cid, mid, key, mode){
   var m = ownerMembersData ? ownerMembersData.members.find(function(x){ return Number(x.id) === Number(mid); }) : null;
   if (!m) return;
+  if (key === "viewMoney"){ setMsg(errMsg(new Error("«عرض القيمة المالية والأسعار» ثابتة بالدور: المدير المالي ومشرف الجرد بس — مش بتتغيّر فرديًا"))); return; }
   if (key === "managePermissions" && mode === "off" && (memberRoles(m).indexOf("cfo") >= 0 || memberRoles(m).indexOf("finance_sector_manager") >= 0)) { setMsg(errMsg(new Error("لا يمكن إيقاف صلاحية «إدارة الصلاحيات» فرديًا عن عضو يحمل دور المدير المالي أو مدير القطاع المالي — حتى لا يُقفل باب تعديل الصلاحيات عن الجميع"))); return; }
   var ov = memberPermOverrides(m);
   if (mode === "role") delete ov[key]; else ov[key] = (mode === "on");
