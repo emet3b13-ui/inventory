@@ -5890,7 +5890,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V90";
+var APP_VERSION = "V91";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -6939,6 +6939,8 @@ async function loadState(){
   } catch(e){
     try { var gl = JSON.parse(localStorage.getItem("inv-count-groups:" + cid) || "[]"); S.countGroups = Array.isArray(gl) ? gl : []; } catch(e2){ S.countGroups = []; }
   }
+  /* (V91) المجموعات المكررة بتتجمّع في سجل واحد وقت التحميل — من غير ما إسناد أي صنف يتغيّر */
+  try { dedupeCountGroupsS(); } catch(eDG){}
   /* شاشات الأعضاء (members.screen_visibility): طلب منفصل متسامح بنفس نمط الصورة والتجاوزات والقطاعات — من غيره تقييد الشاشات اللي صاحب التطبيق بيحفظه للعضو مبيوصلش لجهاز العضو نفسه أصلًا (القيمة مش في قائمة أعمدة الأعضاء الأساسية)، فالعضو كان بيشوف كل شاشات دوره مهما اتحفظ له. لو ترحيل شاشات العضو لسه متشغّلش الطلب بيترفض وبنتجاهله بهدوء (العضو غير مقيّد زي قبل كده) */
   try {
     if (!portalScreenActiveS()) {
@@ -17641,7 +17643,61 @@ function groupMembersS(g){
 }
 function groupHasMemberS(g, m){ return !!m && groupMembersS(g).indexOf(Number(m.id)) >= 0; }
 function myGroupIdsS(){ if (!me || !S || !S.countGroups) return []; return S.countGroups.filter(function(g){ return groupHasMemberS(g, me); }).map(function(g){ return Number(g.id); }); }
-function groupByIdS(id){ return (S && S.countGroups ? S.countGroups : []).filter(function(g){ return Number(g.id) === Number(id); })[0] || null; }
+/* (V91) مجموعات التوزيع: مفيش مجموعة بتظهر مرتين.
+   السجلين اللي بنفس الاسم وبنفس الأعضاء بيتجمّعوا في سجل واحد: بنسيب السجل اللي عليه أصناف فعلًا
+   (ولو مفيش، الأقدم)، وأي إشارة للسجل التاني بتتحوّل عليه — إسناد الأصناف نفسه مبيتلمسش.
+   الاسم اللي هو اسم واحد بس بيتحفظ، فمفيش حاجة بتضيع من شغل الفريق. */
+var countGroupAliasS = {};
+function resolveGroupIdS(id){
+  var k = Number(id) || 0;
+  for (var n = 0; n < 8 && countGroupAliasS[k]; n++) k = Number(countGroupAliasS[k]);
+  return k;
+}
+function normGroupKeyS(g){
+  var mem = [];
+  try { mem = (JSON.parse(g && g.members ? g.members : "[]") || []).map(Number).filter(function(x){ return x > 0; }); } catch(e){ mem = []; }
+  mem.sort(function(a, b){ return a - b; });
+  return normMemberNameS(g && g.name) + "|" + mem.join(",");
+}
+function groupRefCountS(gid){
+  var n = 0;
+  (S.items || []).forEach(function(i){ if (isGroupAssignS(i.assigned_to) && groupIdOfAssignS(i.assigned_to) === Number(gid)) n++; });
+  return n;
+}
+function persistCountGroupsS(dropped){
+  try { localStorage.setItem("inv-count-groups:" + S.company.id, JSON.stringify(S.countGroups || [])); } catch(e){}
+  if (LOCAL_DEMO || !dropped || !dropped.length) return;
+  dropped.forEach(function(g){
+    try { var pr = sbDelete("count_groups", { company_id: "eq." + S.company.id, id: "eq." + Number(g.id) }); if (pr && pr.catch) pr.catch(function(){}); } catch(e){}
+  });
+}
+function dedupeCountGroupsS(){
+  countGroupAliasS = {};
+  var list = (S.countGroups || []).slice();
+  if (!list.length) return 0;
+  var keep = [], byKey = {};
+  list.forEach(function(g){
+    var k = normGroupKeyS(g);
+    if (!byKey[k]) { byKey[k] = g; keep.push(g); return; }
+    var cur = byKey[k];
+    if (groupRefCountS(g.id) > groupRefCountS(cur.id)){
+      countGroupAliasS[cur.id] = g.id;
+      byKey[k] = g;
+      keep[keep.indexOf(cur)] = g;
+    } else {
+      countGroupAliasS[g.id] = cur.id;
+    }
+  });
+  var removed = list.length - keep.length;
+  if (removed > 0){
+    var dropped = list.filter(function(g){ return keep.indexOf(g) < 0; });
+    S.countGroups = keep;
+    try { persistCountGroupsS(dropped); } catch(e){}
+    try { logAudit("دمج مجموعات مكررة", arCountS(removed, "مجموعة") + " اتشالت — نفس الاسم ونفس الأعضاء، وإسناد الأصناف زي ما هو"); } catch(e){}
+  }
+  return removed;
+}
+function groupByIdS(id){ var rid = resolveGroupIdS(id); return (S && S.countGroups ? S.countGroups : []).filter(function(g){ return Number(g.id) === Number(rid); })[0] || null; }
 function countingPeopleForWh(whId){
   var w = S.warehouses.find(function(x){ return x.id === whId; });
   var wd = w ? Number(w.division_id) || 0 : 0;
@@ -17657,9 +17713,12 @@ function countingPeopleForWh(whId){
 var distGroups = null; /* { groupId: true } — مين داخل التوزيع التلقائي كوحدة */
 function distGroupsSelS(){ if (!distGroups) { distGroups = {}; (S.countGroups || []).forEach(function(g){ distGroups[g.id] = true; }); } return distGroups; }
 function groupUnitItemsS(whId, gid){
-  return scopedItems().filter(function(i){ return Number(i.warehouse_id) === Number(whId) && isGroupAssignS(i.assigned_to) && groupIdOfAssignS(i.assigned_to) === Number(gid); });
+  var want = resolveGroupIdS(gid);
+  return scopedItems().filter(function(i){ return Number(i.warehouse_id) === Number(whId) && isGroupAssignS(i.assigned_to) && resolveGroupIdS(groupIdOfAssignS(i.assigned_to)) === want; });
 }
+var savingGroupS = false;
 async function saveCountGroupS(){
+  if (savingGroupS) return;
   var nm = val("grp-name").trim();
   if (!nm) { setMsg(errMsg(new Error("اكتب اسم المجموعة"))); return; }
   /* مفيش مجموعتين بنفس الاسم — نفس توحيد المقارنة بتاع أسماء الأعضاء (مسافات/تشكيل/حالة الحروف) */
@@ -17667,6 +17726,7 @@ async function saveCountGroupS(){
   if (dupG) { setMsg(errMsg(new Error("فيه مجموعة بنفس الاسم بالفعل: «" + dupG.name + "» — غيّر الاسم، أو احذف القديمة الأول لو مش محتاجها"))); return; }
   var ids = Array.prototype.slice.call(document.querySelectorAll(".grp-mem:checked")).map(function(x){ return Number(x.value); });
   if (!ids.length) { setMsg(errMsg(new Error("اختار عضو واحد على الأقل في المجموعة"))); return; }
+  savingGroupS = true;
   var row = { company_id: S.company.id, name: nm, members: JSON.stringify(ids) };
   try {
     if (LOCAL_DEMO) throw new Error("local demo");
@@ -17680,6 +17740,8 @@ async function saveCountGroupS(){
     S.countGroups = local;
     try { localStorage.setItem("inv-count-groups:" + S.company.id, JSON.stringify(local)); } catch(e2){}
   }
+  savingGroupS = false;
+  try { dedupeCountGroupsS(); } catch(eDG2){}
   setMsg(okMsg("✅ اتكوّنت مجموعة «" + nm + "» — " + ids.length + " عضو"));
   render();
 }
@@ -17775,7 +17837,7 @@ function renderDistList(){
   if (distFilter.status === "unassigned") items = items.filter(function(i){ return !i.assigned_to; });
   var people = countingPeopleForWh(distWh);
   box.innerHTML = items.length ? items.slice(0, 250).map(function(i){
-    return '<div class="itemrow" id="dist-row-' + i.id + '" draggable="true" ondragstart="dragItem(event,' + i.id + ')"><div class="rowflex"><label class="perm-check"><input type="checkbox" class="big" ' + (distSel[i.id] ? "checked" : "") + ' onchange="distSel[' + i.id + ']=this.checked;render()" aria-label="تحديد الصنف" /></label><div style="flex:1;min-width:160px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : "") + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.counted_qty != null ? ' · <span class="chip ok">اتعد: ' + num(i.counted_qty) + '</span>' : "") + '</div></div><label class="small">بيعدّه <select class="inp" style="width:auto;display:inline-block" onchange="assignItems([' + i.id + '],this.value)"><option value="">— من غير صاحب —</option>' + people.map(function(p){ return '<option value="' + esc(p.name) + '"' + (i.assigned_to === p.name ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label></div></div>';
+    return '<div class="itemrow" id="dist-row-' + i.id + '" draggable="true" ondragstart="dragItem(event,' + i.id + ')"><div class="rowflex"><label class="perm-check"><input type="checkbox" class="big" ' + (distSel[i.id] ? "checked" : "") + ' onchange="distSel[' + i.id + ']=this.checked;render()" aria-label="تحديد الصنف" /></label><div style="flex:1;min-width:160px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : "") + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.counted_qty != null ? ' · <span class="chip ok">اتعد: ' + num(i.counted_qty) + '</span>' : "") + '</div></div><label class="small">بيعدّه <select class="inp" style="width:auto;display:inline-block" onchange="assignItems([' + i.id + '],this.value,this)"><option value="">— من غير صاحب —</option>' + people.map(function(p){ return '<option value="' + esc(p.name) + '"' + (i.assigned_to === p.name ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label></div></div>';
   }).join("") + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ — ضيّق البحث.</p>' : "") : '<p class="mut">🔍 مفيش نتيجة مطابقة لبحثك — جرّب جزءًا من الاسم أو الكود.</p>';
 }
 /* اقتراحات بحث أصناف التوزيع: نفس اقتراحات شاشة العدّ والمخازن (تطبيع عربي/إنجليزي وترتيب حسب الصلة) — كانت ناقصة هنا فالبحث كان بيصفّي القايمة بس من غير ما أي اقتراحات تظهر */
@@ -17813,7 +17875,76 @@ function dropOnPerson(ev, name){
   if (!ids.length) return;
   assignItems(ids, name);
 }
-async function assignItems(ids, name){
+/* ---------- (V91) إعادة الإسناد مش حركة صامتة ----------
+   نقل صنف من صاحبه بيبان قبل ما يحصل: مين صاحبه الحالي، ومين عدّاه، وإيه اللي بيحصل للعدّ المسجل.
+   الأصناف اللي عليها عدّ مسجل مش بتتنقل إلا بتأكيد صريح، ولو المستخدم اختار «غير المعدود بس» بنقول
+   كام اتنقل وكام اتجاهل. التوزيع التلقائي بيمشي زي ما هو (بيشتغل على غير المعدود أصلًا). */
+var pendingAssignS = null;
+function assignItemByIdS(id){ var k = Number(id); return (S && S.items) ? (S.items.filter(function(i){ return Number(i.id) === k; })[0] || null) : null; }
+function assignNeedsConfirmS(ids, name){
+  var target = String(name || "");
+  var out = { moving: [], owned: [], counted: [] };
+  (ids || []).forEach(function(id){
+    var it = assignItemByIdS(id); if (!it) return;
+    var prev = String(it.assigned_to || "");
+    if (normMemberNameS(prev) === normMemberNameS(target)) return;
+    out.moving.push(it);
+    if (prev) out.owned.push(it);
+    var counter = String(it.counted_by || prev || "");
+    if (it.counted_qty != null && normMemberNameS(counter) !== normMemberNameS(target)) out.counted.push(it);
+  });
+  return out;
+}
+function assignTargetLabelS(name){ return name ? ("«" + esc(name) + "»") : "«من غير صاحب»"; }
+function assignConfirmHtmlS(info, name){
+  var target = assignTargetLabelS(name);
+  var h = "";
+  if (info.counted.length){
+    h += '<h3 style="margin-top:0">⚠️ أصناف معدودة هتتنقل من صاحبها</h3>';
+    h += '<p class="mut">' + arCountS(info.counted.length, "صنف") + ' من المحدد عليهم عدّ مسجل بالفعل — مش هيتنقلوا من غير ما تشوف بالظبط إيه اللي هيحصل.</p>';
+    h += '<div class="small" style="margin:8px 0;max-height:170px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px">';
+    h += info.counted.slice(0, 6).map(function(it){
+      var owner = String(it.assigned_to || "");
+      var counter = String(it.counted_by || owner || "");
+      return '<div style="margin:4px 0">«' + esc(it.name) + '» — ' + (owner ? "صاحبه دلوقتي «" + esc(owner) + "»" : "من غير صاحب") +
+        ' · عدّه ' + (counter ? "«" + esc(counter) + "»" : "حد مش محدد") + ': ' + num(it.counted_qty) + ' ' + esc(it.unit || "") +
+        ' (دفتري ' + num(it.book_qty) + ')</div>';
+    }).join("");
+    if (info.counted.length > 6) h += '<div class="mut">…و' + num(info.counted.length - 6) + ' كمان</div>';
+    h += '</div>';
+    h += '<p class="small">لو كمّلت: العدّ المسجل بيفضل على الصنف زي ما هو، بنفس الرقم وباسم اللي عدّه — مفيش عدّ بيتلغي. اللي بيتغيّر إن الصنف بيخرج من شغل صاحبه الحالي وحصته («مُسند / اتعد / لسه») تنقص واحد، ومش هيلاقيه في قايمة عدّه.</p>';
+    var rest = info.moving.length - info.counted.length;
+    h += '<div class="rowflex" style="margin-top:12px;flex-wrap:wrap;gap:8px">';
+    if (rest > 0) h += '<button type="button" class="ghost" onclick="assignPendingS(\'uncounted\')">انقل غير المعدود بس (' + num(rest) + ')</button>';
+    h += '<button type="button" class="btn" onclick="assignPendingS(\'all\')">انقلهم كلهم لـ' + target + ' (' + num(info.moving.length) + ')</button>';
+    h += '<button type="button" class="ghost" onclick="assignCancelS()">إلغاء</button></div>';
+    return h;
+  }
+  var owners = {};
+  info.owned.forEach(function(it){ var o = String(it.assigned_to || ""); owners[o] = (owners[o] || 0) + 1; });
+  var ownerTxt = Object.keys(owners).map(function(o){ return "«" + esc(o) + "» (" + num(owners[o]) + ")"; }).join(" · ");
+  h += '<h3 style="margin-top:0">🔁 تغيير صاحب ' + (info.moving.length === 1 ? "صنف" : arCountS(info.moving.length, "صنف")) + '</h3>';
+  h += '<p class="mut">' + (info.moving.length === 1 ? ("«" + esc(info.moving[0].name) + "»") : "الأصناف المحددة") + ' مسندين دلوقتي لـ' + ownerTxt + '. تنقلهم لـ' + target + '؟</p>';
+  h += '<p class="small mut">لسه محدش عدّهم، فمفيش عدّ هيتأثر — بس صاحبهم الحالي هيلاقيهم خرجوا من شغله.</p>';
+  h += '<div class="rowflex" style="margin-top:12px;flex-wrap:wrap;gap:8px"><button type="button" class="btn" onclick="assignPendingS(\'all\')">انقل لـ' + target + '</button><button type="button" class="ghost" onclick="assignCancelS()">إلغاء</button></div>';
+  return h;
+}
+function assignPendingS(mode){
+  var p = pendingAssignS; pendingAssignS = null;
+  try { closeModal(); } catch(e){}
+  if (!p) return;
+  assignItems(p.ids, p.name, null, { force: true, skipCounted: mode === "uncounted" });
+}
+function assignCancelS(){
+  var p = pendingAssignS; pendingAssignS = null;
+  try { closeModal(); } catch(e){}
+  if (p && p.el && p.el.tagName === "SELECT"){
+    var it = assignItemByIdS(p.ids[0]);
+    p.el.value = it ? String(it.assigned_to || "") : "";
+  }
+}
+async function assignItems(ids, name, el, opts){
+  var o = opts || {};
   /* حارس القطاع: مفيش إسناد لعضو مقيّد بقطاع على صنف في مخزن قطاع تاني (طلب محمود) —
      الإسناد القائم من قبل بيتلغي عادي، والمنع على الإسناد الجديد بس */
   if (name){
@@ -17832,15 +17963,35 @@ async function assignItems(ids, name){
       }
     }
   }
+  var info = assignNeedsConfirmS(ids, name);
+  if (!o.force && !o.auto && (info.counted.length || info.owned.length)){
+    pendingAssignS = { ids: ids.slice(), name: name || "", el: el || null };
+    openModal(assignConfirmHtmlS(info, name));
+    return;
+  }
+  var targets = ids, skipped = 0;
+  if (o.skipCounted){
+    targets = ids.filter(function(id){
+      var itS = assignItemByIdS(id); if (!itS) return false;
+      if (itS.counted_qty == null) return true;
+      return normMemberNameS(String(itS.counted_by || itS.assigned_to || "")) === normMemberNameS(String(name || ""));
+    });
+    skipped = ids.length - targets.length;
+  }
+  if (!targets.length){
+    if (el && el.tagName === "SELECT"){ var itS0 = assignItemByIdS(ids[0]); el.value = itS0 ? String(itS0.assigned_to || "") : ""; }
+    setMsg(okMsg("مفيش حاجة اتنقلت — " + arCountS(skipped, "صنف") + " معدود فضل مع صاحبه"));
+    return;
+  }
   try {
-    for (var s = 0; s < ids.length; s += 200){
-      var chunk = ids.slice(s, s + 200);
+    for (var s = 0; s < targets.length; s += 200){
+      var chunk = targets.slice(s, s + 200);
       await sbUpdate("items", { company_id: "eq." + S.company.id, id: "in.(" + chunk.join(",") + ")" }, { assigned_to: name || "" });
     }
     distSel = {};
-    logAudit("إسناد أصناف", arCountS(ids.length, "صنف") + '' + (name ? " لـ«" + name + "»" : " (إلغاء إسناد)"));
+    logAudit("إسناد أصناف", arCountS(targets.length, "صنف") + '' + (name ? " لـ«" + name + "»" : " (إلغاء إسناد)") + (skipped ? " · اتجاهل " + arCountS(skipped, "صنف") + " معدود" : ""));
     await refresh(true);
-    setMsg(okMsg(name ? "🎯 اتسند " + arCountS(ids.length, "صنف") + ' لـ«' + name + "»" : "اتلغى إسناد " + arCountS(ids.length, "صنف") + ''));
+    setMsg(okMsg((name ? "🎯 اتنقل " + arCountS(targets.length, "صنف") + ' لـ«' + name + "»" : "اتلغى إسناد " + arCountS(targets.length, "صنف")) + (skipped ? " · واتجاهل " + arCountS(skipped, "صنف") + " معدود فضل مع صاحبه" : "")));
   } catch(e){ setMsg(errMsg(e)); }
 }
 function bulkAssign(clear){
@@ -17880,7 +18031,7 @@ async function autoDistribute(mode){
     });
   }
   try {
-    for (var name in plan) if (plan[name].length) await assignItems(plan[name], name);
+    for (var name in plan) if (plan[name].length) await assignItems(plan[name], name, null, { auto: true });
     setMsg(okMsg("🎯 التوزيع التلقائي خلص: " + Object.keys(plan).map(function(k){ var u = units.filter(function(x){ return x.key === k; })[0]; var label = (u && u.type === "group") ? ("مجموعة «" + u.g.name + "»") : k; return label + ": " + plan[k].length; }).join(" · ")));
   } catch(e){ setMsg(errMsg(e)); }
 }
