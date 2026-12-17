@@ -5865,7 +5865,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V78";
+var APP_VERSION = "V79";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -24662,11 +24662,59 @@ function anFilterBarHtmlS(){
     '</div>';
   return h;
 }
+/* فلتر التحليل (V78): مخزن وقطاع — بيقصر الأرقام والجداول على الاختيار */
+var anFilterS = { wh: "", sec: "" };
+function anFilterResetS(){ anFilterS = { wh: "", sec: "" }; render(); }
+function anFilterActiveS(){ return !!(anFilterS.wh || anFilterS.sec); }
+function anScopeItemsS(){
+  var items = scopedItems();
+  if (anFilterS.wh) items = items.filter(function(i){ return i.warehouse_id === anFilterS.wh; });
+  if (anFilterS.sec) {
+    var ok = {};
+    sectorWarehousesS().forEach(function(w){ if (String(w.division_id || "") === anFilterS.sec) ok[w.id] = 1; });
+    items = items.filter(function(i){ return ok[i.warehouse_id]; });
+  }
+  return items;
+}
+function anScopeRecordsS(items, from, to){
+  var ids = {};
+  items.forEach(function(i){ ids[i.id] = 1; });
+  return (S.countRecords || []).filter(function(r){
+    if (r.status === "rejected") return false;
+    if (!ids[r.item_id]) return false;
+    var t = Number(r.created_at) || 0;
+    return t >= from && t < to;
+  });
+}
+/* نشاط الفترة: سجلات العدّ لو موجودة، وإلا آخر عدّة مسجّلة على الصنف نفسه */
+function anPeriodEntriesS(items, from, to){
+  var recs = anScopeRecordsS(items, from, to);
+  if (recs.length) return recs.map(function(r){ return { item_id: r.item_id, by: r.counted_by || r.member_name || "—", at: Number(r.created_at) || 0 }; });
+  var out = [];
+  items.forEach(function(i){
+    if (i.counted_qty == null) return;
+    var t = Number(i.counted_at) || 0;
+    if (t >= from && t < to) out.push({ item_id: i.id, by: i.counted_by || "—", at: t });
+  });
+  return out;
+}
+function anFilterBarHtmlS(){
+  var whs = sectorWarehousesS();
+  var divs = (S.divisions || []);
+  var h = '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin:8px 0;align-items:end">' +
+    '<label class="small">المخزن<br><select class="inp" onchange="anFilterS.wh=this.value;render()" aria-label="فلتر المخزن">' +
+      '<option value="">كل المخازن</option>' + whs.map(function(w){ return '<option value="' + esc(w.id) + '"' + (anFilterS.wh === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></label>' +
+    '<label class="small">القطاع<br><select class="inp" onchange="anFilterS.sec=this.value;render()" aria-label="فلتر القطاع">' +
+      '<option value="">كل القطاعات</option>' + divs.map(function(d){ return '<option value="' + esc(d.id) + '"' + (anFilterS.sec === d.id ? " selected" : "") + '>' + esc(d.name) + '</option>'; }).join("") + '</select></label>' +
+    (anFilterActiveS() ? '<button type="button" class="ghost" onclick="anFilterResetS()">✕ مسح الفلتر</button>' : "") +
+    '</div>';
+  return h;
+}
 function companyAnalyticsHtmlS(b){
   var showM = hasPerm("viewMoney");
   var items = anScopeItemsS();
-  var recCur = anScopeRecordsS(items, b.from, b.to);
-  var recPrev = anScopeRecordsS(items, b.prevFrom, b.prevTo);
+  var curEnt = anPeriodEntriesS(items, b.from, b.to);
+  var prevEnt = anPeriodEntriesS(items, b.prevFrom, b.prevTo);
   var counted = items.filter(function(i){ return i.counted_qty != null; });
   var pct = items.length ? Math.round(counted.length / items.length * 100) : 0;
   /* قيمة الوحدة: التكلفة المسجّلة، ولو صفر بنستخدم سعر البيع ونقول ده صريح — مفيش تكلفة مخترعة */
@@ -24682,10 +24730,11 @@ function companyAnalyticsHtmlS(b){
     else if (d < 0) { defQty += d; defVal += (-d) * u; }
   });
   var netQty = incQty + defQty, netVal = incVal - defVal;
-  var curMap = {}, prevMap = {};
-  recCur.forEach(function(r){ curMap[r.item_id] = 1; });
-  recPrev.forEach(function(r){ prevMap[r.item_id] = 1; });
+  var curMap = {}, prevMap = {}, curByMap = {}, prevByMap = {};
+  curEnt.forEach(function(r){ curMap[r.item_id] = 1; curByMap[r.by] = 1; });
+  prevEnt.forEach(function(r){ prevMap[r.item_id] = 1; prevByMap[r.by] = 1; });
   var curN = Object.keys(curMap).length, prevN = Object.keys(prevMap).length;
+  var curByN = Object.keys(curByMap).length, prevByN = Object.keys(prevByMap).length;
   var basisTxt = "القيمة بسعر التكلفة لـ " + num(costN) + " صنف، وبسعر البيع لـ " + num(priceN) + " صنف (تكلفتها مسجّلة صفر)" + (valMissing ? " — و" + num(valMissing) + " صنف مفيش له سعر ولا تكلفة فقيمته صفر" : "");
   var stockValue = shopSumS(items, function(i){ return Number(i.book_qty || 0) * unitValS(i); });
   var kpi = function(label, val, sub){
@@ -24699,17 +24748,17 @@ function companyAnalyticsHtmlS(b){
     kpi("⚖️ فروقات الجرد (كمية)", num(netQty), "زيادة " + num(incQty) + " · عجز " + num(Math.abs(defQty)) + " · صافي " + num(netQty)) +
     kpi("⚖️ قيمة الفروقات", showM ? money(Math.abs(netVal)) : "—", showM ? ("زيادة " + money(incVal) + " · عجز " + money(defVal) + " · صافي " + moneySignHtmlS(netVal, "زيادة", "عجز")) : "مخفي عن دورك") +
     kpi("🧮 أصناف اتعدّت في الفترة", num(curN), kpiCompareHtmlS(curN, prevN, false, false)) +
-    kpi("🧾 سجلات العدّ في الفترة", num(recCur.length), kpiCompareHtmlS(recCur.length, recPrev.length, false, false)) +
+    kpi("🧑‍🔧 عدّادين نشطين في الفترة", num(curByN), kpiCompareHtmlS(curByN, prevByN, false, false)) +
     "</div>";
   if (showM) h += '<div class="card"><p class="small mut" style="margin:0">' + esc(basisTxt) + ". الأرقام دي حالة المخزون دلوقتي (مش خاصة بالفترة)، والفروقات بتتحدّث مع كل عدّ.</p></div>";
   /* أداء العدّادين من سجلات العدّ */
   var byCounter = {};
-  recCur.forEach(function(r){
-    var name = r.counted_by || r.member_name || r.created_by || "—";
+  curEnt.forEach(function(r){
+    var name = r.by || "—";
     var a = byCounter[name] || (byCounter[name] = { name: name, count: 0 });
     a.count++;
   });
-  h += anTableHtmlS("🧮 أداء العدّادين في الفترة", ["العدّاد", "عدد سجلات العدّ"],
+  h += anTableHtmlS("🧮 أداء العدّادين في الفترة (آخر عدّة لكل صنف)", ["العدّاد", "أصناف اتعدّت"],
     Object.keys(byCounter).map(function(k){ return byCounter[k]; }).sort(function(x, y){ return y.count - x.count; }).map(function(a){ return [a.name, num(a.count)]; }));
   var whRows = sectorWarehousesS().filter(function(w){ return !anFilterS.wh || w.id === anFilterS.wh; }).filter(function(w){ return !anFilterS.sec || String(w.division_id || "") === anFilterS.sec; }).map(function(w){
     var st = whStats(w.id);
