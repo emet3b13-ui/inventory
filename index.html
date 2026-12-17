@@ -1098,6 +1098,13 @@ body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-ba
 .v96-foot .s{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-bottom:8px}
 .v96-foot .s b{color:var(--text)}
 .v96-empty{text-align:center;color:var(--dim);font-size:12px;padding:18px 0}
+/* V98: كروم المحل — هيدر واحد وشريط سفلي واحد */
+#app.shopmode nav.tabs,#app.shopmode .usercard,#app.shopmode .shop-pill,#app.shopmode .ticker,#app.shopmode .hello-bar{display:none!important}
+header.shop-top .row{display:flex;align-items:center;gap:9px;flex-wrap:nowrap!important;min-width:0}
+.shop-top .row>div{min-width:0;overflow:hidden}
+.shop-top .co-name{font-size:15px;font-weight:800;line-height:1.25}
+.shop-top .logo{width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:2px;object-fit:cover}
+.shop-nav button .mn-ic{font-size:0}
 @media(min-width:760px){.v96-tiles{grid-template-columns:repeat(4,1fr)}}
 
 [data-theme="dark"] .shop2-pos{color:#4ade80}
@@ -6050,7 +6057,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V97";
+var APP_VERSION = "V98";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -11129,7 +11136,27 @@ function icS(name, size){
   var sz = size || 18;
   return '<svg class="ic" width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
 }
+/* V98: كروم المحل — هيدر واحد (اسم المحل + وضع المحل + حالة الوردية) وشريط سفلي واحد
+   بخمسة مداخل زي التصميم، بدل هيدر التطبيق وتبويباته وشريط «المزيد» فوق شاشات المحل. */
+function shopTopHtmlS(){
+  var c = S.company, shift = shopOpenShiftS();
+  return '<div class="row">' +
+    (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار المحل" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
+    '<div style="min-width:0;flex:1 1 auto"><b class="co-name">' + esc(c.name) + '</b><div class="small mut">' + (langIsEn() ? 'Shop mode · one branch' : 'وضع المحل · فرع واحد') + '</div></div>' +
+    (shift ? '<span class="v96-chip ok">● ' + (langIsEn() ? 'Shift open' : 'وردية مفتوحة') + '</span>' : '<span class="v96-chip warn">● ' + (langIsEn() ? 'No shift' : 'مفيش وردية') + '</span>') +
+    '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
+    '</div>';
+}
+function shopBottomNavS(){
+  var defs = [["home", "home", langIsEn() ? "Home" : "الرئيسية"], ["sale", "doc", langIsEn() ? "Sell" : "بيع"], ["buy", "box", langIsEn() ? "Stock" : "بضاعة"], ["accounts", "users", langIsEn() ? "Accounts" : "حسابات"], ["close", "lock", langIsEn() ? "Close" : "تقفيل"]];
+  var btns = defs.filter(function(d){ return screenAllowedS(SHOP_SCREEN_IDS[d[0]]); }).map(function(d){
+    var on = shopViewS === d[0];
+    return '<button type="button" class="' + (on ? "on" : "") + '" onclick="shopGoS(\'' + d[0] + '\')" aria-label="' + d[2] + '"><span class="mn-ic">' + icS(d[1], 22) + '</span>' + d[2] + '</button>';
+  }).join("");
+  return '<nav class="mnav shop-nav" aria-label="تنقل المحل">' + btns + '</nav>';
+}
 function mobileNavHtmlS(){
+  if (tab === "shop") return shopBottomNavS();
   function vis(id){ var t = null; for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === id) t = TABS[i]; return !!t && t[2]() && screenAllowedS(id) && !planScreenHiddenS(id); }
   var defs = [["home", "home", "الرئيسية"], ["count", "count", "العدّ"], ["warehouses", "warehouse", "المخازن"], ["reports-hub", "reports", "التقارير"]];
   var btns = defs.filter(function(d){ return vis(d[0]); }).map(function(d){
@@ -11362,7 +11389,13 @@ function render(){
   try { document.body.setAttribute("data-scr", String(tab || "")); } catch(e){}
   h += '<main id="view"' + goldClassicCls + '>' + panelHtml() + '</main>';
   h += '</div>' + homeFabHtml() + tourCardHtml() + mobileNavHtmlS() + '<div id="printarea" class="printonly"></div>';
+  if (tab === "shop") {
+    var _h0 = h.indexOf('<header class="top">'), _h1 = h.indexOf('</header>');
+    if (_h0 === 0 && _h1 > 0) h = '<header class="top shop-top">' + shopTopHtmlS() + '</header>' + h.slice(_h1 + 9);
+    h = h.replace(/<nav class="tabs"[\s\S]*?<\/nav>/, '');
+  }
   $("app").innerHTML = h;
+  try { $("app").classList.toggle("shopmode", tab === "shop"); } catch(e){}
   renderSupport("app");
   loadLiveChips();
   if (tab === "home") loadWxBadgeS();
@@ -27550,7 +27583,7 @@ function shopScanViewHtmlS(){
     if (last) {
       h += '<div class="v96-card v96-res" style="margin-top:10px"><div class="hd"><span class="v96-chip ok">✓ اتمسح</span><b>' + esc(last.name) + '</b></div>' +
         '<div class="bc">' + esc(shopScanLastS.code) + '</div>' +
-        '<div class="v96-grid3"><div><div class="k">سعر البيع</div><div class="v">' + money(last.price) + '</div></div><div><div class="k">الرصيد</div><div class="v">' + num(last.book_qty) + '</div></div><div><div class="k">القسم</div><div class="v">' + esc(last.category || "—") + '</div></div></div></div>';
+        '<div class="v96-grid3"><div><div class="k">سعر البيع</div><div class="v">' + money(last.price) + '</div></div><div><div class="k">الرصيد</div><div class="v">' + num(last.book_qty) + '</div></div><div><div class="k">القسم</div><div class="v">' + esc(last.category || "من غير قسم") + '</div></div></div></div>';
       h += '<div class="v96-acts">' +
         '<button type="button" class="v96-act" onclick="shopAddItemS(' + last.id + ');shopGoS(\'sale\')">🧾 بيع</button>' +
         '<button type="button" class="v96-act" onclick="qcAddFromScanS(' + last.id + ')">🧮 عدّ في الجرد</button>' +
@@ -27640,8 +27673,6 @@ function shopHomeHtmlS(){
   var shortage = out.concat(low);
   qcLoadS();
   var h = '';
-  h += '<div class="rowflex" style="margin-bottom:2px"><div style="flex:1;min-width:150px"><div style="font-size:17px;font-weight:800">🏪 ' + esc(S.company.name) + '</div><div class="small mut">وضع المحل</div></div>' +
-    (shift ? '<span class="v96-chip ok">● وردية مفتوحة</span>' : '<span class="v96-chip warn">● مفيش وردية</span>') + '</div>';
   h += '<div class="v96-hero"><div class="k">مبيعات النهاردة</div><div class="v">' + (showM ? money(day.salesTotal) : arCountS(num(day.salesCount), "فاتورة")) + '</div>' +
     '<div class="s">' + arCountS(num(day.salesCount), "فاتورة") + (showM && day.salesCredit > 0 ? ' · منها آجل ' + money(day.salesCredit) : "") + (shift && so ? ' · من ' + esc(fmtDT(so.openedAt)) : "") + '</div></div>';
   h += '<div class="v96-duo"><div class="v96-card"><div class="k">الكاش المتوقع في الدرج</div><div class="v">' + (showM ? (so ? money(so.expectedCash) : "—") : "—") + '</div><div class="s">' + (shift ? "كاش البداية + حركة الكاش" : "افتح وردية عشان يتحسب") + '</div></div>' +
@@ -27775,7 +27806,7 @@ function shopRenderSaleCartS(box){
 function shopNavHtmlS(){
   var tabs = [["home", "🏠", "الرئيسية"], ["sale", "🧾", "بيع"], ["buy", "📥", "بضاعة"], ["products", "📦", "منتجات"], ["accounts", "👥", "حسابات"], ["reports", "📊", "تقارير"], ["close", "🌙", "تقفيل"]].filter(function(x){ return screenAllowedS(SHOP_SCREEN_IDS[x[0]]); });
   if (partsOnS()) tabs.push(["parts", "🚗", "قطع الغيار"]);
-  return '<div style="position:sticky;bottom:10px;z-index:30;display:flex;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px;box-shadow:0 8px 24px rgba(60,30,5,.18);margin-top:14px">' +
+  return '<div class="shop-pill" style="position:sticky;bottom:10px;z-index:30;display:flex;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px;box-shadow:0 8px 24px rgba(60,30,5,.18);margin-top:14px">' +
     tabs.map(function(t){
       var on = shopViewS === t[0];
       return '<button type="button" onclick="shopGoS(\'' + t[0] + '\')" aria-label="' + t[2] + '" style="flex:1;border:0;border-radius:999px;padding:9px 2px;font-weight:800;font-size:12px;cursor:pointer;background:' + (on ? "var(--accent)" : "transparent") + ';color:' + (on ? "#fff" : "var(--dim)") + '"><span style="display:block;font-size:17px;line-height:1.1">' + t[1] + '</span>' + t[2] + '</button>';
