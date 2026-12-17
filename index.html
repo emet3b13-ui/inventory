@@ -1139,7 +1139,7 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 
 
 
-/* ===== V81: عرض مكتبي للرئيسية والتحليل =====
+/* ===== V82: عرض مكتبي للرئيسية والتحليل =====
    الهيكل مقفول على إطار موبايل 430 (V36). على الشاشات العريضة، الرئيسية والتحليل بس
    بيفتحوا لعرض مكتبي: كارتيتن جانب بعض، كروت الأرقام فوق الطية، جداول وشرائط بالعرض
    الكامل، وشريط تبويبات قصير بسطر واحد. من V77: شريط الديمو ومعاينة الباقة سطر واحد
@@ -1174,6 +1174,11 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
   body[data-scr="home"] nav.tabs,body[data-scr="analytics"] nav.tabs{margin:5px 0}
   body[data-scr="home"] nav.tabs button,body[data-scr="analytics"] nav.tabs button{padding:2px 8px!important;font-size:11px!important;line-height:1.1!important;min-height:0!important;display:flex;flex-direction:column;align-items:center;gap:1px}
 }
+
+/* ===== (V82) شريط التنبيهات: سطر واحد ثابت الارتفاع ومش بيركب على المحتوى ===== */
+.ticker{position:relative;z-index:1;height:34px;display:flex;align-items:center;overflow:hidden}
+.ticker .track{padding:0;align-items:center;height:34px}
+.ticker span{line-height:34px;font-size:13.5px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -5865,7 +5870,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V81";
+var APP_VERSION = "V82";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -10607,9 +10612,8 @@ function tickerItems(){
   if (active){
     var wi = items.filter(function(i){ return i.warehouse_id === active.id; });
     var done = wi.filter(function(i){ return i.counted_qty != null; }).length;
-    out.push("🏭 المخزن الحالي: " + active.name + " — اتعد " + done + " من " + arCountS(wi.length, "صنف") + ' ولسه ' + (wi.length - done));
-    var nxt = wi.find(function(i){ return i.counted_qty == null; });
-    if (nxt) out.push("➡️ الصنف الجاي: " + nxt.name + (nxt.zone ? " (منطقة " + nxt.zone + ")" : ""));
+    /* (V82) تقدم المخزن والصنف الجاي موجودين في كروت الشاشة — مفيش داعي يتكرروا في الشريط */
+    var nxt = null;
   }
   var nextWh = sectorWarehousesS().filter(function(w){ return w.status === "scheduled" && w.planned_date; }).sort(function(a, b){ return a.planned_date < b.planned_date ? -1 : 1; })[0];
   if (nextWh) out.push("📅 المخزن الجاي: " + nextWh.name + " — " + nextWh.planned_date + " الساعة " + (nextWh.planned_time || "09:00"));
@@ -10621,7 +10625,9 @@ function tickerItems(){
     else out.push("✅ مفيش تنبيهات دلوقتي — الشغل ماشي حسب الخطة");
   }
   if (S.paused) out.push("⏸️ الجرد متوقف مؤقتًا" + (S.pauseReason ? ": " + S.pauseReason : ""));
-  return out;
+  var seenT = {}, dedup = [];
+  out.forEach(function(t){ var k = String(t); if (!seenT[k]) { seenT[k] = 1; dedup.push(t); } });
+  return dedup;
 }
 
 /* ---------- الهيكل الرئيسي ---------- */
@@ -12461,8 +12467,7 @@ function homeHtml(){
       (sectorWarehousesS().length ? sectorWarehousesS().map(function(w){ var s2 = whStats(w.id); var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول</span>';
         return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' من ' + num(s2.total) + ' · ' + num(s2.pct) + '٪</span></div><div class="bar" style="margin-top:6px"><i style="width:' + s2.pct + '%;background:#16a34a"></i></div></div>'; }).join("") : '<p class="mut">لسه مفيش مخازن.</p>') +
       (countedNotDone.length ? '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد الاعتماد وقفله رسميًا — ' + countedNotDone.map(function(w){ return '«' + esc(w.name) + '»'; }).join('، ') + ' العدّ خلص فيه بس لسه مفتوح لحد الاعتماد، عشان كده «مخازن خلصت جردها» بتقرأ ' + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + ' من ' + num(sectorWarehousesS().length) + '.</p>' : '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد ما العدّ يخلص والاعتماد يكتمل ويتقفل رسميًا.</p>') + '</div>';
-    /* (٨) مشكلات الطوارئ في المخزن المفتوح */
-    h += '<div class="card"><h3>🚨 مشكلات الطوارئ — ' + esc(curWh.name) + '</h3><div class="rowflex"><b style="font-size:22px">' + numZ(curOpenIssues.length) + '</b><span class="small mut">مشكلة مفتوحة في المخزن المفتوح حاليًا (' + num(openIssues.length) + ' في كل المخازن)</span><span class="spacer"></span><button type="button" class="btn" onclick="document.getElementById(\'issues-panel\').scrollIntoView({behavior:\'smooth\'})">🚨 سجّل مشكلة</button></div></div>';
+    /* (V82) كارت «مشكلات الطوارئ» اتشال — الرقم موجود في كارت الأرقام، والتسجيل من لوحة المشكلات */
     /* (٩) الخطوة الجاية */
     h += '<div class="card"><h3>➡️ الخطوة الجاية</h3>';
     if (curRemaining > 0){
@@ -12506,8 +12511,7 @@ function homeHtml(){
   /* بانر «نشاط شركتك»: تحت الأرقام ولوحات المخزن مش فوقها — الدليل مرجع جانبي مش أول حاجة تشوفها العين */
   h += guideBanner;
   /* تنبيهات ذكية */
-  var alerts = deriveNotifications().filter(function(n){ return n.tone === "danger" || n.tone === "warn"; }).slice(0, 6);
-  if (alerts.length) h += '<div class="card"><h3>🚨 تنبيهات ذكية</h3>' + alerts.map(function(a){ return '<button type="button" class="nitem" style="border-bottom:1px solid var(--border);width:100%;text-align:right;background:none;border-top:0;border-left:0;border-right:0;padding:8px 4px" onclick="notifClick(\'' + a.id + '\',\'' + jsq(a.act || "") + '\')">' + a.icon + ' ' + esc(a.text) + '' + (a.act ? ' <span class="small" style="color:var(--accent);font-weight:700">دوس للفتح ←</span>' : '') + '</button>'; }).join("") + '</div>';
+  /* (V82) كارت «تنبيهات ذكية» اتشال: نفس التنبيهات ظاهرة في الشريط العلوي وفي التيكر */
   /* تقدم المخازن */
   if (!curWh) h += '<div class="card"><h3>🏭 تقدم المخازن وترتيبها</h3>' + (sectorWarehousesS().length ? sectorWarehousesS().map(function(w){
     var s2 = whStats(w.id);
