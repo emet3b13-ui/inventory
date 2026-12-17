@@ -1139,6 +1139,26 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 
 
 
+/* ===== V88: عرض مكتبي لشاشات الإدارة =====
+   الهيكل مقفول على إطار 430 (V36)، والرئيسية والتحليل بس كانوا بيفتحوا للديسكتوب (V87)، فشاشات
+   المخازن ويوم الجرد والإعدادات والصلاحيات والتقارير كانت بتترسم في عمود 430 وسط شاشة 1265.
+   هنا نفس العرض المكتبي 1120 لنفس الخمس شاشات — والموبايل زي ما هو بالظبط (الميديا من 1000 بكسل). */
+@media(min-width:1000px){
+  body[data-scr="warehouses"],body[data-scr="countday"],body[data-scr="settings"],
+  body[data-scr="perms"],body[data-scr="reports"]{--app-max:1120px}
+  body[data-scr="warehouses"] .support-fab,body[data-scr="countday"] .support-fab,
+  body[data-scr="settings"] .support-fab,body[data-scr="perms"] .support-fab,
+  body[data-scr="reports"] .support-fab,body[data-scr="warehouses"] .home-fab,
+  body[data-scr="countday"] .home-fab{inset-inline-start:calc(50% - 560px + 14px)}
+  body[data-scr="warehouses"] .popups,body[data-scr="countday"] .popups,
+  body[data-scr="settings"] .popups,body[data-scr="perms"] .popups,
+  body[data-scr="reports"] .popups{inset-inline-end:calc(50% - 560px + 12px)}
+  /* النوافذ المنبثقة تفضل بحجم مقروء — مش بتاخد عرض الشاشة المكتبي */
+  body[data-scr="warehouses"] .modal .box,body[data-scr="countday"] .modal .box,
+  body[data-scr="settings"] .modal .box,body[data-scr="perms"] .modal .box,
+  body[data-scr="reports"] .modal .box{max-width:560px}
+}
+
 /* ===== V87: عرض مكتبي للرئيسية والتحليل =====
    الهيكل مقفول على إطار موبايل 430 (V36). على الشاشات العريضة، الرئيسية والتحليل بس
    بيفتحوا لعرض مكتبي: كارتيتن جانب بعض، كروت الأرقام فوق الطية، جداول وشرائط بالعرض
@@ -5870,7 +5890,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V87";
+var APP_VERSION = "V88";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -6715,6 +6735,14 @@ async function submitCountPayload(it, p){
   }
   return outcomeL;
 }
+var autoFlushTimerS = null;
+function autoFlushSoonS(){
+  if (autoFlushTimerS) return;
+  autoFlushTimerS = setTimeout(function(){
+    autoFlushTimerS = null;
+    try { if (queue.length && onlineNow && !syncing) flushQueue(); } catch(e){}
+  }, 20000);
+}
 async function flushQueue(){
   if (syncing || !S || !queue.length) return;
   syncing = true;
@@ -6735,12 +6763,19 @@ async function flushQueue(){
     setMsg(okMsg("🔄 تمت مزامنة " + num(done) + " عدّ كان محفوظًا على الجهاز"));
     logAudit("مزامنة عدّ محلي", "اتزامن " + done + " عدّ محفوظ على الجهاز");
   }
+  if (failed.length) autoFlushSoonS();
   if (failed.length) setMsg(errMsg(new Error("تعذّرت مزامنة " + num(failed.length) + " عدّ — هيفضلوا محفوظين على الجهاز (ممكن يكون الصنف اتعدّ من جهاز تاني أو اتشال). راجعهم في تبويب العدّ")));
 }
-function afterQueuedSave(it, p){
+/* (V88) لو الحفظ فشل والجهاز شايف نفسه متصل (قطع لحظي أو السيرفر مش بيرد) الرسالة بتقول الحقيقة،
+   والطابور بيتعاد لوحده كل ٢٠ ثانية طول ما الجهاز متصل — قبل كده كان بيقف لحد «مزامنة الآن» يدوية
+   وأرقام المدير تفضل قديمة */
+function afterQueuedSave(it, p, netErr){
   lastSavedCount = { itemId: it.id, qty: p.countedQty, at: Date.now(), offline: true };
   render();
-  setMsg(okMsg("📴 مفيش اتصال — اتحفظ عدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") على الجهاز، وهيتزامن تلقائيًا أول ما النت يرجع (" + num(queue.length) + " في الانتظار)"));
+  setMsg(okMsg(netErr
+    ? ("⚠️ السيرفر ماردّش لحظة الحفظ — اتحفظ عدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") على الجهاز، وهيتزامن لوحده أول ما الاتصال يرجع (" + num(queue.length) + " في الانتظار)")
+    : ("📴 مفيش اتصال — اتحفظ عدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") على الجهاز، وهيتزامن تلقائيًا أول ما النت يرجع (" + num(queue.length) + " في الانتظار)")));
+  try { autoFlushSoonS(); } catch(e){}
   setTimeout(function(){ var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
   if (contScanS) contScanResume(it.name);
 }
@@ -10568,7 +10603,12 @@ function showPopups(){
   if (!totalPops){ box.innerHTML = ""; try { document.body.style.paddingBottom = ""; } catch(e){} return; }
   if (!popsExpanded){
     /* مطويّة: عنصر واحد صغير بس (عدد + أحدث تنبيه) — مبيغطيش فورم العدّ أبدًا، والدوس عليه بيفتح الكروت */
-    var latestPop = decs.length ? { icon: decs[0].icon, text: decs[0].title } : { icon: activeInfoPops[activeInfoPops.length - 1].icon, text: activeInfoPops[activeInfoPops.length - 1].text };
+    /* (V88) الحبة المطوية كانت بتقرا آخر كارت معلومات من غير ما تتأكد إن فيه كارت أصلاً — لو فيه
+       إشعارات من غير أي كارت معروض ولا قرار، كانت بترمي
+       TypeError: Cannot read properties of undefined (reading 'icon') وتوقف render عند showPopups */
+    var latestPop = decs.length ? { icon: decs[0].icon, text: decs[0].title }
+      : (activeInfoPops.length ? { icon: activeInfoPops[activeInfoPops.length - 1].icon, text: activeInfoPops[activeInfoPops.length - 1].text }
+      : (function(){ var n0 = notifs[notifs.length - 1] || {}; return { icon: n0.icon || "🔔", text: n0.text || n0.title || "فيه تنبيه جديد" }; })());
     box.innerHTML = '<button type="button" class="pop-pill" onclick="expandPops()" aria-label="' + (langIsEn() ? "Open notifications" : "فتح التنبيهات") + '">🔔<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (unreadPops ? num(unreadPops) + ' تنبيه — ' : '') + latestPop.icon + ' ' + esc(latestPop.text) + '</span><span class="small" style="color:var(--accent)">فتح ▾</span></button>';
     translateDom(box);
     /* الشريط عايم فوق المحتوى — بنسيب مساحة تحته عشان مبيغطيش آخر زرار في أي شاشة */
@@ -11001,16 +11041,18 @@ function render(){
     var visTabs = TABS.filter(function(t){ return t[2]() && screenAllowedS(t[0]); }).map(function(t){ return t[0]; });
     if (visTabs.indexOf(tab) < 0) tab = visTabs[0] || "count";
   }
+  /* (V88) شارة الهيدر بنفس مقام التزام العدّ — «لم تُضَف للسيستم» مش داخلة المقام وبتتقال صراحةً */
+  var obH = companyObligationS();
   var items = scopedItems();
-  var counted = items.filter(function(i){ return i.counted_qty != null; }).length;
-  var pct = items.length ? Math.round(counted / items.length * 100) : 0;
+  var counted = obH.counted;
+  var pct = obH.total ? Math.round(counted / obH.total * 100) : 0;
   var notifs = deriveNotifications();
   var unread = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
   /* شاشة العدّ نضيفة للعدّاد: بانر الديمو ومعاينة الباقات اتنقلوا بره مساره (طلب محمود) */
   var h = '<header class="top">' + (adminMode ? adminBannerHtml() : "") + (tab === "count" ? "" : demoBannerHtml() + planPreviewBarHtmlS()) + '<div class="row">' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
-    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + counted + ' of ' + items.length + ' items counted (' + pct + '%)' : 'Inventory · ' + counted + ' من ' + arCountS(items.length, "صنف") + ' اتعدّوا (' + pct + '٪)') + '</div></div>' +
+    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + counted + ' of ' + obH.total + ' items counted (' + pct + '%)' + (obH.skipped ? ' · ' + obH.skipped + ' found, not added' : '') : 'Inventory · ' + counted + ' من ' + arCountS(obH.total, "صنف") + ' اتعدّوا (' + pct + '٪)' + (obH.skipped ? ' · ' + num(obH.skipped) + ' وُجدوا ومش مضافين' : '')) + '</div></div>' +
     '<span class="spacer"></span>' +
     '<span id="live-chips" class="small mut hidesm"></span>' +
     '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">' + icS("bell", 19) + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
@@ -11466,16 +11508,35 @@ function openModal(html){ modalSrcHtmlS = html; closeSupport(); var sf = documen
 function closeModal(){ modalSrcHtmlS = ""; $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); homeFabSyncS(); try { maybeStartTour(); } catch(e){} }
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
+/* (V88) مقام العدّ الواحد لكل مخزن — مصدر واحد بتقرا منه كل الشاشات:
+   التزام العدّ = أصناف المخزن (بعد نطاق العدّ لو فيه) ما عدا «لم تُضَف للسيستم» (origin=found_skip)،
+   لأن دي أصناف اتلقت فعليًا واتقرر إنها مش من أصول الشركة، فمش داخلة التزام العدّ في أي شاشة.
+   الدالة بترجع عددهم معاها عشان يظهروا صراحةً في الشاشة بدل ما يسقطوا من شاشة ويظهروا في تانية. */
+function whObligationS(whId, srcItems){
+  var all = (srcItems || scopedItems()).filter(function(i){ return i.warehouse_id === Number(whId); });
+  var sc = null; try { sc = pickScopeS(whId); } catch(e){}
+  if (sc){ var set = scopeIdSetS(sc); all = all.filter(function(i){ return set[i.id]; }); }
+  var skipped = all.filter(function(i){ return i.origin === "found_skip"; });
+  var pool = all.filter(function(i){ return i.origin !== "found_skip"; });
+  return { pool: pool, total: pool.length, counted: pool.filter(function(i){ return i.counted_qty != null; }).length, skipped: skipped.length, skippedItems: skipped };
+}
+/* نفس المقام على مستوى الشركة (شارة الهيدر) */
+function companyObligationS(){
+  var all = scopedItems();
+  var pool = all.filter(function(i){ return i.origin !== "found_skip"; });
+  return { total: pool.length, counted: pool.filter(function(i){ return i.counted_qty != null; }).length, skipped: all.length - pool.length };
+}
 function whStats(whId){
   /* الأرقام دايمًا من الأصناف الحية. كانت بتقرأ الأول أرقام لقطة اللجنة المجمّدة (cmSnapGetS().figs)،
      واللقطة بتتجمّد لحظة إقفال المحضر — فمخزن فيه 731 صنف كان بيقول «0 من 17» من لقطة قديمة على
      جهاز المستخدم (بلاغ ٢٠٢٦-١٢-١٦). المحضر نفسه لسه بيقرأ أرقامه المجمّدة من cmSnapFigsS،
      يعني المكان اللي اللقطة ليها معنى فيه ما اتغيّرش */
-  var items = scopedItems().filter(function(i){ return i.warehouse_id === whId; });
+  var obS = whObligationS(whId);
+  var items = obS.pool;
   var countedItems = items.filter(function(i){ return i.counted_qty != null; });
   var surplus = 0, shortage = 0, surplusVal = 0, shortageVal = 0;
   countedItems.forEach(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); if (d > 0) { surplus += d; surplusVal += d * Number(i.price || 0); } else if (d < 0) { shortage += -d; shortageVal += -d * Number(i.price || 0); } });
-  return { total: items.length, counted: countedItems.length, surplus: surplus, shortage: shortage, surplusVal: surplusVal, shortageVal: shortageVal, pct: items.length ? Math.round(countedItems.length / items.length * 100) : 0 };
+  return { total: items.length, counted: countedItems.length, skipped: obS.skipped, surplus: surplus, shortage: shortage, surplusVal: surplusVal, shortageVal: shortageVal, pct: items.length ? Math.round(countedItems.length / items.length * 100) : 0 };
 }
 function etaText(w){
   if (!w.started_at || w.status !== "active") return "";
@@ -12320,15 +12381,20 @@ function recordScreenS(){
         var stK = cmSeatStateS(r, wh.id);
         var xS = cmSnapSigXS(wh.id)[r] || {};
         var member = S.members.find(function(m){ return m.status === "approved" && seatHasS(m, r); });
+        /* (V88) «دورك» للعضو اللي داخل فعلاً وبيوقّع الكرسي ده — مش لأي كرسي عليه الدور (كان كرسي أمين المخزن
+           بيقول «دورك» والمدير داخل) */
+        var seatObjS = null; try { seatObjS = cmSeatByKeyS(wh.id, r); } catch(e){}
+        var mineSeat = !!(me && ((seatObjS && String(seatObjS.name || "") === String(me.name)) || (member && String(member.name) === String(me.name))));
         var nm = sg ? sg.signer_name : (member ? member.name : "—");
         if (stK === "proxy") nm = (sg ? sg.signer_name : "") + " — بالإنابة عن " + (xS.about || nm);
         if (stK === "refusal") nm = (xS.about || nm);
-        var icon = sg ? "✓" : stK === "refusal" ? "🚫" : isCur ? "✎" : "🔒";
+        var icon = sg ? "✓" : stK === "refusal" ? "🚫" : (isCur && mineSeat) ? "✎" : isCur ? "⏳" : "🔒";
         var bg = sg ? "#15803d" : stK === "refusal" ? "var(--danger)" : isCur ? "var(--accent)" : "var(--accent-soft)";
         var fg = (sg || isCur || stK === "refusal") ? "#fff" : "var(--dim)";
         var st = sg ? ('<span class="small" style="color:#15803d;font-weight:800">' + (stK === "proxy" ? "بالإنابة" : "موقّع") + '</span>')
                : stK === "refusal" ? '<span class="small" style="color:var(--danger);font-weight:800">مغلق بدون توقيع</span>'
-               : isCur ? '<span class="small" style="color:var(--accent);font-weight:800">دورك</span>'
+               : (isCur && mineSeat) ? '<span class="small" style="color:var(--accent);font-weight:800">دورك</span>'
+               : isCur ? '<span class="small" style="color:var(--accent);font-weight:800">الدور الجاي</span>'
                : '<span class="small mut">مقفول</span>';
         return '<div style="border:1.5px solid var(--border);border-radius:14px;padding:10px">' +
           '<div class="rowflex"><span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:' + bg + ';color:' + fg + ';font-weight:900">' + icon + '</span><span class="spacer"></span><b style="font-size:14px">' + esc(CHAIN_LABEL_S[r]) + '</b></div>' + (SEAT_NAME_S[r] ? '<div class="small mut" style="text-align:center;margin-top:2px">' + esc(SEAT_NAME_S[r]) + '</div>' : '') +
@@ -13309,7 +13375,9 @@ function focusSyncChipsS(){
   }
 }
 /* مسودة العدّ على الجهاز: الرقم بيتحفظ أول ما يتكتب، فلو الشاشة قفلت أو النت قطع مايضيعش */
-function countDraftKeyS(id){ return "inv-count-draft-" + id; }
+/* (V88) مسودة العدّ بقت لكل عدّاد لوحده: المفتاح كان بالصنف بس، فعدّاد تاني على نفس الجهاز (تبديل المستخدم)
+   كان بيلاقي رقم الأول متكتوب في الخانة ويأكده بضغطة من غير ما يعدّ — وده بيلغي العدّ المزدوج نفسه */
+function countDraftKeyS(id){ return "inv-count-draft-" + (S && S.company ? S.company.id : 0) + "-" + normMemberNameS(me ? me.name : "") + "-" + id; }
 function countDraftSetS(id, v){ try{ localStorage.setItem(countDraftKeyS(id), JSON.stringify({ v: String(v == null ? "" : v), at: Date.now() })); }catch(e){} }
 function countDraftGetS(id){ try{ var d = JSON.parse(localStorage.getItem(countDraftKeyS(id)) || "null"); return d && d.v !== "" && d.v != null ? d.v : null; }catch(e){ return null; } }
 function countDraftClearS(id){ try{ localStorage.removeItem(countDraftKeyS(id)); }catch(e){} }
@@ -13339,9 +13407,11 @@ function focusHtmlS(abc){
   var scSet = sc0 ? scopeIdSetS(sc0) : null;
   var it = selItemId ? itemById(selItemId) : null;
   if (!it || it.warehouse_id !== Number(whId) || (scSet && !scSet[it.id]) || (countFilter.section && (it.section || "—") !== countFilter.section)) it = null;
-  if (!it) it = items.find(function(i){ return i.counted_qty == null && canCountItem(i); }) || items.find(function(i){ return i.counted_qty == null; }) || null;
+  /* (V88) «الصنف الجاي» مش صنف سجلت أنا عدّته الأولى (مستني تأكيد عدّاد تاني) — ده شغلي عليه خلص */
+  var mineRecF = function(i){ return itemRecords(i.id).some(function(r){ return r.counted_by === (me ? me.name : "") && r.status !== "rejected"; }); };
+  if (!it) it = items.find(function(i){ return i.counted_qty == null && canCountItem(i) && !mineRecF(i); }) || items.find(function(i){ return i.counted_qty == null && !mineRecF(i); }) || null;
   if (!it){
-    return head + '<div class="card" style="margin-top:10px;text-align:center"><div style="font-size:40px">🎉</div><b style="font-size:18px">خلّصت كل الأصناف هنا</b><p class="small mut">مفيش صنف لسه ماتعدّش في النطاق ده — راجع ملخص العدّ والمحضر من التقارير.</p><button type="button" class="btn" onclick="goTab(\'reports-hub\')">📊 روح للتقارير والمحضر</button></div></div>';
+    return head + '<div class="card" style="margin-top:10px;text-align:center"><div style="font-size:40px">🎉</div><b style="font-size:18px">خلّصت كل الأصناف هنا</b><p class="small mut">مفيش صنف لسه ماتعدّش في النطاق ده — راجع ملخص العدّ والمحضر من التقارير.</p>' + (function(){ var awL = items.filter(function(i){ return i.counted_qty == null && itemAwaitingSecondS(i) && mineRecF(i); }).length; return awL ? '<p class="small" style="font-weight:700;color:var(--accent)">🔂 فاضل ' + num(awL) + ' صنف من عدّاتك الأولى مستني تأكيد عدّاد تاني — شغلك عليهم خلص.</p>' : ''; })() + '<button type="button" class="btn" onclick="goTab(\'reports-hub\')">📊 روح للتقارير والمحضر</button></div></div>';
   }
   selItemId = it.id;
   if (it.counted_qty != null) countDraftClearS(it.id);
@@ -13354,6 +13424,14 @@ function focusHtmlS(abc){
   var itemCard = '<div class="card" style="margin-top:10px"><div class="rowflex"><span class="small mut">' + (it.zone ? 'منطقة ' + esc(it.zone) : '') + (it.section ? (it.zone ? ' · ' : '') + 'قسم ' + esc(it.section) : '') + '</span><span class="spacer"></span><span class="chip grey" dir="ltr">' + esc(it.sku || "—") + '</span></div>' +
     '<div style="text-align:center;font-size:19px;font-weight:800;margin-top:8px">' + esc(it.name) + '</div>' +
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px" class="rowflex"><span class="mut">دفتري</span><span class="spacer"></span><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b></div></div>';
+  /* (V88) العدّ المزدوج على شاشة العدّ الافتراضية: الصنف اللي أنا سجلت عدّته الأولى بيتقال صريح
+     إنه اتسجل ومستني عدّاد تاني، ومش بيتعرض كأنه محتاج عدّ تاني منّي (كان بيطلع نفس نموذج الإدخال) */
+  if (it.counted_qty == null && itemAwaitingSecondS(it) && mineRecF(it)){
+    return head + itemCard + '<div class="card" style="margin-top:10px;border:2px solid var(--warn,#d97706)"><div class="rowflex"><span style="font-size:26px">🔂</span><b style="flex:1">عدّتك الأولى اتسجلت — الصنف مستني عدّاد تاني</b></div>' +
+      '<p class="small" style="margin:8px 0 0;font-weight:700">الصنف ده «عدّ مزدوج» (قيمته فوق حدّ العدّ بعدّادين في المخزن ده)، فعدّة واحدة مش بتقفله. عدّتك اتسجلت باسمك وخلصت — مش محتاج تعيد العدّ.</p>' +
+      '<p class="small mut" style="margin:6px 0 0">الصنف هيتحسب في العدّ الرسمي أول ما عدّاد تاني مختلف يسجّل نفس الرقم (اتفاق = عدّة مؤكدة، اختلاف = تعارض يستنى حسم المشرف). ورقمك مخفي عن العدّاد التاني.</p>' +
+      '<div class="rowflex" style="margin-top:12px">' + (nxt ? '<button type="button" class="btn" onclick="openCountItem(' + nxt.id + ')">الصنف اللي بعده: ' + esc(nxt.name) + '</button>' : '') + '<button type="button" class="ghost" onclick="setFocusModeS(false)">القائمة الكلاسيكية</button></div></div></div>';
+  }
   if (it.counted_qty != null && !itemHasConflict(it)){
     var fresh = lastSavedCount && lastSavedCount.itemId === it.id && (Date.now() - lastSavedCount.at) < 5000;
     if (fresh && nxt && focusAdvForS !== it.id){
@@ -13369,6 +13447,11 @@ function focusHtmlS(abc){
   var sess = itemSessionGetS(it.id);
   if (!sess || sess.pausedAt) return head + itemCard + itemSessionBoxS(it, sess) + '</div>';
   var h = head + itemCard;
+  /* (V88) العدّاد التاني بيعرف إن فيه عدّة أولى مستنية تأكيده، ورقمها مش ظاهر له — بيكتب رقمه هو */
+  if (it.counted_qty == null && itemAwaitingSecondS(it)){
+    var firstRecS = itemRecords(it.id)[0] || {};
+    h += '<p class="warnmsg" style="margin-top:10px">🔂 <b>عدّ مزدوج:</b> «' + esc(firstRecS.counted_by || "عدّاد تاني") + '» سجّل عدّة أولى على الصنف ده، ورقمه <b>مخفي عنك</b>. اكتب الرقم اللي لقيته أنت — لو طابقه العدّ بيتقفل، ولو اختلف بيبقى تعارض يستنى حسم المشرف أو المحاسب.</p>';
+  }
   h += '<label class="lbl" for="c-qty" style="margin-top:12px">العدد اللي لقيته</label>' +
     '<div class="rowflex" style="align-items:center;gap:10px;flex-wrap:nowrap"><button type="button" class="fc-step" onclick="focusStepS(-1)" aria-label="ناقص واحد">−</button>' +
     '<input id="c-qty" type="number" step="any" min="0" class="inp" value="' + (draftV != null ? esc(String(draftV)) : "") + '" style="flex:1;text-align:center;font-size:50px;font-weight:900;height:88px;border-radius:16px" oninput="focusQtyChangedS()" aria-label="العدد اللي لقيته" />' +
@@ -13752,7 +13835,8 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
   h += whPoolS.map(function(w, idx){
     var s2 = whStats(w.id);
     /* التقدم بينحسب على عدد الأصناف المخطط لو المشرف كتبه (مش بيتجاهل)، ولو مخططش بيبقى على الأصناف المسجّلة فعليًا */
-    var denom = Number(w.planned_items) > 0 ? Number(w.planned_items) : s2.total;
+    /* (V88) المقام = التزام العدّ الفعلي (s2.total من whStats) — الرقم المخطط بيتقال كملحوظة، مش مقام تاني */
+    var denom = s2.total;
     var dpct = denom ? Math.round(s2.counted / denom * 100) : 0;
     var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول</span>';
     var hint = w.status === "scheduled" ? "الخطوة الجاية: دوس «ابدأ العدّ» — المخزن هيتفعّل ويفتح تبويب العدّ على أصنافه على طول." :
@@ -13772,7 +13856,7 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
       ctrls += '<button type="button" class="danger-btn" onclick="deleteWarehouse(' + w.id + ')">حذف</button>';
     }
     if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
-    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المسجّلة فعليًا: ' + s2.total : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
+    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المخطط: ' + num(Number(w.planned_items)) : "") + (Number(s2.skipped || 0) ? ' · ' + num(s2.skipped) + ' وُجدوا ومش مضافين (برّه الالتزام)' : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
       '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' +
       '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(dateArS(w.planned_date) || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
       '<p class="small" style="margin:4px 0;color:var(--accent);font-weight:600">➡️ ' + hint + '</p>' + (w.status !== "done" ? whSkuDupeBannerHtmlS(w) : "") +
@@ -16203,7 +16287,12 @@ function myCountProgressS(){
   var scope = assigned.length ? assigned : pool;
   res.assignedN = assigned.length;
   res.myTotal = scope.length;
-  res.myLeft = scope.filter(function(i){ return i.counted_qty == null; }).length;
+  /* (V88) «فاضل لك» = أصنافي اللي لسه محتاجة شغل منّي. الصنف اللي سجلت عدّته الأولى في العدّ المزدوج
+     مبقاش شغل مفتوح عندي (شغلي عليه خلص، مستني عدّاد تاني) — قبل كده كان بيفضل في الفاضل فالعدّادة تعيد
+     عدّه في حلقة والرقم مش بيتحرك. */
+  var myRecS = function(i){ return itemRecords(i.id).some(function(r){ return r.counted_by === me.name && r.status !== "rejected"; }); };
+  res.myLeft = scope.filter(function(i){ return i.counted_qty == null && !myRecS(i); }).length;
+  res.myAwaiting = scope.filter(function(i){ return i.counted_qty == null && myRecS(i); }).length;
   pool.forEach(function(i){
     if (i.counted_qty != null) res.team++;
     var byMe = !!(i.counted_by && String(i.counted_by).split(" + ").indexOf(me.name) >= 0);
@@ -16214,7 +16303,9 @@ function myCountProgressS(){
 }
 function nextUncountedForMeS(){
   var w = countBarWhS(); if (!w) return null;
-  var pool = scopedItems().filter(function(i){ return String(i.warehouse_id) === String(w.id) && i.origin !== "found_skip" && i.counted_qty == null && canCountItem(i); });
+  var pool = scopedItems().filter(function(i){ return String(i.warehouse_id) === String(w.id) && i.origin !== "found_skip" && i.counted_qty == null && canCountItem(i)
+    /* (V88) الصنف اللي أنا سجلت عدّته الأولى (مستني تأكيد عدّاد تاني) مش «الصنف الجاي» بتاعي */
+    && !itemRecords(i.id).some(function(r){ return r.counted_by === (me ? me.name : "") && r.status !== "rejected"; }); });
   /* بالمسار (منطقة ثم رف) عشان العدّاد يمشي خط واحد بدل ما يدوّر — والترتيب جوه المنطقة بالقيمة */
   pool = routeSortS(pool);
   return pool.length ? pool[0] : null;
@@ -16561,6 +16652,14 @@ function savedCountHtml(){
   var at = rec ? rec.created_at : lastSavedCount.at;
   var d = qty - Number(it.book_qty);
   var wh = whById(it.warehouse_id);
+  /* (V88) الصنف اللي عدّته الأولى مش بتقفله: الكارت الكبير مكانش بيقول كده — كان بيقول «اتسجل العدّ»
+     بعلامة صح و«مطابق للدفتري»، والصنف يفضل مش معدود ومستني عدّاد تاني */
+  if (itemAwaitingSecondS(it)){
+    return '<div class="card" id="saved-count-view" style="border:2px solid var(--warn,#d97706)"><div class="rowflex"><span style="font-size:22px">🔂</span><b style="flex:1">اتسجلت عدّتك الأولى — مستنية تأكيد عدّاد تاني</b><span class="chip warn" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
+      '<p class="small" style="margin:6px 0 0;font-weight:700">الصنف ده عدّ مزدوج، فعدّة واحدة مش بتقفله: عدّتك اتسجلت باسمك، والصنف مش هيتحسب في العدّ الرسمي غير لما عدّاد تاني مختلف يسجّل نفس الرقم. مش محتاج تعيد العدّ.</p>' +
+      '<p class="small mut" style="margin:4px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (lastSavedCount.offline ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : "") + '</p>' +
+      '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="backToCountEntry()">↩️ رجوع للإدخال</button>' + (rec ? '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + rec.id + ')">✏️ تعديل العدد</button>' : "") + '</div></div>';
+  }
   return '<div class="card" id="saved-count-view" style="border:2px solid var(--ok,#16a34a);background:#f0fdf4"><div class="rowflex"><span style="font-size:22px">✅</span><b style="flex:1">اتسجل العدّ — ' + esc(it.name) + '</b><span class="chip ok" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
     '<p class="small mut" style="margin:6px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + (d === 0 ? ' · <b style="color:#16a34a">مطابق للدفتري</b>' : ' · <b style="color:var(--danger)">فرق ' + (d > 0 ? "+" : "") + num(d) + ' ' + esc(it.unit) + '</b>') + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (lastSavedCount.offline ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : "") + '</p>' +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="backToCountEntry()">↩️ رجوع للإدخال</button>' +
@@ -17296,6 +17395,16 @@ async function syncItemFromRecords(itemId){
   for (var k in patch) it[k] = patch[k];
   return outcome;
 }
+/* (V88) الحفظ المباشر: محاولة تانية سريعة قبل ما نرميه على طابور الجهاز — معظم «Failed to fetch»
+   لحظية، وكان العدّ بيتحول للطابور من أول فشل ويقعد هناك لحد ما حد يدوس «مزامنة الآن» */
+async function submitCountWithRetryS(it, payload){
+  try { return await submitCountPayload(it, payload); }
+  catch(e){
+    if (!isNetErr(e)) throw e;
+    await new Promise(function(r){ setTimeout(r, 900); });
+    return await submitCountPayload(it, payload);
+  }
+}
 async function saveCount(force){
   var it = selItemId ? itemById(selItemId) : null; if (!it) return;
   var rawQ = pendingQty();
@@ -17352,7 +17461,7 @@ async function saveCount(force){
   recountOk = false; pendingForceFlag = false;
   if (!onlineNow) { itemSessionTouchS(it.id); enqueueCount(payload); afterQueuedSave(it, payload); return; }
   try {
-    var outcome = await submitCountPayload(it, payload);
+    var outcome = await submitCountWithRetryS(it, payload);
     try {
       var whN = whById(it.warehouse_id);
       alog("count_save", "«" + it.name + "»: " + num(q) + " " + it.unit + (whN ? " — مخزن «" + whN.name + "»" : "") + (storedReason ? " — " + storedReason : ""));
@@ -17373,6 +17482,7 @@ async function saveCount(force){
        يحس إن عدّته لسه متعلّقة/ضاعت. بنمسح الجلسة من غير render إضافي (اللي تحت بيكفي) */
     if (outcome === "pending") itemSessionSetS(it.id, null);
     lastSavedCount = { itemId: it.id, qty: q, at: Date.now(), offline: false };
+    try { countDraftClearS(it.id); } catch(e){}
     await refresh(true);
     tab = "count"; render();
     if (outcome === "conflict") pushSendS({ roles: ["manager", "accountant"], title: "⚖️ تعارض عدّ محتاج حسم", body: "صنف «" + it.name + "» اتسجلت عليه كميات مختلفة من أكتر من عدّاد — العدّ الرسمي واقف لحد اعتماد التسجيل الصح من شاشة يوم الجرد.", url: "./?push=countday", dedupeKey: "conflict-" + S.company.id + "-" + it.id });
@@ -17387,7 +17497,7 @@ async function saveCount(force){
     setTimeout(function(){ var card = $("saved-count-view"); if (card) { if (card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" }); return; } var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
     if (contScanS) contScanResume(it.name);
   } catch(e){
-    if (isNetErr(e)) { enqueueCount(payload); afterQueuedSave(it, payload); }
+    if (isNetErr(e)) { enqueueCount(payload); afterQueuedSave(it, payload, true); }
     else setMsg(errMsg(e));
   }
 }
@@ -19065,9 +19175,9 @@ function cmSnapRefreshClickS(whId){
 function cmSnapFigsS(whId){
   var wh = null; try { wh = whById(whId); } catch(e){}
   var sc = null; try { sc = pickScopeS(whId); } catch(e){}
-  var all = scopedItems().filter(function(i){ return i.warehouse_id === whId; });
-  var items = all;
-  if (sc){ var set = scopeIdSetS(sc); items = all.filter(function(i){ return set[i.id]; }); }
+  /* (V88) نفس بركة التزام العدّ اللي شاشة العدّ وبوابة الإقفال بتستعملها — مقام واحد للمخزن */
+  var obF = whObligationS(whId);
+  var items = obF.pool;
   var counted = items.filter(function(i){ return i.counted_qty != null; });
   var vr = varianceRows(items);
   var price = function(i){ return Number(i.price || 0); };
@@ -19102,7 +19212,7 @@ function cmSnapFigsS(whId){
     if (n.photo && String(n.photo).length < 20000) o.photo = n.photo;
     return o;
   });
-  return { at: Date.now(), whName: (wh && wh.name) || "", scName: sc ? sc.name : "", itemsN: items.length, countedN: counted.length, bookV: bookV, cntV: cntV, net: cntV - bookV, varN: varItems.length, docd: docd, pendN: pendItems.length, pendAmt: pendAmt, shortN: shortN, surpN: surpN, shortV: shortV, surpV: surpV, shortQty: shortQty, surpQty: surpQty, noSign: noSign, notes: notes };
+  return { at: Date.now(), whName: (wh && wh.name) || "", scName: sc ? sc.name : "", itemsN: obF.total, countedN: counted.length, skippedN: obF.skipped, bookV: bookV, cntV: cntV, net: cntV - bookV, varN: varItems.length, docd: docd, pendN: pendItems.length, pendAmt: pendAmt, shortN: shortN, surpN: surpN, shortV: shortV, surpV: surpV, shortQty: shortQty, surpQty: surpQty, noSign: noSign, notes: notes };
 }
 /* مصدر واحد للأرقام: لو المخزن ده محضره مقفول ومثبّت، كل الشاشات بتقرأ أرقامه المثبتة؛
    غير كده بتتحسب من نفس الدالة اللي بتتجمّد لحظة الإقفال — فالعدّ ومركز التقارير والمحضر
