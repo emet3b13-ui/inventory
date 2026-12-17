@@ -5013,7 +5013,9 @@ var AR_COUNT_S = {
   "طلب": ["طلب", "طلبان", "طلبات", "طلبًا"],
   "إشعار": ["إشعار", "إشعاران", "إشعارات", "إشعارًا"],
   "حركة": ["حركة", "حركتان", "حركات", "حركة"],
-  "فاتورة": ["فاتورة", "فاتورتان", "فواتير", "فاتورة"]
+  "فاتورة": ["فاتورة", "فاتورتان", "فواتير", "فاتورة"],
+  "أصل": ["أصل", "أصلان", "أصول", "أصلًا"],
+  "تقرير": ["تقرير", "تقريران", "تقارير", "تقريرًا"]
 };
 function arCountS(n, key){
   var f = AR_COUNT_S[key] || [key, key, key, key];
@@ -5823,7 +5825,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V67";
+var APP_VERSION = "V68";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -11103,7 +11105,7 @@ function reminderBannerHtml(){
   var zones = {}; t.mine.forEach(function(i){ if (i.zone) zones[i.zone] = 1; });
   var zl = Object.keys(zones);
   return '<div class="card" style="border-color:var(--warn);background:var(--warn-soft)"><h3 style="margin-top:0">⏰ تذكير: ' + (t.isToday ? "النهاردة" : "بكرة") + ' يوم الجرد</h3>' +
-    '<p style="margin:4px 0">مخزنك: <b>' + esc(t.wh.name) + '</b>' + (zl.length ? ' · منطقتك: <b>' + esc(zl.join("، ")) + '</b>' : '') + '<br>البدء: <b>' + esc(dateArS(t.wh.planned_date)) + '</b> الساعة <b>' + esc(t.wh.planned_time || "09:00") + '</b> · عليك <b>' + num(t.mine.length) + '</b> صنف للعدّ.</p>' +
+    '<p style="margin:4px 0">مخزنك: <b>' + esc(t.wh.name) + '</b>' + (zl.length ? ' · منطقتك: <b>' + esc(zl.join("، ")) + '</b>' : '') + '<br>البدء: <b>' + esc(dateArS(t.wh.planned_date)) + '</b> الساعة <b>' + esc(t.wh.planned_time || "09:00") + '</b> · عليك ' + arCountS(t.mine.length, "صنف") + ' للعدّ.</p>' +
     '<button type="button" class="btn" onclick="dismissReminderS()">تمام ✓</button></div>';
 }
 async function maybeMarkReminderSeen(){
@@ -17447,7 +17449,7 @@ function groupCardsHtmlS(whId){
     return '<div class="person"><div class="rowflex"><b>👥 ' + esc(g.name) + '</b><span class="spacer"></span>' +
       '<label class="small" style="display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer"><input type="checkbox" class="big" ' + (sel[g.id] ? "checked" : "") + ' onchange="distGroupsSelS()[' + g.id + ']=this.checked" /> داخل التوزيع</label></div>' +
       '<p class="small mut" style="margin:6px 0">' + (memNames.length ? esc(memNames.join("، ")) : "مفيش أعضاء") + '</p>' +
-      '<p class="small" style="margin:6px 0"><b>' + num(its.length) + '</b> صنف · اتعدّ <b>' + num(done) + '</b> · لسه <b>' + num(its.length - done) + '</b></p>' +
+      '<p class="small" style="margin:6px 0"><b>' + arCountS(its.length, "صنف") + '</b> · اتعدّ <b>' + num(done) + '</b> · لسه <b>' + num(its.length - done) + '</b></p>' +
       '<button type="button" class="ghost" style="min-height:38px" onclick="deleteCountGroupS(' + g.id + ')">🗑️ حذف المجموعة</button></div>';
   }).join("") + '</div>';
   if (hasPerm("manageItems") || hasPerm("viewDashboard")){
@@ -38371,7 +38373,7 @@ async function ownerDeleteCompanyPrompt(cid){
   ownerDelCompanyCounts = { w: cc.w, m: cc.m, i: cc.i, a: cc.a, cr: cr, sg: sg };
   openModal('<h3 style="margin-top:0;color:var(--danger)">🗑️ حذف شركة «' + esc(c.name) + '» نهائيًا؟</h3>' +
     '<p class="mut">كود الدخول: <b dir="ltr">' + esc(c.code) + '</b> — الحذف هيشيل الشركة دي وكل بياناتها من قاعدة البيانات:</p>' +
-    '<p style="line-height:2">🗄️ <b>' + num(cc.w) + '</b> مخزن · 📦 <b>' + num(cc.i) + '</b> صنف · 👥 <b>' + num(cc.m) + '</b> عضو · 🧮 <b>' + num(cr) + '</b> سجل عدّ · ✍️ <b>' + num(sg) + '</b> تقرير موقّع · 🏢 <b>' + num(cc.a) + '</b> أصل</p>' +
+    '<p style="line-height:2">🗄️ ' + arCountS(cc.w, "مخزن") + ' · 📦 ' + arCountS(cc.i, "صنف") + ' · 👥 ' + arCountS(cc.m, "عضو") + ' · 🧮 ' + arCountS(cr, "سجل") + ' · ✍️ ' + arCountS(sg, "تقرير") + ' · 🏢 ' + arCountS(cc.a, "أصل") + '</p>' +
     '<p style="background:var(--danger);color:#fff;border-radius:12px;padding:10px 12px;font-weight:700;line-height:1.9">⚠️ تحذير: الحذف نهائي ومفيش أي تراجع — الشركة وكودها وكل مخازنها وأصنافها وأعضائها وسجلات عدّها وتقاريرها وأصولها هتتمسح للأبد، وكود الدخول هيبطل يشتغل فورًا.</p>' +
     '<p class="mut">💾 قبل الحذف: نزّل نسخة احتياطية كاملة للشركة واحتفظ بيها — دي الطريقة الوحيدة اللي تقدر ترجع بيها البيانات لو احتجتها بعد كده. <button type="button" class="ghost" onclick="ownerCompanyBackup(' + cid + ')">📥 تنزيل نسخة احتياطية كاملة للشركة الأول</button></p>' +
     '<label class="switchrow" style="border:0;padding:6px 0"><input type="checkbox" class="big" id="ow-delco-ack" onchange="document.getElementById(\'ow-delco-btn\').disabled = !this.checked" /> أنا فاهم إن الحذف نهائي ولا يمكن التراجع عنه، وإن كود الشركة هيبطل يصلح للدخول فورًا.</label>' +
