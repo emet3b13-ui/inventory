@@ -5095,16 +5095,28 @@ function arCountS(n, key){
    بوابة واحدة على مستوى الدور: أي دور تاني (رئيس مجلس الإدارة، مدير القطاع المالي،
    محاسب، مدير مخازن القطاع، أمين مخزن، عدّاد، مهندس فني، كاشير، مشرف البرنامج،
    والأدوار المخصصة) بيشوف «—» مكان أي رقم مالي — الكميات والأوزان زي ما هي. */
-var MONEY_ROLES = ["cfo", "manager"];
+var MONEY_ROLES = ["cfo", "manager", "accountant", "chairman", "finance_sector_manager"];
 var MONEY_HIDDEN = "—";
+/* تجاوز القيم المالية الفردي للعضو (perm_overrides.viewMoney) — null = مفيش تجاوز */
+function memberMoneyOverrideS(m){
+  if (!m) return null;
+  try { var p = JSON.parse(m.perm_overrides || "{}"); return (p && typeof p.viewMoney === "boolean") ? p.viewMoney : null; } catch(e){ return null; }
+}
+/* افتراضي الدور للقيم المالية — من غير أي تجاوز فردي */
+function roleMoneyDefaultS(m){
+  if (!m) return false;
+  var r = memberRoles(m);
+  for (var i = 0; i < MONEY_ROLES.length; i++) if (r.indexOf(MONEY_ROLES[i]) >= 0) return true;
+  return false;
+}
 function canSeeMoney(m){
   try {
     if (typeof adminMode !== "undefined" && adminMode && !adminRole) return true; /* لوحة صاحب التطبيق */
     var mm = m || ((typeof me !== "undefined") ? me : null);
     if (!mm) return !!(typeof bootstrapMode !== "undefined" && bootstrapMode);
-    var r = memberRoles(mm);
-    for (var i = 0; i < MONEY_ROLES.length; i++) if (r.indexOf(MONEY_ROLES[i]) >= 0) return true;
-    return false;
+    var ov = memberMoneyOverrideS(mm);
+    if (ov !== null) return ov;
+    return roleMoneyDefaultS(mm);
   } catch(e){ return false; }
 }
 /* مواضع البيع/العرض للعميل بطبيعتها (الكاشير وبوابة العملاء) بتفضل بأرقامها — إخفاء
@@ -5916,7 +5928,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V92";
+var APP_VERSION = "V93";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -5943,11 +5955,11 @@ var PERM_KEYS = ["count","viewDashboard","viewReports","viewMoney","export","pri
 var PERM_LABEL_AR = { count: "العدّ", viewDashboard: "عرض لوحة المتابعة", viewReports: "عرض التقارير والقيمة النهائية", viewMoney: "عرض القيمة المالية والأسعار", export: "التصدير", print: "الطباعة", manageWarehouses: "إضافة وتعديل المخازن", addWarehouse: "إضافة مخزن جديد", manageItems: "إضافة وتعديل الأصناف", manageMembers: "إضافة وتعديل الأعضاء", approveMembers: "الموافقة على الأعضاء", import: "الاستيراد", manageAssets: "إدارة الأصول الثابتة", verifyAssets: "التحقق من الأصول", issues: "تسجيل وحسم المشكلات", attendance: "تسجيل الحضور والمغادرة", pause: "إيقاف واستئناف الجرد", backup: "النسخة الاحتياطية والاستعادة", viewAudit: "عرض سجل التدقيق", managePermissions: "إدارة الصلاحيات", parts_view: "عرض قسم قطع الغيار (الأرقام والتوافق والوحدات والطلبيات والضمانات)", parts_sell: "البيع في قسم قطع الغيار", parts_cost: "عرض التكلفة والهامش في قطع الغيار", parts_price: "تعديل سعر صنف في قطع الغيار", parts_bulk_price: "التسعير الجماعي في قطع الغيار", parts_return: "عمل مرتجع في قطع الغيار", parts_order: "الطلبيات الخاصة وأوامر الشراء في قطع الغيار", parts_settings: "إعدادات قسم قطع الغيار", pos_sell: "البيع من الكاشير", pos_void: "إلغاء فاتورة كاشير بعد الدفع", pos_discount: "خصم في الكاشير", pos_return: "مرتجعات الكاشير", pos_shift: "فتح وتقفيل وردية الكاشير", pos_cash: "حركات نقدية (توريد/سحب/مصروف)", pos_cost: "عرض التكلفة وتعديل الأسعار في الكاشير", pos_reports: "تقارير الكاشير والورديات" };
 function P(o){ var base = { count:false, viewDashboard:false, viewReports:false, viewMoney:false, export:false, print:false, manageWarehouses:false, addWarehouse:false, manageItems:false, manageMembers:false, approveMembers:false, import:false, manageAssets:false, verifyAssets:false, issues:false, attendance:false, pause:false, backup:false, viewAudit:false, managePermissions:false, parts_view:false, parts_sell:false, parts_cost:false, parts_price:false, parts_bulk_price:false, parts_return:false, parts_order:false, parts_settings:false }; for (var k in o) base[k] = o[k]; return base; }
 var DEFAULT_PERMS = {
-  chairman: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
+  chairman: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
   cfo: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, pause:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
   /* مدير القطاع المالي: نفس صلاحيات المدير المالي بالظبط على مستوى الشركة كلها (مش مقيّد بقطاع) — وهما الدوران الوحيدان داخل الشركة اللي عندهم «إدارة الصلاحيات»، وسجل التدقيق لصاحب التطبيق فقط فمقفول عن كل الأدوار */
-  finance_sector_manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, import:true, pause:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
-  accountant: P({ count:true, viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, import:true, verifyAssets:true, attendance:true, pause:true, parts_view:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true }),
+  finance_sector_manager: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, pause:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
+  accountant: P({ count:true, viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, verifyAssets:true, attendance:true, pause:true, parts_view:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true }),
   /* حوكمة القيم (V26): «عرض القيم المالية» مقفولة افتراضيًا لمدير المخازن/مشرف الجرد — القيم للمحاسب والمدير المالي ورئيس مجلس الإدارة بس، وبتتفتح للمشرف بقرار صريح من صفحة الصلاحيات */
   manager: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, manageWarehouses:true, addWarehouse:true, manageItems:true, manageMembers:true, approveMembers:true, import:true, manageAssets:true, verifyAssets:true, issues:true, backup:true, pause:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true }),
   /* مدير مخازن القطاع: مدير مخازن خاص بقطاعه — هو بس اللي يضيف مخزن جديد (في قطاعه)، ويدير مخازن وأصناف وأصول قطاعه */
@@ -10752,12 +10764,13 @@ var TABS = [
   ["company", "🏢 الشركة", function(){ if (isGoldCompany()) return isGoldManager() || (adminMode && !adminRole) || bootstrapMode; return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
   ["coportal", "🌐 صفحة العملاء", function(){ return !isGoldCompany() && modulePortalEnabled() && (hasPerm("manageItems") || hasPerm("viewDashboard")); }],
   ["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("managePermissions"); }],
+  ["screens", "🖥️ شاشات الأعضاء", function(){ return !isGoldCompany() && canEditScreensS(); }],
   ["log", "📜 السجل", function(){ return hasPerm("viewAudit"); }],
   ["pos", "🛒 الكاشير", function(){ if (modulePosOnS()) return hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost"); return !isGoldCompany() && isShopBizS() && (hasPerm("viewDashboard") || canCountS()); }],
   ["help", "📖 التعليمات", function(){ return true; }]
 ];
 /* أسماء التبويبات الصريحة لقاموس الترجمة (نفس أسماء نسخة Hatch) */
-var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "المحل"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], coportal: ["🌐", "صفحة العملاء"], perms: ["🔐", "الصلاحيات"], log: ["📜", "السجل"], help: ["📖", "التعليمات"], goldmodule: ["💎", "قسم الحسابات"], pharmamodule: ["💊", "Pharmacy module"], products: ["📦", "المنتجات"], "reports-hub": ["📊", "مركز التقارير"], analytics: ["📈", "التحليل"], fin: ["📑", "القوائم المالية"], advice: ["💡", "توصيات صاحب المحل"], settings: ["⚙️", "الإعدادات"], pos: ["🛒", "الكاشير"] };
+var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "المحل"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], coportal: ["🌐", "صفحة العملاء"], perms: ["🔐", "الصلاحيات"], screens: ["🖥️", "شاشات الأعضاء"], log: ["📜", "السجل"], help: ["📖", "التعليمات"], goldmodule: ["💎", "قسم الحسابات"], pharmamodule: ["💊", "Pharmacy module"], products: ["📦", "المنتجات"], "reports-hub": ["📊", "مركز التقارير"], analytics: ["📈", "التحليل"], fin: ["📑", "القوائم المالية"], advice: ["💡", "توصيات صاحب المحل"], settings: ["⚙️", "الإعدادات"], pos: ["🛒", "الكاشير"] };
 /* ---------- شاشات العضو: صاحب التطبيق يقدر يقيّد أي عضو بشاشات معينة من لوحته
    (members.screen_visibility — قائمة معرّفات، وnull/غياب العمود = غير مقيّد).
    التقييد إخفاء من الواجهة فوق صلاحيات الدور: بيضيّق بس ومبيوسّعش أبدًا برّه
@@ -10807,26 +10820,113 @@ function companyScreenHiddenS(id){
    وشاشات المحل الأساسية بس، والاحترافية (متوسطة) بتضيف المالية
    والتحليلات، والأعمال بتفتح الكل — وشاشات الجرد الأساسية مش مرتبطة
    بميزة فعمرها ما بتتأثر بالقفل ده */
+/* ---------- V93: صلاحيات الشاشات لكل عضو ----------
+   لكل عضو مفتاح لكل شاشة من الشاشات الأساسية. الافتراضي بييجي من دوره — نفس شرط
+   ظهور التبويب اللي كان شغّال بالحرف قبل كده، فمفيش أي تغيير لحد ما حد يقلب مفتاح.
+   التجاوز الفردي بيقفل الشاشة على العضو ده لوحده (ومبيأثرش على زمايله في نفس الدور)،
+   وبيضيّق بس ومبيوسّعش: شاشة مقفولة على الدور مبتتفتحش لعضو من هنا — فتحها بيكون
+   من «صلاحيات الأدوار» أو بدور مخصص. التخزين في members.perm_overrides.screens
+   (ومفتاح القيم المالية perm_overrides.viewMoney). */
+var SCREEN_PERM_DEFS_S = [
+  { key: "count", label: "العدّ", icon: "🧮", tabs: ["count"], desc: "شاشة العدّ وتسجيل الكميات والأوزان" },
+  { key: "warehouses", label: "المخازن والأصناف", icon: "🏭", tabs: ["warehouses"], desc: "المخازن والأصناف والاستيراد" },
+  { key: "distribute", label: "توزيع المهام", icon: "🎯", tabs: ["distribute"], desc: "توزيع الأصناف على العدّادين" },
+  { key: "reports", label: "التقارير", icon: "📋", tabs: ["reports", "reports-hub", "compare", "analytics"], desc: "التقارير ومركز التقارير والمقارنة والتحليل" },
+  { key: "minutes", label: "المحضر", icon: "📄", tabs: [], desc: "التقرير النهائي ومحضر الجرد الرسمي وتصديره Excel" },
+  { key: "settings", label: "الإعدادات", icon: "⚙️", tabs: ["settings"], desc: "إعدادات الشركة والتطبيق" }
+];
+function screenDefByTabS(id){
+  for (var i = 0; i < SCREEN_PERM_DEFS_S.length; i++) if (SCREEN_PERM_DEFS_S[i].tabs.indexOf(id) >= 0) return SCREEN_PERM_DEFS_S[i];
+  return null;
+}
+function screenDefByKeyS(key){
+  for (var i = 0; i < SCREEN_PERM_DEFS_S.length; i++) if (SCREEN_PERM_DEFS_S[i].key === key) return SCREEN_PERM_DEFS_S[i];
+  return null;
+}
+/* صلاحيات الأدوار بس — من غير أي تجاوز فردي (نفس ترتيب memberEffPermsRaw) */
+function roleBasePermsS(m){
+  var roles = memberRoles(m), out = {}, i, k;
+  if (isGoldCompany()){
+    for (i = 0; i < PERM_KEYS.length; i++){ k = PERM_KEYS[i]; out[k] = roles.some(function(r){ return GOLD_PERMS[r] && GOLD_PERMS[r][k]; }); }
+    return out;
+  }
+  for (i = 0; i < PERM_KEYS.length; i++){ k = PERM_KEYS[i]; out[k] = roles.some(function(r){ return S.permissions[r] && S.permissions[r][k]; }); }
+  for (i = 0; i < POS_PERM_KEYS.length; i++){ var pk = POS_PERM_KEYS[i]; if (!out[pk]) out[pk] = roles.some(function(r){ return POS_BUILTIN_UI[r] && POS_BUILTIN_UI[r][pk]; }); }
+  return out;
+}
+/* افتراضي الشاشة من الدور = نفس شرط التبويب القديم بالحرف */
+function roleScreenDefaultS(m, key){
+  if (!m) return true;
+  if (hasFullAccessS(m)) return true;
+  var p = roleBasePermsS(m);
+  if (key === "count") return !!p.count;
+  if (key === "warehouses") return !!(p.manageWarehouses || p.manageItems || p.import || p.viewDashboard);
+  if (key === "distribute") return !!(p.manageItems || p.viewDashboard);
+  if (key === "reports") return !!p.viewReports;
+  if (key === "minutes") return !!p.viewReports;
+  if (key === "settings") return !!(p.viewDashboard || p.manageItems || p.managePermissions);
+  return true;
+}
+function memberScreenCfgS(m){
+  var out = { screens: {}, money: null };
+  if (!m) return out;
+  var raw = null;
+  try { raw = JSON.parse(m.perm_overrides || "{}"); } catch(e){ raw = null; }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  if (raw.screens && typeof raw.screens === "object" && !Array.isArray(raw.screens)){
+    for (var i = 0; i < SCREEN_PERM_DEFS_S.length; i++){
+      var k = SCREEN_PERM_DEFS_S[i].key;
+      if (typeof raw.screens[k] === "boolean") out.screens[k] = raw.screens[k];
+    }
+  }
+  if (typeof raw.viewMoney === "boolean") out.money = raw.viewMoney;
+  return out;
+}
+function memberScreenOnS(m, key){
+  var def = roleScreenDefaultS(m, key);
+  var cfg = memberScreenCfgS(m);
+  if (typeof cfg.screens[key] === "boolean") return !!cfg.screens[key] && def; /* التجاوز بيضيّق بس */
+  return def;
+}
+function memberScreenOverriddenS(m, key){ var c = memberScreenCfgS(m).screens; return typeof c[key] === "boolean"; }
+/* مين يعدّل شاشات الأعضاء: اللي عنده «إدارة الأعضاء» أو «إدارة الصلاحيات» بس */
+function canEditScreensS(){
+  try { return !!(S && me && !isGoldCompany() && (hasPerm("managePermissions") || hasPerm("manageMembers"))); } catch(e){ return false; }
+}
+/* المحضر: شاشة جوه تبويب التقارير (التقرير النهائي + المحضر الرسمي + تصدير Excel) */
+function minutesAllowedS(){
+  try {
+    if (adminMode || !me) return true;
+    if (isGoldCompany()) return true;
+    return memberScreenOnS(me, "minutes");
+  } catch(e){ return true; }
+}
 function planScreenHiddenS(id){
   var f = TAB_FEATURE_S[id] || GOLD_VIEW_FEATURE_S[id];
   return !!f && !featureOpenS(f);
 }
 function screenAllowedS(id){
   if (planScreenHiddenS(id)) return false;
-  if (adminMode || LOCAL_DEMO || !me) return true;
+  if (adminMode || !me) return true;
   if (companyScreenHiddenS(id)) return false;
   var list = memberScreenList(me);
-  if (!list) return true;
-  if (list.indexOf(id) >= 0) return true;
-  /* تبويب المحل/قسم الدهب بيظهر لو أي شاشة فرعية جواه مسموحة */
-  if (id === "shop") return ["shopsale", "shopbuy", "shopaccounts", "shopclose", "shopparts"].some(function(x){ return list.indexOf(x) >= 0; });
-  if (id === "goldmodule") return ["goldpos", "goldbuy", "goldrates", "goldtag", "goldledger", "goldclose", "goldanalytics", "goldsave", "goldfin", "goldadvice", "goldstock", "goldprofit"].some(function(x){ return list.indexOf(x) >= 0; });
-  if (id === "pharmamodule") return ["pharmahome", "pharmareceive", "pharmaitems", "pharmashort", "pharmaexpiry", "pharmaorder"].some(function(x){ return list.indexOf(x) >= 0; });
-  /* المفتاح الأب «الجرد»: بيظهر لو أي شاشة جرد واحدة مسموحة — نفس قاعدة shop والدهب */
-  if (id === "stocktake") return STOCKTAKE_TAB_IDS.some(function(x){ return list.indexOf(x) >= 0; });
-  /* المفتاح الأب «الكاشير»: بيظهر لو أي شاشة كاشير واحدة مسموحة */
-  if (id === "pos") return POS_SCREEN_KEYS.some(function(x){ return list.indexOf(x) >= 0; });
-  return false;
+  if (list && list.indexOf(id) < 0){
+    /* تبويب المحل/قسم الدهب بيظهر لو أي شاشة فرعية جواه مسموحة */
+    if (id === "shop") return ["shopsale", "shopbuy", "shopaccounts", "shopclose", "shopparts"].some(function(x){ return list.indexOf(x) >= 0; });
+    if (id === "goldmodule") return ["goldpos", "goldbuy", "goldrates", "goldtag", "goldledger", "goldclose", "goldanalytics", "goldsave", "goldfin", "goldadvice", "goldstock", "goldprofit"].some(function(x){ return list.indexOf(x) >= 0; });
+    if (id === "pharmamodule") return ["pharmahome", "pharmareceive", "pharmaitems", "pharmashort", "pharmaexpiry", "pharmaorder"].some(function(x){ return list.indexOf(x) >= 0; });
+    /* المفتاح الأب «الجرد»: بيظهر لو أي شاشة جرد واحدة مسموحة — نفس قاعدة shop والدهب */
+    if (id === "stocktake") return STOCKTAKE_TAB_IDS.some(function(x){ return list.indexOf(x) >= 0; });
+    /* المفتاح الأب «الكاشير»: بيظهر لو أي شاشة كاشير واحدة مسموحة */
+    if (id === "pos") return POS_SCREEN_KEYS.some(function(x){ return list.indexOf(x) >= 0; });
+    return false;
+  }
+  /* V93: تجاوز الشاشات الفردي للعضو — الإخفاء من التبويبات والقائمة والحجب عند الطلب المباشر */
+  if (!isGoldCompany()){
+    var sd = screenDefByTabS(id);
+    if (sd && !memberScreenOnS(me, sd.key)) return false;
+  }
+  return true;
 }
 function navTabBtnS(t){
   var tr = TAB_TR[t[0]];
@@ -10861,7 +10961,7 @@ function goTab(t){
   }
   if (!screenAllowedS(t)) {
     tab = firstVisibleTabS(); bellOpen = false; mobileMenuOpen = false; render();
-    setMsg(errMsg(new Error("الشاشة دي مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس.")));
+    setMsg(errMsg(new Error("الشاشة دي مش متاحة لحسابك — مسؤول الشركة قافلها لك من «شاشات الأعضاء».")));
     window.scrollTo({ top: 0 });
     return;
   }
@@ -11062,7 +11162,7 @@ function render(){
   countWakeSyncS();
   if (!screenAllowedS(tab)) {
     tab = firstVisibleTabS();
-    setTimeout(function(){ setMsg(errMsg(new Error("الشاشة دي مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس."))); }, 0);
+    setTimeout(function(){ setMsg(errMsg(new Error("الشاشة دي مش متاحة لحسابك — مسؤول الشركة قافلها لك من «شاشات الأعضاء»."))); }, 0);
   }
   var approved = S.members.filter(function(m){ return m.status === "approved"; });
   var c = S.company;
@@ -11427,6 +11527,7 @@ function panelHtml(){
     case "company": return companyHtml();
     case "coportal": return coPortalHtml();
     case "perms": return permsHtml();
+    case "screens": return screensHtmlS();
     case "help": return '<div class="card"><h2>📖 تعليمات الاستخدام</h2>' + helpHtml() + '</div>';
     default: return homeHtml();
   }
@@ -18496,6 +18597,8 @@ function reportsHtml(){
   if (bt === "pharmacy" || bt === "food_store") modes.push(["expiry", "⏰ قرب انتهاء الصلاحية"]);
   if (bt === "gold" && goldInv) modes.push(["gold", "💍 تقرير الذهب والفضة"]);
   if (goldAccountsOn()) modes = modes.concat(GOLD_REPORT_MODES);
+  /* V93: شاشة «المحضر» متقفلة للعضو ده؟ التقرير النهائي والمحضر مايظهروش له (باقي التقارير زي ما هي) */
+  if (!minutesAllowedS()) modes = modes.filter(function(m){ return m[0] !== "final"; });
   if (modes.length && !modes.some(function(m){ return m[0] === reportMode; })) reportMode = modes[0][0];
   var pend = goldInv ? scopedItems().filter(function(i){ return Number(i.diff_pending) === 1; }) : [];
   var h = divisionFilterHtml();
@@ -18511,7 +18614,7 @@ function reportsHtml(){
   }
   h += '<div class="card"><div class="rowflex"><div class="tabs" style="margin:0">' + modes.map(function(m){ return '<button type="button" class="' + (reportMode === m[0] ? "on" : "") + '" onclick="reportMode=\'' + m[0] + '\';render()">' + m[1] + '</button>'; }).join("") + '</div><span class="spacer"></span>' +
     (hasPerm("print") ? '<button type="button" class="ghost" onclick="printCurrentReport()">🖨️ طباعة التقرير</button>' : "") +
-    (hasPerm("export") ? (goldInv ? '<button type="button" class="btn" onclick="exportMinutes()">⬇️ تصدير محضر الجرد Excel</button>' : "") + '<button type="button" class="ghost" onclick="' + (goldIsReportMode(reportMode) ? 'goldExportReportCsv(reportMode)' : 'exportCsv()') + '">⬇️ CSV</button>' : "") + '</div></div>';
+    (hasPerm("export") ? (goldInv && minutesAllowedS() ? '<button type="button" class="btn" onclick="exportMinutes()">⬇️ تصدير محضر الجرد Excel</button>' : "") + '<button type="button" class="ghost" onclick="' + (goldIsReportMode(reportMode) ? 'goldExportReportCsv(reportMode)' : 'exportCsv()') + '">⬇️ CSV</button>' : "") + '</div></div>';
   if (goldInv) {
   /* V31: التقرير اليومي — عدّات يوم بعينه من منتقي تاريخ (الافتراضي النهاردة) مع تصدير Excel منظم */
   var dDay = dailyDaySel || todayCairo();
@@ -18554,6 +18657,7 @@ function cmMinutesStateS(whIdOpt){
 }
 function cmMinutesDoneS(){ try { return cmMinutesStateS().done; } catch(e){ return false; } }
 function officialMinutesCardHtml(){
+  if (!minutesAllowedS()) return "";
   var st = cmMinutesStateS();
   if (st.done) return '<div class="card" style="border-color:#15803d"><h3 style="margin-top:0">📄 المحضر الرسمي — جاهز للمراجع</h3><p class="small" style="margin:4px 0">اكتملت كل توقيعات الاعتماد (أمين المخزن ← العضو الفني ← المحاسب ← المدير المالي). اطبع المحضر الرسمي بهوية الشركة (اللوجو والاسم والتاريخ والإجماليات والفروقات والتوقيعات بوقتها) واحفظه PDF للمراجع — بجانب تصدير Excel الموجود.</p><button type="button" class="btn" onclick="printOfficialMinutes()">📄 طباعة / حفظ المحضر الرسمي PDF</button></div>';
   var missTxt = st.missing.map(function(m){ return m.label + (m.name ? ' — ' + m.name : ''); }).join(' · ');
@@ -18572,6 +18676,7 @@ function cmMinutesDraftModalS(st){
 }
 function cmPrintDraftMinutesS(){ var st = cmMinutesStateS(); try { closeModal(); } catch(e){} cmPrintOfficialMinutesS(st.whId, true); }
 function printOfficialMinutes(){
+  if (!minutesAllowedS()){ setMsg(errMsg(new Error("المحضر الرسمي مقفول لحسابك — شاشة «المحضر» متقفلة من «شاشات الأعضاء»"))); return; }
   var st = cmMinutesStateS();
   if (!st.done){ cmMinutesDraftModalS(st); return; }
   cmPrintOfficialMinutesS(st.whId, false);
@@ -19522,6 +19627,7 @@ async function removeSignature(role){
 var OWNER_CREDIT = "إعداد وتطوير التطبيق: محمود الألفي";
 function sheetName(name){ return ("محضر جرد " + name).replace(/[\\/?*[\]:]/g, " ").slice(0, 31); }
 function exportMinutes(){
+  if (!minutesAllowedS()){ setMsg(errMsg(new Error("تصدير محضر الجرد مقفول لحسابك — شاشة «المحضر» متقفلة من «شاشات الأعضاء»"))); return; }
   if (!window.XLSX) { setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — اتأكد من الإنترنت وحدّث الصفحة"))); return; }
   var SM = hasPerm("viewMoney"); /* حوكمة القيم: من غير صلاحية «عرض القيم المالية» أعمدة القيم والأسعار بتتصدّر فاضية — الكميات والحركات (والأوزان في الذهب) بس */
   var wb = XLSX.utils.book_new();
@@ -20351,6 +20457,114 @@ async function doClearAll(){
     logAudit("مسح كل بيانات الشركة", "اتمسحت بيانات الشركة من منطقة الخطر"); await refresh(true); setMsg(okMsg("🗑️ اتمسحت كل بيانات الشركة — ابدأ من جديد"));
   } catch(e){ setMsg(errMsg(e)); }
 }
+/* ---------- V93: شاشة «شاشات الأعضاء» — شاشة + قفل لكل عضو ---------- */
+var screensSelS = null;
+function screensPickMemberS(v){ screensSelS = v ? Number(v) : null; render(); window.scrollTo({ top: 0 }); }
+function memberPermRawS(m){
+  var o = {}; try { o = JSON.parse((m && m.perm_overrides) || "{}") || {}; } catch(e){ o = {}; }
+  if (typeof o !== "object" || Array.isArray(o)) o = {};
+  return o;
+}
+async function writeMemberOverridesS(m, raw, note){
+  var clean = {}, i, k;
+  for (i = 0; i < PERM_KEYS.length; i++){ k = PERM_KEYS[i]; if (typeof raw[k] === "boolean") clean[k] = raw[k]; }
+  var sc = {}, anySc = false;
+  if (raw.screens && typeof raw.screens === "object" && !Array.isArray(raw.screens)){
+    for (i = 0; i < SCREEN_PERM_DEFS_S.length; i++){ k = SCREEN_PERM_DEFS_S[i].key; if (typeof raw.screens[k] === "boolean"){ sc[k] = raw.screens[k]; anySc = true; } }
+  }
+  if (anySc) clean.screens = sc;
+  var js = JSON.stringify(clean);
+  try {
+    await sbUpdate("members", { id: "eq." + m.id, company_id: "eq." + S.company.id }, { perm_overrides: js });
+    m.perm_overrides = js;
+    logAudit("تعديل شاشات عضو", m.name + " — " + note);
+    render();
+    setMsg(okMsg("✅ " + note + " — على «" + esc(m.name) + "» بس، وزمايله في نفس الدور زي ما هم"));
+  } catch(e){
+    setMsg(errMsg(new Error("ماتحفظش — غالبًا عمود الصلاحيات الفردية (perm_overrides) لسه مش متشغّل في قاعدة البيانات: شغّل ملف supabase-migration-member-perms.sql مرة واحدة من SQL Editor في Supabase وجرّب تاني. (" + (e && e.message ? e.message : e) + ")")));
+  }
+}
+function screensGuardS(mid){
+  if (!canEditScreensS()){ setMsg(errMsg(new Error("تعديل شاشات الأعضاء لمشرف جرد أو المدير المالي أو مدير القطاع المالي بس"))); return null; }
+  var m = (S.members || []).filter(function(x){ return Number(x.id) === Number(mid); })[0];
+  if (!m){ setMsg(errMsg(new Error("العضو مش موجود — حدّث الصفحة"))); return null; }
+  if (me && Number(m.id) === Number(me.id)){ setMsg(errMsg(new Error("مش من حقك تعدّل شاشاتك انت — لازم عضو تاني عنده إدارة الأعضاء أو إدارة الصلاحيات"))); return null; }
+  return m;
+}
+async function setMemberScreenS(mid, key, on){
+  var m = screensGuardS(mid); if (!m) return;
+  var d = screenDefByKeyS(key);
+  var def = roleScreenDefaultS(m, key);
+  if (on && !def){
+    setMsg(errMsg(new Error("الشاشة «" + (d ? d.label : key) + "» مش من صلاحيات دور «" + rolesLabel(m) + "» — افتحها للدور من «صلاحيات الأدوار» الأول، وبعدها تقدر تقفلها لعضو واحد من هنا")));
+    return;
+  }
+  var raw = memberPermRawS(m);
+  if (on === def){ if (raw.screens) delete raw.screens[key]; }
+  else { if (!raw.screens || typeof raw.screens !== "object" || Array.isArray(raw.screens)) raw.screens = {}; raw.screens[key] = !!on; }
+  await writeMemberOverridesS(m, raw, "شاشة «" + (d ? d.label : key) + "» " + (on ? "اتفتحت" : "اتقفلت"));
+}
+async function setMemberMoneyS(mid, on){
+  var m = screensGuardS(mid); if (!m) return;
+  var def = roleMoneyDefaultS(m);
+  var raw = memberPermRawS(m);
+  if (on === def) delete raw.viewMoney; else raw.viewMoney = !!on;
+  await writeMemberOverridesS(m, raw, "القيم المالية " + (on ? "ظهرت" : "اتخفت"));
+}
+async function resetMemberScreensS(mid){
+  var m = screensGuardS(mid); if (!m) return;
+  var raw = memberPermRawS(m);
+  delete raw.screens; delete raw.viewMoney;
+  await writeMemberOverridesS(m, raw, "رجعت شاشاته وقيمته المالية لافتراضي دوره");
+}
+function screensHtmlS(){
+  var canEdit = canEditScreensS();
+  var mems = (S.members || []).filter(function(m){ return m && m.status === "approved"; }).sort(function(a, b){ return String(a.name).localeCompare(String(b.name), "ar"); });
+  var h = '<div class="card"><h3 style="margin-top:0">🖥️ شاشات الأعضاء</h3>' +
+    '<p class="small" style="margin:4px 0 8px">هنا بتحدد كل عضو بيشوف أنهي شاشات. كل شاشة ليها <b>افتراضي من دور العضو</b> — نفس اللي شغّال دلوقتي بالظبط — وتقدر تقفلها لعضو واحد بس من غير ما تتأثر باقي الشركة. الشاشة المقفولة بتختفي من التبويبات والقائمة، ولو اتطلبت مباشرة (رابط أو زرار) بتترفض وترجّع العضو لأول شاشة مسموحة له.</p>' +
+    '<p class="small mut" style="margin:0">اللي بيعدّل: اللي عنده «إدارة الأعضاء» أو «إدارة الصلاحيات» بس، ومش من حقه يعدّل شاشاته هو. وفتح شاشة لدور كامل مش من هنا — من «صلاحيات الأدوار» أو بدور مخصص.</p></div>';
+  if (!mems.length) return h + '<div class="card"><p class="mut">مفيش أعضاء معتمدين لسه — ضيف الفريق من تبويب «الفريق» الأول.</p></div>';
+  var sel = null;
+  if (screensSelS) sel = mems.filter(function(m){ return Number(m.id) === Number(screensSelS); })[0] || null;
+  if (!sel) sel = mems.filter(function(m){ return !(me && Number(m.id) === Number(me.id)); })[0] || mems[0];
+  screensSelS = Number(sel.id);
+  var isSelf = !!(me && Number(sel.id) === Number(me.id));
+  var cfg = memberScreenCfgS(sel);
+  var ovScreens = Object.keys(cfg.screens).length + (cfg.money === null ? 0 : 1);
+  h += '<div class="card"><div class="rowflex"><label class="lbl" for="sc-member" style="margin:0">اختار العضو</label><select id="sc-member" onchange="screensPickMemberS(this.value)" style="max-width:360px">' + mems.map(function(m){ return '<option value="' + m.id + '"' + (Number(m.id) === Number(sel.id) ? " selected" : "") + '>' + esc(m.name) + ' — ' + esc(rolesLabel(m)) + '</option>'; }).join("") + '</select></div>' +
+    '<p class="small" style="margin:8px 0 0">دور العضو: <b>' + esc(rolesLabel(sel)) + '</b> · <span class="chip ' + (ovScreens ? "warn" : "") + '">' + (ovScreens ? "معدّل — " + num(ovScreens) + " مفتاح فردي" : "على افتراضي دوره") + '</span>' + (isSelf ? ' <span class="chip warn">ده حسابك انت — التعديل من عضو تاني</span>' : '') + '</p></div>';
+  h += '<div class="card"><h3 style="margin-top:0">الشاشات</h3>';
+  SCREEN_PERM_DEFS_S.forEach(function(d){
+    var def = roleScreenDefaultS(sel, d.key);
+    var on = memberScreenOnS(sel, d.key);
+    var ov = memberScreenOverriddenS(sel, d.key);
+    var editable = canEdit && !isSelf && def;
+    h += '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:10px 0;gap:8px">' +
+      '<div style="flex:1;min-width:150px"><b>' + d.icon + ' ' + d.label + '</b><div class="small mut">' + d.desc + ' · افتراضي الدور: ' + (def ? "مفتوحة" : "مقفولة") + (def ? "" : " — تفتحها للدور من صلاحيات الأدوار") + '</div></div>' +
+      '<span class="chip ' + (ov ? "warn" : "") + '">' + (ov ? "معدّل" : "افتراضي الدور") + '</span>' +
+      '<label class="perm-check"><input type="checkbox" class="big" ' + (on ? "checked" : "") + (editable ? ' onchange="setMemberScreenS(' + sel.id + ',\'' + d.key + '\',this.checked)"' : " disabled") + ' aria-label="' + esc(d.label) + ' لـ' + esc(sel.name) + '" /></label>' +
+    '</div>';
+  });
+  var mDef = roleMoneyDefaultS(sel), mOn = canSeeMoney(sel), mOv = cfg.money !== null;
+  h += '<div class="rowflex" style="padding:10px 0;gap:8px">' +
+    '<div style="flex:1;min-width:150px"><b>💰 القيم المالية والأسعار</b><div class="small mut">الأرقام المالية في كل الشاشات والتصدير والمحضر · افتراضي الدور: ' + (mDef ? "ظاهرة" : "مخفية") + '</div></div>' +
+    '<span class="chip ' + (mOv ? "warn" : "") + '">' + (mOv ? "معدّل" : "افتراضي الدور") + '</span>' +
+    '<label class="perm-check"><input type="checkbox" class="big" ' + (mOn ? "checked" : "") + ((canEdit && !isSelf) ? ' onchange="setMemberMoneyS(' + sel.id + ',this.checked)"' : " disabled") + ' aria-label="القيم المالية لـ' + esc(sel.name) + '" /></label>' +
+  '</div>';
+  h += '<div class="rowflex" style="margin-top:12px">' +
+    '<button type="button" class="ghost" ' + ((canEdit && !isSelf && ovScreens) ? 'onclick="resetMemberScreensS(' + sel.id + ')"' : "disabled") + '>↩️ رجّع «' + esc(sel.name) + '» لافتراضي دوره</button>' +
+    '<span class="spacer"></span><span class="small mut">' + (ovScreens ? "العضو ده متعدّل فرديًا" : "مفيش أي تعديل فردي على العضو ده") + '</span></div></div>';
+  h += '<div class="card"><h3 style="margin-top:0">حالة الفريق</h3><div class="tblwrap"><table><thead><tr><th>العضو</th><th>الدور</th><th>الحالة</th><th>القيم المالية</th><th></th></tr></thead><tbody>' +
+    mems.map(function(m){
+      var c = memberScreenCfgS(m);
+      var n = Object.keys(c.screens).length;
+      var any = n > 0 || c.money !== null;
+      var st = any ? '<span class="chip warn">معدّل' + (n ? ' · ' + num(n) + ' شاشة' : '') + (c.money !== null ? ' · القيم ' + (c.money ? "مفتوحة" : "مقفولة") : '') + '</span>' : '<span class="chip">افتراضي الدور</span>';
+      return '<tr><td><b>' + esc(m.name) + '</b>' + (me && Number(m.id) === Number(me.id) ? ' <span class="small mut">(انت)</span>' : '') + '</td><td class="small">' + esc(rolesLabel(m)) + '</td><td>' + st + '</td><td class="small">' + (canSeeMoney(m) ? "ظاهرة" : "مخفية") + '</td><td><button type="button" class="ghost" onclick="screensPickMemberS(' + m.id + ')">تعديل</button></td></tr>';
+    }).join("") + '</tbody></table></div></div>';
+  return h;
+}
+
 /* ---------- الصلاحيات ---------- */
 function permsHtml(){
   var canEdit = hasPerm("managePermissions");
@@ -20358,18 +20572,26 @@ function permsHtml(){
   var customs = gold ? [] : (S.customRoles || []);
   var h = '<div class="card"><h3>🔐 صلاحيات الأدوار' + (canEdit ? "" : " (عرض فقط — التعديل للمدير المالي أو مدير القطاع المالي)") + '</h3><p class="small mut">كل دور وصلاحياته في شركتك. العضو اللي له أكتر من دور صلاحياته اتحاد أدواره. صلاحية «إدارة الصلاحيات» عند المدير المالي ومدير القطاع المالي مقفولة دائمًا عشان محدش يقفل على نفسه، وسجل التدقيق لا يظهر إلا لصاحب التطبيق فهو مقفول عن كل الأدوار.' + (gold ? ' <b>لشركات الذهب الصلاحيات ثابتة حسب الدور (صاحب المحل / مشرف البرنامج / محاسب / عادّ) — التعديل من هنا لا يغيّرها.</b>' : ' تقدر كمان تعمل <b>دور مخصص</b> جديد من زرار «إضافة دور جديد»: بتكتب اسم الدور ووصفه الأول، وبعدها تختار نوع الوظيفة من قوالب جاهزة فتتعبّى الصلاحيات المناسبة لوحدها، وتقدر تقلّب أي صلاحية قبل الحفظ — والدور الجديد بيظهر هنا وبيتعيّن لأي عضو وصلاحياته بتتطبق فورًا زي الأدوار الثابتة، وبيتعدل أو يتحذف من هنا في أي وقت (الأدوار الثابتة الأصلية مبتتمسحش).') + '</p>';
   if (canEdit && !gold) h += '<div class="rowflex" style="margin-bottom:10px"><button type="button" class="btn" onclick="openRoleWizard()">➕ إضافة دور جديد</button></div>';
-  h += '<p class="small" style="margin:0 0 10px;color:var(--accent);font-weight:700">🔒 «عرض القيمة المالية والأسعار» ثابتة على مستوى الدور: المدير المالي ومشرف الجرد بس — مقفولة عن باقي الأدوار ومش بتتفتح من هنا.</p>';
+  h += '<div class="rowflex" style="margin:0 0 10px"><p class="small" style="margin:0;color:var(--accent);font-weight:700">💰 «عرض القيمة المالية والأسعار» افتراضيًا لخمسة أدوار: المدير المالي، مشرف جرد، محاسب، رئيس مجلس الإدارة، مدير القطاع المالي — ولكل عضو مفتاح لوحده من «شاشات الأعضاء».</p><span class="spacer"></span>' + (canEdit ? '<button type="button" class="ghost" onclick="goTab(\'screens\')">🖥️ شاشات الأعضاء</button>' : "") + '</div>';
   h += '<div class="tblwrap"><table><thead><tr><th>الصلاحية</th>' + goldRoleList().map(function(r){ return '<th>' + goldRoleLabel(r) + '</th>'; }).join("") + customs.map(function(cr){
     return '<th>' + esc(cr.name) + '<br /><span class="small" style="font-weight:600;color:var(--accent)">دور مخصص</span>' + (cr.description ? '<br /><span class="small mut" style="font-weight:400">' + esc(cr.description) + '</span>' : '') + (canEdit ? '<br /><button type="button" class="ghost" style="padding:2px 8px" onclick="openRoleWizard(\'' + cr.key + '\')">✏️ تعديل</button> <button type="button" class="ghost" style="padding:2px 8px;color:var(--danger)" onclick="askDeleteCustomRole(\'' + cr.key + '\')">🗑️ حذف</button>' : '') + '</th>';
   }).join("") + '</tr></thead><tbody>';
   PERM_KEYS.forEach(function(k){
-    h += '<tr><td><b>' + PERM_LABEL_AR[k] + '</b></td>' + goldRoleList().map(function(r){
-      var on = (k === "viewMoney") ? (MONEY_ROLES.indexOf(r) >= 0) : (gold ? !!GOLD_PERMS[r][k] : (S.permissions[r] && S.permissions[r][k]));
-      var locked = ((r === "cfo" || r === "finance_sector_manager") && k === "managePermissions") || k === "viewAudit" || gold || k === "viewMoney";
+    h += '<tr><td><b>' + PERM_LABEL_AR[k] + '</b>' + (k === "viewMoney" ? '<br /><span class="small mut">افتراضي الدور — ولكل عضو مفتاح من «شاشات الأعضاء»</span>' : "") + '</td>';
+    if (k === "viewMoney"){
+      h += goldRoleList().map(function(r){
+        var mon = MONEY_ROLES.indexOf(r) >= 0;
+        return '<td><span class="chip" style="opacity:' + (mon ? "1" : ".55") + '">' + (mon ? "✓ افتراضي" : "—") + '</span></td>';
+      }).join("") + customs.map(function(){ return '<td><span class="chip" style="opacity:.55">—</span></td>'; }).join("") + '</tr>';
+      return;
+    }
+    h += goldRoleList().map(function(r){
+      var on = gold ? !!GOLD_PERMS[r][k] : (S.permissions[r] && S.permissions[r][k]);
+      var locked = ((r === "cfo" || r === "finance_sector_manager") && k === "managePermissions") || k === "viewAudit" || gold;
       return '<td><label class="perm-check"><input type="checkbox" class="big" ' + (on ? "checked" : "") + ((canEdit && !locked) ? ' onchange="setPerm(\'' + r + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + goldRoleLabel(r) + '" /></label></td>';
     }).join("") + customs.map(function(cr){
-      var on2 = (k === "viewMoney") ? false : (S.permissions[cr.key] && S.permissions[cr.key][k]);
-      var locked2 = k === "viewAudit" || k === "viewMoney";
+      var on2 = (S.permissions[cr.key] && S.permissions[cr.key][k]);
+      var locked2 = k === "viewAudit";
       return '<td><label class="perm-check"><input type="checkbox" class="big" ' + (on2 ? "checked" : "") + ((canEdit && !locked2) ? ' onchange="setPerm(\'' + cr.key + '\',\'' + k + '\',this.checked)"' : " disabled") + ' aria-label="' + PERM_LABEL_AR[k] + ' لـ' + esc(cr.name) + '" /></label></td>';
     }).join("") + '</tr>';
   });
@@ -20381,7 +20603,6 @@ async function setPerm(role, key, value){
   if (isGoldCompany()){ setMsg(errMsg(new Error("صلاحيات شركات الذهب ثابتة حسب الدور ولا تتغير من هنا"))); return; }
   if (key === "managePermissions" && (role === "cfo" || role === "finance_sector_manager") && !value){ setMsg(errMsg(new Error("لا يمكن إيقاف صلاحية «إدارة الصلاحيات» عن المدير المالي أو مدير القطاع المالي — حتى لا يُقفل باب تعديل الصلاحيات عن الجميع"))); return; }
   if (key === "viewAudit"){ setMsg(errMsg(new Error("سجل التدقيق لا يظهر إلا لصاحب التطبيق — لا تُفعَّل صلاحية «عرض سجل التدقيق» لأي دور داخل الشركة"))); return; }
-  if (key === "viewMoney"){ setMsg(errMsg(new Error("صلاحية «عرض القيمة المالية والأسعار» ثابتة بالدور: المدير المالي ومشرف الجرد بس — مش بتتغيّر من هنا"))); return; }
   var full = {}; for (var k in S.permissions[role]) full[k] = S.permissions[role][k];
   full[key] = value;
   try {
@@ -20394,7 +20615,6 @@ async function setPerm(role, key, value){
 /* قلب صلاحية واحدة لدور مخصص: بيحدّث صف الدور في جدول custom_roles وبيتطبق فورًا زي الأدوار الثابتة */
 async function setCustomRolePerm(roleKey, key, value){
   if (key === "viewAudit"){ setMsg(errMsg(new Error("سجل التدقيق لا يظهر إلا لصاحب التطبيق — لا تُفعَّل صلاحية «عرض سجل التدقيق» لأي دور داخل الشركة"))); return; }
-  if (key === "viewMoney"){ setMsg(errMsg(new Error("صلاحية «عرض القيمة المالية والأسعار» ثابتة بالدور: المدير المالي ومشرف الجرد بس — والأدوار المخصصة مالهاش قيم مالية"))); return; }
   var cr = customRoleByKey(roleKey);
   if (!cr){ setMsg(errMsg(new Error("الدور المخصص ده مش موجود — حدّث الصفحة وحاول تاني"))); return; }
   var full = parsePermSetS(cr.perms); full[key] = value;
@@ -26932,7 +27152,7 @@ function shopGoS(v){
   if (!screenAllowedS(SHOP_SCREEN_IDS[v] || "shop")) {
     shopViewS = screenAllowedS("shop") ? "home" : v;
     render();
-    setMsg(errMsg(new Error("الشاشة دي مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس.")));
+    setMsg(errMsg(new Error("الشاشة دي مش متاحة لحسابك — مسؤول الشركة قافلها لك من «شاشات الأعضاء».")));
     window.scrollTo({ top: 0 });
     return;
   }
@@ -28769,7 +28989,7 @@ function drawerHtmlS(){
   var c = S.company;
   var vis = {};
   TABS.forEach(function(t){ if (t[2]() && screenAllowedS(t[0])) vis[t[0]] = true; });
-  var groups = [["الشغل", ["count", "countday", "distribute"]], ["المخزون", ["warehouses", "products"]], ["المتابعة", ["reports-hub", "analytics"]], ["الحساب", ["settings", "requests"]]];
+  var groups = [["الشغل", ["count", "countday", "distribute"]], ["المخزون", ["warehouses", "products"]], ["المتابعة", ["reports-hub", "analytics"]], ["الحساب", ["settings", "screens", "requests"]]];
   /* المحلات: شاشات الجرد في مجموعة واحدة «📋 الجرد» بدل ما تتفرق على المجموعات */
   if (navLayoutS() === "shop"){
     var stVisD = STOCKTAKE_TAB_IDS.filter(function(id){ return !!vis[id]; });
@@ -39496,8 +39716,8 @@ function ownerMembersHtml(){
           PERM_KEYS.map(function(k){
             var hasOv = typeof ov[k] === "boolean";
             var lockMgr = k === "managePermissions" && (roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0);
-            var lockMoney = k === "viewMoney";
-            return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><span style="flex:1;min-width:170px" class="small">' + esc(PERM_LABEL_AR[k]) + (lockMoney ? '<br /><span class="mut" style="font-size:11px">ثابتة بالدور: المدير المالي ومشرف الجرد بس</span>' : "") + (lockMgr ? '<br /><span class="mut" style="font-size:11px">لا تُوقَف عن حامل دور المدير المالي أو مدير القطاع المالي أبدًا (قفل أمان)</span>' : '') + '</span>' +
+            var lockMoney = false; /* V93: القيم المالية بقت مفتاح لكل عضو — مش مقفولة */
+            return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><span style="flex:1;min-width:170px" class="small">' + esc(PERM_LABEL_AR[k]) + (k === "viewMoney" ? '<br /><span class="mut" style="font-size:11px">افتراضيًا: المدير المالي، مشرف جرد، محاسب، رئيس مجلس الإدارة، مدير القطاع المالي</span>' : "") + (lockMgr ? '<br /><span class="mut" style="font-size:11px">لا تُوقَف عن حامل دور المدير المالي أو مدير القطاع المالي أبدًا (قفل أمان)</span>' : '') + '</span>' +
               '<span class="chip ' + (eff[k] ? "ok" : "danger") + '">' + (eff[k] ? "مفعّلة ✓" : "موقوفة ✕") + ' · ' + (hasOv ? "فردي" : "من الدور") + '</span>' +
               '<span class="rowflex" style="gap:4px"><button type="button" class="ghost" ' + (lockMoney || (hasOv && ov[k] === true) ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'on\')">فعّل فرديًا</button>' +
               '<button type="button" class="ghost" ' + (lockMgr || lockMoney || (hasOv && ov[k] === false) ? "disabled" : "") + ' onclick="ownerSetMemberPerm(' + c.id + ',' + m.id + ',\'' + k + '\',\'off\')">وقّف فرديًا</button>' +
@@ -39848,10 +40068,14 @@ async function ownerDoDeleteMember(cid, mid){
 async function ownerSetMemberPerm(cid, mid, key, mode){
   var m = ownerMembersData ? ownerMembersData.members.find(function(x){ return Number(x.id) === Number(mid); }) : null;
   if (!m) return;
-  if (key === "viewMoney"){ setMsg(errMsg(new Error("«عرض القيمة المالية والأسعار» ثابتة بالدور: المدير المالي ومشرف الجرد بس — مش بتتغيّر فرديًا"))); return; }
   if (key === "managePermissions" && mode === "off" && (memberRoles(m).indexOf("cfo") >= 0 || memberRoles(m).indexOf("finance_sector_manager") >= 0)) { setMsg(errMsg(new Error("لا يمكن إيقاف صلاحية «إدارة الصلاحيات» فرديًا عن عضو يحمل دور المدير المالي أو مدير القطاع المالي — حتى لا يُقفل باب تعديل الصلاحيات عن الجميع"))); return; }
-  var ov = memberPermOverrides(m);
-  if (mode === "role") delete ov[key]; else ov[key] = (mode === "on");
+  /* V93: بنقرا الـ JSON الخام ونعدّل مفتاح واحد بس — عشان تجاوزات الشاشات (screens) متتمسحش */
+  var rawOv = {}; try { rawOv = JSON.parse(m.perm_overrides || "{}") || {}; } catch(e){ rawOv = {}; }
+  if (typeof rawOv !== "object" || Array.isArray(rawOv)) rawOv = {};
+  if (mode === "role") delete rawOv[key]; else rawOv[key] = (mode === "on");
+  var ov = {};
+  PERM_KEYS.forEach(function(pk){ if (typeof rawOv[pk] === "boolean") ov[pk] = rawOv[pk]; });
+  if (rawOv.screens && typeof rawOv.screens === "object" && !Array.isArray(rawOv.screens)) ov.screens = rawOv.screens;
   try {
     await obUpdateMember(mid, { perm_overrides: JSON.stringify(ov) });
     await obAudit(cid, "تعديل صلاحية فردية لعضو (صاحب التطبيق) 🔐", m.name + " — «" + PERM_LABEL_AR[key] + "» " + (mode === "role" ? "رجعت لصلاحية دوره" : mode === "on" ? "اتفعّلت فرديًا ✓" : "اتوقفت فرديًا ✕"));
