@@ -17900,8 +17900,9 @@ function assignConfirmHtmlS(info, name){
   var target = assignTargetLabelS(name);
   var h = "";
   if (info.counted.length){
-    h += '<h3 style="margin-top:0">⚠️ أصناف معدودة هتتنقل من صاحبها</h3>';
-    h += '<p class="mut">' + arCountS(info.counted.length, "صنف") + ' من المحدد عليهم عدّ مسجل بالفعل — مش هيتنقلوا من غير ما تشوف بالظبط إيه اللي هيحصل.</p>';
+    var oneC = info.counted.length === 1;
+    h += '<h3 style="margin-top:0">' + (oneC ? "⚠️ صنف معدود هيتنقل من صاحبه" : "⚠️ أصناف معدودة هتتنقل من صاحبها") + '</h3>';
+    h += '<p class="mut">' + (oneC ? "الصنف ده عليه عدّ مسجل بالفعل" : arCountS(info.counted.length, "صنف") + " من المحدد عليهم عدّ مسجل بالفعل") + " — مش هيتنقل" + (oneC ? "" : "وا") + ' من غير ما تشوف بالظبط إيه اللي هيحصل.</p>';
     h += '<div class="small" style="margin:8px 0;max-height:170px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px">';
     h += info.counted.slice(0, 6).map(function(it){
       var owner = String(it.assigned_to || "");
@@ -17916,7 +17917,7 @@ function assignConfirmHtmlS(info, name){
     var rest = info.moving.length - info.counted.length;
     h += '<div class="rowflex" style="margin-top:12px;flex-wrap:wrap;gap:8px">';
     if (rest > 0) h += '<button type="button" class="ghost" onclick="assignPendingS(\'uncounted\')">انقل غير المعدود بس (' + num(rest) + ')</button>';
-    h += '<button type="button" class="btn" onclick="assignPendingS(\'all\')">انقلهم كلهم لـ' + target + ' (' + num(info.moving.length) + ')</button>';
+    h += '<button type="button" class="btn" onclick="assignPendingS(\'all\')">' + (info.moving.length === 1 ? "انقله لـ" : "انقلهم كلهم لـ") + target + ' (' + num(info.moving.length) + ')</button>';
     h += '<button type="button" class="ghost" onclick="assignCancelS()">إلغاء</button></div>';
     return h;
   }
@@ -17924,7 +17925,8 @@ function assignConfirmHtmlS(info, name){
   info.owned.forEach(function(it){ var o = String(it.assigned_to || ""); owners[o] = (owners[o] || 0) + 1; });
   var ownerTxt = Object.keys(owners).map(function(o){ return "«" + esc(o) + "» (" + num(owners[o]) + ")"; }).join(" · ");
   h += '<h3 style="margin-top:0">🔁 تغيير صاحب ' + (info.moving.length === 1 ? "صنف" : arCountS(info.moving.length, "صنف")) + '</h3>';
-  h += '<p class="mut">' + (info.moving.length === 1 ? ("«" + esc(info.moving[0].name) + "»") : "الأصناف المحددة") + ' مسندين دلوقتي لـ' + ownerTxt + '. تنقلهم لـ' + target + '؟</p>';
+  var oneM = info.moving.length === 1;
+  h += '<p class="mut">' + (oneM ? ("«" + esc(info.moving[0].name) + "» مسند دلوقتي لـ") : "الأصناف المحددة مسندة دلوقتي لـ") + ownerTxt + (oneM ? ". تنقله لـ" : ". تنقلها لـ") + target + '؟</p>';
   h += '<p class="small mut">لسه محدش عدّهم، فمفيش عدّ هيتأثر — بس صاحبهم الحالي هيلاقيهم خرجوا من شغله.</p>';
   h += '<div class="rowflex" style="margin-top:12px;flex-wrap:wrap;gap:8px"><button type="button" class="btn" onclick="assignPendingS(\'all\')">انقل لـ' + target + '</button><button type="button" class="ghost" onclick="assignCancelS()">إلغاء</button></div>';
   return h;
