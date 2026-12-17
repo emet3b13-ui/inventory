@@ -1138,11 +1138,13 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 
 
 
-/* ===== V75: عرض مكتبي للرئيسية والتحليل =====
+
+/* ===== V77: عرض مكتبي للرئيسية والتحليل =====
    الهيكل مقفول على إطار موبايل 430 (V36). على الشاشات العريضة، الرئيسية والتحليل بس
-   بيفتحوا لعرض مكتبي: كارتيتن جانب بعض، كروت الأرقام جنب «اللي بعده» فوق الطية،
-   والجداول والشرائط بتاخد العرض الكامل، وشريط التبويبات سطر واحد بيسكرول.
-   باقي الشاشات فاضلة على الإطار القديم زي ما هي. */
+   بيفتحوا لعرض مكتبي: كارتيتن جانب بعض، كروت الأرقام فوق الطية، جداول وشرائط بالعرض
+   الكامل، وشريط تبويبات قصير بسطر واحد. من V77: شريط الديمو ومعاينة الباقة سطر واحد
+   لكل واحد، وهيدر وكارت العضو وأزرار التبويبات مضغوطين — عشان الأرقام تبان فوق الطية.
+   باقي الشاشات والموبايل فاضلين زي ما هما. */
 @media(min-width:1000px){
   body[data-scr="home"],body[data-scr="analytics"]{--app-max:1120px}
   body[data-scr="home"] #view,body[data-scr="analytics"] #view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
@@ -1159,6 +1161,18 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
   body[data-scr="home"] #push-prompt,body[data-scr="analytics"] #push-prompt{inset-inline-end:calc(50% - 560px + 12px);bottom:14px}
   body[data-scr="home"] .hello-bar,body[data-scr="analytics"] .hello-bar{display:none}
   body[data-scr="home"] nav.tabs,body[data-scr="analytics"] nav.tabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;justify-content:flex-start}
+
+  body[data-scr="home"] header.top,body[data-scr="analytics"] header.top{padding:6px 14px}
+  body[data-scr="home"] header.top>div[role="status"],body[data-scr="analytics"] header.top>div[role="status"]{padding:5px 10px!important;margin:0 0 5px!important;font-size:11.5px!important;gap:6px!important;line-height:1.3!important;flex-wrap:nowrap!important}
+  body[data-scr="home"] header.top>div[role="status"]>span,body[data-scr="analytics"] header.top>div[role="status"]>span{min-width:0!important;flex:1 1 auto!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+  body[data-scr="home"] header.top>div[role="status"] button,body[data-scr="analytics"] header.top>div[role="status"] button{padding:3px 9px!important;font-size:11px!important;min-height:26px!important;line-height:1.1!important;white-space:nowrap!important}
+  body[data-scr="home"] header.top .row,body[data-scr="analytics"] header.top .row{gap:6px}
+  body[data-scr="home"] header.top .row img.logo,body[data-scr="analytics"] header.top .row img.logo{height:30px;width:30px;border-radius:9px}
+  body[data-scr="home"] header.top .row button,body[data-scr="analytics"] header.top .row button{min-height:30px!important;padding:3px 9px!important;font-size:11.5px!important}
+  body[data-scr="home"] .card.usercard,body[data-scr="analytics"] .card.usercard{padding:3px 10px!important}
+  body[data-scr="home"] .card.usercard button,body[data-scr="analytics"] .card.usercard button{min-height:28px!important;padding:2px 9px!important;font-size:11.5px!important}
+  body[data-scr="home"] nav.tabs,body[data-scr="analytics"] nav.tabs{margin:5px 0}
+  body[data-scr="home"] nav.tabs button,body[data-scr="analytics"] nav.tabs button{padding:2px 8px!important;font-size:11px!important;line-height:1.1!important;min-height:0!important;display:flex;flex-direction:column;align-items:center;gap:1px}
 }
 </style>
 </head>
@@ -5851,7 +5865,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V76";
+var APP_VERSION = "V77";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -6961,7 +6975,7 @@ function configMissing(){
 /* بانر الوضع التجريبي البرتقالي: بيظهر فوق طول ما الشركة الحالية هي DEMO، مع زر خروج واضح */
 function demoBannerHtml(){
   if (!S || !S.company || S.company.code !== "DEMO") return "";
-  return '<div role="status" style="background:#ea580c;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700">🧪 <span style="flex:1;min-width:200px">وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.</span><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="renderDemoPicker()">🏷️ غيّر النشاط</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="resetDemoPrompt()">🔄 إعادة ضبط الديمو</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="exitCompany()">الخروج من الوضع التجريبي</button></div>';
+  return '<div role="status" title="وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا." style="background:#ea580c;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-weight:700">🧪 <span style="flex:1;min-width:200px">وضع تجريبي — دي بيانات وهمية جاهزة للتجربة بس. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا.</span><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="renderDemoPicker()">🏷️ غيّر النشاط</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="resetDemoPrompt()">🔄 إعادة ضبط الديمو</button><button type="button" style="background:#fff;color:#c2410c;border:0;border-radius:999px;padding:7px 14px;font-weight:800" onclick="exitCompany()">الخروج من الوضع التجريبي</button></div>';
 }
 /* سلايدشو غلاف الدخول: صور الأنشطة العشرة من مجلد images/ بمسار نسبي (بيشتغل تحت /inventory/ على GitHub Pages) — تبديل تلقائي كل ٥ ثوانٍ، والضغط على شيب نشاط بينقل لصورته، وبتوقف الحركة مع تقليل الحركة في الجهاز */
 var GATE_SLIDES = [
