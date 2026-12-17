@@ -5890,7 +5890,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V89";
+var APP_VERSION = "V90";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -13320,6 +13320,8 @@ function countSummaryHtmlS(whId){
 }
 /* ---------- شاشة العدّ المركّزة: صنف واحد في المرة بنفس حقول الحفظ ---------- */
 var FC_REASONS = ["خطأ في الرصيد الافتتاحي", "خطأ في التسجيل", "الفاقد/التلف", "سرقة/فقد", "صرف من صنف خطأ", "بضاعة اتصرفت وحركة الصرف لسه مفتوحة", "إذن إضافة مشتريات لسه ماتوافقش عليه", "بضاعة وصلت وحركة الإضافة لسه مفتوحة", "إضافة اتسجلت مرتين (مكررة)", "صرف مرتين (مكررة)", "وحدة قياس غلط", "سبب آخر"];
+/* (V90) رجوع: بيفضي الصنف المفتوح ويعيد الرسم — الشاشة تختار الصنف المستحق عليّا لو فيه، وإلا تقول شغلك خلص */
+function backToMyWorkS(){ selItemId = null; try { render(); } catch(e){} try { window.scrollTo({ top: 0 }); } catch(e){} }
 function setFocusModeS(on){
   focusModeS = on;
   try { localStorage.setItem("inv-focus-mode", on ? "focus" : "classic"); } catch(e){}
@@ -13409,18 +13411,30 @@ function focusHtmlS(abc){
   if (!it || it.warehouse_id !== Number(whId) || (scSet && !scSet[it.id]) || (countFilter.section && (it.section || "—") !== countFilter.section)) it = null;
   /* (V88) «الصنف الجاي» مش صنف سجلت أنا عدّته الأولى (مستني تأكيد عدّاد تاني) — ده شغلي عليه خلص */
   var mineRecF = function(i){ return itemRecords(i.id).some(function(r){ return r.counted_by === (me ? me.name : "") && r.status !== "rejected"; }); };
-  if (!it) it = items.find(function(i){ return i.counted_qty == null && canCountItem(i) && !mineRecF(i); }) || items.find(function(i){ return i.counted_qty == null && !mineRecF(i); }) || null;
+  /* (V90) مفيش صنف مستحق عليّا؟ الشاشة تقول «شغلك خلص» — مش توقفني على صنف مُسند لحد تاني.
+     كان فيه سقوط تاني (أول صنف غير معدود في المخزن) بيسلّم العدّاد صنف مش بتاعه فتطلع له رسالة
+     «الصنف مش في نطاق عدّك» كأنه محبوس. المستحق = غير معدود + في نطاقي + ماسجلتش عليه عدّة. */
+  var owedS = function(i){ return i.counted_qty == null && canCountItem(i) && !mineRecF(i); };
+  if (!it) it = items.find(owedS) || null;
   if (!it){
-    return head + '<div class="card" style="margin-top:10px;text-align:center"><div style="font-size:40px">🎉</div><b style="font-size:18px">خلّصت كل الأصناف هنا</b><p class="small mut">مفيش صنف لسه ماتعدّش في النطاق ده — راجع ملخص العدّ والمحضر من التقارير.</p>' + (function(){ var awL = items.filter(function(i){ return i.counted_qty == null && itemAwaitingSecondS(i) && mineRecF(i); }).length; return awL ? '<p class="small" style="font-weight:700;color:var(--accent)">🔂 فاضل ' + num(awL) + ' صنف من عدّاتك الأولى مستني تأكيد عدّاد تاني — شغلك عليهم خلص.</p>' : ''; })() + '<button type="button" class="btn" onclick="goTab(\'reports-hub\')">📊 روح للتقارير والمحضر</button></div></div>';
+    var mineN = items.filter(mineRecF).length;
+    var awN = items.filter(function(i){ return i.counted_qty == null && itemAwaitingSecondS(i) && mineRecF(i); }).length;
+    var othersN = items.filter(function(i){ return i.counted_qty == null && !mineRecF(i) && !canCountItem(i); }).length;
+    return head + '<div class="card" style="margin-top:10px;text-align:center"><div style="font-size:40px">✅</div><b style="font-size:19px">شغلك خلص</b>' +
+      '<p class="small" style="margin:8px 0 0;font-weight:700">عدّيت ' + num(mineN) + ' صنف في المخزن ده، ومفيش صنف مستحق عليك لسه.</p>' +
+      (awN ? '<p class="small" style="margin:6px 0 0;font-weight:700;color:var(--accent)">🔂 فاضل ' + num(awN) + ' من عدّاتك الأولى مستني تأكيد عدّاد تاني — مش محتاج تعمل حاجة، هيتقفل لما عدّاد تاني يسجّل نفس الرقم.</p>' : '') +
+      (othersN ? '<p class="small mut" style="margin:6px 0 0">فيه ' + num(othersN) + ' صنف في المخزن لسه ماتعدّش ومُسند لعدّادين تانيين — مش شغلك.</p>' : '') +
+      '<div class="rowflex" style="margin-top:12px;justify-content:center"><button type="button" class="btn" onclick="goTab(\'reports-hub\')">📊 روح للتقارير والمحضر</button><button type="button" class="ghost" onclick="setFocusModeS(false)">☰ القائمة الكلاسيكية</button></div></div></div>';
   }
   selItemId = it.id;
   if (it.counted_qty != null) countDraftClearS(it.id);
   var draftV = countDraftGetS(it.id);
   var idx = -1;
   for (var ii = 0; ii < items.length; ii++) if (items[ii].id === it.id) idx = ii;
+  /* (V90) «الصنف اللي بعده» = صنف مستحق عليّا أنا، مش أي صنف غير معدود في المخزن */
   var nxt = null;
-  for (var n1 = idx + 1; n1 < items.length && !nxt; n1++) if (items[n1].counted_qty == null && items[n1].id !== it.id) nxt = items[n1];
-  for (var n2 = 0; n2 < idx && !nxt; n2++) if (items[n2].counted_qty == null && items[n2].id !== it.id) nxt = items[n2];
+  for (var n1 = idx + 1; n1 < items.length && !nxt; n1++) if (items[n1].id !== it.id && owedS(items[n1])) nxt = items[n1];
+  for (var n2 = 0; n2 < idx && !nxt; n2++) if (items[n2].id !== it.id && owedS(items[n2])) nxt = items[n2];
   var itemCard = '<div class="card" style="margin-top:10px"><div class="rowflex"><span class="small mut">' + (it.zone ? 'منطقة ' + esc(it.zone) : '') + (it.section ? (it.zone ? ' · ' : '') + 'قسم ' + esc(it.section) : '') + '</span><span class="spacer"></span><span class="chip grey" dir="ltr">' + esc(it.sku || "—") + '</span></div>' +
     '<div style="text-align:center;font-size:19px;font-weight:800;margin-top:8px">' + esc(it.name) + '</div>' +
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px" class="rowflex"><span class="mut">دفتري</span><span class="spacer"></span><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b></div></div>';
@@ -13443,7 +13457,7 @@ function focusHtmlS(abc){
       (fresh && nxt ? '<p class="small mut">بننقلك للصنف اللي بعده…</p>' : '<p class="small mut">عدّه ' + esc(it.counted_by || "—") + ' — إعادة العدّ والتعديل من القائمة الكلاسيكية.</p><div class="rowflex" style="justify-content:center">' + (nxt ? '<button type="button" class="btn" onclick="openCountItem(' + nxt.id + ')">الصنف اللي بعده: ' + esc(nxt.name) + '</button>' : '') + '<button type="button" class="ghost" onclick="setFocusModeS(false)">القائمة الكلاسيكية</button></div>') + '</div></div>';
   }
   if (S.paused) return head + itemCard + '<p class="warnmsg" style="margin-top:10px">⏸️ الجرد متوقف مؤقتًا — التسجيل مقفول لحد الاستئناف.</p></div>';
-  if (!canCountItem(it)) return head + itemCard + '<p class="warnmsg" style="margin-top:10px">🔒 الصنف ده مش في نطاق عدّك' + (it.assigned_to ? ' — مُسند لـ«' + esc(it.assigned_to) + '»' : '') + '.</p><div class="rowflex">' + (nxt ? '<button type="button" class="btn" onclick="openCountItem(' + nxt.id + ')">الصنف اللي بعده: ' + esc(nxt.name) + '</button>' : '') + '</div></div>';
+  if (!canCountItem(it)) return head + itemCard + '<p class="warnmsg" style="margin-top:10px">🔒 الصنف ده مش في نطاق عدّك' + (it.assigned_to ? ' — مُسند لـ«' + esc(it.assigned_to) + '»' : '') + '، فمش هتعدّه.</p><div class="rowflex" style="margin-top:10px">' + (nxt ? '<button type="button" class="btn" onclick="openCountItem(' + nxt.id + ')">الصنف اللي بعده: ' + esc(nxt.name) + '</button>' : '') + '<button type="button" class="ghost" onclick="backToMyWorkS()">↩️ رجوع</button></div></div>';
   var sess = itemSessionGetS(it.id);
   if (!sess || sess.pausedAt) return head + itemCard + itemSessionBoxS(it, sess) + '</div>';
   var h = head + itemCard;
