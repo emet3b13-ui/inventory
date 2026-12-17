@@ -1139,7 +1139,7 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 
 
 
-/* ===== V82: عرض مكتبي للرئيسية والتحليل =====
+/* ===== V83: عرض مكتبي للرئيسية والتحليل =====
    الهيكل مقفول على إطار موبايل 430 (V36). على الشاشات العريضة، الرئيسية والتحليل بس
    بيفتحوا لعرض مكتبي: كارتيتن جانب بعض، كروت الأرقام فوق الطية، جداول وشرائط بالعرض
    الكامل، وشريط تبويبات قصير بسطر واحد. من V77: شريط الديمو ومعاينة الباقة سطر واحد
@@ -5870,7 +5870,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V82";
+var APP_VERSION = "V83";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -12217,6 +12217,7 @@ function mvHomeTopS(){
     '</div>' +
     '<p class="small" style="margin:10px 0 0">🎯 دقة العدّ ' + num((function(){ var qq = anQualityS(items); return qq.accPct; })()) + '٪ · ' + num((function(){ var qq = anQualityS(items); return qq.varPct; })()) + '٪ من المعدود فيه فرق</p>' +
     '<p class="small mut" style="margin:10px 0 0;line-height:1.5">📌 الأرقام دي لمخزن «' + esc(wh.name) + '» بس — المخزن المفتوح حاليًا. صافي فروقات كل المخازن مع بعض بيظهر في المحضر والتقرير النهائي.</p></div>';
+  h += '<div class="card quiet" style="border-radius:16px;padding:8px 12px">' + exportBtnsHtmlS("home") + '</div>';
   /* (٣) ملاحظات اللجنة */
   var ns = notesForWhS(wh.id);
   var fresh = ns.filter(function(n){ return Number(n.at || 0) > Number((S.lastSeenNotesAt || 0)); }).length;
@@ -24538,11 +24539,42 @@ function anHBarHtmlS(title, rows, isMoney){
       "<b class=\"small\">" + (isMoney ? money(r.value) : num(r.value)) + "</b></div>";
   }).join("") : '<p class="small mut">مفيش بيانات في الفترة دي.</p>') + "</div>";
 }
+/* ===== (V83) تصدير Excel/PDF من الرئيسية والتحليل ===== */
+function exportBtnsHtmlS(scope){
+  return '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin:8px 0">' +
+    '<button type="button" class="ghost" style="min-height:40px" onclick="exportScreenS(\'xlsx\',\'' + scope + '\')">⬇️ تصدير Excel</button>' +
+    '<button type="button" class="ghost" style="min-height:40px" onclick="exportScreenS(\'pdf\',\'' + scope + '\')">🖨️ تصدير PDF</button></div>';
+}
+function exportScreenS(kind, scope){
+  try {
+    var host = document.getElementById("view") || document.body;
+    if (kind === "pdf") { window.print(); return; }
+    if (!window.XLSX) { alert("مكتبة Excel لسه بتحمّل — استنى ثانية وجرّب تاني"); return; }
+    var tables = host.querySelectorAll("table");
+    if (!tables.length) { alert("مفيش جداول في الشاشة دي للتصدير"); return; }
+    var wb = XLSX.utils.book_new(), used = {};
+    Array.prototype.forEach.call(tables, function(t, i){
+      var rows = [];
+      Array.prototype.forEach.call(t.querySelectorAll("tr"), function(tr){
+        rows.push(Array.prototype.map.call(tr.children, function(td){ return String(td.innerText || "").trim(); }));
+      });
+      var name = "جدول " + (i + 1);
+      if (used[name]) name = name + "-" + i;
+      used[name] = 1;
+      var ws = XLSX.utils.aoa_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, name.slice(0, 31));
+    });
+    var d = new Date();
+    XLSX.writeFile(wb, "inventory-" + (scope || "screen") + "-" + d.toISOString().slice(0, 10) + ".xlsx");
+  } catch(e) {
+    alert("التصدير مش متاح دلوقتي: " + (e && e.message ? e.message : e));
+  }
+}
 function analyticsHtmlS(){
   ensurePlusDataS();
   var b = periodBoundsS();
   var h = '<div class="card"><h2 style="margin-top:0">📈 التحليل</h2>' + plusMigMsgHtmlS() + periodPickerHtmlS("render()");
-  h += '<p class="small mut">الفترة: <b>' + esc(b.label) + "</b> (" + esc(b.fromDay) + " — " + esc(b.toDay) + ") · المقارنة مع الفترة اللي قبلها بنفس الطول.</p></div>";
+  h += '<p class="small mut">الفترة: <b>' + esc(b.label) + "</b> (" + esc(b.fromDay) + " — " + esc(b.toDay) + ") · المقارنة مع الفترة اللي قبلها بنفس الطول.</p>" + exportBtnsHtmlS("analytics") + '</div>';
   if (isShopBizS()) h += shopAnalyticsHtmlS(b);
   else h += companyAnalyticsHtmlS(b);
   return h;
