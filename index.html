@@ -5823,7 +5823,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V65";
+var APP_VERSION = "V66";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15430,7 +15430,7 @@ function openBarcodePrint(whId){
   var zones = []; items.forEach(function(i){ if (zones.indexOf(i.zone || "") < 0) zones.push(i.zone || ""); });
   openModal('<h3 style="margin-top:0">🏷️ باركود الأصناف — ' + esc(w.name) + '</h3>' +
     '<p class="small mut">اختاروا الأصناف واحد واحد، أو حدّدوا الكل، أو حدّدوا منطقة كاملة مرة واحدة — وبعدين اختاروا المقاس وراجعوا المعاينة: الملصقات بتترتب على ورق A4 في شبكة تشيل أكبر عدد ممكن في الورقة (الكبير ٤ في الورقة، والوسط ١٠، والصغير ٣٦). اطبعوا على ورق عادي وقصّوا والزقوا — مسح أي باركود مطبوع في شاشة العدّ بيفتح صنفه على طول.</p>' +
-    (noCode.length ? '<p class="warnmsg">⚠️ فيه ' + num(noCode.length) + ' صنف من غير كود خالص (لا باركود ولا كود صنف SKU) — دول مش هيتطبعوا. كوّدوهم الأول من بطاقة الصنف وبعدين ارجعوا اطبعوا.</p>' : "") +
+    (noCode.length ? '<div class="warnmsg" style="text-align:start">⚠️ فيه ' + arCountS(noCode.length, "صنف") + ' من غير كود خالص (لا باركود ولا كود صنف SKU) — دول مش هيتطبعوا.<div style="margin-top:6px"><button type="button" class="btn" onclick="bcGenInternalCodesS()">🔢 اعملهم كود داخلي واطبعهم</button></div></div>' : "") +
     '<div class="rowflex" id="bc-sizes">' + bcSizesHtml() + '</div>' +
     (zones.length > 1 ? '<div class="rowflex" style="margin-top:8px"><span class="small" style="font-weight:700">اختيار حسب المنطقة:</span><span id="bc-zones">' + bcZonesHtml() + '</span></div>' : "") +
     '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="bcSelectAll(true)">تحديد الكل</button><button type="button" class="ghost" onclick="bcSelectAll(false)">إلغاء التحديد</button>' +
@@ -15439,6 +15439,33 @@ function openBarcodePrint(whId){
     '<h4 style="margin:12px 0 6px">المعاينة</h4><p id="bc-info" class="small" style="font-weight:700;margin:0 0 8px">' + bcInfoText() + '</p><div id="bc-labels">' + bcLabelsHtml() + '</div>' +
     '<div style="margin-top:12px"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
   bcDraw(document);
+}
+/* الأصناف اللي ملهاش باركود ولا SKU: بنعملها كود داخلي ثابت INV0000123 وبيتحفظ في خانة الباركود —
+   ده الجزء اللي كان ناقص من قاعدة «باركود المصنع زي ما هو، وكود داخلي بس لو مفيش» */
+function bcGenInternalCodesS(){
+  var items = bcItems().filter(function(i){ return !bcCodeOf(i); });
+  if (!items.length){ setMsg(okMsg("كل الأصناف في المخزن ده عندها كود — مفيش حاجة محتاجة كود داخلي")); return; }
+  openModal('<h3 style="margin-top:0">🔢 كود داخلي للأصناف اللي ملهاش باركود</h3>' +
+    '<p class="mut">' + arCountS(items.length, "صنف") + ' في المخزن ده ملهاش باركود ولا كود SKU. هيتعملهم كود داخلي بصيغة INV0000123 ويتحفظ في خانة الباركود بتاعة كل صنف، وبعدها يتطبعوا عادي.</p>' +
+    '<p class="small mut">الكود بيتحفظ في القاعدة على الأصناف دي بس — مفيش صنف ليه باركود هيتغيّر.</p>' +
+    '<div class="rowflex"><button type="button" class="btn" onclick="bcGenInternalCodesDo()">اعمل الأكواد (' + num(items.length) + ')</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function bcGenInternalCodesDo(){
+  var items = bcItems().filter(function(i){ return !bcCodeOf(i); });
+  var wh = bcWhId, ok = 0, fail = 0;
+  for (var k = 0; k < items.length; k++){
+    var it = items[k];
+    var code = "INV" + String(it.id).padStart(7, "0");
+    try {
+      await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, { barcode: code });
+      it.barcode = code; ok++;
+    } catch(e){ fail++; }
+  }
+  try { closeModal(); } catch(e){}
+  try { await refresh(true); } catch(e){}
+  try { logAudit("كود داخلي للباركود", "اتعمل كود داخلي لـ " + ok + " صنف" + (fail ? " وفشل " + fail : "")); } catch(e){}
+  try { openBarcodePrint(wh); } catch(e){}
+  setMsg(fail ? errMsg(new Error("🔢 اتعمل كود لـ " + arCountS(ok, "صنف") + " — فشل " + arCountS(fail, "صنف") + " (جرّب تاني)")) : okMsg("🔢 اتعمل كود داخلي لـ " + arCountS(ok, "صنف") + " — بقوا جاهزين للطباعة"));
 }
 function bcSizesHtml(){ return Object.keys(BC_SIZES).map(function(k){ var s = BC_SIZES[k]; return '<button type="button" class="chip' + (bcSize === k ? "" : " grey") + '" onclick="setBcSize(\'' + k + '\')">' + s.label + ' (' + s.dims + ') · ' + num(s.perPage) + '/ورقة</button>'; }).join(" "); }
 function bcZonesHtml(){
@@ -21362,7 +21389,7 @@ function partsSearchS(q){
   });
   var out = [];
   S.items.forEach(function(i){
-    var hay = [i.name, i.sku, i.common_name, i.oem_no, i.alt_no].map(normSearch).join(" ");
+    var hay = [i.name, i.sku, i.common_name, i.oem_no, i.alt_no, i.barcode, i.serial_no].map(normSearch).join(" ");
     var nameHit = toks.every(function(t){ return hay.indexOf(t) >= 0; });
     if (nameHit || codeHit[i.id]) out.push({ item: i, codeMatch: codeHit[i.id] || null });
   });
