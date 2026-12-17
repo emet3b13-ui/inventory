@@ -1139,7 +1139,7 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 
 
 
-/* ===== V83: عرض مكتبي للرئيسية والتحليل =====
+/* ===== V84: عرض مكتبي للرئيسية والتحليل =====
    الهيكل مقفول على إطار موبايل 430 (V36). على الشاشات العريضة، الرئيسية والتحليل بس
    بيفتحوا لعرض مكتبي: كارتيتن جانب بعض، كروت الأرقام فوق الطية، جداول وشرائط بالعرض
    الكامل، وشريط تبويبات قصير بسطر واحد. من V77: شريط الديمو ومعاينة الباقة سطر واحد
@@ -5870,7 +5870,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V83";
+var APP_VERSION = "V84";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -16187,6 +16187,12 @@ function myCountProgressS(){
   if (!w || !me) return res;
   var pool = scopedItems().filter(function(i){ return String(i.warehouse_id) === String(w.id) && i.origin !== "found_skip"; });
   res.total = pool.length;
+  /* (V84) «فاضل لك» بقى لأصنافي أنا: المسندة ليّا لو فيه إسناد، وإلا أصناف المخزن */
+  var assigned = pool.filter(function(i){ return i.assigned_to && String(i.assigned_to) === String(me.name); });
+  var scope = assigned.length ? assigned : pool;
+  res.assignedN = assigned.length;
+  res.myTotal = scope.length;
+  res.myLeft = scope.filter(function(i){ return i.counted_qty == null; }).length;
   pool.forEach(function(i){
     if (i.counted_qty != null) res.team++;
     var byMe = !!(i.counted_by && String(i.counted_by).split(" + ").indexOf(me.name) >= 0);
@@ -16286,18 +16292,18 @@ function countBarcodeGoS(){
 function countStartBarHtmlS(){
   var p = myCountProgressS();
   if (!p.wh) return "";
-  /* V49: شريط العدّ بيقيس تقدّم المخزن (الفريق) مش تقدّمي أنا لوحدي — كان بيعرض
-     «فاضل 7 من 7» و0% وتحته «الفريق عدّ 6 صنف»، وده تناقض بيقرأه أي حد غلط.
-     سطر «إنت عدّيت» بيتعرض كتفصيلة تانية بس لما يكون ليك عدّ فعلًا. */
-  var left = Math.max(0, p.total - p.team);
-  var pct = p.total ? Math.min(100, Math.round(p.team / p.total * 100)) : 0;
+  /* (V84) رقم واحد للفاضل: «فاضل لك X من Y» على أصنافي أنا. تقدّم الفريق بيتقال كجملة
+     تحت الشريط («الفريق عدّ A من B») مش كرقم فاضل تاني، وشيلنا «إنت عدّيت» لأنه بقى مكرر. */
+  var y = p.myTotal || p.total || 0;
+  var left = Math.max(0, p.myLeft || 0);
+  var pct = y ? Math.min(100, Math.round((y - left) / y * 100)) : 0;
   var started = !!selItemId || p.mine > 0;
   var btn = nextUncountedForMeS()
-    ? '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:9px" onclick="goNextUncountedS()">' + (started ? "⏭ التالي غير المعدود" : "▶ ابدأ من أول صنف") + '</button>'
+    ? '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:19px;font-weight:800;min-height:58px;padding:15px;margin-top:10px;border-radius:16px" onclick="goNextUncountedS()">' + (started ? "⏭ كمّل العدّ — الصنف الجاي" : "▶ ابدأ عدّ") + '</button>'
     : '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:9px" disabled>✅ مفيش أصناف لسه ماتعدّتش</button>';
-  return '<div class="card hero"><div class="rowflex"><b>' + icS("warehouse", 18) + ' ' + esc(p.wh.name) + '</b><span class="spacer"></span><b style="font-size:16px">فاضل ' + num(left) + ' من ' + num(p.total) + '</b></div>' +
+  return '<div class="card hero"><div class="rowflex"><b>' + icS("warehouse", 18) + ' ' + esc(p.wh.name) + '</b><span class="spacer"></span><b style="font-size:17px">فاضل لك ' + num(left) + ' من ' + num(y) + '</b></div>' +
     '<div class="bar" style="margin-top:8px"><span style="display:block;height:100%;width:' + pct + '%;background:var(--accent);border-radius:99px" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"></span></div>' +
-    ((p.team > 0 || p.mine > 0) ? '<p class="small mut" style="margin:6px 0 0">الفريق عدّ ' + arCountS(num(p.team), "صنف") + '' + (p.mine ? ' · إنت عدّيت ' + num(p.mine) : '') + ' من المخزن ده</p>' : "") +
+    '<p class="small mut" style="margin:6px 0 0">' + (p.assignedN ? 'دي الأصناف المسندة لك' : 'مفيش إسناد شخصي — دي أصناف المخزن') + ' · الفريق عدّ ' + num(p.team) + ' من ' + num(p.total) + ' في المخزن</p>' +
     countStatusStripHtmlS() + countEtaByCounterS() + countBarcodeBoxHtmlS() + btn + '</div>';
 }
 /* قائمة «⋯ المزيد»: كل أدوات شاشة العدّ الثانوية في مكان واحد عشان الشاشة تفضل نضيفة */
