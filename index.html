@@ -6057,7 +6057,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V100";
+var APP_VERSION = "V101";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -9336,7 +9336,7 @@ function pickUserLight(id){
     (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-gate-2", "font-size:20px;letter-spacing:8px", "submitPinGate(" + m.id + ",true)") : '<p class="small mut">نسيت الرقم؟ <button type="button" class="linkbtn" style="font-weight:800" onclick="forgotPinFlow(' + m.id + ')">🔑 نسيت الـ PIN؟ ابعتلي رابط إعادة تعيين على واتساب</button><br>أو اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
     '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
     rememberCheckHtml("pin-remember", remPinChecked) + rememberForgetHtml() +
-    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" id="pin-gate-go" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
   openModal(h);
   var inp = $("pin-gate-1"); if (inp) inp.focus();
   if (remPinChecked && !rememberAutoTried) {
@@ -9521,7 +9521,7 @@ function pickUser(id){
     '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
     rememberCheckHtml("pin-remember", remPinChecked) + rememberForgetHtml() +
     (S.company.code === "DEMO" ? '<p class="small" style="background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:10px;padding:7px 10px">🧪 الوضع التجريبي: الرقم السري (PIN) لكل الأعضاء هو <b dir="ltr">1234</b></p>' : '') +
-    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" id="pin-gate-go" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
   openModal(h);
   var inp = $("pin-gate-1"); if (inp) inp.focus();
   /* بيانات دخول محفوظة لهذا العضو: املأ الـ PIN وادخل على طول (مرة واحدة في تحميل الصفحة) */
@@ -9569,6 +9569,20 @@ async function autoEnterWithToken(id, token){
   alog("resume");
   render();
 }
+/* القفل المؤقت: زر الدخول بيتقفل مدة القفل وبيرجع لوحده بعدها */
+function pinGateLockButtonS(mins){
+  var b = $("pin-gate-go"); if (!b) return;
+  var until = Date.now() + mins * 60000;
+  b.disabled = true; b.style.opacity = "0.45"; b.style.cursor = "not-allowed";
+  var lbl = b.textContent;
+  var tick = function(){
+    var left = Math.ceil((until - Date.now()) / 60000);
+    var el = $("pin-gate-go"); if (!el) return;
+    if (left > 0) { el.textContent = "مقفول — استنى " + left + " دقيقة"; setTimeout(tick, 1000); }
+    else { el.disabled = false; el.style.opacity = ""; el.style.cursor = ""; el.textContent = lbl; }
+  };
+  tick();
+}
 async function submitPinGate(id, setup){
   var m = gateLightS ? gateLightS.members.find(function(x){ return x.id === id; }) : S.members.find(function(x){ return x.id === id; });
   if (!m) { closeModal(); return; }
@@ -9589,7 +9603,9 @@ async function submitPinGate(id, setup){
       try { v2res = await sbRpc("verify_member_pin_v2", { p_member_id: id, p_pin: v }); } catch(e2){ v2res = null; }
       if (typeof v2res === "string") {
         if (v2res.indexOf("locked:") === 0) {
-          fail("🔒 الدخول باسم «" + m.name + "» مقفول مؤقتًا بعد ٨ محاولات خاطئة — جرّب تاني بعد " + v2res.slice(7) + " دقيقة، أو اطلب من مشرف الجرد إعادة تعيين الرقم من تبويب «الفريق»");
+          var lockMins = parseInt(v2res.slice(7), 10); if (isNaN(lockMins) || lockMins < 1) lockMins = 15;
+          fail("🔒 الدخول باسم «" + m.name + "» مقفول مؤقتًا بعد ٨ محاولات خاطئة — جرّب تاني بعد " + lockMins + " دقيقة");
+          pinGateLockButtonS(lockMins);
           rememberedClearIfPin(id);
           return;
         }
