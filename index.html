@@ -6057,7 +6057,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V98";
+var APP_VERSION = "V99";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -27435,6 +27435,7 @@ function shopGoS(v){
    ===================================================================== */
 var shopScanLastS = null;
 var qcS = { on: false, at: 0, scope: "all", cat: "", wh: 0, frozen: {}, lines: {}, by: "" };
+var qcBusyS = false;
 function qcKeyS(){ return "inv-qc-" + (S && S.company ? S.company.id : 0); }
 function qcLoadS(){
   try {
@@ -27465,6 +27466,14 @@ function qcStartS(scope, cat){
   qcS = { on: true, at: Date.now(), scope: scope || "all", cat: cat || "", wh: qcWhS(), frozen: {}, lines: {}, by: (me ? me.name : "") };
   qcItemsS().forEach(function(i){ qcS.frozen[i.id] = Number(i.book_qty) || 0; });
   qcSaveS(); render(); setMsg(okMsg("✅ الجرد السريع اتفتح — " + arCountS(Object.keys(qcS.frozen).length, "صنف") + " في النطاق. البيع مقفول لحد ما تعتمد."));
+}
+async function qcWrittenS(itemId){
+  var rows = await sbSelect("stock_moves", { select: "id", company_id: "eq." + S.company.id, item_id: "eq." + itemId, ref_type: "eq.quick_count", ref_id: "eq." + qcS.at, limit: "1" });
+  return !!(rows && rows.length);
+}
+async function qcCountWrittenS(itemId, counted){
+  var rows = await sbSelect("count_records", { select: "id", company_id: "eq." + S.company.id, item_id: "eq." + itemId, counted_qty: "eq." + counted, created_at: "gte." + qcS.at, limit: "1" });
+  return !!(rows && rows.length);
 }
 function qcCountedS(id){ var l = qcS.lines[id]; return l ? Number(l.qty) : null; }
 function qcSetS(id, qty){
@@ -27514,8 +27523,9 @@ function qcApprovePromptS(){
 }
 async function qcApproveGoS(){
   closeModal();
-  if (!qcActiveS()) return;
-  var now = Date.now(), cid = S.company.id, n = 0;
+  if (!qcActiveS() || qcBusyS) return;
+  var now = Date.now(), cid = S.company.id, n = 0, skipped = 0;
+  qcBusyS = true; render();
   try {
     for (var id in qcS.lines) {
       var itemId = Number(id), it = itemById(itemId); if (!it) continue;
@@ -27523,22 +27533,29 @@ async function qcApproveGoS(){
       var frozen = Number(qcS.frozen[id] || 0);
       var diff = Math.round((counted - frozen) * 1000) / 1000;
       var moved = qcMovedS(itemId);
+      if (l.done) { skipped++; continue; }
+      if (Math.abs(diff) > 1e-9 && await qcWrittenS(itemId)) { l.done = true; qcSaveS(); skipped++; continue; }
       if (Math.abs(diff) > 1e-9) {
-        await sbInsert("count_records", [{ company_id: cid, item_id: itemId, counted_qty: counted, counted_by: (me ? me.name : ""), method: "manual",
+        var countLanded = await qcCountWrittenS(itemId, counted);
+        if (!countLanded) await sbInsert("count_records", [{ company_id: cid, item_id: itemId, counted_qty: counted, counted_by: (me ? me.name : ""), method: "manual",
           diff_reason: l.reason || (moved ? "حركة أثناء الجرد" : "أخرى"), status: "approved", created_at: now }]);
         await itemPatchS(it, { counted_qty: counted, counted_by: (me ? me.name : ""), counted_at: now,
           diff_reason: l.reason || (moved ? "حركة أثناء الجرد" : "أخرى"), book_qty: counted, last_move_at: now });
         await recordStockMovesS([{ warehouse_id: qcS.wh, item_id: itemId, kind: "adjust", qty: diff, unit_cost: Number(it.cost_price) || 0,
           ref_type: "quick_count", ref_id: qcS.at, reason: "تسوية جرد سريع" + (moved ? " — اتحرك أثناء الجرد" : "") + (l.reason ? " — " + l.reason : ""), created_at: now }]);
-        n++;
-      }
+        l.done = true; qcSaveS(); n++;
+      } else { l.done = true; qcSaveS(); }
     }
-    await logAudit("اعتماد جرد سريع", arCountS(n, "صنف") + " بفروقات — النطاق: " + qcS.scope + " — بواسطة " + (me ? me.name : ""));
-    qcClearS(); shopLoadedS = false; await loadShopDataS(); render();
-    setMsg(okMsg("✅ اتاعتمد الجرد — " + arCountS(n, "صنف") + " بفرق اتسجل بحركة تسوية."));
-  } catch(e) { setMsg(errMsg(e)); }
+    await logAudit("اعتماد جرد سريع", arCountS(n, "صنف") + " بفروقات" + (skipped ? " · " + arCountS(skipped, "صنف") + " كانوا متسجلين قبل كده" : "") + " — النطاق: " + qcS.scope + " — بواسطة " + (me ? me.name : ""));
+    qcBusyS = false; qcClearS(); shopLoadedS = false; await loadShopDataS(); render();
+    setMsg(okMsg("✅ اتاعتمد الجرد — " + arCountS(n, "صنف") + " بفرق اتسجل بحركة تسوية." + (skipped ? " و" + arCountS(skipped, "صنف") + " كانوا اتسجلوا في محاولة قبل كده فاتخطوا." : "")));
+  } catch(e) {
+    qcBusyS = false; render();
+    setMsg(errMsg(new Error("الاعتماد اتقطع في النص: " + (e && e.message ? e.message : e) + " — الأصناف اللي اتسجلت محفوظة، دوس «اعتماد» تاني وهيكمّل من عندها من غير ما يكرّرها.")));
+  }
 }
 function qcCancelS(){
+  if (qcBusyS) { setMsg(errMsg(new Error("الاعتماد شغّال دلوقتي — استنى لحد ما يخلص قبل الإلغاء."))); return; }
   openModal('<h3 style="margin-top:0">إلغاء جلسة الجرد؟</h3><p class="small mut">العدّ اللي اتسجل هيتشال، والرصيد مش هيتغيّر.</p><div class="rowflex" style="gap:8px"><button type="button" class="btn" style="background:var(--danger)" onclick="qcClearS();closeModal();render()">الغِ الجلسة</button><button type="button" class="ghost" onclick="closeModal()">رجوع</button></div>');
 }
 function shopScanLookupS(code){
