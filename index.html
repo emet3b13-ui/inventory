@@ -6057,7 +6057,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V102";
+var APP_VERSION = "V103";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -40177,6 +40177,37 @@ function ownerMemberEffPerms(cid, m){
   return out;
 }
 function fmtD(ms){ if (!ms) return "—"; try { return new Date(Number(ms)).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric" }); } catch(e){ return new Date(Number(ms)).toLocaleDateString(); } }
+/* V103: صاحب التطبيق بيقدر يوافق على طلب إعادة تعيين رقم سري من اللوحة — نفس دالة الموافقة ونفس
+   سجل التدقيق، واللوحة مش بتقرا رقم سري ولا بتعيّنه؛ بترجّع رابط إعادة التعيين بس وبيتبعت للعضو */
+var ownerPinResetCacheS = [];
+async function ownerPinResetRender(){
+  var box = document.getElementById('owner-pin-reset-list'); if (!box) return;
+  try {
+    var list = await obFetch('/rpc/owner_pin_reset_pending', { method: 'POST', body: {} });
+    if (!Array.isArray(list)) list = [];
+    ownerPinResetCacheS = list;
+    if (!list.length) { box.innerHTML = '<span class="mut">مفيش طلبات معلّقة.</span>'; return; }
+    box.innerHTML = list.map(function(r){
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(r.name) + '</b><span class="chip">' + esc(r.company) + '</span><span class="small mut" dir="ltr">' + esc(r.whatsapp || "") + '</span><span class="small mut">طلب في ' + fmtDT(r.requested_at) + '</span><span class="spacer"></span><button type="button" class="btn" onclick="ownerApprovePinReset(' + r.id + ')">إعادة تعيين رقم سري</button></div>';
+    }).join('');
+  } catch(e){ box.innerHTML = '<span class="mut">تعذّر تحميل الطلبات — ' + esc((e && e.message) || "") + '</span>'; }
+}
+async function ownerApprovePinReset(reqId){
+  try {
+    var token = await obFetch('/rpc/owner_approve_pin_reset', { method: 'POST', body: { p_request_id: reqId } });
+    if (!token) { setMsg(errMsg("الطلب ده اتشال أو اتعالج قبل كده.")); ownerPinResetRender(); return; }
+    var r = (ownerPinResetCacheS || []).filter(function(x){ return Number(x.id) === Number(reqId); })[0] || {};
+    var digits = String(r.whatsapp || "").replace(/\D/g, "");
+    var link = appEntryUrl(r.code || "") + "&resetpin=" + token;
+    var textMsg = "رابط إعادة تعيين الرقم السري (PIN) في تطبيق Inventory لشركة «" + (r.company || "") + "» — صالح ٣٠ دقيقة ولمرة واحدة: " + link;
+    if (digits) window.open("https://wa.me/" + digits + "?text=" + encodeURIComponent(textMsg), "_blank");
+    openModal('<h3 style="margin-top:0">🔑 رابط إعادة التعيين جاهز</h3><p class="mut">ابعت الرابط ده لـ «' + esc(r.name || "") + '» في شركة «' + esc(r.company || "") + '» على واتساب رقمه المسجّل. صالح ٣٠ دقيقة ولمرة واحدة.</p><div class="inp" style="word-break:break-all;font-size:12px;direction:ltr;text-align:left">' + esc(link) + '</div><div class="rowflex"><button type="button" class="btn" onclick="ownerCopyPinResetLink(\'' + token + '\',\'' + esc(r.code || "") + '\')">انسخ الرابط</button><button type="button" class="ghost" onclick="closeModal()">قفل</button></div>');
+    ownerPinResetRender();
+  } catch(e){ setMsg(errMsg("تعذّر تجهيز الرابط — جرّب تاني.")); }
+}
+function ownerCopyPinResetLink(token, code){
+  try { navigator.clipboard.writeText(appEntryUrl(code) + "&resetpin=" + token); setMsg(okMsg("اتنسخ ✅")); } catch(e){}
+}
 function ownerMembersHtml(){
   var d = ownerMembersData;
   var h = '<div class="card" id="owner-members-card">' + ownerSecHead("🛡️ صلاحيات الأعضاء — كل الشركات", "members");
@@ -40185,6 +40216,8 @@ function ownerMembersHtml(){
     return h + '<p class="mut">' + arCountS(num(d.members.length), "عضو") + ' في ' + num(d.companies.length) + ' شركة</p></div>';
   }
   h += '<p class="mut small">دي قائمة أعضاء كل شركة مسجّلة بأدوارهم وصلاحياتهم الحالية. تقدر تعدّل دور أي عضو، أو قطاعاته اللي بيشوف مخازنها، أو تفعّل/توقّف صلاحية فردية لعضو بعينه (عدّ، تعديل، تصدير، إدارة، اعتماد...) من غير ما تغيّر أدوار شركته كلها، أو تحذف عضوًا من شركته نهائيًا (الحذف محتاج ترحيل <b dir="ltr">supabase-migration-owner-member-delete.sql</b>) — أي تغيير بيتطبق فورًا على الواجهة وقاعدة البيانات وبيتسجل في سجل تدقيق شركته. القسم ده محتاج ترحيل <b dir="ltr">supabase-migration-member-perms.sql</b> يكون اتشغّل في SQL Editor.</p>';
+  h += '<div class="card" style="border-color:var(--warn)"><h3>🔑 طلبات إعادة تعيين رقم سري (كل الشركات)</h3><p class="small mut" style="margin-top:0">العضو اللي نسي رقمه بيبعت طلب لمشرف شركته. لو المشرف نفسه هو المقفول أو الشركة مفيهاش مشرف قادر، تقدر توافق من هنا. الموافقة بتطلع رابط إعادة تعيين تبعتُه للعضو — اللوحة مش بتقرا رقم سري ولا بتعيّن واحد.</p><div id="owner-pin-reset-list" class="small mut">جارٍ التحميل…</div></div>';
+  setTimeout(function(){ try { ownerPinResetRender(); } catch(e){} }, 80);
   if (!d) return h + '<p class="mut">تعذّر تحميل الأعضاء — اتأكد إن ترحيل صلاحيات الأعضاء اتنفذ في SQL Editor.</p></div>';
   if (!d.companies.length) return h + '<p class="mut">لسه مفيش شركات مسجّلة.</p></div>';
   d.companies.forEach(function(c){
