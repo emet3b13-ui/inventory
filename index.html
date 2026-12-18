@@ -6057,7 +6057,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V101";
+var APP_VERSION = "V102";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -9444,26 +9444,13 @@ async function forgotPinFlow(memberId){
   var m = gateLightS ? gateLightS.members.find(function(x){ return x.id === memberId; }) : S.members.find(function(x){ return x.id === memberId; });
   if (!m) return;
   try {
-    /* مع قفل الدخول الترتيب بقى: بنطلب رمز إعادة التعيين الأول (الدالة نفسها بتشترط
-       عضوًا معتمدًا له رقم واتساب مسجّل)، ورقم الواتساب بييجي بعدها من pin_reset_contact
-       مربوطًا بالرمز الساري نفسه — القراءة المباشرة على members اتقفلت. ولو ترحيل
-       القفل لسه متشغّلش بنرجع لقراءة الرقم المباشرة القديمة */
-    var token = await sbRpc("request_pin_reset", { p_member_id: memberId });
-    if (!token) { fail("تعذّر تجهيز رابط إعادة التعيين — غالبًا العضو ده ملوش رقم واتساب مسجّل في الشركة، اطلب من مشرف الجرد يضيف رقمك أو يعيد تعيين رقمك السري من تبويب «الفريق»."); return; }
-    if (!m.whatsapp) {
-      var pc = await sbRpcMaybe("pin_reset_contact", { p_member_id: memberId, p_token: token });
-      if (pc.ok) { m.whatsapp = pc.value || ""; }
-      else { try { var wr = await sbSelect("members", { select: "whatsapp", id: "eq." + memberId }); if (wr && wr[0]) m.whatsapp = wr[0].whatsapp; } catch(e){} }
-    }
-    if (!m.whatsapp) { fail("ملوش رقم واتساب مسجّل في الشركة — اطلب من مشرف الجرد يضيف رقمك أو يعيد تعيين رقمك السري من تبويب «الفريق»."); return; }
-    var digits = String(m.whatsapp).replace(/\D/g, "");
-    if (digits.charAt(0) === "0") digits = "2" + digits;
-    var link = appEntryUrl(S.company.code) + "&resetpin=" + token;
-    var textMsg = "نسيت الرقم السري (PIN) بتاعي في تطبيق Inventory لشركة «" + S.company.name + "». ده رابط إعادة تعيين الرقم السري (صالح ٣٠ دقيقة بس وبيتستخدم مرة واحدة): " + link;
-    window.open("https://wa.me/" + digits + "?text=" + encodeURIComponent(textMsg), "_blank");
+    /* V102: طلب إعادة التعيين بيروح لمشرف الجرد للموافقة، والسيرفر مش بيرجّع أي رمز لصفحة العضو.
+       الرمز بيتولد لحظة الموافقة وبيوصل لمشرف الجرد بس، وهو اللي بيبعته على واتساب العضو. */
+    var res = await sbRpc("request_pin_reset", { p_member_id: memberId });
+    if (res !== "pending") { fail("مقدرناش نسجّل الطلب — لو رقم واتسابك مش مسجّل عند المشرف أو طلبت كتير في نفس اليوم، كلّم مشرف الجرد يعيد تعيينه من تبويب «الفريق»."); return; }
     closeModal();
-    setMsg(okMsg("✅ هيتفتح واتساب على رقمك المسجّل وفيه رابط إعادة التعيين — ابعته لنفسك وافتح الرابط وعيّن رقمًا سريًا جديدًا."));
-  } catch(e){ fail("تعذّر تجهيز رابط إعادة التعيين — جرّب تاني، ولو المشكلة كملت كلّم مشرف الجرد."); }
+    setMsg(okMsg("✅ طلبك راح لمشرف الجرد. أول ما يوافق هيبعتلك رابط إعادة التعيين على واتساب رقمك المسجّل — الرابط صالح ٣٠ دقيقة ولمرة واحدة."));
+  } catch(e){ fail("تعذّر تسجيل الطلب — جرّب تاني، ولو المشكلة كملت كلّم مشرف الجرد."); }
 }
 /* شاشة إعادة تعيين الـ PIN من رابط الواتساب: رقم جديد + تأكيد، وبعد الحفظ دخول مباشر باسم العضو */
 function openPinResetModal(token){
@@ -11692,7 +11679,7 @@ function panelHtml(){
     case "requests": return requestsHtml();
     case "log": return logHtml();
     case "warehouses": return warehousesHtml();
-    case "team": return teamHtml();
+    case "team": setTimeout(function(){ try { if (typeof pinResetPendingRender === "function") pinResetPendingRender(); } catch(e){} }, 80); return teamHtml();
     case "assets": return assetsHtml();
     case "compare": return compareHtml();
     case "reports": return reportsHtml();
@@ -18472,11 +18459,48 @@ async function saveHelpRecipients(){
 }
 
 /* ---------- الفريق والحضور ---------- */
+/* V102: طلبات إعادة تعيين الـ PIN — المشرف بيشوفها ويوافق، والرمز بيتولد لحظة الموافقة ومبيوصلش لصفحة العضو */
+var pinResetCacheS = [];
+async function pinResetPendingRender(){
+  var box = $("pin-reset-list"); if (!box) return;
+  try {
+    var list = await sbRpc("pin_reset_pending", {});
+    if (!list) list = [];
+    pinResetCacheS = list;
+    var cntEl = $("pin-reset-count"); if (cntEl) cntEl.textContent = String(list.length);
+    if (!list.length) { box.innerHTML = '<span class="mut">مفيش طلبات معلّقة.</span>'; return; }
+    box.innerHTML = list.map(function(r){
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(r.name) + '</b><span class="small mut" dir="ltr">' + esc(r.whatsapp || "") + '</span><span class="small mut">طلب في ' + fmtDT(r.requested_at) + '</span><span class="spacer"></span><button type="button" class="btn" onclick="approvePinReset(' + r.id + ')">موافقة وإرسال الرابط</button><button type="button" class="ghost" onclick="rejectPinReset(' + r.id + ')">رفض</button></div>';
+    }).join("");
+  } catch(e){ box.innerHTML = '<span class="mut">تعذّر تحميل الطلبات.</span>'; }
+}
+async function approvePinReset(reqId){
+  try {
+    var token = await sbRpc("approve_pin_reset", { p_request_id: reqId });
+    if (!token) { setMsg(errMsg("الطلب ده اتشال أو اتعالج قبل كده.")); pinResetPendingRender(); return; }
+    var r = (pinResetCacheS || []).filter(function(x){ return Number(x.id) === Number(reqId); })[0] || {};
+    var digits = String(r.whatsapp || "").replace(/\D/g, "");
+    var link = appEntryUrl(S.company.code) + "&resetpin=" + token;
+    var textMsg = "رابط إعادة تعيين الرقم السري (PIN) في تطبيق Inventory لشركة «" + S.company.name + "» — صالح ٣٠ دقيقة ولمرة واحدة: " + link;
+    if (digits) window.open("https://wa.me/" + digits + "?text=" + encodeURIComponent(textMsg), "_blank");
+    openModal('<h3 style="margin-top:0">🔑 رابط إعادة التعيين جاهز</h3><p class="mut">ابعت الرابط ده لـ «' + esc(r.name || "") + '» على واتساب رقمه المسجّل. صالح ٣٠ دقيقة ولمرة واحدة، وبعد ما يستخدمه مش هيفتح تاني.</p><div class="inp" style="word-break:break-all;font-size:12px;direction:ltr;text-align:left">' + esc(link) + '</div><div class="rowflex"><button type="button" class="btn" onclick="copyPinResetLinkS(\'' + token + '\')">انسخ الرابط</button><button type="button" class="ghost" onclick="closeModal()">قفل</button></div>');
+    pinResetPendingRender();
+  } catch(e){ setMsg(errMsg("تعذّر تجهيز الرابط — جرّب تاني.")); }
+}
+function copyPinResetLinkS(token){
+  try { navigator.clipboard.writeText(appEntryUrl(S.company.code) + "&resetpin=" + token); setMsg(okMsg("اتنسخ ✅")); } catch(e){}
+}
+async function rejectPinReset(reqId){
+  try { await sbRpc("reject_pin_reset", { p_request_id: reqId }); pinResetPendingRender(); setMsg(okMsg("اترفض الطلب.")); } catch(e){ setMsg(errMsg("تعذّر الرفض — جرّب تاني.")); }
+}
 function teamHtml(){
   var hideMembersGold = isGoldCompany() && (isGoldCounter() || isGoldAccountant());
   var pending = S.members.filter(function(m){ return m.status === "pending"; });
   var approved = S.members.filter(function(m){ return m.status === "approved" && memberShownS(m); });
   var h = "";
+  if (hasPerm("approveMembers") || hasPerm("manageMembers")){
+    h += '<div class="card" style="border-color:var(--warn)"><h3>🔑 طلبات إعادة تعيين رقم سري مستنية موافقتك (<span id="pin-reset-count">…</span>)</h3><p class="small mut" style="margin-top:0">العضو اللي نسي رقمه بيدوس «نسيت الـ PIN» فبيوصلك طلبه هنا. لما توافق، التطبيق بيفتح واتساب على رقمه برسالة فيها رابط إعادة التعيين — ابعت الرسالة، والرابط صالح ٣٠ دقيقة ولمرة واحدة.</p><div id="pin-reset-list" class="small mut">جارٍ التحميل…</div></div>';
+  }
   if (pending.length && !hideMembersGold){
     h += '<div class="card" style="border-color:var(--warn)"><h3>🙋 طلبات انضمام مستنية الموافقة (' + pending.length + ')</h3><p class="small mut" style="margin-top:0">الدور اللي العضو اختاره وقت التسجيل طلب بس — الدور النهائي هو اللي تحدده هنا عند الموافقة (عدّل الاختيارات قبل ما تدوس موافقة).</p>' + pending.map(function(m){
       var mroles = memberRoles(m);
