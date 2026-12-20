@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V122-register-tab-compact-alerts" />
+<meta name="inventory-version" content="V123-receipt-shop-contact-change" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -256,6 +256,8 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
   #printarea,#printarea *{visibility:visible}
   #printarea{position:absolute;inset:0;width:100%;display:block;background:#fff;padding:10px}
   .noprint{display:none!important}
+  body.printing-80 #printarea{padding:0}
+  .wm{display:none!important}
 }
 /* (V122) الدعم الفني أيقونة بس — دايرة ثابتة من غير نص عشان متاخدش مساحة (طلب محمود) */
 .support-fab{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:48px;height:48px;min-height:48px;display:grid;place-items:center;font-size:22px;line-height:1;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:0;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .25s ease,transform .25s ease}
@@ -6116,7 +6118,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V122-register-tab-compact-alerts";
+var APP_VERSION = "V123-receipt-shop-contact-change";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -21481,6 +21483,8 @@ function companyHtml(){
       '<div><label class="lbl" for="co-logo">شعار الشركة</label><input id="co-logo" type="file" accept="image/*" class="inp" onchange="coLogoPreviewS(this)" /><div id="co-logo-preview" style="margin-top:6px"></div></div>' +
       '<div><label class="lbl" for="co-cover">صورة الغلاف</label><input id="co-cover" type="file" accept="image/*" class="inp" />' + (c.cover_blob_key ? '<span class="small mut">غلاف حالي مرفوع — اختار صورة جديدة لاستبداله</span>' : '<span class="small mut">اختياري — يظهر أعلى بيانات الشركة وفي شاشة تحليل الذهب</span>') + '</div></div>' +
       '<div style="margin-top:12px"><label class="lbl" for="co-website">موقع الشركة الإلكتروني</label><input id="co-website" class="inp" type="url" dir="ltr" placeholder="https://example.com" value="' + esc(c.website || "") + '" /><p class="small mut" style="margin-top:4px">بيظهر في بيانات الشركة وبيتفتح من جوه التطبيق، وبيتحط في صفحة عملاء الشركة لو قسمها مفعّل.</p>' + (c.website ? '<div class="rowflex" style="margin-top:4px"><button type="button" class="ghost" onclick="openCompanyWebsite()">🌐 افتح موقع الشركة</button></div>' : "") + '</div>' +
+      '<div class="grid g3" style="margin-top:12px"><div><label class="lbl" for="co-phone">تليفون المحل</label><input id="co-phone" class="inp" type="tel" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="' + esc(c.phone || "") + '" /><p class="small mut" style="margin-top:4px">بيطبع على إيصال العميل تحت اسم المحل.</p></div>' +
+      '<div><label class="lbl" for="co-address">عنوان المحل</label><input id="co-address" class="inp" type="text" placeholder="الشارع والمنطقة" value="' + esc(c.address || "") + '" /><p class="small mut" style="margin-top:4px">بيطبع على إيصال العميل تحت التليفون.</p></div></div>' +
       '<label class="switchrow"><input type="checkbox" id="co-public" class="big"' + (Number(c.show_public) === 1 ? " checked" : "") + ' /> ظهور الشركة في قسم «الشركات المسجّلة معانا» على غلاف الدخول</label>' +
       ((c.business_type === "supermarket" || c.business_type === "pharmacy" || c.business_type === "food_store") ? '<div style="margin-top:12px"><label class="lbl" for="co-expiry-days">تنبيه قرب انتهاء الصلاحية — قبل الانتهاء بكام يوم؟</label><input id="co-expiry-days" type="number" min="0" max="365" class="inp" value="' + (Number(c.expiry_alert_days) || 0) + '" /><p class="small mut" style="margin-top:4px">٠ = تلقائي حسب النشاط (السوبر ماركت والمواد الغذائية ٣٠ يوم، والصيدلية ٩٠ يوم تنبيهًا صارمًا). أي رقم تاني بيبقى هو نافذة التنبيه في الداشبورد وتقرير الصلاحية وشارة العدّ.</p></div>' : '') +
       '<div style="margin-top:10px"><button type="button" class="btn" onclick="saveCompany()">حفظ بيانات الشركة</button></div>';
@@ -21622,6 +21626,12 @@ async function saveCompany(){
        حفظ بيانات الشركة ميقعش على قواعد لسه مترحّلتش */
     var webVal = $("co-website") ? String(val("co-website") || "").trim() : "";
     if ("website" in S.company) patch.website = webVal;
+    /* تليفون وعنوان المحل: بيتحفظوا بنفس أسلوب website — بس لو الأعمدة موجودة،
+       فالحفظ ميقعش على قاعدة لسه مترحّلتش */
+    var phoneVal = $("co-phone") ? String(val("co-phone") || "").trim() : "";
+    if ("phone" in S.company) patch.phone = phoneVal;
+    var addrVal = $("co-address") ? String(val("co-address") || "").trim() : "";
+    if ("address" in S.company) patch.address = addrVal;
     if ("expiry_alert_days" in S.company && $("co-expiry-days")) patch.expiry_alert_days = Math.max(0, Math.min(365, Number(val("co-expiry-days")) || 0));
     var f = $("co-logo");
     if (f && f.files && f.files[0]){
@@ -29516,10 +29526,12 @@ async function posPayS(){
       p_supervisor_id: supId,
       p_supervisor_pin: supId ? posSupPinS : null
     });
-    var paidAmt = posPayMethodS === "cash" ? (Number(posPaidS) || Number(res.total)) : Number(res.total);
+    var paidTyped = Number(posPaidS) || 0;
+    var paidAmt = posPayMethodS === "cash" ? (paidTyped > 0 ? paidTyped : Number(res.total)) : Number(res.total);
+    var paidExact = posPayMethodS === "cash" && !(paidTyped > 0);
     posReceiptS = { seq: res.invoice_seq, number: res.number, at: Date.now(), tillName: till.name, cashier: me ? me.name : "",
       lines: snapshot, gross: t.gross, disc: Number(res.discount_total) || 0, tax: Number(res.tax_total) || 0, total: Number(res.total) || 0,
-      payMethod: posPayMethodS, paid: paidAmt, change: posPayMethodS === "cash" ? posR2S(paidAmt - Number(res.total)) : 0,
+      payMethod: posPayMethodS, paid: paidAmt, paidExact: paidExact, hasPaid: true, change: posPayMethodS === "cash" ? posR2S(paidAmt - Number(res.total)) : 0,
       soldOut: res.sold_out_of_stock || [], qr: "" };
     posCartS = []; posPaidS = ""; posInvDiscS = ""; posSupPinS = ""; posPartyIdS = 0;
     setMsg(okMsg("✅ اتحفظت الفاتورة رقم " + res.invoice_seq + " واتخصم رصيدها من المخزن" + (posReceiptS.soldOut.length ? " — ⚠️ اتباع من غير رصيد: " + posReceiptS.soldOut.join("، ") : "")));
@@ -29538,6 +29550,8 @@ function posReceiptInnerS(r, size){
   var w = size === "A5" ? "max-width:520px" : "width:302px";
   var h = '<div dir="rtl" style="' + w + ';margin:0 auto;background:#fff;color:#000;font-family:Tahoma,Arial,sans-serif;padding:10px;font-size:' + (size === "A5" ? "14px" : "12.5px") + '">' +
     (st.receipt_header ? '<div style="text-align:center;font-weight:bold;font-size:15px;white-space:pre-line">' + esc(st.receipt_header) + '</div>' : '<div style="text-align:center;font-weight:bold;font-size:16px">' + esc(S.company.name) + '</div>') +
+    (S.company && S.company.phone ? '<div style="text-align:center;font-size:11px">تليفون: <span dir="ltr">' + esc(S.company.phone) + '</span></div>' : '') +
+    (S.company && S.company.address ? '<div style="text-align:center;font-size:11px;white-space:pre-line">العنوان: ' + esc(S.company.address) + '</div>' : '') +
     (st.tax_number ? '<div style="text-align:center">الرقم الضريبي: ' + esc(st.tax_number) + '</div>' : '') +
     '<div style="text-align:center;border-bottom:1px dashed #000;padding:4px 0">فاتورة رقم <b>' + esc(r.seq) + '</b> · ' + esc(fmtDT(r.at)) + '<br/>الكاشير: ' + esc(r.cashier) + ' · الدرج: ' + esc(r.tillName) + '</div>' +
     '<table style="width:100%;border-collapse:collapse;margin-top:4px"><thead><tr><th style="text-align:right;border-bottom:1px solid #000">الصنف</th><th style="border-bottom:1px solid #000">كمية</th><th style="border-bottom:1px solid #000">سعر</th><th style="border-bottom:1px solid #000">إجمالي</th></tr></thead><tbody>' +
@@ -29549,7 +29563,7 @@ function posReceiptInnerS(r, size){
     (r.tax ? '<div>الضريبة: ' + money(r.tax) + '</div>' : '') +
     '<div style="font-size:15px">الصافي: <b>' + money(r.total) + '</b></div>' +
     '<div>طريقة الدفع: ' + esc(posPayLabelS(r.payMethod).replace(/^\S+\s/, "")) + '</div>' +
-    (r.payMethod === "cash" ? '<div>المدفوع: ' + money(r.paid) + ' · الباقي: ' + money(r.change) + '</div>' : '') +
+    (r.payMethod === "cash" ? (r.paidExact ? '<div>المدفوع: الإجمالي (مطابق)</div>' : (r.hasPaid === false ? '' : '<div>المدفوع: ' + money(r.paid) + ' · الباقي: ' + money(r.change) + '</div>')) : '') +
     '</div>' +
     '<div id="pos-rc-qr" style="text-align:center;margin-top:6px">' + (r.qr ? '<img src="' + r.qr + '" alt="QR الفاتورة" style="width:84px;height:84px" />' : '') + '</div>' +
     (st.return_policy ? '<div style="border-top:1px dashed #000;margin-top:6px;padding-top:4px;white-space:pre-line">' + esc(st.return_policy) + '</div>' : '') +
@@ -29564,11 +29578,26 @@ function posReceiptCardHtmlS(r){
     '<div style="overflow-x:auto;background:#f4f4f4;padding:8px"><div id="pos-receipt-view">' + posReceiptInnerS(r, "80mm") + '</div></div></div>';
 }
 var posReceiptSizeS = "80mm";
+/* طباعة 80mm من كمبيوتر (تعريف الطابعة على ويندوز): بنحقن @page وقت طباعة
+   الحراري بس، وبنشيله أول ما نافذة الطباعة تتقفل — عشان A5 والمحاضر وملصقات
+   الباركود متتأثرش أبدًا. */
+function posThermalPrintStartS(){
+  var old = document.getElementById("pos-80-page"); if (old) old.remove();
+  var st = document.createElement("style");
+  st.id = "pos-80-page";
+  st.textContent = "@page{size:80mm auto;margin:0}";
+  document.head.appendChild(st);
+  document.body.classList.add("printing-80");
+}
+function posThermalPrintEndS(){
+  var st = document.getElementById("pos-80-page"); if (st) st.remove();
+  document.body.classList.remove("printing-80");
+}
 async function posPrintReceiptS(){
   var r = posReceiptS; if (!r) return;
   var pa = $("printarea"); if (!pa) return;
   var size = posReceiptSizeS || (posSettingsS && posSettingsS.receipt_size) || "80mm";
-  if (size === "A5"){ pa.innerHTML = posReceiptInnerS(r, "A5"); window.print(); return; }
+  if (size === "A5"){ posThermalPrintEndS(); pa.innerHTML = posReceiptInnerS(r, "A5"); window.print(); return; }
   /* الحراري 80mm: الإيصال بيتبع كصورة (html2canvas) عشان العربي يطلع سليم على أي طابعة */
   var holder = document.createElement("div");
   holder.style.cssText = "position:fixed;left:-9999px;top:0;background:#fff";
@@ -29582,7 +29611,9 @@ async function posPrintReceiptS(){
     pa.innerHTML = posReceiptInnerS(r, "80mm");
   }
   holder.remove();
-  window.print();
+  posThermalPrintStartS();
+  try { window.print(); } finally { setTimeout(posThermalPrintEndS, 60000); }
+  try { window.addEventListener("afterprint", posThermalPrintEndS, { once: true }); } catch(e){}
 }
 /* ---------------- الوردية والأدراج ---------------- */
 function posShiftHtmlS(){
@@ -29714,6 +29745,7 @@ function posInvoicesHtmlS(){
       '<span class="small mut">' + esc(fmtDT(Number(d.created_at) || 0)) + ' · ' + esc(till ? till.name : "") + ' · ' + esc(posPayLabelS(posDocMethodS(d))) + ' · بواسطة ' + esc(d.created_by || "") + '</span>' +
       '<span class="spacer"></span><b>' + money(d.total) + '</b>' +
       '<button type="button" class="ghost" style="min-height:44px" onclick="posExpandDocS=Number(posExpandDocS)===Number(' + d.id + ')?0:' + d.id + ';render()">' + (Number(posExpandDocS) === Number(d.id) ? "▴ الأسطر" : "▾ الأسطر") + '</button>' +
+      (!voided && d.kind === "sale" ? '<button type="button" class="ghost" style="min-height:44px" onclick="posReprintDocS(' + d.id + ')">🖨️ إعادة طباعة</button>' : '') +
       (!voided && d.kind === "sale" && hasPerm("pos_void") ? '<button type="button" class="ghost" style="min-height:44px" onclick="posVoidForS=Number(posVoidForS)===Number(' + d.id + ')?0:' + d.id + ';render()">🚫 إلغاء الفاتورة</button>' : '') +
       '</div>' +
       (voided ? '<div class="small" style="color:var(--danger)">سبب الإلغاء: ' + esc(d.void_reason || "") + (d.supervisor_id ? ' · بموافقة مشرف' : '') + '</div>' : '') +
@@ -29723,6 +29755,32 @@ function posInvoicesHtmlS(){
     return row;
   }).join("");
   return h + '</div>';
+}
+/* إعادة طباعة فاتورة قديمة من صفها المحفوظ — نفس دالة الإيصال بالظبط.
+   المدفوع/الباقي بيتطبعوا بس لو paid_amount متسجل على الفاتورة؛ لو مش متسجل
+   السطر بيتشال بدل ما نخترع رقم. مفيش أي كتابة في القاعدة هنا. */
+function posReprintDocS(docId){
+  var d = posDocsS.filter(function(x){ return Number(x.id) === Number(docId); })[0];
+  if (!d){ setMsg(errMsg(new Error("الفاتورة مش موجودة في القائمة — حدّث الصفحة"))); return; }
+  var till = posTillByIdS(d.till_id);
+  var lines = posLinesS.filter(function(l){ return Number(l.document_id) === Number(d.id); }).map(function(l){
+    return { name: l.item_name || l.name || "صنف", qty: Number(l.qty) || 0, price: Number(l.unit_price) || 0, discount: Number(l.line_discount) || 0 };
+  });
+  var total = Number(d.total) || 0;
+  var disc = Number(d.discount_total) || 0;
+  var tax = Number(d.tax_total) || 0;
+  var gross = Number(d.subtotal);
+  if (!gross) gross = total + disc - tax;
+  var paidStored = (d.paid_amount == null) ? null : Number(d.paid_amount);
+  posReceiptS = { seq: (d.invoice_seq != null ? d.invoice_seq : d.number), number: d.number,
+    at: Number(d.created_at) || Date.now(), tillName: till ? till.name : "", cashier: d.created_by || "",
+    lines: lines, gross: gross, disc: disc, tax: tax, total: total,
+    payMethod: posDocMethodS(d), paid: paidStored == null ? 0 : paidStored,
+    paidExact: false, hasPaid: paidStored != null,
+    change: paidStored == null ? 0 : posR2S(paidStored - total),
+    soldOut: [], qr: "" };
+  render();
+  posPrintReceiptS();
 }
 function posVoidFormHtmlS(d){
   var sups = posSupervisorsS();
