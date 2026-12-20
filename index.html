@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V121-compact-count-header" />
+<meta name="inventory-version" content="V122-register-tab-compact-alerts" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -257,7 +257,8 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
   #printarea{position:absolute;inset:0;width:100%;display:block;background:#fff;padding:10px}
   .noprint{display:none!important}
 }
-.support-fab{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));min-height:48px;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .25s ease,transform .25s ease}
+/* (V122) الدعم الفني أيقونة بس — دايرة ثابتة من غير نص عشان متاخدش مساحة (طلب محمود) */
+.support-fab{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:48px;height:48px;min-height:48px;display:grid;place-items:center;font-size:22px;line-height:1;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:0;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .25s ease,transform .25s ease}
 .support-fab:active{cursor:grabbing}
 /* أثناء التمرير الزرار بيختفي بهدوء عشان ميغطيش آخر صف في القوايم، وبيرجع أول ما التمرير يقف — ومساحة الصفحة السفلية (padding في .wrap) بتضمن إن آخر عنصر يقدر يطلع فوق مكانه أصلًا */
 .support-fab.fab-hide{opacity:0;pointer-events:none;transform:translateY(16px)}
@@ -304,6 +305,7 @@ input[type="checkbox"].big{width:24px;height:24px;flex:none;accent-color:var(--a
 .switchrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:14px;min-height:44px;cursor:pointer}
 /* بوب أب الإشعارات على جنب الشاشة */
 .popups{position:fixed;bottom:78px;inset-inline-end:12px;z-index:85;display:flex;flex-direction:column;gap:8px;width:min(92vw,370px)}
+.pop-stack{display:flex;flex-direction:column;gap:8px;max-height:min(62vh,560px);overflow-y:auto;padding:2px}
 .pop{ background:#fff;border:1px solid var(--border);border-inline-start:5px solid var(--accent);border-radius:14px;box-shadow:0 14px 34px rgba(60,30,0,.22);padding:10px 12px;font-size:14px;line-height:1.55}
 .pop.warn{border-inline-start-color:var(--warn)}
 .pop.danger{border-inline-start-color:var(--danger)}
@@ -487,12 +489,12 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
   .mnav button .mn-ic{font-size:21px;line-height:1;display:inline-flex;align-items:center}
 .ic{vertical-align:-3px;flex:none}
   .mnav button.on{background:var(--accent-soft);color:var(--accent-deep)}
-  main#view{padding-bottom:84px}
+  main#view{padding-bottom:136px}
   .count-bar{bottom:calc(70px + env(safe-area-inset-bottom))}
-  .support-fab{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .support-fab{bottom:calc(72px + env(safe-area-inset-bottom))}
   .home-fab{bottom:calc(150px + env(safe-area-inset-bottom))}
   body.cp-on .support-fab{bottom:calc(150px + env(safe-area-inset-bottom))}
-  .popups{bottom:86px}
+  .popups{bottom:calc(124px + env(safe-area-inset-bottom))}
 }
 @media print{.mnav{display:none!important}}
 /* شاشة التحميل بهوية Inventory: اللوجو بينبض بهدوء، وعدّاد صناديق بيتملى ورا بعضه، وشريط تقدّم بيتحرك — نفس هوية التطبيق (الأورنج الغامق) */
@@ -1316,17 +1318,18 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 .ticker .track{padding:0;align-items:center;height:34px}
 .ticker span{line-height:34px;font-size:13.5px;white-space:nowrap}
 /* كبسولة زوم الشاشة (V113): تكبير/تصغير بحدود ٧٠٪–١٥٠٪، وحجمها ثابت مهما كان الزوم */
-#zoom-ctl{position:fixed;inset-inline-end:14px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:68;display:flex;align-items:stretch;gap:2px;background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:999px;padding:3px;box-shadow:0 8px 24px rgba(29,39,51,.20);direction:rtl}
-#zoom-ctl button{min-width:42px;min-height:42px;border:0;border-radius:999px;background:transparent;color:var(--text);font-size:19px;font-weight:800;line-height:1;padding:0 6px}
+/* (V122) الزوم نزل تحت خالص فوق شريط التنقل على طول وبقى أصغر — كان واخد مساحة من الشاشة (طلب محمود) */
+#zoom-ctl{position:fixed;inset-inline-end:14px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:68;display:flex;align-items:stretch;gap:2px;background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:999px;padding:3px;box-shadow:0 8px 24px rgba(29,39,51,.20);direction:rtl}
+#zoom-ctl button{min-width:34px;min-height:34px;border:0;border-radius:999px;background:transparent;color:var(--text);font-size:17px;font-weight:800;line-height:1;padding:0 6px}
 #zoom-ctl button:active{background:var(--accent-soft)}
 #zoom-ctl button:disabled{opacity:.32}
-#zoom-ctl .zoom-pct{min-width:58px;font-size:14.5px;color:var(--accent)}
+#zoom-ctl .zoom-pct{min-width:46px;font-size:13px;color:var(--accent)}
 @media print{#zoom-ctl{display:none!important}html{zoom:1!important}}
 </style>
 </head>
 <body>
 <div id="intro-splash" role="button" tabindex="0" aria-label="تخطي الإنترو"><div class="intro-box"><svg class="intro-logo" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="#c2410c"/><g class="intro-layer intro-l1"><path d="M50 14 L82 30 L50 46 L18 30 Z" fill="#ffffff" opacity="0.95"/></g><g class="intro-layer intro-l2"><path d="M18 30 L50 46 L50 82 L18 66 Z" fill="#ffffff" opacity="0.75"/></g><g class="intro-layer intro-l3"><path d="M82 30 L50 46 L50 82 L82 66 Z" fill="#ffffff" opacity="0.55"/></g><path class="intro-check" d="M36 58 L47 69 L66 44" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="intro-name" dir="ltr"><span style="animation-delay:1.550s">I</span><span style="animation-delay:1.610s">n</span><span style="animation-delay:1.670s">v</span><span style="animation-delay:1.730s">e</span><span style="animation-delay:1.790s">n</span><span style="animation-delay:1.850s">t</span><span style="animation-delay:1.910s">o</span><span style="animation-delay:1.970s">r</span><span style="animation-delay:2.030s">y</span></div><div class="intro-sub">جارٍ تحميل التطبيق…</div><div class="intro-bar" aria-hidden="true"><span></span></div><div class="intro-skip">دوس للتخطي</div></div></div>
-<div id="app"><div id="boot-splash" role="status" aria-label="جارٍ تحميل التطبيق…"><div class="boot-box"><svg class="boot-logo" width="104" height="104" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="#c2410c" /><path d="M34 20 h32 v15 l-16 5.5 L34 35 Z" fill="#ffffff" /><path d="M42.5 28.5 l5.5 5.5 L58 24" fill="none" stroke="#c2410c" stroke-width="4" stroke-linecap="square" /><path d="M27 46 l23 6 23-6 v15 l-23 6 -23-6 Z" fill="#ffffff" /><path d="M21 69 l29 7.5 L79 69 v13.5 L50 90 21 82.5 Z" fill="#ffffff" /></svg><div class="boot-name" dir="ltr">Inventory</div><div class="boot-sub">جارٍ تحميل التطبيق… · <span dir="ltr">V121-compact-count-header</span></div><div class="loader-bar" dir="ltr" aria-hidden="true"><span></span></div></div><button type="button" class="loader-mute" onclick="toggleSoundMuteS()" aria-label="كتم الصوت" aria-pressed="false" title="كتم الصوت">🔊</button></div></div>
+<div id="app"><div id="boot-splash" role="status" aria-label="جارٍ تحميل التطبيق…"><div class="boot-box"><svg class="boot-logo" width="104" height="104" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="22" fill="#c2410c" /><path d="M34 20 h32 v15 l-16 5.5 L34 35 Z" fill="#ffffff" /><path d="M42.5 28.5 l5.5 5.5 L58 24" fill="none" stroke="#c2410c" stroke-width="4" stroke-linecap="square" /><path d="M27 46 l23 6 23-6 v15 l-23 6 -23-6 Z" fill="#ffffff" /><path d="M21 69 l29 7.5 L79 69 v13.5 L50 90 21 82.5 Z" fill="#ffffff" /></svg><div class="boot-name" dir="ltr">Inventory</div><div class="boot-sub">جارٍ تحميل التطبيق… · <span dir="ltr">V122-register-tab-compact-alerts</span></div><div class="loader-bar" dir="ltr" aria-hidden="true"><span></span></div></div><button type="button" class="loader-mute" onclick="toggleSoundMuteS()" aria-label="كتم الصوت" aria-pressed="false" title="كتم الصوت">🔊</button></div></div>
 <div id="modal-root"></div>
 <div id="push-prompt"></div>
 <div id="support-root"></div>
@@ -6113,7 +6116,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V121-compact-count-header";
+var APP_VERSION = "V122-register-tab-compact-alerts";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -10039,7 +10042,7 @@ function deriveNotifications(){
   var recips = S.helpRecipients.length ? S.helpRecipients : S.members.filter(function(m){ return m.status === "approved" && memberRoles(m).indexOf("manager") >= 0; }).map(function(m){ return m.name; });
   if (me && recips.indexOf(me.name) >= 0) S.helpRequests.filter(function(r){ return r.status === "open"; }).forEach(function(r){ out.push({ id: "help-" + r.id, icon: "🆘", text: "«" + r.requested_by + "» محتاج مساعدة" + (r.item_name ? " في صنف «" + r.item_name + "»" : "") + (r.note ? " — " + r.note : ""), tone: "warn", act: "tab:count", at: r.created_at }); });
   var bigVar = scopedItems().filter(function(i){ return i.counted_qty != null && Number(i.book_qty) > 0 && Math.abs(Number(i.counted_qty) - Number(i.book_qty)) / Number(i.book_qty) > 0.10; }).slice(0, 5);
-  if (canSeeAll || canCountS()) bigVar.forEach(function(i){ out.push({ id: "bv-" + i.id, icon: "⚠️", text: "فرق كبير في صنف «" + i.name + "»: دفتري " + num(i.book_qty) + " ومعدود " + num(i.counted_qty) + " " + i.unit, tone: "warn", act: "item:" + i.id, at: i.counted_at }); });
+  if (canSeeAll || canCountS()) bigVar.forEach(function(i){ out.push({ id: "bv-" + i.id, icon: "⚠️", text: "فرق كبير في صنف «" + i.name + "»: دفتري " + num(i.book_qty) + " ومعدود " + num(i.counted_qty) + " " + i.unit + (i.diff_reason ? " — السبب: " + i.diff_reason : " — لسه مفيش سبب مسجل للفرق، دوس عشان تدخل الصنف وتوثّقه"), tone: "warn", act: "item:" + i.id, at: i.counted_at }); });
   var canResolveN = !me || memberRoles(me).indexOf("manager") >= 0 || memberRoles(me).indexOf("accountant") >= 0;
   if (canResolveN) scopedItems().filter(function(i){ return itemHasConflict(i); }).slice(0, 5).forEach(function(i){ out.push({ id: "cf-" + i.id, icon: "⚖️", text: "تعارض عدّات في صنف «" + i.name + "» — العدّ الرسمي واقف لحد اعتماد التسجيل الصح", tone: "danger", act: "item:" + i.id, at: null }); });
   if (me && memberRoles(me).indexOf("manager") >= 0) S.identifyRequests.filter(function(r){ return r.status === "pending"; }).slice(0, 5).forEach(function(r){ out.push({ id: "idn-" + r.id, icon: "📸", text: "طلب تعريف صنف من «" + r.asked_by + "» مستني الرد", tone: "info", act: "tab:requests", at: r.created_at }); });
@@ -10109,7 +10112,14 @@ function runNotifAct(act){
   var fn = NOTIF_ACTIONS[name];
   if (fn) { try { fn(param); } catch(e){} }
 }
-function notifClick(id, act){ markRead(id); bellOpen = false; runNotifAct(act); render(); }
+/* (V122) دوسة التنبيه تدخّلك لسببه على طول: القائمة بتتطوى، والتنقّل (صنف/تبويب/تقرير) مش بيتلوه render تاني عشان خانة العدد والكيبورد ميتقفلوش */
+function notifClick(id, act){
+  markRead(id); bellOpen = false;
+  var nav = act && (String(act).indexOf("item:") === 0 || String(act).indexOf("tab:") === 0 || act === "report" || String(act).indexOf("whreq:") === 0);
+  if (nav) popsExpanded = false;
+  runNotifAct(act);
+  if (nav) showPopups(); else render();
+}
 function popAct(act){ runNotifAct(act); showPopups(); }
 
 /* ---------- بوب أب الإشعارات: الجديد بيطلع فورًا بصوت تنبيه، واللي محتاج قرار (موافقة عضو/إقفال فرق/اعتماد تعارض/رد تعريف) بيفضل ظاهر لحد القرار من البوب أب نفسه ---------- */
@@ -11040,14 +11050,24 @@ function showPopups(){
     try { var ph = box.offsetHeight || 44; document.body.style.paddingBottom = (ph + 14) + "px"; } catch(e){}
     return;
   }
-  var h = '<div class="pop" style="padding:6px 10px"><button type="button" class="ghost" style="width:100%;justify-content:center" onclick="collapsePops()">🔔 طيّ التنبيهات ▴</button></div>';
+  /* (V122 — طلب محمود: التنبيهات لما بدوس عليها مش بتفتحلي السبب وتدخلني ليه)
+     القائمة المفتوحة بتعرض كل التنبيهات الحالية بنصها الكامل وسببها — مش كروت الجديد بس اللي
+     كانت بتختفي بعد ثواني — ودوسة أي تنبيه تدخّلك للصنف/المكان بتاعه على طول.
+     كروت القرارات بتفضل بأزرارها، وتوأمها العام (pm/cf/idn) مبيتكررش جنبها. */
+  var decTwin = {};
+  decs.forEach(function(d){ var m = /^dec-(pm|cf|idn)-(.+)$/.exec(d.id); if (m) decTwin[m[1] + "-" + m[2]] = 1; });
+  var allPops = notifs.filter(function(n){ return !decTwin[n.id]; });
+  var h = '<div class="pop-stack"><div class="pop" style="padding:6px 10px"><button type="button" class="ghost" style="width:100%;justify-content:center" onclick="collapsePops()">🔔 طيّ التنبيهات ▴</button></div>';
   decs.slice(0, 3).forEach(function(d){
     h += '<div class="pop ' + d.tone + '" role="alert"><button type="button" class="x" aria-label="إخفاء" onclick="snoozePop(\'' + d.id + '\')">✖</button><b>' + d.icon + ' ' + esc(d.title) + '</b><div>' + esc(d.text) + '</div><div class="acts">' + d.acts.map(function(a){ return '<button type="button" class="' + (a.primary ? "btn" : "ghost") + '" onclick="popAct(\'' + jsq(a.act) + '\')">' + a.label + '</button>'; }).join("") + '</div></div>';
   });
   if (decs.length > 3) h += '<div class="pop"><b>🔔 +' + num(decs.length - 3) + ' قرارات تانية مستنية</b><div class="small mut">افتح الجرس 🔔 من فوق لمراجعتها كلها.</div></div>';
-  activeInfoPops.forEach(function(p){
-    h += '<div class="pop ' + p.tone + '" role="status" onclick="popInfoClick(\'' + p.id + '\')" style="cursor:pointer"><b>' + p.icon + '</b> ' + esc(p.text) + (p.code ? '<div style="margin-top:6px"><button type="button" class="btn" onclick="event.stopPropagation();copyNoticeCode(\'' + p.code + '\')">📋 نسخ الكود</button></div>' : "") + '</div>';
+  allPops.forEach(function(n){
+    var isRead = !!readNotifs[n.id];
+    h += '<div class="pop ' + n.tone + '" role="status" onclick="notifClick(\'' + jsq(n.id) + '\',\'' + jsq(n.act || "") + '\')" style="cursor:pointer' + (isRead ? ';opacity:.65' : '') + '"><b>' + n.icon + '</b> ' + esc(n.text) + (n.act ? '<div class="small" style="color:var(--accent);font-weight:800;margin-top:4px">دوس عشان تدخل على طول ←</div>' : '') + (n.code ? '<div style="margin-top:6px"><button type="button" class="btn" onclick="event.stopPropagation();copyNoticeCode(\'' + n.code + '\')">📋 نسخ الكود</button></div>' : "") + '</div>';
   });
+  if (!decs.length && !allPops.length) h += '<div class="pop"><b>✅ مفيش تنبيهات دلوقتي</b></div>';
+  h += '</div>';
   box.innerHTML = h;
   translateDom(box);
   if (activeInfoPops.length) setTimeout(function(){ showPopups(); }, 6800);
@@ -11058,6 +11078,7 @@ function snoozePop(id){ snoozedPops[id] = 1; showPopups(); }
 function popInfoClick(id){
   var p = activeInfoPops.find(function(x){ return x.id === id; });
   activeInfoPops = activeInfoPops.filter(function(x){ return x.id !== id; });
+  if (!p) p = deriveNotifications().find(function(x){ return x.id === id; });
   if (p) notifClick(p.id, p.act); else showPopups();
 }
 function popupRejectMember(id){
@@ -14054,7 +14075,7 @@ function focusHtmlS(abc){
   /* (V85) نفس مقام شريط «فاضل لك» بالظبط: المستبعد «لم تُضَف للسيستم» مش بيتحسب في الاتنين */
   var total = items.length;
   var countedN = items.filter(function(i){ return i.counted_qty != null; }).length;
-  var head = '<div class="focus-wrap"><div class="rowflex"><button type="button" class="ghost" onclick="setFocusModeS(false)">☰ القائمة وكل الأدوات</button><b style="font-size:18px">العدّ</b><span class="spacer"></span><span class="chip" dir="ltr" style="font-weight:800">' + num(countedN) + ' / ' + num(total) + '</span></div>';
+  var head = '<div class="focus-wrap"><div class="rowflex"><button type="button" class="ghost" onclick="setFocusModeS(false)">☰ القائمة وكل الأدوات</button><b style="font-size:18px">تسجيل العدّ</b><span class="spacer"></span><span class="chip" dir="ltr" style="font-weight:800">' + num(countedN) + ' / ' + num(total) + '</span></div>';
   if (!canCountS()) return head + '<div class="card" style="margin-top:10px"><p class="mut">دورك يقدر يشوف العدّ بس — تسجيل العدّ محتاج صلاحية «العدّ» — الصلاحية دي بيحددها المدير من «إدارة اللجنة».</p></div></div>';
   var sc0 = pickScopeS(whId);
   var scSet = sc0 ? scopeIdSetS(sc0) : null;
@@ -17475,7 +17496,7 @@ function focusQtyEntryS(){
   } else q = $("c-qty") || $("c-wtotal");
   if (!q){
     var b = $("ics-start-btn") || $("ics-resume-btn");
-    if (b && b.scrollIntoView) b.scrollIntoView({ behavior: "auto", block: "center" });
+    if (b){ if (b.scrollIntoView) b.scrollIntoView({ behavior: "auto", block: "center" }); try { b.focus({ preventScroll: true }); } catch(e){} }
     return;
   }
   if (q.scrollIntoView) q.scrollIntoView({ behavior: "auto", block: "center" });
@@ -17483,7 +17504,47 @@ function focusQtyEntryS(){
   if (q.select) { try { q.select(); } catch(e){} }
 }
 function focusQtyEntrySoonS(){ focusQtyEntryS(); setTimeout(focusQtyEntryS, 250); }
-function openCountItem(id){ selItemId = id; diffScannedBarcode = ""; tab = "count"; render(); focusQtyEntrySoonS(); }
+/* (V122 — طلب محمود: لما اختار الصنف وديني على تابة التسجيل على طول)
+   اختيار أي صنف للعدّ (بحث/قائمة/باركود/تنبيه/آخر الأصناف) بيفتح تبويب تسجيل العدّ
+   على الصنف ده نفسه: مخزن العدّ بيتظبط على مخزنه، وأي فلتر Item Type/قسم/نطاق بيستبعده
+   بيتلغي هو بس — عشان الشاشة عمرها ما تفتح صنف تاني غير اللي اخترته. الصنف غير المعدود
+   بيفتح في شاشة التسجيل المركّزة وجلسة عدّه بتبدأ لوحدها (اختيارك له = بدء عدّه باسمه
+   ووقته؛ الجلسة الموقوفة يدويًا بتفضل موقوفة لحد ما تستأنفها بنفسك). الصنف المعدود أو
+   المتعارض بيفتح على نموذج إعادة العدّ/الحسم في الكلاسيكية وينزل عليه على طول. */
+function openCountItem(id){
+  selItemId = id; diffScannedBarcode = ""; tab = "count";
+  var it = null;
+  try { it = itemById(id); } catch(e){}
+  if (it && S){
+    countFilter.wh = String(it.warehouse_id);
+    if (countFilter.itemType && !itemTypeMatchS(it)) countFilter.itemType = "";
+    if (countFilter.section && (it.section || "—") !== countFilter.section) countFilter.section = "";
+    try {
+      var sc = pickScopeS(it.warehouse_id);
+      if (sc && !scopeIdSetS(sc)[it.id]){
+        var all = readScopeChoicesS(); all[String(it.warehouse_id)] = 0;
+        localStorage.setItem(scopeSelKeyS(), JSON.stringify(all));
+      }
+    } catch(e){}
+    var whInPool = false;
+    try { whInPool = sectorWarehousesS().some(function(w){ return w.id === it.warehouse_id; }); } catch(e){}
+    if (canCountS() && !isGoldCompany() && whInPool){
+      if (it.counted_qty == null && !itemHasConflict(it)){
+        focusModeS = true;
+        try { localStorage.setItem("inv-focus-mode", "focus"); } catch(e){}
+        if (canCountItem(it) && !S.paused && !itemSessionGetS(it.id)){
+          itemSessionSetS(it.id, { startedAt: Date.now(), lastActivityAt: Date.now(), pausedAt: null, by: me ? me.name : "" });
+          try { logAudit("ابدأ عدّ صنف ▶️", it.name); } catch(e){}
+        }
+      } else {
+        focusModeS = false;
+        try { localStorage.setItem("inv-focus-mode", "classic"); } catch(e){}
+      }
+    }
+  }
+  render();
+  focusQtyEntrySoonS();
+}
 /* ---------- بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — نفس منطق النسخة الأصلية ---------- */
 function csSquash(s){ return s.replace(/[-_/ ]/g, ""); }
 function csTokenIn(t, hay, haySq){ return hay.indexOf(t) >= 0 || haySq.indexOf(csSquash(t)) >= 0; }
@@ -18350,7 +18411,7 @@ function countHtml(){
   /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
   h += savedCountHtml();
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
-  if (focusModeS && canCountS() && countMethod === "manual" && !isGoldCompany()) { h += itemTypeFilterHtmlS(); h += focusHtmlS(abc); h += recentCountedHtmlS(); } else { if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 رجوع لشاشة العدّ المركّزة — صنف واحد في المرة</button>';
+  if (focusModeS && canCountS() && !isGoldCompany()) { h += itemTypeFilterHtmlS(); h += focusHtmlS(abc); h += recentCountedHtmlS(); } else { if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
 h += '<div style="position:sticky;top:var(--topbar-h,41px);z-index:25;background:var(--bg);padding:4px 0">' + countSearchHtml() + '<div class="rowflex" style="margin-top:4px"><button type="button" class="btn" style="flex:1" onclick="openScanner(\'count\')">📷 مسح باركود</button><button type="button" class="ghost" onclick="countMoreMenuS()" aria-label="المزيد من أدوات شاشة العدّ">⋯ المزيد</button></div></div>';
   /* نموذج العدّ */
   h += '<div id="count-form">' + countFormHtml(abc) + '</div>';
@@ -22528,7 +22589,7 @@ function renderSupport(scope){
   supScope = newScope; supConv = null; supMsgs = []; supStatus = "ai";
   loadSupConv();
   root.innerHTML = '<div id="sup-backdrop" style="display:none;position:fixed;inset:0;z-index:65" onclick="closeSupport()"></div>' +
-    (S && me ? "" : '<button type="button" class="support-fab" onclick="toggleSupport()">💬 الدعم الفني</button>') +
+    (S && me ? "" : '<button type="button" class="support-fab" onclick="toggleSupport()" aria-label="الدعم الفني" title="الدعم الفني">💬</button>') +
     '<div class="support-panel" id="sup-panel" style="display:none"><div style="background:var(--accent);color:#fff;padding:12px 14px;display:flex;align-items:flex-start;gap:8px"><div style="flex:1;min-width:0"><b>💬 الدعم الفني — Inventory</b><div class="small">مساعد ذكي بيجاوب فورًا، وتقدر تتحول لموظف دعم فني</div></div><button type="button" id="sup-speak-btn" class="ghost" style="background:rgba(255,255,255,.16);color:#fff;min-height:38px" onclick="supSpeakToggle()" aria-label="تشغيل أو إيقاف الرد الصوتي" title="الرد الصوتي">🔇</button></div>' +
     (LOCAL_DEMO ? '<div style="background:var(--warn-soft);color:#92400e;font-weight:700;font-size:13px;padding:8px 12px;text-align:center">🧪 محادثة تجريبية — دي محادثة على جهازك بس، ورسايلك مش هتوصل للدعم الفني الحقيقي</div>' : '') +
     '<div class="msgs" id="sup-msgs"></div>' +
@@ -45899,7 +45960,7 @@ html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none;touch-action
   if(alive()){if(card)card.remove();stopTimer();return;}
   if(dismissed||card)return;
   var d=document.createElement("div");d.id="imu-repair";d.dir="rtl";
-  d.innerHTML="<b>Inventory V121-compact-count-header</b><p>الصفحة لم تظهر كاملة. جرّب إعادة التحميل؛ ولو استمرت المشكلة امسح كاش التطبيق المحلي. تنبيه: مسح الكاش قد يفقد تغييرات غير متزامنة على الجهاز، وبيانات السيرفر تبقى كما هي.</p><button type='button' id='imu-retry'>إعادة التحميل</button><button type='button' id='imu-clear'>مسح الكاش المحلي وإعادة التحميل</button><button type='button' id='imu-close'>إغلاق</button>";
+  d.innerHTML="<b>Inventory V122-register-tab-compact-alerts</b><p>الصفحة لم تظهر كاملة. جرّب إعادة التحميل؛ ولو استمرت المشكلة امسح كاش التطبيق المحلي. تنبيه: مسح الكاش قد يفقد تغييرات غير متزامنة على الجهاز، وبيانات السيرفر تبقى كما هي.</p><button type='button' id='imu-retry'>إعادة التحميل</button><button type='button' id='imu-clear'>مسح الكاش المحلي وإعادة التحميل</button><button type='button' id='imu-close'>إغلاق</button>";
   document.body.appendChild(d);
   document.getElementById("imu-retry").onclick=function(){location.reload();};
   document.getElementById("imu-clear").onclick=async function(){try{if(window.caches){var ks=await caches.keys();await Promise.all(ks.map(function(k){return caches.delete(k);}));}if(navigator.serviceWorker){var regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(function(r){return r.unregister();}));}}catch(e){}location.reload();};
@@ -46125,7 +46186,7 @@ OwnerStore.prototype.save=function(companyId,list,version,idempotencyKey){
  this.idempotency[idempotencyKey]=clone(result);return result;
 };
 var api={CATALOG:CATALOG,KEYS:KEYS,TEMPLATES:TEMPLATES,ACTIVITIES:ACTIVITIES,SCREEN_MODULE:SCREEN_MODULE,DEFAULT_GRACE:DEFAULT_GRACE,assignments:assignments,legacyAssignments:legacyAssignments,normalizeRows:normalizeRows,effectiveModules:effectiveModules,expiryAlerts:expiryAlerts,dependencyClosure:dependencyClosure,validate:validate,templateDiff:templateDiff,legacyPreview:legacyPreview,visibleScreens:visibleScreens,upsells:upsells,OwnerStore:OwnerStore,companyCtx:companyCtx};
-api.VERSION="V121-compact-count-header";root.InventoryModules=api;root.InventoryModulesTest=api;
+api.VERSION="V122-register-tab-compact-alerts";root.InventoryModules=api;root.InventoryModulesTest=api;
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 
 /* ---------- Browser integration (V104 on live V103) ---------- */
@@ -46191,7 +46252,7 @@ function injectFirstScreen(){
  var saved="";try{saved=localStorage.getItem("inv-code")||localStorage.getItem("inv-company-code")||localStorage.getItem("inv-last-company-code")||"";if(saved==="DEMO")saved="";}catch(e){}
  var act=ACTIVITIES[state.activity];
  var box=document.createElement("section");box.id="modules-first-screen";box.className="imu-card";box.dir="rtl";
- box.innerHTML='<div class="imu-test">Inventory V121-compact-count-header — الموديولات حسب نشاط شركتك</div>'+
+ box.innerHTML='<div class="imu-test">Inventory V122-register-tab-compact-alerts — الموديولات حسب نشاط شركتك</div>'+
  '<h2>'+esc(act.headline)+'</h2><p class="imu-muted">'+esc(act.sub)+'</p>'+
  (saved?'<div class="imu-return"><b>أهلًا بيك تاني</b><span>آخر كود على الجهاز: <b dir="ltr">'+esc(saved)+'</b> — المتابعة لسه محتاجة اختيار اسمك وPIN.</span><button type="button" id="imu-continue">متابعة بنفس الكود</button></div>':"")+
  '<h3>جديد على Inventory؟ اختر نشاطك</h3><p class="imu-muted">النشاط يغيّر الرسالة والديمو والموديولات المعروضة. التجربة 30 يومًا، ومن غير أسعار عامة.</p>'+
@@ -46550,7 +46611,7 @@ document.addEventListener("DOMContentLoaded",sync);sync();
     ctl.querySelector("#zoom-out").disabled = zoom <= MIN;
     /* الكبسولة حجمها ومكانها ثابتين على الشاشة مهما كان زوم الصفحة */
     ctl.style.zoom = String(1 / zoom);
-    var baseBottom = window.innerWidth <= 700 ? 104 : 18;
+    var baseBottom = window.innerWidth <= 700 ? 72 : 14;
     ctl.style.bottom = "calc(" + (baseBottom / zoom) + "px + env(safe-area-inset-bottom))";
     ctl.style.insetInlineEnd = (14 / zoom) + "px";
     if (save) { try { localStorage.setItem(KEY, String(zoom)); } catch(e){} }
