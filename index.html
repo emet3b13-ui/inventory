@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V126-shop-six-tab-bar" />
+<meta name="inventory-version" content="V127-demo-pos-tables" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -5873,7 +5873,7 @@ function pinHash(pin){ return sha256Hex("jrd-pin:" + pin); }
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { backup_records: 1, warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1, company_portal_events: 1, part_codes: 1, part_fitments: 1, part_units: 1, part_orders: 1, part_warranties: 1, part_price_log: 1 };
+var LDB_TABLES = { backup_records: 1, warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1, company_portal_events: 1, part_codes: 1, part_fitments: 1, part_units: 1, part_orders: 1, part_warranties: 1, part_price_log: 1, pos_tills: 1, pos_shifts: 1, pos_settings: 1, pos_holds: 1, pos_cash_moves: 1, pos_price_log: 1 };
 var LDB = null;
 function ldbDefaults(table){
   switch (table) {
@@ -5899,6 +5899,13 @@ function ldbDefaults(table){
     case "reset_requests": return { warehouse_name: "", requested_by: "", items_count: 0, total_book_qty: 0, total_book_value: 0, status: "pending", decided_by: "", decision_reason: "", decided_at: null };
     case "item_edit_requests": return { warehouse_id: 0, item_name: "", item_sku: "", changes: "[]", requested_by: "", status: "pending", acct_status: "pending", acct_by: "", acct_reason: "", acct_at: null, mgr_status: "pending", mgr_by: "", mgr_reason: "", mgr_at: null, applied_at: null };
     case "shop_parties": return { kind: "customer", name: "", phone: "", note: "", created_at: 0, last_reminder_at: null, credit_limit: 0, opening_balance: 0, active: 1, price_tier: "retail", payment_terms_days: 0, is_workshop: 0 };
+    /* جداول الكاشير في الديمو المحلي — من غيرها تاب البيع بيفشل لأنه بيروح للسيرفر */
+    case "pos_tills": return { name: "", device_label: "", warehouse_id: null, active: 1 };
+    case "pos_shifts": return { till_id: null, opened_at: 0, closed_at: null, opening_cash: 0, opened_by: "", closed_by: "", closing_cash: null, expected_cash: null, diff_reason: "" };
+    case "pos_settings": return { receipt_header: "", receipt_footer: "", tax_number: "", tax_rate: 0, return_policy: "", return_days: 14, receipt_size: "80mm" };
+    case "pos_holds": return { till_id: null, by_name: "", total: 0, created_at: 0, payload: "[]" };
+    case "pos_cash_moves": return { shift_id: null, kind: "expense", amount: 0, note: "", by_name: "", created_at: 0 };
+    case "pos_price_log": return { item_id: null, old_price: 0, new_price: 0, by_name: "", created_at: 0, approved_by: "" };
     case "shop_documents": return { kind: "sale", number: 0, party_id: null, warehouse_id: null, payment_type: "cash", total: 0, note: "", created_by: "", created_at: 0, shift_id: null, paid_amount: null, photo_url: null, gold_day: "", subtotal: 0, discount_total: 0, making_total: 0, stamp_total: 0, vat_total: 0, gold_total_g: 0, tax_total: 0, due_date: null, supplier_invoice_no: null, photo_key: null, status: "confirmed", notes: "", collection_account_id: null, eta: "", order_status: "" };
     case "shop_document_lines": return { document_id: 0, item_id: null, item_name: "", sku: "", qty: 0, unit_price: 0, unit_cost: 0, created_at: 0, gold_gross_g: 0, gold_stone_g: 0, gold_net_g: 0, gold_karat: "", gold_rate: 0, gold_cost_rate: 0, making_mode: "", making_value: 0, making_amount: 0, stamp_amount: 0, vat_rate: 0, vat_amount: 0, line_total: null, discount: 0, tax_rate: 0, tax_amount: 0, unit: "", qty_units: 0, warranty_months: 0, unit_name: "قطعة", unit_factor: 1, quality_grade: "", return_reason: "", return_action: "", ref_line_id: null, received_qty: null };
     case "shop_payments": return { party_id: 0, amount: 0, note: "", created_by: "", created_at: 0, shift_id: null, collection_account_id: null };
@@ -6118,7 +6125,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V126-shop-six-tab-bar";
+var APP_VERSION = "V127-demo-pos-tables";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -29231,6 +29238,13 @@ async function loadPosDataS(){
        سياسات الجداول مربوطة بكود الشركة في الجلسة) */
     if (!posSettingsS && posCanScreenS("pos_settings")){
       try { await sbInsert("pos_settings", { company_id: cid }); var sr = await sbSelect("pos_settings", { select: "*", company_id: "eq." + cid }); posSettingsS = sr.length ? sr[0] : null; } catch(e){}
+    }
+    /* الديمو: وردية مفتوحة على أول درج عشان البيع يشتغل من أول مرة */
+    if (LOCAL_DEMO && posTillsS.length && !posShiftsS.filter(function(s){ return !s.closed_at && Number(s.till_id) === Number(posTillsS[0].id); }).length){
+      try {
+        await sbInsert("pos_shifts", { company_id: cid, till_id: posTillsS[0].id, opened_at: Date.now(), opening_cash: 0, opened_by: (me || {}).name || "" });
+        posShiftsS = await sbSelectAll("pos_shifts", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+      } catch(e){}
     }
     if (!posTillsS.length && posCanScreenS("pos_shift") && S.warehouses.length){
       try { await sbInsert("pos_tills", { company_id: cid, name: "درج 1", device_label: "", warehouse_id: S.warehouses[0].id, active: 1 }); posTillsS = await sbSelect("pos_tills", { select: "*", company_id: "eq." + cid, order: "id.asc" }); } catch(e){}
