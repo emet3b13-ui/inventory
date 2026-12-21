@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V185-prayer-prayed-already" />
+<meta name="inventory-version" content="V186-minutes-item-lines-sector-seats" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -265,6 +265,18 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
   .noprint{display:none!important}
   body.printing-80 #printarea{padding:0}
   .wm{display:none!important}
+}
+/* (V186) طباعة محضر الجرد: ورقة ملخص تحليل الجرد أول صفحة، وبعدها كشف سطور
+   الأصناف كاملة في الصفحات التالية — التطبيق نفسه بيختفي من الطباعة خالص
+   (مش visibility بس) عشان مفيش صفحات فاضية بين الملخص والكشف، ورأس جدول
+   الأصناف بيتكرر على كل صفحة وكل سطر صنف ما بيتقسمش بين صفحتين */
+@media print{
+  body.print-minutes-s>*:not(#printarea){display:none!important}
+  body.print-minutes-s #printarea{position:static;inset:auto;width:100%;padding:0}
+  body.print-minutes-s #printarea *{visibility:visible}
+  .minutes-items-s thead{display:table-header-group}
+  .minutes-items-s tfoot{display:table-footer-group}
+  .minutes-items-s tr{break-inside:avoid;page-break-inside:avoid}
 }
 /* (V122) الدعم الفني أيقونة بس — دايرة ثابتة من غير نص عشان متاخدش مساحة (طلب محمود) */
 .support-fab{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));width:48px;height:48px;min-height:48px;display:grid;place-items:center;font-size:22px;line-height:1;inset-inline-start:14px;z-index:70;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:0;font-weight:800;box-shadow:0 10px 26px rgba(154,52,18,.4);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .25s ease,transform .25s ease}
@@ -6423,7 +6435,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V185-prayer-prayed-already";
+var APP_VERSION = "V186-minutes-item-lines-sector-seats";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -13613,7 +13625,7 @@ function recordScreenS(){
   var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
   var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
   var net = cntV - bookV;
-  var sigByRole = {}; S.signatures.forEach(function(s){ sigByRole[s.role] = s; });
+  var sigByRole = {}; S.signatures.forEach(function(s){ if (cmNameInWhSectorS(s.signer_name, wh)) sigByRole[s.role] = s; });
   var curRole = cmPendingRoleS(APPROVAL_CHAIN_S, wh.id);
   var doneN = APPROVAL_CHAIN_S.filter(function(r){ return sigByRole[r]; }).length;
   var varItems = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
@@ -13684,7 +13696,7 @@ function recordScreenS(){
       }).join("") +
     '</div></div>';
   /* ملاحظات اللجنة */
-  var noSign = frz ? (frz.noSign || []) : cmSeatsS().filter(function(s){ return !s.canSign; });
+  var noSign = (frz ? (frz.noSign || []) : cmActiveSeatsS(wh.id).filter(function(s){ return !s.canSign; })).filter(function(s){ return cmNameInWhSectorS(s.name, wh); });
     if (noSign.length) h += '<div class="card"><div class="small mut" style="line-height:1.6">👥 <b>حاضرين بدون توقيع:</b> ' + noSign.map(function(s){ return '<b style="color:var(--text)">' + esc(s.name) + '</b> (' + esc(ROLE_AR_S[s.role]) + ')'; }).join(' · ') + '</div></div>';
   h += committeeNotesHtmlS(wh.id, (frz && Array.isArray(frz.notes)) ? frz.notes : null);
   /* الذيل */
@@ -22085,7 +22097,7 @@ function officialMinutesCardHtml(){
   var st = cmMinutesStateS();
   /* (V116 — طلب محمود) المحضر بيطبع على طول للإمضاء الحي — الإمضاء الإلكتروني اختياري ومش شرط */
   return '<div class="card" style="border-color:#15803d"><h3 style="margin-top:0">📄 المحضر الرسمي — جاهز للطباعة والإمضاء الحي</h3>' +
-    '<p class="small" style="margin:4px 0 10px">اطبع المحضر بهوية الشركة (اللوجو والاسم والتاريخ والإجماليات والفروقات) وخلي الناس تمضي <b>إمضاء حية</b> على الورق — خانات الإمضاء فاضية وجاهزة بأسماء أصحابها.' +
+    '<p class="small" style="margin:4px 0 10px">اطبع المحضر بهوية الشركة: أول ورقة ملخص تحليل الجرد بالتوقيعات، وبعدها كشف سطور الأصناف كاملة في الصفحات التالية (الدفتري والمعدود وفرق الكمية ومين عدّ وإمتى) — وخلي الناس تمضي <b>إمضاء حية</b> على الورق، خانات الإمضاء فاضية وجاهزة بأسماء أصحابها من قطاع المخزن ده بس.' +
     (st.done ? ' التوقيعات الإلكترونية مكتملة وهتظهر في المحضر بوقتها.' : ' الإمضاء الإلكتروني اختياري — لو حد وقّع إلكتروني هيظهر توقيعه، والباقي يمضي حي.') + '</p>' +
     '<button type="button" class="btn" onclick="printOfficialMinutes()">🖨️ طباعة المحضر — إمضاء حية / PDF</button></div>';
 }
@@ -22109,7 +22121,13 @@ function cmPrintOfficialMinutesS(whIdP, isDraft){
   if (!whP){ try { whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0]; } catch(e){ whP = null; } }
   var draftMissing = 0;
   if (isDraft){ try { draftMissing = (cmMinutesStateS(whIdP).missing || []).length; } catch(e){ draftMissing = 0; } }
-  var items = scopedItems();
+  /* (V186) المحضر لمخزن بعينه بقطاعه: الأصناف والتوقيعات من نفس المخزن والقطاع،
+     مش أصناف القطاع كله ولا مقاعد لجنة قطاع تاني. ورقة الملخص أول صفحة،
+     وبعدها كشف سطور الأصناف كلها في الصفحات التالية */
+  var chainSeats = []; try { chainSeats = rebuildChainS(whP ? whP.id : 0) || []; } catch(e){ chainSeats = []; }
+  var divP = (whP && whP.division_id && S.divisions) ? S.divisions.find(function(d){ return Number(d.id) === Number(whP.division_id); }) : null;
+  var scopeLine = (divP ? divisionWord() + ": " + divP.name + " · " : "") + (whP ? "المخزن: " + whP.name : "");
+  var items = whP ? whObligationS(whP.id).pool : scopedItems();
   var counted = items.filter(function(i){ return i.counted_qty != null; });
   var vr = varianceRows(items);
   var snapP = whP ? cmSnapGetS(whP.id) : null;
@@ -22130,40 +22148,93 @@ function cmPrintOfficialMinutesS(whIdP, isDraft){
   var pSurpV = frzP ? Number(frzP.surpV || 0) : surpVal;
   var pNet = frzP ? Number(frzP.net || 0) : (countVal - bookVal);
   var logo = S.company.logo_blob_key ? '<img src="' + esc(pubUrl("company-logos", S.company.logo_blob_key)) + '" alt="شعار الشركة" style="max-height:64px;max-width:160px" />' : "";
-  var sigCell = function(r){
+  var sigW = chainSeats.length ? Math.floor(100 / chainSeats.length) : 25;
+  var sigCell = function(seat){
+    var r = seat.key;
     var sg = S.signatures.find(function(s){ return s.role === r; });
+    if (sg && !cmNameInWhSectorS(sg.signer_name, whP)) sg = null;
     var stKP = cmSeatStateS(r, whP ? whP.id : 0);
     var xP = cmSnapSigXS(whP ? whP.id : 0)[r] || {};
     if (stKP === "refusal"){
-      return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br><span style="font-size:12px">🔒 مغلق بدون توقيع<br><b>' + esc(xP.about || "") + '</b><br>سجّله: ' + esc(xP.by || "") + '<br>' + esc(xP.reason || "") + '<br>' + (xP.at ? fmtDT(xP.at) : "") + '</span></td>';
+      return '<td style="border:1px solid #999;padding:10px;text-align:center;width:' + sigW + '%"><b>' + CHAIN_LABEL_S[r] + '</b><br><span style="font-size:12px">🔒 مغلق بدون توقيع<br><b>' + esc(xP.about || "") + '</b><br>سجّله: ' + esc(xP.by || "") + '<br>' + esc(xP.reason || "") + '<br>' + (xP.at ? fmtDT(xP.at) : "") + '</span></td>';
     }
-    if (stKP === "proxy"){
-      return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br><span style="font-size:12px">✔ وُقّع بالإنابة<br><b>' + esc(sg ? sg.signer_name : "") + '</b><br>بالإنابة عن: ' + esc(xP.about || "") + '<br>السبب: ' + esc(xP.reason || "") + '<br>' + (xP.at ? fmtDT(xP.at) : "") + '</span></td>';
+    if (stKP === "proxy" && sg){
+      return '<td style="border:1px solid #999;padding:10px;text-align:center;width:' + sigW + '%"><b>' + CHAIN_LABEL_S[r] + '</b><br><span style="font-size:12px">✔ وُقّع بالإنابة<br><b>' + esc(sg.signer_name || "") + '</b><br>بالإنابة عن: ' + esc(xP.about || "") + '<br>السبب: ' + esc(xP.reason || "") + '<br>' + (xP.at ? fmtDT(xP.at) : "") + '</span></td>';
     }
     var src2 = sg ? (sg.sigUrl || (sg.blob_key && sg.blob_key.indexOf("signatures/") === 0 ? pubUrl("photos", sg.blob_key) : "")) : "";
     if (!sg){
-      /* (V116) خانة إمضاء حي فاضية وجاهزة: الاسم + سطر توقيع واسع + التاريخ */
-      var seatNm = SEAT_NAME_S[r] || "";
-      return '<td style="border:1px solid #999;padding:12px;text-align:center;width:25%;height:128px;vertical-align:top"><b>' + CHAIN_LABEL_S[r] + '</b>' +
+      /* خانة إمضاء حي فاضية وجاهزة: اسم صاحب المقعد في قطاع المخزن ده (أو فاضية
+         لو المقعد لسه مش متعيّن في القطاع) + سطر توقيع واسع + التاريخ */
+      var seatNm = seat.name || "";
+      return '<td style="border:1px solid #999;padding:12px;text-align:center;width:' + sigW + '%;height:128px;vertical-align:top"><b>' + CHAIN_LABEL_S[r] + '</b>' +
         '<div style="font-size:13px;margin-top:6px;text-align:right">الاسم: <b>' + esc(seatNm) + '</b>' + (seatNm ? "" : "…………………") + '</div>' +
         '<div style="font-size:13px;margin-top:26px;text-align:right">التوقيع: ……………………………</div>' +
         '<div style="font-size:13px;margin-top:14px;text-align:right">التاريخ: ……………………</div></td>';
     }
-    return '<td style="border:1px solid #999;padding:10px;text-align:center;width:25%"><b>' + CHAIN_LABEL_S[r] + '</b><br>' + (src2 ? '<img src="' + esc(src2) + '" alt="توقيع" style="max-height:56px;max-width:100%" />' : '✔ وُقّع إلكترونيًا') + '<br><span style="font-size:12px">' + esc(sg.signer_name || "") + '<br>' + fmtDT(sg.created_at) + '</span></td>';
+    return '<td style="border:1px solid #999;padding:10px;text-align:center;width:' + sigW + '%"><b>' + CHAIN_LABEL_S[r] + '</b><br>' + (src2 ? '<img src="' + esc(src2) + '" alt="توقيع" style="max-height:56px;max-width:100%" />' : '✔ وُقّع إلكترونيًا') + '<br><span style="font-size:12px">' + esc(sg.signer_name || "") + '<br>' + fmtDT(sg.created_at) + '</span></td>';
   };
+  /* كشف سطور الأصناف كاملة: الكود والصنف والوحدة والدفتري والمعدود وفرق
+     الكمية ومين عدّ وإمتى — بترتيب الأصناف نفسه في المخزن، ورأس الجدول
+     بيتكرر على كل صفحة */
+  var tdC = 'style="border:1px solid #bbb;padding:4px 6px;text-align:center;vertical-align:top"';
+  var tdR = 'style="border:1px solid #bbb;padding:4px 6px;text-align:right;vertical-align:top"';
+  var itemRows = items.map(function(i, ix){
+    var isCounted = i.counted_qty != null;
+    var diff = isCounted ? Number(i.counted_qty) - Number(i.book_qty) : null;
+    var diffTxt = !isCounted ? '<span style="color:#b45309;font-weight:700">لم يُعدّ بعد</span>'
+      : diff === 0 ? '<span style="color:#666">0 · مطابق</span>'
+      : diff > 0 ? '<b style="color:#15803d">+' + num(diff) + ' زيادة</b>'
+      : '<b style="color:#b91c1c">−' + num(Math.abs(diff)) + ' عجز</b>';
+    var meta = [i.item_type || i.section || "", i.zone ? ("📍 " + i.zone) : ""].filter(function(x){ return !!x; }).join(" · ");
+    var atMs = i.counted_at ? (isNaN(Number(i.counted_at)) ? Date.parse(i.counted_at) : Number(i.counted_at)) : 0;
+    return '<tr style="background:' + (ix % 2 ? "#faf7f2" : "#fff") + '">' +
+      '<td ' + tdC + '>' + num(ix + 1) + '</td>' +
+      '<td ' + tdC + ' dir="ltr">' + esc(i.sku || "—") + '</td>' +
+      '<td ' + tdR + '><b>' + esc(i.name) + '</b>' + (meta ? '<div style="font-size:10.5px;color:#666">' + esc(meta) + '</div>' : '') + (isCounted && diff !== 0 && i.diff_reason ? '<div style="font-size:10.5px;color:#555">سبب الفرق: ' + esc(i.diff_reason) + '</div>' : '') + '</td>' +
+      '<td ' + tdC + '>' + esc(i.unit || "—") + '</td>' +
+      '<td ' + tdC + '><b>' + num(i.book_qty) + '</b></td>' +
+      '<td ' + tdC + '>' + (isCounted ? '<b>' + num(i.counted_qty) + '</b>' : "—") + '</td>' +
+      '<td ' + tdC + '>' + diffTxt + '</td>' +
+      '<td ' + tdC + '>' + (isCounted ? esc(i.counted_by || "—") : "—") + '</td>' +
+      '<td ' + tdC + ' dir="ltr">' + (isCounted && atMs ? fmtDT(atMs) : "—") + '</td></tr>';
+  }).join("");
+  var itemsHtml = items.length ?
+    '<table class="minutes-items-s" style="width:100%;border-collapse:collapse;font-size:11px">' +
+    '<thead>' +
+    '<tr><th colspan="9" style="border:1px solid #7a2410;background:#7a2410;color:#fff;padding:8px;text-align:center;font-size:14px">كشف سطور الأصناف كاملة — ' + esc(S.company.name) + (scopeLine ? ' · ' + esc(scopeLine) : '') + ' (' + num(items.length) + ' صنف)</th></tr>' +
+    '<tr style="background:#f3e7da">' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:4%">#</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:10%">الكود</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:29%">الصنف</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:6%">الوحدة</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:8%">الكمية الدفترية</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:8%">الكمية المعدودة</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:11%">فرق الكمية</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:10%">مين عدّ</th>' +
+    '<th style="border:1px solid #bbb;padding:5px 4px;width:14%">إمتى</th></tr></thead>' +
+    '<tbody>' + itemRows + '</tbody>' +
+    '<tfoot><tr style="background:#f3e7da;font-weight:700"><td colspan="9" style="border:1px solid #bbb;padding:6px;text-align:center">إجمالي الأصناف: ' + num(items.length) + ' · المعدود: ' + num(counted.length) + ' · فيها فروقات: ' + num(vr.length) + ' (عجز ' + num(vr.filter(function(r){ return r.d < 0; }).length) + ' · زيادة ' + num(vr.filter(function(r){ return r.d > 0; }).length) + ') · لسه ما اتعدّش: ' + num(items.length - counted.length) + '</td></tr></tfoot></table>' +
+    '<p style="font-size:12px;color:#555;margin-top:12px;text-align:center">نهاية كشف سطور الأصناف (' + num(items.length) + ' صنف) — تابع لمحضر جرد ' + esc(whP ? whP.name : S.company.name) + ' · محضر رسمي مُولّد من تطبيق Inventory — إعداد وتطوير: Mahmoud Elalfy</p>'
+    : "";
   var html = '<div dir="rtl" style="font-family:inherit;color:#111">' +
-    '<div style="text-align:center;border-bottom:2px solid #333;padding-bottom:10px">' + logo + '<h2 style="margin:6px 0">' + esc(S.company.name) + '</h2><h3 style="margin:2px 0">محضر جرد رسمي</h3><div style="font-size:13px">تاريخ الطباعة: ' + fmtDT(Date.now()) + '</div>' + (frzP ? '<div style="margin-top:6px;border:1.5px solid #333;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px">🔒 مقفول — الأرقام مثبتة على ' + fmtDT(frzP.at) + '</div>' : '') + (isDraft ? '<div style="margin-top:6px;border:1.5px solid #b45309;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px;color:#b45309;font-weight:700">للتوقيع الحي — خانات الإمضاء فاضية</div>' : '') + '</div>' +
+    '<div' + (itemsHtml ? ' style="break-after:page;page-break-after:always"' : '') + '>' +
+    '<div style="text-align:center;border-bottom:2px solid #333;padding-bottom:10px">' + logo + '<h2 style="margin:6px 0">' + esc(S.company.name) + '</h2><h3 style="margin:2px 0">محضر جرد رسمي</h3><div style="font-size:13px;font-weight:700">ورقة ملخص تحليل الجرد</div>' + (scopeLine ? '<div style="font-size:13px;margin-top:2px">' + esc(scopeLine) + '</div>' : '') + '<div style="font-size:13px">تاريخ الطباعة: ' + fmtDT(Date.now()) + '</div>' + (frzP ? '<div style="margin-top:6px;border:1.5px solid #333;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px">🔒 مقفول — الأرقام مثبتة على ' + fmtDT(frzP.at) + '</div>' : '') + (isDraft ? '<div style="margin-top:6px;border:1.5px solid #b45309;border-radius:6px;display:inline-block;padding:3px 10px;font-size:13px;color:#b45309;font-weight:700">للتوقيع الحي — خانات الإمضاء فاضية</div>' : '') + '</div>' +
     '<table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:14px">' +
     '<tr><td style="border:1px solid #999;padding:8px">إجمالي الأصناف</td><td style="border:1px solid #999;padding:8px"><b>' + num(pItemsN) + '</b></td><td style="border:1px solid #999;padding:8px">الأصناف المعدودة</td><td style="border:1px solid #999;padding:8px"><b>' + num(pCountedN) + '</b></td></tr>' +
     '<tr><td style="border:1px solid #999;padding:8px">أصناف فيها فروقات</td><td style="border:1px solid #999;padding:8px"><b>' + num(pVarN) + '</b> (عجز ' + num(pShortN) + ' · زيادة ' + num(pSurpN) + ')</td><td style="border:1px solid #999;padding:8px">قيمة المخزون الدفترية</td><td style="border:1px solid #999;padding:8px"><b>' + mmS(pBookV) + '</b></td></tr>' +
     '<tr><td style="border:1px solid #999;padding:8px">قيمة المعدود الفعلي</td><td style="border:1px solid #999;padding:8px"><b>' + mmS(pCntV) + '</b></td><td style="border:1px solid #999;padding:8px">قيمة العجز</td><td style="border:1px solid #999;padding:8px"><b>' + mmS(pShortV) + '</b></td></tr>' +
     '<tr><td style="border:1px solid #999;padding:8px">قيمة الزيادة</td><td style="border:1px solid #999;padding:8px"><b>' + mmS(pSurpV) + '</b></td><td style="border:1px solid #999;padding:8px">صافي الفرق</td><td style="border:1px solid #999;padding:8px"><b>' + mmS(pNet) + '</b></td></tr></table>' +
     '<h4 style="margin:16px 0 6px">اعتماد المحضر — إمضاء حي (والإلكتروني اختياري)</h4>' +
-    '<table style="width:100%;border-collapse:collapse"><tr>' + APPROVAL_CHAIN_S.map(sigCell).join("") + '</tr></table>' +
-    '<p style="font-size:12px;color:#555;margin-top:14px;text-align:center">' + (frzP ? 'أرقام هذا المحضر مثبتة على لحظة إقفاله: ' + fmtDT(frzP.at) + '<br>' : '') + 'محضر رسمي مُولّد من تطبيق Inventory — إعداد وتطوير: Mahmoud Elalfy</p></div>';
+    '<table style="width:100%;border-collapse:collapse"><tr>' + chainSeats.map(sigCell).join("") + '</tr></table>' +
+    '<p style="font-size:12px;color:#555;margin-top:14px;text-align:center">' + (frzP ? 'أرقام هذا المحضر مثبتة على لحظة إقفاله: ' + fmtDT(frzP.at) + '<br>' : '') + (itemsHtml ? 'يليها كشف سطور الأصناف كاملة (' + num(items.length) + ' صنف) في الصفحات التالية — الدفتري والمعدود وفرق الكمية ومين عدّ وإمتى.<br>' : '') + 'محضر رسمي مُولّد من تطبيق Inventory — إعداد وتطوير: Mahmoud Elalfy</p></div>' +
+    itemsHtml + '</div>';
   var pa = $("printarea"); if (!pa) return;
   pa.innerHTML = html;
+  try { document.body.appendChild(pa); document.body.classList.add("print-minutes-s"); } catch(e){}
+  var cleanupP = function(){ try { document.body.classList.remove("print-minutes-s"); } catch(e){} window.removeEventListener("afterprint", cleanupP); };
+  window.addEventListener("afterprint", cleanupP);
   setTimeout(function(){ window.print(); }, 150);
+  setTimeout(cleanupP, 120000);
 }
 function totalsBlock(items){
   var counted = items.filter(function(i){ return i.counted_qty != null; });
@@ -22764,6 +22835,7 @@ function cmSnapSetSigXS(whId, role, data){
 function cmSeatStateS(role, whId){
   var x = cmSnapSigXS(whId);
   var sg = (S.signatures || []).find(function(s2){ return s2.role === role; });
+  if (sg && whId && !cmNameInWhSectorS(sg.signer_name, whById(whId))) sg = null;
   if (sg) return (x[role] && x[role].kind === "proxy") ? "proxy" : "signed";
   if (x[role] && x[role].kind === "refusal") return "refusal";
   return "pending";
@@ -22852,7 +22924,7 @@ function cmWhHasOwnS(whId){ return !!cmWhListS(whId); }
 function cmWhEditS(whId){ var own = cmWhListS(whId); return own ? own.slice() : cmLoadS().slice(); }
 function cmWhSeatsS(whId){ return cmSeatsOfS(cmWhEditS(whId)); }
 /* المقاعد اللي بتوقّع بس هي اللي بتعمل السلسلة — اللي التوجل بتاعه مقفول بيحضر ومش بيوقّع */
-function cmSignSeatsS(){ return cmSeatsS().filter(function(s){ return s.canSign; }); }
+function cmSignSeatsS(){ return cmActiveSeatsS(cmReportWhIdS || 0).filter(function(s){ return s.canSign; }); }
 /* المقعد اللي بيعدّ. النهاردة أمين المخزن بس، ومتعمّد إنه يتقرأ من هنا بدل ما يتكتب في الكود،
    عشان يبقى فلاج لكل عضو لو صاحب الشغل طلبه بعدين. */
 function cmCountRoleS(){ return "storekeeper"; }
@@ -22935,7 +23007,7 @@ function cmSnapFigsS(whId){
       docd = varItems.filter(function(i){ return !!i.diff_reason; }).length;
     } catch(e){}
   }
-  var noSign = cmWhSeatsS(whId).filter(function(s2){ return !s2.canSign; }).map(function(s2){ return { name: s2.name || "", role: s2.role || "" }; });
+  var noSign = cmActiveSeatsS(whId).filter(function(s2){ return !s2.canSign; }).map(function(s2){ return { name: s2.name || "", role: s2.role || "" }; });
   var notes = (notesForWhS(whId) || []).slice(0, 8).map(function(n){
     var it = n.itemId ? itemById(n.itemId) : null;
     var d = it && it.counted_qty != null ? Number(it.counted_qty) - Number(it.book_qty) : 0;
@@ -22970,11 +23042,66 @@ function cmSnapFreezeS(whId){
 }
 /* مقاعد المحضر: لقطة الجرد المفتوح لو موجودة، وإلا اللجنة الحالية */
 var cmReportWhIdS = 0;   /* المخزن اللي المحضر بيطبعه دلوقتي — السلسلة بتتقرأ من لقطته هو */
+/* (V186 — طلب محمود: «ليه محضر الجرد في القطاع الصناعي حاطط فيه ناس بتوع هندسة؟»)
+   اللجنة العامة/لقطة المخزن كانت بتتقرأ زي ما هي لأي مخزن، فمقاعد ناس القطاع
+   التاني (أمين مخزن وعضو فني هندسي) ظهرت في محضر مخزن صناعي. القاعدة دلوقتي:
+   مقاعد محضر المخزن = ناس قطاع المخزن ده بس + العابرين للقطاعات (المحاسب
+   والمدير المالي ومدير القطاع المالي ورئيس مجلس الإدارة). أمين المخزن اللي
+   من قطاع تاني بيتبدّل بأمين مخزن المخزن ده/قطاعه، ولو مفيش بيبقى المقعد
+   فاضي للإمضاء الحي — والعضو الفني اللي من قطاع تاني بيتمسح من المحضر لو
+   فيه عضو فني من القطاع نفسه، وإلا بيبقى مقعد فاضي. بيتم على القراءة، فاللقطات
+   واللجان المحفوظة زي ما هي ومحضر الجرد الشغّال بيتصلّح على طول */
+function cmSeatMemberS(seat){
+  if (!S || !S.members || !seat) return null;
+  var mid = String(seat.memberId || seat.member_id || "");
+  if (mid){ var byId = S.members.find(function(m){ return String(m.id) === mid; }); if (byId) return byId; }
+  var nm = String(seat.name || "").trim();
+  if (nm) return S.members.find(function(m){ return String(m.name || "").trim() === nm; }) || null;
+  return null;
+}
+function cmMemberInWhSectorS(m, wh){
+  if (!m || !wh || !wh.division_id) return true;
+  var roles = []; try { roles = memberRoles(m); } catch(e){}
+  if (roles.some(function(r){ return ["chairman", "cfo", "finance_sector_manager", "accountant"].indexOf(r) >= 0; })) return true;
+  var ids = []; try { ids = memberDivisionIds(m); } catch(e){}
+  if (ids.length) return ids.indexOf(Number(wh.division_id)) >= 0;
+  /* عضو مش مربوط بقطاعات صراحةً بس مُسند لمخزن في قطاع تاني = من القطاع التاني */
+  if (m.warehouse_id){ var mwh = null; try { mwh = whById(m.warehouse_id); } catch(e){} if (mwh && mwh.division_id) return Number(mwh.division_id) === Number(wh.division_id); }
+  return true;
+}
+function cmNameInWhSectorS(name, wh){
+  if (!name || !wh || !wh.division_id) return true;
+  var m = (S && S.members ? S.members : []).find(function(x){ return String(x.name || "").trim() === String(name).trim(); });
+  return cmMemberInWhSectorS(m, wh);
+}
+function cmSeatsForWhS(seats, wh){
+  if (!wh || !wh.division_id || !seats) return seats || [];
+  var out = [], blankTech = false;
+  seats.forEach(function(seat){
+    if (cmMemberInWhSectorS(cmSeatMemberS(seat), wh)){ out.push(seat); return; }
+    if (seat.role === "storekeeper"){
+      var repl = (S.members || []).find(function(x){ return x.status === "approved" && Number(x.warehouse_id || 0) === Number(wh.id) && cmMemberInWhSectorS(x, wh) && !seats.some(function(s2){ return String(s2.memberId || "") === String(x.id); }); })
+        || (S.members || []).find(function(x){ return x.status === "approved" && memberRoles(x).indexOf("storekeeper") >= 0 && memberDivisionIds(x).indexOf(Number(wh.division_id)) >= 0; });
+      var copy = {}; for (var k in seat) copy[k] = seat[k];
+      copy.name = repl ? repl.name : ""; copy.memberId = repl ? String(repl.id) : "";
+      out.push(copy); return;
+    }
+    if (seat.role === "technical" || seat.role === "counter"){
+      var hasOther = seats.some(function(s2){ return s2 !== seat && s2.role === seat.role && cmMemberInWhSectorS(cmSeatMemberS(s2), wh); });
+      if (hasOther || blankTech) return;
+      blankTech = true;
+      var c2 = {}; for (var k2 in seat) c2[k2] = seat[k2];
+      c2.name = ""; c2.memberId = "";
+      out.push(c2); return;
+    }
+  });
+  return out;
+}
 function cmActiveSeatsS(whId){
   var id = Number(whId || cmReportWhIdS || 0);
-  if (id){ var sn = cmSnapGetS(id); if (sn) return sn.seats; return cmWhSeatsS(id); }
+  if (id){ var whA = null; try { whA = whById(id); } catch(e){} var sn = cmSnapGetS(id); if (sn) return cmSeatsForWhS(sn.seats, whA); return cmSeatsForWhS(cmWhSeatsS(id), whA); }
   var wh = null; try { wh = mvOpenWhS(); } catch(e){}
-  if (wh){ var sn2 = cmSnapGetS(wh.id); if (sn2) return sn2.seats; return cmWhSeatsS(wh.id); }
+  if (wh){ var sn2 = cmSnapGetS(wh.id); if (sn2) return cmSeatsForWhS(sn2.seats, wh); return cmSeatsForWhS(cmWhSeatsS(wh.id), wh); }
   return cmSeatsS();
 }
 function cmSeatRoleOf(seat){ var r = String(seat || ""); var i = r.indexOf(":"); return i > 0 ? r.slice(0, i) : r; }
@@ -22985,16 +23112,18 @@ function seatSignersS(seat){ var r = seatRoleS(seat); if (r === "storekeeper") r
    أمين المخزن أو العدّاد أو مشرف الجرد (الأدوار القديمة اتلمّت جواه). «العضو الفني»
    دور جديد بيسجل ملاحظات بس ومش بيعدّ. */
 rebuildChainS();
-function seatHasS(m, seat){ if (!m) return false; var a = cmSortedS(); for (var i = 0; i < a.length; i++){ var k = a[i].role === "technical" ? ("technical:" + a[i].id) : a[i].role; if (k === seat) return !!(a[i].member_id && String(a[i].member_id) === String(m.id)); } return false; }
-function chainPrevMissingS(role){ var ci = APPROVAL_CHAIN_S.indexOf(role); if (ci <= 0) return null; for (var k = 0; k < ci; k++){ if (!S.signatures.some(function(s){ return s.role === APPROVAL_CHAIN_S[k]; })) return APPROVAL_CHAIN_S[k]; } return null; }
-function chainDoneS(){ rebuildChainS(); return APPROVAL_CHAIN_S.length > 0 && APPROVAL_CHAIN_S.every(function(r){ return S.signatures.some(function(s){ return s.role === r; }); }); }
+function seatHasS(m, seat){ if (!m) return false; var a = cmActiveSeatsS(cmReportWhIdS || 0); for (var i = 0; i < a.length; i++){ if (a[i].key === seat) return !!(a[i].memberId && String(a[i].memberId) === String(m.id)); } return false; }
+function chainPrevMissingS(role){ var ci = APPROVAL_CHAIN_S.indexOf(role); if (ci <= 0) return null; var whC = cmReportWhIdS ? whById(cmReportWhIdS) : null; for (var k = 0; k < ci; k++){ if (!S.signatures.some(function(s){ return s.role === APPROVAL_CHAIN_S[k] && cmNameInWhSectorS(s.signer_name, whC); })) return APPROVAL_CHAIN_S[k]; } return null; }
+function chainDoneS(){ rebuildChainS(cmReportWhIdS || 0); var whC = cmReportWhIdS ? whById(cmReportWhIdS) : null; return APPROVAL_CHAIN_S.length > 0 && APPROVAL_CHAIN_S.every(function(r){ return S.signatures.some(function(s){ return s.role === r && cmNameInWhSectorS(s.signer_name, whC); }); }); }
 function signaturesHtml(){
+  rebuildChainS(cmReportWhIdS || 0);
+  var whSig = cmReportWhIdS ? whById(cmReportWhIdS) : null;
+  var sigOkS = function(sg){ return (sg && cmNameInWhSectorS(sg.signer_name, whSig)) ? sg : null; };
   var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير (اختيارية)</h3>' +
     '<p class="small mut" style="margin:0 0 10px;line-height:1.6">الإمضاء الأساسي <b>حي على المحضر المطبوع</b> بعد انتهاء الجرد — التوقيع الإلكتروني هنا اختياري للي يحب يوقّع من التطبيق، ومش شرط لطباعة المحضر ولا لاعتماده.</p>' +
-    '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 اعتماد المحضر بالترتيب:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = S.signatures.find(function(s){ return s.role === r; }); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : miss ? " 🔒" : " — اختياري") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
-  rebuildChainS();
-  cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
-    var sig = S.signatures.find(function(s){ return s.role === sr[0]; });
+    '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 اعتماد المحضر بالترتيب:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = sigOkS(S.signatures.find(function(s){ return s.role === r; })); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : miss ? " 🔒" : " — اختياري") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
+  cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + (sr0.name ? " — " + sr0.name : "")];
+    var sig = sigOkS(S.signatures.find(function(s){ return s.role === sr[0]; }));
     var mine = me && seatHasS(me, sr[0]);
     /* مصدر صورة التوقيع: التوقيعات الجديدة من الحاوية الخاصة برابط موقّع قصير العمر (sigUrl)، والقديمة (قبل نقل التوقيعات للحاوية الخاصة) برابطها العام من «photos» — ولو الصورة معلّمتش بيظهر خطأ واضح مكانها مش صورة مكسورة */
     var sigSrc = sig ? (sig.sigUrl || (sig.blob_key && sig.blob_key.indexOf("signatures/") === 0 ? pubUrl("photos", sig.blob_key) : "")) : "";
@@ -23011,7 +23140,7 @@ function clearSig(role){ var c = $("sig-" + role); if (c) { var x = c.getContext
 /* صورة توقيع فشل تحميلها (رابط موقّع انتهى أو اتحذفت): بنخفي الصورة المكسورة ونظهر رسالة الخطأ الواضحة اللي بعدها */
 function sigImgErr(img){ img.style.display = "none"; var p = img.parentNode ? img.parentNode.querySelector(".sig-err") : null; if (p) p.style.display = "block"; }
 function bindSigPads(){
-  cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + " — " + sr0.name];
+  cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + (sr0.name ? " — " + sr0.name : "")];
     var c = $("sig-" + sr[0]); if (!c || c.dataset.bound) return;
     var x = null; try { x = c.getContext("2d"); } catch(e){}
     if (!x) return;
