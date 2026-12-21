@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V147-it-stack-sequence" />
+<meta name="inventory-version" content="V148-home-eta-performance" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6325,7 +6325,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V147-it-stack-sequence";
+var APP_VERSION = "V148-home-eta-performance";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -12545,16 +12545,16 @@ function whStats(whId){
   return { total: items.length, counted: countedItems.length, skipped: obS.skipped, surplus: surplus, shortage: shortage, surplusVal: surplusVal, shortageVal: shortageVal, pct: items.length ? Math.round(countedItems.length / items.length * 100) : 0 };
 }
 function etaText(w){
-  if (!w.started_at || w.status !== "active") return "";
-  var st = whStats(w.id);
-  if (!st.counted) return "لسه مفيش عدّ — الوقت المتوقع يظهر بعد أول عدّات";
-  var elapsedH = (Date.now() - Number(w.started_at)) / 3600000;
-  if (elapsedH <= 0) return "";
-  var rate = st.counted / elapsedH;
-  var remainH = (st.total - st.counted) / rate;
-  if (!isFinite(remainH)) return "";
-  var eta = new Date(Date.now() + remainH * 3600000);
-  return "⏱️ بمعدل العدّ الحالي (" + num(Math.round(rate * 10) / 10) + " صنف/ساعة) المتوقع الانتهاء " + fmtDT(eta.getTime()) + " — فاضل حوالي " + num(Math.round(remainH * 10) / 10) + " ساعة";
+  if (!w || w.status !== "active") return "";
+  var items = mvWhItemsS(w);
+  var remaining = items.filter(function(i){ return i.counted_qty == null; }).length;
+  if (!remaining) return "✅ العدّ خلص في المخزن ده";
+  var e = etaPerfS(w, items);
+  if (!e) return "⏱️ الوقت المتوقع للإنهاء يظهر بعد أول عدّات كفاية عشان المعدل يبقى مبني على أداء حقيقي";
+  var dowName = WORK_DAY_NAMES_S[new Date(e.finishDate + "T12:00:00Z").getUTCDay()];
+  return "⏱️ بمعدل الأداء الحالي (" + num(Math.round(e.rate * 10) / 10) + " صنف/ساعة) المتوقع نخلص " +
+    (e.spill ? dowName + " " + e.finishDate : "النهاردة") + " الساعة " + workFmtMinS(e.finishMin) +
+    (e.spill ? " — يعني هيزحف لليوم اللي بعده على الوتيرة دي" : " — قبل نهاية العمل ✅");
 }
 function goldPricesHtml(){
   loadGoldPrices();
@@ -13235,19 +13235,109 @@ function mvOpenWhS(){
   return defaultCountWhS();
 }
 function mvWhItemsS(wh){ return wh ? scopedItems().filter(function(i){ return i.warehouse_id === wh.id; }) : []; }
-function mvEtaS(wh, remaining, countedN){
-  var started = Number((wh && wh.started_at) || 0);
-  if (!started || remaining <= 0 || countedN <= 0) return "";
-  var hrs = (Date.now() - started) / 3600000;
-  if (hrs <= 0) return "";
-  var rate = countedN / hrs;
-  if (!rate) return "";
-  var eh = remaining / rate;
-  var when = "";
-  try { when = fmtClockS(Date.now() + eh * 3600000); } catch(e){ when = ""; }
-  if (eh < 1) return (when ? when + " " : "") + "(خلال " + num(Math.max(1, Math.round(eh * 60))) + " دقيقة)";
-  if (eh < 48) return (when ? when + " " : "") + "(خلال " + num(Math.round(eh * 10) / 10) + " ساعة)";
-  return (when ? when + " " : "") + "(خلال " + num(Math.round(eh / 24 * 10) / 10) + " يوم)";
+/* (V148 — طلب محمود: «منين اعرف الوقت المتوقع بناء علي اداء الجرد؟» +
+   «خليها في الشاشة الرئيسية بس») الوقت المتوقع للإنهاء من أداء الجرد الفعلي،
+   وبيظهر في الشاشة الرئيسية بس — مش في شاشة العدّ ولا الملخص.
+   المعدل = أصناف اتعدّت النهاردة ÷ ساعات العمل اللي عدّت النهاردة من أول
+   عدّة (أو من بداية العمل)، ولو عدّ النهاردة لسه قليل بنرجع لأداء الجرد كله:
+   إجمالي المعدود ÷ ساعات العمل الرسمية من بداية المخزن (الليل والإجازات
+   برّه الحساب — المعدل القديم كان بيقسم على ساعات الحائط فبيطلع وهمي).
+   والإنهاء المتوقع بيتحط على تقويم العمل الرسمي: اللي فاضل من النهاردة،
+   وبعده أيام العمل الجاية بس، فبيبان هيخلص النهاردة ولا هيزحف لليوم اللي بعده. */
+function etaPerfS(wh, items){
+  var counted = items.filter(function(i){ return i.counted_qty != null; });
+  var remaining = items.length - counted.length;
+  if (!items.length || remaining <= 0) return null;
+  var sch = workScheduleS();
+  var now = workCairoNowS();
+  var nowMs = Date.now();
+  var isWorkDay = function(ds){
+    var dw = new Date(ds + "T12:00:00Z").getUTCDay();
+    return sch.days.indexOf(dw) >= 0 && !sch.holidays.some(function(hx){ return hx.date === ds; });
+  };
+  var dayStart = cairoDayStartMs(now.date);
+  var countedToday = counted.filter(function(i){ return Number(i.counted_at || 0) >= dayStart; });
+  var rate = 0, basis = "";
+  if (isWorkDay(now.date) && countedToday.length >= 3){
+    var firstToday = Math.min.apply(null, countedToday.map(function(i){ return Number(i.counted_at); }));
+    var firstMins = workCairoNowS(firstToday).mins;
+    var fromMin = Math.max(sch.startMin, Math.min(firstMins, sch.endMin));
+    var toMin = Math.min(Math.max(now.mins, sch.startMin), sch.endMin);
+    var elapsedMin = toMin - fromMin;
+    if (elapsedMin >= 20){ rate = countedToday.length / (elapsedMin / 60); basis = "today"; }
+  }
+  if (!rate && counted.length > 0){
+    var started = Number((wh && wh.started_at) || 0);
+    if (started){
+      var workMin = 0;
+      var startDate = workCairoNowS(started).date;
+      for (var d = 0; d < 90; d++){
+        var ds = addDaysStrS(startDate, d);
+        if (ds > now.date) break;
+        if (!isWorkDay(ds)) continue;
+        var wStart = cairoDayStartMs(ds) + sch.startMin * 60000;
+        var wEnd = cairoDayStartMs(ds) + sch.endMin * 60000;
+        var lo = Math.max(started, wStart), hi = Math.min(nowMs, wEnd);
+        if (hi > lo) workMin += (hi - lo) / 60000;
+      }
+      if (workMin >= 20){ rate = counted.length / (workMin / 60); basis = "overall"; }
+    }
+  }
+  if (!rate || !isFinite(rate)) return null;
+  var needMin = remaining / rate * 60;
+  var need = needMin, leftTodayMin = 0, finishDate = null, finishMin = 0;
+  if (isWorkDay(now.date) && now.mins < sch.endMin){
+    var cursor = Math.max(now.mins, sch.startMin);
+    leftTodayMin = sch.endMin - cursor;
+    if (need <= leftTodayMin){ finishDate = now.date; finishMin = cursor + need; need = 0; }
+    else need -= leftTodayMin;
+  }
+  var dayLen = sch.endMin - sch.startMin;
+  for (var k = 1; k <= 60 && need > 0; k++){
+    var ds2 = addDaysStrS(now.date, k);
+    if (!isWorkDay(ds2)) continue;
+    if (need <= dayLen){ finishDate = ds2; finishMin = sch.startMin + need; need = 0; }
+    else need -= dayLen;
+  }
+  if (!finishDate) return null;
+  return {
+    rate: rate, basis: basis, remaining: remaining, countedToday: countedToday.length,
+    needMin: needMin, finishDate: finishDate, finishMin: Math.round(finishMin),
+    spill: finishDate !== now.date, today: now.date, endMin: sch.endMin,
+    leftTodayMin: leftTodayMin,
+    rateNeededToday: leftTodayMin > 0 ? remaining / (leftTodayMin / 60) : 0
+  };
+}
+function homeEtaHtmlS(wh, items){
+  if (!wh || wh.status === "done") return "";
+  var remaining = items.filter(function(i){ return i.counted_qty == null; }).length;
+  if (!items.length || remaining <= 0) return "";
+  var e = etaPerfS(wh, items);
+  if (!e) return '<div class="card quiet" style="border-radius:20px"><b style="font-size:16px">⏱️ الوقت المتوقع للإنهاء</b><p class="small mut" style="margin:6px 0 0;line-height:1.7">هيظهر هنا بعد أول عدّات كفاية (٣ أصناف على الأقل في وقت عمل فعلي) عشان المعدل يبقى مبني على أداء حقيقي مش تخمين.</p></div>';
+  var dowName = WORK_DAY_NAMES_S[new Date(e.finishDate + "T12:00:00Z").getUTCDay()];
+  var finishTxt = (e.spill ? dowName + " " + e.finishDate : "النهاردة") + " الساعة " + workFmtMinS(e.finishMin);
+  var needTxt = e.needMin < 60 ? "حوالي " + num(Math.max(1, Math.round(e.needMin))) + " دقيقة شغل" : "حوالي " + num(Math.round(e.needMin / 6) / 10) + " ساعة شغل";
+  var basisTxt = e.basis === "today"
+    ? "أداء النهاردة: اتعدّ " + num(e.countedToday) + " صنف في وقت العمل اللي عدى"
+    : "أداء الجرد كله من بدايته على ساعات العمل الرسمية";
+  var verdict = !e.spill
+    ? '<span style="color:#15803d;font-weight:900">✅ على الوتيرة دي هنخلص النهاردة قبل نهاية العمل (' + workFmtMinS(e.endMin) + ')</span>'
+    : '<span style="color:var(--danger);font-weight:900">⚠️ على الوتيرة دي الجرد هيزحف لليوم اللي بعده</span>' +
+      (e.rateNeededToday > 0 ? '<div class="small" style="margin-top:4px;line-height:1.7">عشان نخلص النهاردة محتاجين معدل <b>' + num(Math.round(e.rateNeededToday * 10) / 10) + ' صنف/ساعة</b> — فاضل ' + num(Math.round(e.leftTodayMin / 6) / 10) + ' ساعة عمل النهاردة.</div>' : '');
+  return '<div class="card quiet" style="border-radius:20px" role="status" aria-label="الوقت المتوقع لإنهاء الجرد بناءً على الأداء">' +
+    '<div class="rowflex" style="align-items:baseline;flex-wrap:wrap;gap:6px"><b style="font-size:17px">⏱️ الوقت المتوقع للإنهاء</b><span class="spacer"></span><span class="small mut">بناءً على أداء الجرد</span></div>' +
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
+      '<div class="kpi" style="flex:1 1 100px;min-width:0"><b style="font-size:17px">' + num(Math.round(e.rate * 10) / 10) + '</b><span>صنف/ساعة — المعدل الحالي</span></div>' +
+      '<div class="kpi" style="flex:1 1 100px;min-width:0"><b style="font-size:17px">' + num(e.remaining) + '</b><span>صنف فاضل · ' + needTxt + '</span></div>' +
+      '<div class="kpi" style="flex:1 1 140px;min-width:0"><b style="font-size:16px">' + finishTxt + '</b><span>المتوقع نخلص</span></div>' +
+    '</div>' +
+    '<p class="small" style="margin:10px 0 0;line-height:1.8">' + verdict + '</p>' +
+    '<p class="small mut" style="margin:6px 0 0;line-height:1.6">الحساب على ' + basisTxt + '، والإنهاء محطوط على مواعيد العمل الرسمية (الليل والإجازات مش محسوبين شغل).</p></div>';
+}
+function homeEtaCardS(){
+  var wh = mvOpenWhS();
+  if (!wh) return "";
+  return homeEtaHtmlS(wh, mvWhItemsS(wh));
 }
 function mvCommitteeN(){
   var n = S.members.filter(function(m){ return m.status === "approved" && (memberRoles(m).indexOf("tech_engineer") >= 0 || seatHasS(m, "technical")); }).length;
@@ -13285,7 +13375,6 @@ function mvHomeTopS(){
   var net = cntV - bookV;
   var surplusV = counted.filter(function(i){ return Number(i.counted_qty) > Number(i.book_qty); }).reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0); }, 0);
   var shortageV = counted.filter(function(i){ return Number(i.counted_qty) < Number(i.book_qty); }).reduce(function(s, i){ return s + (Number(i.book_qty) - Number(i.counted_qty)) * Number(i.price || 0); }, 0);
-  var eta = mvEtaS(wh, remaining, counted.length);
   var h = "";
   /* (١) اللي بعده — كارت الشاشة البطل */
   h += '<div class="card hero" style="border-radius:20px">' +
@@ -13316,7 +13405,7 @@ function mvHomeTopS(){
     (withQty.length && withQty.length < items.length ? '<p class="small mut" style="margin:8px 0 0;line-height:1.6">النسبة الكبيرة على الأصناف اللي فيها كمية ختامي بس — اللي ختاميها صفر برّه النسبة الأساسية، ونسبة الجرد من إجمالي الأصناف باينة على الهامش فوق.</p>' : '') +
     '<div class="rowflex" style="margin-top:12px;align-items:baseline;flex-wrap:wrap;gap:6px">' +
       (showM && (net || bookV) ? '<b style="color:' + (net > 0 ? '#15803d' : net < 0 ? 'var(--danger)' : 'var(--text)') + '">' + (net > 0 ? '+' : net < 0 ? '−' : '') + money(Math.abs(net)) + ' صافي</b>' : '') +
-      '<span class="spacer"></span><span class="small mut">' + (eta ? 'المتوقع الانتهاء خلال ' + eta : (remaining > 0 ? 'محتاج عدّة كمان' : 'العدّ خلص')) + '</span></div>' +
+      '<span class="spacer"></span><span class="small mut">' + (remaining > 0 ? 'فاضل ' + num(remaining) + ' صنف من الإجمالي' : 'العدّ خلص') + '</span></div>' +
     '<div style="display:flex;gap:8px;margin-top:12px">' +
       '<div class="kpi" style="flex:1 1 0;min-width:0;background:#e7f6ec"><b style="color:#15803d;font-size:17px" dir="ltr">' + money(surplusV) + '</b><span>زيادة</span></div>' +
       '<div class="kpi" style="flex:1 1 0;min-width:0;background:var(--danger-soft)"><b style="color:var(--danger);font-size:17px" dir="ltr">' + money(shortageV) + '</b><span>عجز</span></div>' +
@@ -13324,6 +13413,7 @@ function mvHomeTopS(){
     '</div>' +
     '<p class="small" style="margin:10px 0 0">🎯 دقة العدّ ' + num((function(){ var qq = anQualityS(items); return qq.accPct; })()) + '٪ · ' + num((function(){ var qq = anQualityS(items); return qq.varPct; })()) + '٪ من المعدود فيه فرق</p>' +
     '<p class="small mut" style="margin:10px 0 0;line-height:1.5">📌 الأرقام دي لمخزن «' + esc(wh.name) + '» بس — المخزن المفتوح حاليًا. صافي فروقات كل المخازن مع بعض بيظهر في المحضر والتقرير النهائي.</p></div>';
+  h += homeEtaHtmlS(wh, items);
   h += '<div class="card quiet" style="border-radius:16px;padding:8px 12px">' + exportBtnsHtmlS("home") + '</div>';
   /* (٣) ملاحظات اللجنة */
   var ns = notesForWhS(wh.id);
@@ -26241,6 +26331,7 @@ function simpleHomeHtmlS(){
   ensurePlusDataS();
   var h = homeModeToggleHtmlS() + plusMigMsgHtmlS() + setupCardHtmlS();
   h += isShopBizS() ? shopTilesHtmlS() : companyTilesHtmlS();
+  if (!isShopBizS()) h += homeEtaCardS();
   return h;
 }
 /* ---------- إعداد أول مرة: استيراد الفترات السابقة والرصيد الافتتاحي ----------
@@ -46791,6 +46882,7 @@ function versionGuardBootS(){
     try { if (typeof itemTypeStackHtmlS !== "function" || typeof backToItemTypeListS !== "function" || typeof goToNextItemSearchS !== "function" || typeof scheduleNextItemSearchS !== "function" || typeof openCountItemFromStackS !== "function" || typeof itSeqAdvanceS !== "function") missing.push("أصناف Item Type فوق بعض واللي بعده بالترتيب"); } catch(e){ missing.push("أصناف Item Type فوق بعض واللي بعده بالترتيب"); }
     try { if (typeof sessionTokenLoadForCode !== "function" || typeof sessionTokenSaveFor !== "function") missing.push("بقاء الجلسة من غير خروج"); } catch(e){ missing.push("بقاء الجلسة من غير خروج"); }
     try { if (typeof prayerSuggestCheckS !== "function" || typeof prayerSuggestSnoozeS !== "function" || typeof autoPauseAtWorkEndS !== "function") missing.push("اقتراح إيقاف الصلاة وإيقاف نهاية العمل"); } catch(e){ missing.push("اقتراح إيقاف الصلاة وإيقاف نهاية العمل"); }
+    try { if (typeof etaPerfS !== "function" || typeof homeEtaHtmlS !== "function") missing.push("الوقت المتوقع للإنهاء في الرئيسية"); } catch(e){ missing.push("الوقت المتوقع للإنهاء في الرئيسية"); }
     if (missing.length) guardBannerS("⚠️ فحص السلامة لقى مزايا ناقصة في النسخة دي (" + missing.join("، ") + ") — حدّث التطبيق عشان ترجع كاملة.");
     setTimeout(function(){
       try { if (!document.getElementById("zoom-ctl")) guardBannerS("⚠️ فحص السلامة: كبسولة الزوم مش ظاهرة في النسخة دي — حدّث التطبيق عشان ترجع كاملة."); } catch(e){}
