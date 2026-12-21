@@ -1527,6 +1527,21 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 .it-row .it-side{grid-column:2;text-align:start}
 .it-row .it-side .chip{font-size:13px;padding:4px 12px;line-height:1.7;white-space:normal}
 @media print{.it-stack-list{max-height:none;overflow:visible}}
+
+.mv-card .mv-hero{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.mv-card .mv-net{flex:1 1 210px;background:linear-gradient(150deg,#2a1c13,#432818);color:#fdf3e6;border-radius:14px;padding:12px 14px}
+.mv-card .mv-net>span{display:block;font-size:11px;color:#c2a98f}
+.mv-card .mv-net>b{display:block;font-size:24px;font-weight:800;margin:4px 0 2px;letter-spacing:-.4px;white-space:nowrap}
+.mv-card .mv-split{flex:1 1 240px;display:flex;gap:8px}
+.mv-card .mv-split>div{flex:1;border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface)}
+.mv-card .mv-split span{display:block;font-size:11px;color:var(--dim)}
+.mv-card .mv-split b{display:block;font-size:15px;margin:3px 0;white-space:nowrap}
+.mv-card .mv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.mv-card .mv-bars{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--bg)}
+.mv-card .mv-dec{margin-top:10px;border-color:var(--accent)}
+.mv-card .mv-dec b{font-size:14px}
+.mv-pos{color:#15803d}.mv-neg{color:var(--danger)}
+.mv-decrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:10px 0}
 </style>
 </head>
 <body>
@@ -6331,7 +6346,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V149-it-stack-rows-fix";
+var APP_VERSION = "V150-shortage-summary";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15147,6 +15162,167 @@ function committeeNotesHtmlS(whId, frozenNotes){
 }
 function minutesMockHtmlS(){ return recordScreenS(); }
 /* ---------- أعلى مركز التقارير: التقرير النهائي + المحضر + اليومي + المعلّقة ---------- */
+/* ===== (V150) ملخص العجز والزيادة — تجميع على مستوى الشركة كلها =====
+   أساس التقييم: تكلفة الوحدة من itemCostS (نفس قاعدة التحليل والمحضر)، والصنف اللي
+   تكلفته مسجّلة صفر بيتقيم بسعر البيع وبيتعدّ في noCostN عشان التقرير يقول كده صريح.
+   القيم المالية بتخرج من money() نفسها، فالرول اللي مش شايف القيم بياخد «—» تلقائي. */
+var MV_DEC_ORDER = ["reason", "photo", "dup", "permit"];
+var MV_DEC_META = {
+  reason: { t: "فروق من غير سبب مسجّل", d: "من غير سبب مفيش قبول في المحضر", a: "سجّل السبب" },
+  photo:  { t: "فرق من غير صورة إثبات", d: "الصورة بتوثّق الفرق قدّام المراجع", a: "ارفع الصورة" },
+  dup:    { t: "عدّ مزدوج لسه مفتوح", d: "صنف ليه عدّتين متعارضتين", a: "احسم العدّ" },
+  permit: { t: "فروق معلّقة على أذون", d: "إذن صرف أو إضافة لسه مفتوح", a: "اقفل الإذن" }
+};
+
+function mvAggS(items){
+  items = items || scopedItems();
+  var a = {
+    n: 0, countedN: 0, shortN: 0, surpN: 0, matchN: 0, noCostN: 0,
+    bookV: 0, cntV: 0, shortV: 0, surpV: 0, netV: 0, shortQ: 0, surpQ: 0,
+    whN: 0, byWh: {}, byReason: {}, top: [],
+    dec: { reason: { n: 0, v: 0 }, photo: { n: 0, v: 0 }, dup: { n: 0, v: 0 }, permit: { n: 0, v: 0 } }
+  };
+  var whSeen = {};
+  items.forEach(function(i){
+    a.n++;
+    var u = Number(itemCostS(i).cost) || 0;
+    if (!u) a.noCostN++;
+    var bq = Number(i.book_qty || 0);
+    a.bookV += bq * u;
+    if (i.counted_qty == null) return;
+    a.countedN++;
+    var cq = Number(i.counted_qty || 0);
+    a.cntV += cq * u;
+    var d = shopRound2S(cq - bq);
+    var v = shopRound2S(d * u);
+    var w = i.warehouse_id;
+    if (!a.byWh[w]) a.byWh[w] = { wh: w, shortV: 0, surpV: 0, netV: 0, n: 0, shortN: 0, surpN: 0 };
+    var W = a.byWh[w]; W.n++;
+    if (!whSeen[w]) { whSeen[w] = 1; a.whN++; }
+    if (!d) { a.matchN++; return; }
+    var rs = i.diff_reason || "";
+    if (!a.byReason[rs]) a.byReason[rs] = { reason: rs, shortV: 0, surpV: 0, netV: 0, n: 0, qty: 0 };
+    var R = a.byReason[rs]; R.n++; R.qty = shopRound2S(R.qty + d);
+    if (d < 0) { a.shortN++; a.shortV = shopRound2S(a.shortV - v); a.shortQ = shopRound2S(a.shortQ - d); W.shortN++; W.shortV = shopRound2S(W.shortV - v); R.shortV = shopRound2S(R.shortV - v); }
+    else { a.surpN++; a.surpV = shopRound2S(a.surpV + v); a.surpQ = shopRound2S(a.surpQ + d); W.surpN++; W.surpV = shopRound2S(W.surpV + v); R.surpV = shopRound2S(R.surpV + v); }
+    W.netV = shopRound2S(W.surpV - W.shortV);
+    R.netV = shopRound2S(R.surpV - R.shortV);
+    a.top.push({ i: i, d: d, v: v });
+    /* كل بند بيدخل خانة قرار واحدة بس — عشان مجموع الخانات يساوي الإجمالي بالظبط */
+    var av = Math.abs(v);
+    var k = !rs ? "reason" : (!i.diff_photo_key ? "photo" : (itemHasConflict(i) ? "dup" : (Number(i.diff_pending) === 1 ? "permit" : "")));
+    if (k) { a.dec[k].n++; a.dec[k].v = shopRound2S(a.dec[k].v + av); }
+  });
+  a.bookV = shopRound2S(a.bookV); a.cntV = shopRound2S(a.cntV);
+  a.netV = shopRound2S(a.surpV - a.shortV);
+  a.top.sort(function(x, y){ return Math.abs(y.v) - Math.abs(x.v); });
+  a.topN = a.top.length;
+  a.top = a.top.slice(0, 12);
+  a.whList = Object.keys(a.byWh).map(function(k){ return a.byWh[k]; }).sort(function(x, y){ return x.netV - y.netV; });
+  a.reasonList = Object.keys(a.byReason).map(function(k){ return a.byReason[k]; }).sort(function(x, y){ return y.shortV - x.shortV; });
+  a.decN = 0; a.decV = 0;
+  MV_DEC_ORDER.forEach(function(k){ a.decN += a.dec[k].n; a.decV = shopRound2S(a.decV + a.dec[k].v); });
+  return a;
+}
+
+function mvPctS(part, whole){
+  var w = Math.abs(Number(whole) || 0);
+  if (!w) return 0;
+  return Math.round(Math.abs(Number(part) || 0) / w * 100);
+}
+
+function mvSummaryCardS(){
+  var a = mvAggS(scopedItems());
+  var showM = moneyHereS();
+  if (!a.countedN) return "";
+  var varN = a.shortN + a.surpN;
+  var accPct = a.countedN ? Math.round(a.matchN / a.countedN * 100) : 0;
+  var top3 = a.whList.slice(0, 3);
+  var top3V = shopRound2S(-top3.reduce(function(s, w){ return s + w.netV; }, 0));
+  var bars = top3.map(function(w){
+    var pc = mvPctS(w.shortV + w.surpV, a.shortV + a.surpV);
+    return '<div class="rowflex" style="align-items:center;margin:5px 0"><span class="small" style="flex:1;min-width:100px">' + esc(whNameS(w.wh)) + '</span>' +
+      '<span style="flex:2;min-width:80px;background:var(--accent-soft);border-radius:999px;height:12px;overflow:hidden"><span style="display:block;height:100%;width:' + Math.max(pc, 3) + '%;background:' + (w.netV < 0 ? "var(--danger)" : "var(--accent)") + '"></span></span>' +
+      '<b class="small" dir="ltr" style="min-width:96px;text-align:left">' + money(w.netV) + '</b></div>';
+  }).join("");
+  var h = '<div class="card hero mv-card">' +
+    '<div class="rowflex"><h3 style="margin:0">' + icS("chart", 18) + ' ملخص العجز والزيادة</h3><span class="spacer"></span>' +
+      '<span class="chip">كل المخازن · ' + num(a.whN) + '</span></div>' +
+    '<p class="small mut" style="margin:2px 0 0">حالة المخزون دلوقتي — مش خاصة بالفترة اللي فوق · ' + num(a.n) + ' صنف · اتعدّ ' + num(a.countedN) + ' · ' + num(a.matchN) + ' مطابق</p>' +
+    '<div class="mv-hero">' +
+      '<div class="mv-net"><span>صافي الفروقات</span><b dir="ltr" class="' + (a.netV > 0 ? "mv-pos" : a.netV < 0 ? "mv-neg" : "") + '">' + money(a.netV) + '</b>' +
+        '<span class="small">' + (a.netV > 0 ? "زيادة" : a.netV < 0 ? "عجز" : "متطابق") + ' · ' + mvPctS(a.netV, a.bookV) + '٪ من قيمة المخزن</span></div>' +
+      '<div class="mv-split">' +
+        '<div><span>قيمة العجز</span><b dir="ltr" class="mv-neg">' + money(a.shortV) + '</b><span class="small">' + num(a.shortN) + ' صنف</span></div>' +
+        '<div><span>قيمة الزيادة</span><b dir="ltr" class="mv-pos">' + money(a.surpV) + '</b><span class="small">' + num(a.surpN) + ' صنف</span></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="mv-kpis">' +
+      '<div class="kpi"><b dir="ltr">' + money(a.bookV) + '</b><span>قيمة الدفتري</span></div>' +
+      '<div class="kpi"><b dir="ltr">' + money(a.cntV) + '</b><span>قيمة المعدود</span></div>' +
+      '<div class="kpi"><b>' + num(varN) + '</b><span>أصناف فيها فرق من ' + num(a.countedN) + '</span></div>' +
+      '<div class="kpi"><b>' + num(accPct) + '٪</b><span>دقة العدّ</span></div>' +
+    '</div>' +
+    (top3.length ? '<div class="mv-bars"><div class="rowflex"><b class="small">أكبر 3 مخازن = ' + mvPctS(top3V, a.netV) + '٪ من صافي العجز</b><span class="spacer"></span><span class="small mut">قيمة الفرق لكل مخزن</span></div>' + bars + '</div>' : "") +
+    '<button type="button" class="card mv-dec" style="width:100%;text-align:right;cursor:pointer;font-family:inherit" onclick="mvOpenDecisionsS()">' +
+      '<div class="rowflex"><b>🧭 محتاج قرارك — ' + num(a.decN) + ' بند</b><span class="spacer"></span><b dir="ltr">' + money(a.decV) + '</b></div>' +
+      '<div class="small mut">' + (a.decN ? 'يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز · دوس تشوف الأربع مجموعات وأكشن كل واحدة' : 'مفيش فروق معلّقة — كل الفروقات ليها سبب وصورة') + '</div></button>' +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin-top:10px">' +
+      '<button type="button" class="ghost" onclick="goTab(\'analytics\')">📈 التفاصيل في التحليل</button>' +
+      '<button type="button" class="ghost" onclick="hubShowPreviewS(\'count-variance\')">📦 كل الفروقات صنف صنف</button>' +
+      (hasPerm("print") ? '<button type="button" class="ghost" onclick="mvPrintSummaryS()">🖨️ ملخص PDF</button>' : "") +
+    '</div>' +
+    (a.noCostN ? '<p class="small mut" style="margin:6px 0 0">' + num(a.noCostN) + ' صنف مفيش له تكلفة مسجّلة — اتقيم بسعر البيع وده مذكور في التقرير.</p>' : "") +
+    '</div>';
+  return h;
+}
+
+function mvDecisionsHtmlS(){
+  var a = mvAggS(scopedItems());
+  var rows = MV_DEC_ORDER.map(function(k){
+    var g = a.dec[k], m = MV_DEC_META[k];
+    return '<div class="mv-decrow"><div style="flex:1;min-width:150px"><b>' + esc(m.t) + '</b><div class="small mut">' + esc(m.d) + '</div></div>' +
+      '<div style="text-align:center;min-width:54px"><b>' + num(g.n) + '</b><div class="small mut">بند</div></div>' +
+      '<div style="text-align:left;min-width:96px" dir="ltr"><b>' + money(g.v) + '</b></div>' +
+      '<button type="button" class="ghost" onclick="mvGoDecS(\'' + k + '\')">' + esc(m.a) + '</button></div>';
+  }).join("");
+  return '<h3 style="margin-top:0">🧭 محتاج قرارك</h3>' +
+    '<p class="small mut" style="margin:4px 0 10px">كل بند في خانة واحدة بس، عشان مجموع الأربع خانات يساوي الإجمالي: ' + num(a.decN) + ' بند بقيمة ' + money(a.decV) + '، يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز.</p>' +
+    rows +
+    '<div class="rowflex" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px"><b>الإجمالي المعلّق</b><span class="spacer"></span><b dir="ltr">' + money(a.decV) + '</b></div>' +
+    '<p class="small mut" style="margin-top:10px">الأكشن بيفتح تقرير «الجرد والفروقات» مرتّب بالقيمة — ومنه توصل للصنف وتسجّل السبب أو ترفع الصورة. المحضر مش بيتقفل غير لما الأربع خانات تتصفّى.</p>' +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="closeModal()">تمام</button></div>';
+}
+function mvOpenDecisionsS(){ openModal(mvDecisionsHtmlS()); }
+function mvGoDecS(k){
+  closeModal();
+  goTab("reports-hub");
+  hubPreviewS = "count-variance";
+  render();
+  var el = $("hub-preview-count-variance");
+  if (el) { try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch(e){} }
+}
+function mvPrintSummaryS(){
+  setMsg(okMsg("ملخص PDF هيتضاف في الخطوة الجاية — استخدم «كل الفروقات صنف صنف» دلوقتي"));
+}
+
+function mvWhSectionHtmlS(){
+  var a = mvAggS(scopedItems());
+  if (!a.whList.length) return "";
+  var list = a.whList.slice(0, 8);
+  var max = Math.max.apply(null, list.map(function(w){ return Math.abs(w.netV); }).concat([1]));
+  var rows = list.map(function(w){
+    var pc = Math.round(Math.abs(w.netV) / max * 100);
+    return '<div class="rowflex" style="align-items:center;margin:6px 0">' +
+      '<span class="small" style="flex:1;min-width:110px">' + esc(whNameS(w.wh)) + '</span>' +
+      '<span style="flex:2;min-width:90px;background:var(--accent-soft);border-radius:999px;height:14px;overflow:hidden"><span style="display:block;height:100%;width:' + Math.max(pc, 2) + '%;background:' + (w.netV < 0 ? 'var(--danger)' : 'var(--accent)') + '"></span></span>' +
+      '<b class="small" dir="ltr" style="min-width:96px;text-align:left">' + money(w.netV) + '</b>' +
+      '<span class="small mut" style="min-width:70px;text-align:left">' + num(w.shortN) + ' عجز · ' + num(w.surpN) + ' زيادة</span></div>';
+  }).join("");
+  return '<div class="card"><h3 style="margin-top:0">🏭 توزيع الفروق على المخازن</h3>' +
+    '<p class="small mut" style="margin:2px 0 8px">العجز والزيادة في كل مخزن، مرتّبين بالأثر على الصافي — والجدول تحت بيفصّل التقدم والقطاع لكل مخزن.</p>' + rows + '</div>';
+}
+
 function hubTopHtmlS(){
   var items = scopedItems();
   var counted = items.filter(function(i){ return i.counted_qty != null; });
@@ -15167,11 +15343,7 @@ function hubTopHtmlS(){
   var t0 = cairoDayStartMs(todayCairo());
   var todayN = items.filter(function(i){ return i.counted_at && Number(i.counted_at) >= t0; }).length;
   var lastAt = counted.reduce(function(m, i){ return Math.max(m, Number(i.counted_at || 0)); }, 0);
-  var h = '<div class="card hero"><div class="rowflex"><h3 style="margin:0">' + icS("chart", 18) + ' التقرير النهائي</h3><span class="spacer"></span><span class="chip ok">جاهز</span></div>' +
-    (whH ? '<p class="small mut" style="margin:2px 0 0">🏭 ' + esc(whH.name) + (scH ? ' — نطاق «' + esc(scH.name) + '»' : '') + '</p>' : '') +
-    '<p class="small mut">' + num(figH.countedN) + ' من ' + arCountS(num(figH.itemsN), "صنف") + '' + (showM ? ' · قيمة معدود ' + money(cntV) + ' · صافي ' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) : '') + '</p>' +
-    (whH ? (function(){ var ln = whSnapLineS(whH.id); return ln ? '<p class="small mut" style="color:var(--dim)">' + ln + '</p>' : ''; })() : '') +
-    '<div class="rowflex"><button type="button" class="btn" onclick="goReport()">عرض</button><button type="button" class="ghost" onclick="exportMinutes()">Excel</button>' + '<button type="button" class="ghost" onclick="printOfficialMinutes()">🖨️ اطبع المحضر — إمضاء حية</button>' + '</div></div>';
+  var h = mvSummaryCardS();
   h += '<div class="card quiet"><div class="rowflex"><h3 style="margin:0">' + icS("doc", 18) + ' محضر الجرد</h3><span class="spacer"></span><span class="chip ' + (cmMinutesDoneS() ? 'ok' : 'warn') + '">' + (cmMinutesDoneS() ? 'اكتملت التوقيعات الإلكترونية' : 'جاهز للطباعة والإمضاء الحي') + '</span></div>' +
     '<p class="small mut">الإمضاء حي على المحضر المطبوع — والإلكتروني اختياري (' + num(sigN) + ' من ' + num(APPROVAL_CHAIN_S.length) + ' وقّعوا إلكتروني)</p>' +
     '<button type="button" class="ghost" onclick="goReport()">افتح المحضر</button></div>';
@@ -28061,6 +28233,7 @@ function companyAnalyticsHtmlS(b){
   });
   h += anTableHtmlS("🧮 أداء العدّادين في الفترة (آخر عدّة لكل صنف)", ["العدّاد", "أصناف اتعدّت"],
     Object.keys(byCounter).map(function(k){ return byCounter[k]; }).sort(function(x, y){ return y.count - x.count; }).map(function(a){ return [a.name, num(a.count)]; }));
+  h += mvWhSectionHtmlS();
   var whRows = sectorWarehousesS().filter(function(w){ return !anFilterS.wh || w.id === anFilterS.wh; }).filter(function(w){ return !anFilterS.sec || String(w.division_id || "") === anFilterS.sec; }).map(function(w){
     var st = whStats(w.id);
     var wItems = items.filter(function(i){ return i.warehouse_id === w.id && i.counted_qty != null; });
