@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V129-zoom-drag-desktop" />
+<meta name="inventory-version" content="V130-laptop-four-layouts" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1362,6 +1362,62 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 #zoom-ctl.zoom-idle{opacity:.4}
 #zoom-ctl.zoom-dragging{opacity:1;cursor:grabbing;transition:none;box-shadow:0 12px 32px rgba(29,39,51,.32)}
 @media print{#zoom-ctl{display:none!important}html{zoom:1!important}}
+
+/* ===== V130: الصور التخيلية الأربعة لشكل اللابتوب (طلب محمود) =====
+   الموبايل زي ما هو بالظبط — كل اللي جاي من 1024 بكسل وطالع بس:
+   أ) قائمة جانبية ثابتة (التبويبات عمود لاصق على اليمين) + محتوى واسع 1440.
+   ب) شريط علوي زي الويبسايت بعرض الشاشة + كروت عريضة عمودين.
+   ج) شاشة الدخول مقسومة: نموذج الدخول يمين وصورة الأنشطة شمال بطول الشاشة.
+   د) شاشة العدّ ٣ أعمدة (قائمة/بحث — تسجيل العدّ — ملخص وآخر الأصناف) من 1280،
+      وعمودين من 1024 لحد 1279 والقائمة تحت بعرض المحتوى.
+   تجميع أعمدة العدّ بيحصل في countColsLayoutS بنقل أقسام .cc-sec، وبرّه اللابتوب
+   بترجع لترتيبها الأصلي حرفيًا. */
+.cc-sec{display:contents}
+@media(min-width:1024px){
+  body[data-scr]{--app-max:1440px}
+  .wrap{max-width:1440px;padding:18px 22px 96px}
+  /* ب) الشريط العلوي زي الويبسايت */
+  header.top{background:var(--surface);box-shadow:0 2px 16px rgba(29,39,51,.09);padding:8px 22px}
+  header.top .row{max-width:1440px}
+  .ticker{max-width:none;margin-inline:0}
+  body[data-scr] .support-fab,body[data-scr] .home-fab,body[data-scr] .support-panel,body[data-scr] .drawer-panel{inset-inline-start:max(14px,calc(50% - 720px + 14px))}
+  body[data-scr] .popups,body[data-scr] #push-prompt{inset-inline-end:max(14px,calc(50% - 720px + 12px))}
+  .modal .box{max-width:680px}
+  /* أ) القائمة الجانبية الثابتة + المحتوى الواسع */
+  .wrap:has(>nav.tabs){display:grid;grid-template-columns:248px minmax(0,1fr);column-gap:18px;align-items:start}
+  .wrap:has(>nav.tabs)>*{grid-column:2;min-width:0}
+  .wrap:has(>nav.tabs)>nav.tabs{grid-column:1;grid-row:1/span 30;position:sticky;top:calc(var(--topbar-h,64px) + 14px);flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:4px;margin:0;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:0 4px 18px rgba(29,39,51,.05);max-height:calc(100dvh - var(--topbar-h,64px) - 104px);overflow-y:auto}
+  .wrap:has(>nav.tabs)>nav.tabs button{justify-content:flex-start;text-align:start;width:100%;white-space:normal;border-radius:12px;border-color:transparent;background:transparent;padding:11px 14px!important;font-size:15px!important;line-height:1.35!important;min-height:44px!important}
+  .wrap:has(>nav.tabs)>nav.tabs button:hover{background:var(--accent-soft)}
+  .wrap:has(>nav.tabs)>nav.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  [data-theme="dark"] .wrap:has(>nav.tabs)>nav.tabs button{background:transparent}
+  [data-theme="dark"] .wrap:has(>nav.tabs)>nav.tabs button.on{background:var(--accent);color:#fff}
+  /* ب) كروت عريضة */
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view{gap:16px}
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view>.card{padding:18px}
+  .wrap .grid.g2{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* ج) شاشة الدخول مقسومة صورة + نموذج */
+  .wrap.gate-wrap{max-width:1240px;display:grid;grid-template-columns:minmax(430px,520px) minmax(0,1fr);column-gap:30px;align-items:start;padding-top:18px}
+  .wrap.gate-wrap>*{grid-column:1;min-width:0}
+  .wrap.gate-wrap>.gate-topbar{grid-column:1/-1}
+  .wrap.gate-wrap>.gate-hero-zone{display:block;grid-column:2;grid-row:2/span 14;position:sticky;top:18px}
+  .wrap.gate-wrap .gate-hero-zone .gslides{display:block}
+  .gate-hero-zone .gate-hero{min-height:calc(100dvh - 176px);margin-bottom:10px;border-radius:24px}
+  .gate-hero-zone .gcontent img.glogo{width:118px;height:118px}
+  .gate-hero-zone .gate-hero h1{font-size:40px}
+  .gate-hero-zone .gate-hero p{font-size:16px;max-width:520px}
+  .wrap.gate-wrap>.gate-hero-m{display:none}
+  .wrap.gate-wrap>div:has(>h1){max-width:none!important;margin:2px 0 10px!important}
+  .wrap.gate-wrap>div>h1{font-size:38px!important}
+  /* د) شاشة العدّ أعمدة */
+  body[data-scr="count"] #view{max-width:none;margin-inline:0}
+  .count-cols{display:grid;gap:14px;align-items:start}
+  .count-cols.cc3{grid-template-columns:320px minmax(0,1fr) 330px}
+  .count-cols.cc2{grid-template-columns:minmax(0,1fr) 340px}
+  .ccol{min-width:0}
+  .ccol-list,.ccol-side{position:sticky;top:calc(var(--topbar-h,64px) + 12px);max-height:calc(100dvh - var(--topbar-h,64px) - 26px);overflow-y:auto;padding-inline-end:2px;scrollbar-width:thin}
+}
+@media print{.count-cols{display:block}.ccol-list,.ccol-side{position:static;max-height:none;overflow:visible}}
 </style>
 </head>
 <body>
@@ -6160,7 +6216,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V129-zoom-drag-desktop";
+var APP_VERSION = "V130-laptop-four-layouts";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -18470,17 +18526,17 @@ function countHtml(){
       (queue.length > 1 && queue.every(function(c){ return canDeleteSavedCountS(c.countedBy); }) ? '<button type="button" class="danger-btn" onclick="deleteAllQueuedCountsPromptS()">🗑 حذف كل المحفوظة على الجهاز</button>' : '') +
       '</div></div>';
   }
-  ensurePlusDataS(); var scWhId0 = scopeWhIdS(); if (scWhId0) { h += scopeBarHtmlS(scWhId0); h += countSummaryHtmlS(scWhId0); }
-  h += reviewListHtmlS();
+  ensurePlusDataS(); var scWhId0 = scopeWhIdS(); if (scWhId0) { h += '<div class="cc-sec" data-col="' + ((focusModeS && canCountS() && !isGoldCompany()) ? "list" : "side") + '">' + scopeBarHtmlS(scWhId0) + countSummaryHtmlS(scWhId0) + '</div>'; }
+  h += '<div class="cc-sec" data-col="side">' + reviewListHtmlS() + '</div>';
   /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
-  h += savedCountHtml();
+  h += '<div class="cc-sec" data-col="side">' + savedCountHtml() + '</div>';
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
-  if (focusModeS && canCountS() && !isGoldCompany()) { h += itemTypeFilterHtmlS(); h += focusHtmlS(abc); h += recentCountedHtmlS(); } else { if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
+  if (focusModeS && canCountS() && !isGoldCompany()) { h += '<div class="cc-sec" data-col="list">' + itemTypeFilterHtmlS() + '</div>'; h += '<div class="cc-sec" data-col="main">' + focusHtmlS(abc) + '</div>'; h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>'; } else { h += '<div class="cc-sec" data-col="main">'; if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
 h += '<div style="position:sticky;top:var(--topbar-h,41px);z-index:25;background:var(--bg);padding:4px 0">' + countSearchHtml() + '<div class="rowflex" style="margin-top:4px"><button type="button" class="btn" style="flex:1" onclick="openScanner(\'count\')">📷 مسح باركود</button><button type="button" class="ghost" onclick="countMoreMenuS()" aria-label="المزيد من أدوات شاشة العدّ">⋯ المزيد</button></div></div>';
   /* نموذج العدّ */
-  h += '<div id="count-form">' + countFormHtml(abc) + '</div>';
+  h += '<div id="count-form">' + countFormHtml(abc) + '</div></div>';
   /* آخر الأصناف اللي اتعدّت — تحت إدخال الصنف على طول (طلب محمود V110) */
-  h += recentCountedHtmlS();
+  h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>';
   /* شبكة المقاسات × الألوان (ملابس): كل موديل شبكة — الصفوف ألوان والأعمدة مقاسات، والضغط على خلية بيفتح عدّ المتغير */
   if (S.company.business_type === "clothing"){
     var vItems = items.filter(function(i){ return i.size || i.color; });
@@ -18518,21 +18574,21 @@ h += '<div style="position:sticky;top:var(--topbar-h,41px);z-index:25;background
   var zones = []; zonePool.forEach(function(i){ if (i.zone && zones.indexOf(i.zone) < 0) zones.push(i.zone); });
   var printWh = (countWhEffectiveS() || {}).id || 0;
   /* عدّاتي الأخيرة (V36): اتنقلت هنا — تحت في صفحة العدّ فوق قسم «أصناف العدّ» مباشرة — وبقت مطوية افتراضيًا */
-  h += myCountsHtml();
+  h += '<div class="cc-sec" data-col="side">' + myCountsHtml() + '</div>';
   /* اللي لسه ماتعدّش حسب المخزن — كارت مطوي افتراضيًا فوق قسم «أصناف العدّ» على طول */
-  h += uncountedByWhHtml(items);
+  h += '<div class="cc-sec" data-col="side">' + uncountedByWhHtml(items) + '</div>';
   var trialWhS = cfWhId ? S.warehouses.find(function(w){ return String(w.id) === String(cfWhId) && Number(w.trial_mode) === 1; }) : null;
   if (trialWhS) h += '<div class="warnmsg" style="font-weight:700">🧪 وضع البروفة مفعّل على مخزن «' + esc(trialWhS.name) + '» — العدّ هنا تدريبي (بروفة قبل الجرد الرسمي). المشرف يقدر يصفّر المخزن ويبدأ على نضيف من تبويب «المخازن والأصناف» بزر «♻️ إعادة تعيين المخزن» — وقبل أي حذف بتتنزّل نسخة احتياطية إجباريًا.</div>';
-  h += '<div class="card"><h3>🧮 أصناف العدّ — اختار الصنف وسجّل عدّه هنا</h3><p class="mut" style="margin:2px 0 10px">دي شاشة العدّ نفسها: اختار المخزن والمنطقة، دوّر على الصنف بالاسم أو الكود أو امسح باركوده، ودوس على الصنف عشان تسجّل العدد الفعلي اللي لقيته في المخزن.</p><div class="rowflex">' +
+  h += '<div class="cc-sec" data-col="list"><div class="card"><h3>🧮 أصناف العدّ — اختار الصنف وسجّل عدّه هنا</h3><p class="mut" style="margin:2px 0 10px">دي شاشة العدّ نفسها: اختار المخزن والمنطقة، دوّر على الصنف بالاسم أو الكود أو امسح باركوده، ودوس على الصنف عشان تسجّل العدد الفعلي اللي لقيته في المخزن.</p><div class="rowflex">' +
     '<select id="cf-wh" class="inp" style="max-width:200px" onchange="countFilter.wh=this.value;countFilter.zone=\'\';render()">' + whOpts + '</select>' +
     '<select id="cf-zone" class="inp" style="max-width:170px" onchange="countFilter.zone=this.value;renderCountList()"><option value="">كل المناطق</option>' + zones.map(function(z){ return '<option value="' + esc(z) + '"' + (countFilter.zone === z ? " selected" : "") + '>منطقة ' + esc(z) + '</option>'; }).join("") + '</select>' +
     '<input id="cf-q" class="inp" style="max-width:240px" placeholder="🔍 اسم / كود / OEM / اسم شائع…" value="' + esc(countFilter.q) + '" oninput="countFilter.q=this.value;renderCountList()" />' +
     '<select id="cf-status" class="inp" style="max-width:170px" onchange="countFilter.status=this.value;renderCountList()">' + [["all", "الكل"], ["uncounted", "لسه متعدش"], ["counted", "اتعد"], ["diff", "فيه فرق"], ["conflict", "تعارض عدّات"], ["mine", "المُسندة إليّ"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.status === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
     '<select id="cf-sort" class="inp" style="max-width:190px" onchange="countFilter.sort=this.value;renderCountList()" aria-label="ترتيب الأصناف">' + [["default", "حسب Item Type ثم الأهم (القيمة)"], ["code", "حسب Item Type ثم الكود"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.sort === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
-    '</div><div id="count-list"></div></div>';
+    '</div><div id="count-list"></div></div></div>';
   /* طلبات التعريف لها تبويبها الخاص — هنا إشارة سريعة بس */
   var pendIdn = S.identifyRequests.filter(function(r){ return r.status === "pending"; }).length;
-  h += '<div class="card"><h3>📸 تعريف صنف بالصورة</h3><p class="small mut">شايف صنف ومش عارف اسمه على السيستم؟ صوّره من تبويب «طلبات التعريف» — المشرف/مديرة المخازن يرد بالاسم على السيستم والكود والمكان.' + (pendIdn ? ' فيه <b>' + num(pendIdn) + '</b> طلب مستني الرد.' : '') + '</p><button type="button" class="ghost" onclick="goTab(\'requests\')">فتح طلبات التعريف</button></div>';
+  h += '<div class="cc-sec" data-col="list"><div class="card"><h3>📸 تعريف صنف بالصورة</h3><p class="small mut">شايف صنف ومش عارف اسمه على السيستم؟ صوّره من تبويب «طلبات التعريف» — المشرف/مديرة المخازن يرد بالاسم على السيستم والكود والمكان.' + (pendIdn ? ' فيه <b>' + num(pendIdn) + '</b> طلب مستني الرد.' : '') + '</p><button type="button" class="ghost" onclick="goTab(\'requests\')">فتح طلبات التعريف</button></div></div>';
   }
   if (simpleModeS()) h += '</div>';
   h += '<div style="height:14px"></div>';
@@ -19015,6 +19071,55 @@ function reasonChanged(){
   $("c-permit-wrap").style.display = PERMIT_REASONS.indexOf(code) >= 0 ? "" : "none";
   countSaveGateS();
 }
+
+/* (V130 — الصورة د) شاشة العدّ على اللابتوب ٣ أعمدة: بننقل أقسام .cc-sec لثلاثة
+   أعمدة (قائمة/بحث يمين — تسجيل العدّ في النص — ملخص وآخر الأصناف شمال) من 1280،
+   وعمودين (تسجيل + ملخص) من 1024 والقائمة تفضل تحت بعرض المحتوى. تحت 1024
+   الأقسام بترجع لترتيبها الأصلي حرفيًا — الموبايل زي ما هو. */
+function countColsLayoutS(){
+  try {
+    var view = document.getElementById("view");
+    if (!view || tab !== "count") return;
+    var secs = Array.prototype.slice.call(view.querySelectorAll(".cc-sec"));
+    if (!secs.length) return;
+    var cols = view.querySelector(".count-cols");
+    var box = cols ? cols.parentNode : secs[0].parentNode;
+    var w = window.innerWidth || 0;
+    var hasList = secs.some(function(x){ return x.getAttribute("data-col") === "list"; });
+    var mode = w >= 1280 && hasList ? 3 : w >= 1024 ? 2 : 0;
+    if (cols && Number(cols.getAttribute("data-mode")) === mode) return;
+    if (cols){
+      secs.slice().sort(function(a, b){ return Number(a.getAttribute("data-idx") || 0) - Number(b.getAttribute("data-idx") || 0); })
+        .forEach(function(x){ box.insertBefore(x, cols); });
+      cols.remove();
+      cols = null;
+    }
+    if (!mode) return;
+    secs.forEach(function(x, i){ if (x.getAttribute("data-idx") === null) x.setAttribute("data-idx", String(i)); });
+    cols = document.createElement("div");
+    cols.className = "count-cols cc" + mode;
+    cols.setAttribute("data-mode", String(mode));
+    var names = mode === 3 ? ["list", "main", "side"] : ["main", "side"];
+    var colEls = {};
+    names.forEach(function(n){
+      var c = document.createElement("div");
+      c.className = "ccol ccol-" + n;
+      c.setAttribute("data-colname", n);
+      cols.appendChild(c);
+      colEls[n] = c;
+    });
+    box.insertBefore(cols, secs[0]);
+    secs.forEach(function(x){
+      var n = x.getAttribute("data-col");
+      if (colEls[n]) colEls[n].appendChild(x);
+    });
+  } catch(e){}
+}
+var countColsResizeT = null;
+window.addEventListener("resize", function(){
+  clearTimeout(countColsResizeT);
+  countColsResizeT = setTimeout(countColsLayoutS, 150);
+});
 function afterCountRender(){
   renderCountList();
   if (selItemId) countPending();
@@ -22990,7 +23095,7 @@ function afterRender(){
   if (tab === "goldmodule") goldAfterRender();
   if (tab === "shop") shopAfterRenderS();
   if (tab === "products" || (tab === "shop" && shopViewS === "products")) prodRenderListS();
-  if (tab === "count") afterCountRender();
+  if (tab === "count"){ countColsLayoutS(); afterCountRender(); }
   if (tab === "warehouses"){ renderItemsOnly(); var imp = $("imp-file"); if (imp) imp.addEventListener("change", function(){ if (imp.files[0]) onImportFile(imp.files[0]); }); var arr = $("arr-file"); if (arr) arr.addEventListener("change", function(){ if (arr.files[0]) onArrivalsFile(arr.files[0]); }); var lf = $("loc-file"); if (lf) lf.addEventListener("change", function(){ if (lf.files[0]) onLocFile(lf.files[0]); }); var sf = $("scope-file"); if (sf) sf.addEventListener("change", function(){ if (sf.files[0]) onScopeFile(sf.files[0]); }); var pf = $("plan-file"); if (pf) pf.addEventListener("change", function(){ if (pf.files[0]) onPlanFile(pf.files[0]); }); }
   if (tab === "countday"){ var pfc = $("plan-file-cd"); if (pfc) pfc.addEventListener("change", function(){ if (pfc.files[0]) onPlanFile(pfc.files[0]); }); }
   if (tab === "distribute") renderDistList();
