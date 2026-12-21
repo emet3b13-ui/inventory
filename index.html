@@ -50016,22 +50016,38 @@ document.addEventListener("DOMContentLoaded",sync);sync();
       return Math.round((t - now) / 86400000);
     } catch(e){ return null; }
   }
+  var dashDataS = null, dashBusy = false;
+  function dashEnsure(){
+    if (dashBusy || !S || !S.company) return;
+    if (dashDataS && Date.now() - dashDataS.at < 60000) return;
+    dashBusy = true;
+    var cid = S.company.id, b = shopTodayBoundsS();
+    sbSelect("shop_documents", { select: "*", company_id: "eq." + cid, kind: "eq.sale", created_at: "gte." + b.from, order: "id.desc", limit: "300" })
+      .then(function(docs){
+        var ids = (docs || []).map(function(d){ return d.id; });
+        if (!ids.length) return { docs: docs || [], lines: [] };
+        return sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, document_id: "in.(" + ids.join(",") + ")" })
+          .then(function(lines){ return { docs: docs, lines: lines || [] }; });
+      })
+      .then(function(res){
+        dashDataS = { at: Date.now(), docs: res.docs, lines: res.lines };
+        dashBusy = false;
+        try { if (screenName === "app" && tab === "home") render(); } catch(e){}
+      })
+      .catch(function(){ dashBusy = false; });
+  }
   function dashHtml(){
     var showM = hasPerm("viewMoney");
+    try { dashEnsure(); } catch(e){}
     var shift = null;
     for (var i = 0; i < posShiftsS.length; i++){ if (!posShiftsS[i].closed_at){ shift = posShiftsS[i]; break; } }
     var live = shift ? posShiftLiveS(shift) : null;
-    var b = shopTodayBoundsS();
-    var salesDocs = posDocsS.filter(function(d){
-      if (d.kind !== "sale" || d.voided_at || d.status === "voided") return false;
-      if (shift) return Number(d.pos_shift_id) === Number(shift.id);
-      return Number(d.created_at) >= b.from && Number(d.created_at) < b.to;
-    });
+    var salesDocs = dashDataS ? dashDataS.docs.filter(function(d){ return !d.voided_at && d.status !== "voided"; }) : [];
     var salesTotal = 0, salesCount = salesDocs.length;
     var ids = {};
     salesDocs.forEach(function(d){ salesTotal += Number(d.total || 0); ids[d.id] = 1; });
     var profit = 0;
-    posLinesS.forEach(function(l){
+    if (dashDataS) dashDataS.lines.forEach(function(l){
       if (!ids[l.document_id]) return;
       profit += (Number(l.unit_price || 0) - Number(l.unit_cost || 0)) * Number(l.qty || 0) - Number(l.line_discount || 0);
     });
@@ -50103,8 +50119,7 @@ document.addEventListener("DOMContentLoaded",sync);sync();
     }).join("");
 
     /* آخر فاتورة + بيع جديد */
-    var last = null;
-    for (var j = 0; j < posDocsS.length; j++){ var d0 = posDocsS[j]; if (d0.kind === "sale" && !d0.voided_at && d0.status !== "voided"){ last = d0; break; } }
+    var last = salesDocs.length ? salesDocs[0] : null;
     h += '<div class="card" style="margin:12px 0 0;padding:12px">' +
       '<div class="rowflex"><b style="flex:1">🧾 آخر فاتورة</b></div>' +
       (last
