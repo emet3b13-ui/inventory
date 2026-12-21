@@ -31868,7 +31868,7 @@ function posHtml(){
   if (!visViews.length) return '<div class="card"><h2 style="margin-top:0">🛒 الكاشير</h2><p class="mut">شاشات الكاشير مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس.</p></div>';
   if (!visViews.some(function(v){ return v[0] === posViewS; })) posViewS = visViews[0][0];
   var h = "";
-  if (!onlineNow) h += '<div class="err" style="margin-bottom:10px">🔴 مفيش اتصال بالإنترنت — البيع متوقف لحد ما النت يرجع (مفيش بيع أوفلاين)، والفاتورة الحالية هتفضل قدامك زي ما هي.</div>';
+  /* (V188) البيع بقى شغال من غير نت — شريط الطابور جوه شاشة البيع هو اللي بيقول الحالة */
   h += '<div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">' + visViews.map(function(v){ return '<button type="button" class="' + (posViewS === v[0] ? "btn" : "ghost") + '" style="min-height:44px" onclick="posSetViewS(\'' + v[0] + '\')">' + v[1] + '</button>'; }).join("") + '</div>';
   if (posViewS === "sell") h += posSellHtmlS();
   else if (posViewS === "shift") h += posShiftHtmlS();
@@ -50042,7 +50042,7 @@ document.addEventListener("DOMContentLoaded",sync);sync();
     var shift = null;
     for (var i = 0; i < posShiftsS.length; i++){ if (!posShiftsS[i].closed_at){ shift = posShiftsS[i]; break; } }
     var live = shift ? posShiftLiveS(shift) : null;
-    var salesDocs = dashDataS ? dashDataS.docs.filter(function(d){ return !d.voided_at && d.status !== "voided"; }) : [];
+    var salesDocs = dashDataS ? dashDataS.docs.filter(function(d){ return !d.voided_at && d.status !== "voided"; }).sort(function(a, b){ return Number(b.created_at) - Number(a.created_at); }) : [];
     var salesTotal = 0, salesCount = salesDocs.length;
     var ids = {};
     salesDocs.forEach(function(d){ salesTotal += Number(d.total || 0); ids[d.id] = 1; });
