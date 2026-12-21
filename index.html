@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V187-minutes-filter-ab-bw" />
+<meta name="inventory-version" content="V188-shop-dashboard-offline-pos" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -12210,7 +12210,7 @@ function render(){
     : '<header class="top">' + (adminMode ? adminBannerHtml() : "") + (tab === "count" ? "" : demoBannerHtml() + planPreviewBarHtmlS()) + '<div class="row">' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار الشركة" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
-    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + counted + ' of ' + obH.total + ' items counted (' + pct + '%)' + (obH.skipped ? ' · ' + obH.skipped + ' found, not added' : '') : 'Inventory · ' + counted + ' من ' + arCountS(obH.total, "صنف") + ' اتعدّوا (' + pct + '٪)' + (obH.skipped ? ' · ' + num(obH.skipped) + ' وُجدوا ومش مضافين' : '')) + '</div></div>' +
+    '<div class="co-wrap" style="min-width:0;flex:1 1 auto">' + (me ? '<b class="co-name">' + esc(me.name) + '</b><div style="font-size:13.5px;font-weight:700">' + esc(c.name) + ' <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span></div>' : '<b class="co-name">' + esc(c.name) + '</b> <span class="chip hidesm">' + esc(bizLabel(c.business_type)) + '</span>') + '<div class="small mut hidesm">' + (langIsEn() ? 'Inventory · ' + num(counted) + ' of ' + num(obH.total) + ' items counted (' + num(pct) + '%)' + (obH.skipped ? ' · ' + obH.skipped + ' found, not added' : '') : 'Inventory · ' + num(counted) + ' من ' + num(obH.total) + ' صنف اتعدّوا (' + num(pct) + '٪)' + (obH.skipped ? ' · ' + num(obH.skipped) + ' وُجدوا ومش مضافين' : '')) + '</div></div>' +
     '<span class="spacer"></span>' +
     '<span id="live-chips" class="small mut hidesm"></span>' +
     '<span style="position:relative"><button type="button" class="ghost bell" onclick="toggleBell()" aria-label="الإشعارات">' + icS("bell", 19) + (unread ? '<span class="bdg">' + unread + '</span>' : "") + '</button>' +
@@ -49520,5 +49520,728 @@ document.addEventListener("DOMContentLoaded",sync);sync();
 })();
 </script>
 <!-- INVENTORY-ZOOM-V113:END -->
+<!-- INVENTORY-V188:START — لوحة المحل أول شاشة · بيع بدون نت · دفع جزئي · كاشير أسرع -->
+<script>
+/* =====================================================================
+   V188 (طلب محمود ٢١ ديسمبر ٢٠٢٦ ١٠:٠٥ م) — «هخليك تنفذ انت الاصلاحات
+   و تعديلات و تصميمات الشاشات المناسبة»:
+   ١) البيع يشتغل من غير نت بطابور محلي + client_ref (مفتاح منع التكرار).
+   ٢) لوحة المحل تبقى أول شاشة لوضع المحل.
+   ٣) كاشير أسرع: شبكة الأكثر مبيعًا، كيبورد وزن، اختيار عميل جوه السلة.
+   ٤) دفع جزئي: كاش + آجل في نفس الفاتورة.
+   ٥) نضافة: أرقام سطر الهيدر، وتنبيه العدّاد مرة واحدة.
+   الطبقة دي إضافية: مفيش لمس للعدّ ولا الفروقات ولا المحضر ولا count_snapshots
+   ولا التقارير ولا اسم التطبيق. الدوال القديمة بتتغلّف من غير ما تتشال.
+   ===================================================================== */
+(function(){
+  "use strict";
+
+  /* ---------- ١) طابور البيع بدون نت ---------- */
+  var offQ = [], revQ = [];
+  function offKey(){ return "inv-offline-pos-" + (S && S.company ? S.company.id : 0); }
+  function revKey(){ return "inv-offline-pos-review-" + (S && S.company ? S.company.id : 0); }
+  function offLoad(){
+    try { var r = localStorage.getItem(offKey()); var p = r ? JSON.parse(r) : []; offQ = Array.isArray(p) ? p : []; } catch(e){ offQ = []; }
+    try { var r2 = localStorage.getItem(revKey()); var p2 = r2 ? JSON.parse(r2) : []; revQ = Array.isArray(p2) ? p2 : []; } catch(e){ revQ = []; }
+  }
+  function offSave(){ try { localStorage.setItem(offKey(), JSON.stringify(offQ)); } catch(e){} }
+  function revSave(){ try { localStorage.setItem(revKey(), JSON.stringify(revQ)); } catch(e){} }
+  function offCount(){ return offQ.length; }
+  function revCount(){ return revQ.length; }
+  function offAdd(inv){ offQ.push(inv); offSave(); }
+  function revAdd(inv, why){
+    inv.why = String(why || ""); inv.reviewed = false;
+    revQ.push(inv); revSave();
+  }
+  function revClear(){
+    revQ = revQ.filter(function(x){ return !x.reviewed; }); revSave();
+  }
+  window.posOffLoadS = offLoad;
+  window.posOffCountS = offCount;
+  window.posRevCountS = revCount;
+  window.posRevClearS = revClear;
+
+  /* ---------- حارس التكرار: هل السيرفر شايف pos_sale بالـ p_client_ref؟ ----------
+     الفاتورة الأوفلاين مبتترفعش غير لما الحارس ده يثبت إن دالة السيرفر بقت
+     بتقبل client_ref — قبل كده مفيش رفع خالص، عشان مفيش فاتورة مكررة. */
+  var guard = null;      /* null = لسه مش معروف · true = الحارس موجود · false = مش موجود */
+  var guardBusy = false;
+  function guardKey(){ return "inv-pos-guard-" + (S && S.company ? S.company.id : 0); }
+  function guardProbe(){
+    return new Promise(function(resolve){
+      if (guard !== null) { resolve(guard); return; }
+      if (guardBusy) { resolve(false); return; }
+      guardBusy = true;
+      if (LOCAL_DEMO) { guard = true; guardBusy = false; resolve(true); return; }
+      var body = { p_till_id: -1, p_lines: [], p_pay_method: "cash", p_paid: 0, p_party_id: null,
+        p_invoice_discount: 0, p_supervisor_id: null, p_supervisor_pin: null,
+        p_client_ref: "probe-" + Date.now() };
+      fetch(REST + "/rpc/pos_sale_v2", { method: "POST", headers: baseHeaders(), body: JSON.stringify(body) })
+        .then(function(res){ return res.text().then(function(t){ return { status: res.status, text: t }; }); })
+        .then(function(r){
+          /* 404 + PGRST202 = مفيش دالة بالشكل ده (الحارس لسه مش متشغّل).
+             أي رد تاني (خطأ منطقي زي درج مش موجود) معناه الدالة موجودة بالشكل الجديد. */
+          var missing = (r.status === 404 && /PGRST202/.test(r.text));
+          guard = !missing; guardBusy = false;
+          try { if (guard) localStorage.setItem(guardKey(), "1"); } catch(e){}
+          resolve(guard);
+        })
+        .catch(function(){ guardBusy = false; resolve(false); }); /* شبكة مقطوعة = مش معروف، منعتبرهش موجود */
+    });
+  }
+  function guardKnown(){ return guard === true; }
+  window.posGuardCheckS = function(force){
+    if (force) { guard = null; try { localStorage.removeItem(guardKey()); } catch(e){} }
+    return guardProbe();
+  };
+
+  /* ---------- استدعاء البيع على السيرفر ---------- */
+  function salePayload(lines, opts){
+    return {
+      p_till_id: opts.tillId,
+      p_lines: lines.map(function(l){ return { item_id: l.itemId, qty: Number(l.qty) || 0, price: Number(l.price) || 0, line_discount: Number(l.discount) || 0 }; }),
+      p_pay_method: opts.payMethod,
+      p_paid: Number(opts.paid) || 0,
+      p_party_id: Number(opts.partyId) || null,
+      p_invoice_discount: Number(opts.invDisc) || 0,
+      p_supervisor_id: opts.supId || null,
+      p_supervisor_pin: opts.supId ? opts.supPin : null
+    };
+  }
+  function callSale(payload, clientRef){
+    var args = payload;
+    if (guardKnown() && clientRef) { args = JSON.parse(JSON.stringify(payload)); args.p_client_ref = clientRef; }
+    return sbRpc("pos_sale_v2", args);
+  }
+  window.posCallSaleS = callSale;
+
+  /* ---------- الفاتورة المحلية (شكل الإيصال والطابور) ---------- */
+  function localReceipt(inv, res){
+    return { seq: inv.temp_no, number: inv.temp_no, at: inv.at, tillName: inv.till_name, cashier: inv.cashier,
+      lines: inv.lines.map(function(l){ return { name: l.name, qty: l.qty, price: l.price, discount: Number(l.discount) || 0 }; }),
+      gross: inv.gross, disc: inv.disc, tax: inv.tax, total: inv.total,
+      payMethod: inv.pay_method, paid: inv.paid_now, paidExact: false, hasPaid: true,
+      change: inv.pay_method === "cash" ? posR2S(inv.paid_now - inv.total) : 0,
+      soldOut: [], qr: "", pending: true, clientRef: inv.client_ref };
+  }
+
+  /* ---------- الرفع ---------- */
+  var flushing = false;
+  function flushQueue(){
+    if (flushing || !S) return Promise.resolve();
+    offLoad();
+    if (!offQ.length) { render(); return Promise.resolve(); }
+    flushing = true;
+    return guardProbe().then(function(ok){
+      if (!ok) { flushing = false; render(); return; }
+      var list = offQ.slice(), remaining = [], done = 0, firstErr = "";
+      var chain = Promise.resolve();
+      list.forEach(function(inv, i){
+        chain = chain.then(function(){
+          if (remaining.length) return; /* اتوقفنا على نت مقطوع */
+          return callSale(inv.payload, inv.client_ref).then(function(){
+            done++;
+          }).catch(function(e){
+            if (isNetErr(e)) { remaining = list.slice(i); return; }
+            revAdd(inv, (e && e.message) ? e.message : String(e));
+          });
+        });
+      });
+      return chain.then(function(){
+        offQ = remaining; offSave();
+        flushing = false;
+        if (done > 0){
+          setMsg(okMsg("🔄 اترفعت " + num(done) + " فاتورة كانت محفوظة على الجهاز"));
+          posLoadedS = false;
+          return loadPosDataS().catch(function(){}).then(function(){ render(); });
+        }
+        if (remaining.length) setMsg(errMsg(new Error("لسه " + num(remaining.length) + " فاتورة في الطابور — هتترفع أول ما النت يرجع")));
+        render();
+      });
+    });
+  }
+  window.posOffFlushS = flushQueue;
+
+  /* ---------- شريط الحالة فوق شاشة البيع ---------- */
+  window.posOffBarHtmlS = function(){
+    if (!flushing) offLoad();
+    var n = offQ.length;
+    if (!n && onlineNow) return "";
+    var txt, bg, fg;
+    if (!onlineNow){
+      txt = "📴 بدون نت — البيع شغال" + (n ? " · " + num(n) + " فاتورة مستنية الرفع" : "");
+      bg = "#b45309"; fg = "#fff";
+    } else if (flushing){
+      txt = "🔄 بيرفع " + num(n) + " فاتورة…";
+      bg = "#b45309"; fg = "#fff";
+    } else if (!guardKnown() && !LOCAL_DEMO){
+      txt = "⏳ " + num(n) + " فاتورة مستنية — الحماية (client_ref) لسه متفعّلتش على السيرفر، مش هتترفع غير بعد ما تتشغّل. مفيش فاتورة هتتكرر قبل كده.";
+      bg = "#b45309"; fg = "#fff";
+    } else {
+      txt = "⬆️ " + num(n) + " فاتورة مستنية الرفع";
+      bg = "#b45309"; fg = "#fff";
+    }
+    return '<div style="background:' + bg + ';color:' + fg + ';border-radius:12px;padding:9px 12px;margin-bottom:10px;font-weight:800;font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+      '<span style="flex:1;min-width:150px">' + esc(txt) + '</span>' +
+      (n && onlineNow ? '<button type="button" onclick="posOffFlushS()" style="border:0;border-radius:9px;padding:7px 11px;font-family:inherit;font-weight:800;cursor:pointer">🔄 ارفع دلوقتي</button>' : "") +
+      (n && !guardKnown() && !LOCAL_DEMO && onlineNow ? '<button type="button" onclick="posGuardCheckS(true).then(function(){render();})" style="border:0;border-radius:9px;padding:7px 11px;font-family:inherit;font-weight:800;cursor:pointer">🔁 افحص تاني</button>' : "") +
+      '</div>';
+  };
+
+  /* ---------- قائمة «محتاجة مراجعة» (أخطاء منطقية، مش نت) ---------- */
+  window.posRevHtmlS = function(){
+    if (!flushing) offLoad();
+    if (!revQ.length) return "";
+    return '<div class="card" style="border:2px solid var(--danger);margin-top:10px">' +
+      '<div class="rowflex"><b style="flex:1">⚠️ فواتير محتاجة مراجعة (' + num(revQ.length) + ')</b>' +
+      '<button type="button" class="ghost" onclick="posRevClearS();render()">مسح اللي اتراجع</button></div>' +
+      '<p class="small mut" style="margin:6px 0">دي فواتير اترفضت من السيرفر بخطأ منطقي (رصيد مش كفاية، وردية مقفولة…) ومش هتترفع لوحدها. الكاشير بيشوفها هنا والمشرف يراجعها ويعيد تسجيلها.</p>' +
+      revQ.map(function(inv, i){
+        return '<div style="border-top:1px solid var(--border);padding:8px 0">' +
+          '<div class="rowflex"><b>' + esc(inv.temp_no) + '</b><span class="small mut">' + esc(fmtDT(inv.at)) + ' · ' + esc(inv.cashier || "") + '</span><span class="spacer"></span><b>' + money(inv.total) + '</b></div>' +
+          '<div class="small" style="color:var(--danger);margin-top:3px">' + esc(inv.why || "") + '</div>' +
+          '<div class="small mut">' + inv.lines.map(function(l){ return esc(l.name) + " × " + num(l.qty); }).join(" · ") + '</div>' +
+          '<div class="rowflex" style="margin-top:6px;gap:6px"><button type="button" class="ghost" onclick="posRevRetryS(' + i + ')">🔄 جرّب ترفعها تاني</button>' +
+          '<button type="button" class="ghost" onclick="posRevDropS(' + i + ')">🗑️ شيلها من القائمة</button></div>' +
+          '</div>';
+      }).join("") + '</div>';
+  };
+  window.posRevRetryS = function(i){
+    offLoad();
+    var inv = revQ[i]; if (!inv) return;
+    revQ.splice(i, 1); revSave();
+    offAdd(inv); offSave();
+    flushQueue();
+  };
+  window.posRevDropS = function(i){
+    offLoad();
+    revQ.splice(i, 1); revSave(); render();
+  };
+
+  /* ---------- ٤) الدفع: كاش + آجل في نفس الفاتورة ---------- */
+  var prevPosPayS = posPayS;
+  posPayS = async function(){
+    var till = posTillByIdS(posTillIdS);
+    var shift = till ? posOpenShiftForTillS(till.id) : null;
+    if (!till || !shift){ setMsg(errMsg(new Error("مفيش وردية مفتوحة على الدرج ده — افتح الوردية الأول"))); return; }
+    if (!posCartS.length) return;
+    var t = posTotalsS();
+    var typed = Number(posPaidS) || 0;
+    var paid = typed > 0 ? posR2S(typed) : t.total;
+    if (paid > t.total + 0.005){ setMsg(errMsg(new Error("المدفوع أكبر من الإجمالي — قلّل المبلغ أو رجّع الباقي للعميل"))); return; }
+    var remainder = posR2S(t.total - paid);
+    var partyId = Number(posPartyIdS) || 0;
+    if (remainder > 0.005 && !partyId){
+      setMsg(errMsg(new Error("فاضل " + money(remainder) + " آجل — اختار العميل الأول من زرار «👤 عميل» جنب الإجمالي")));
+      return;
+    }
+    if (remainder > 0.005 && !guardKnown() && !LOCAL_DEMO){
+      setMsg(errMsg(new Error("الدفع الجزئي محتاج ملف supabase-pos-offline-v188.sql يتشغّل مرة واحدة على قاعدة البيانات — قبل كده السيرفر بيسجل الفاتورة مدفوعة بالكامل. الفاتورة الكاش الكاملة شغالة عادي.")));
+      return;
+    }
+    var supId = Number(posSupIdS) || null;
+    var snapshot = posCartS.map(function(l){ return { name: l.name, qty: l.qty, price: l.price, discount: Number(l.discount) || 0 }; });
+    var clientRef = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("cr-" + Date.now() + "-" + Math.floor(Math.random() * 1e6));
+    var payload = salePayload(posCartS, {
+      tillId: till.id, payMethod: posPayMethodS, paid: paid, partyId: partyId,
+      invDisc: t.invDisc, supId: supId, supPin: posSupPinS
+    });
+    function clearCart(){
+      posCartS = []; posPaidS = ""; posInvDiscS = ""; posSupPinS = ""; posPartyIdS = 0;
+    }
+    function offlineSave(err){
+      offLoad();
+      var n = offQ.length + 1;
+      var inv = {
+        client_ref: clientRef, at: Date.now(), temp_no: "OFF-" + n,
+        till_id: till.id, till_name: till.name, shift_id: shift.id,
+        lines: snapshot.map(function(l, i){ return { item_id: posCartS[i] ? posCartS[i].itemId : null, name: l.name, qty: l.qty, price: l.price, discount: l.discount }; }),
+        pay_method: posPayMethodS, paid_now: paid, party_id: partyId || null,
+        invoice_discount: t.invDisc, supervisor_id: supId, cashier: me ? me.name : "",
+        gross: t.gross, disc: t.disc, tax: t.tax, total: t.total,
+        payload: payload
+      };
+      offAdd(inv);
+      /* خصم محلي مؤقت عشان الكاشير يشوف الرصيد الصح؛ الرفع بيعيد التحميل من السيرفر */
+      inv.lines.forEach(function(l){
+        for (var i = 0; i < S.items.length; i++){ if (Number(S.items[i].id) === Number(l.item_id)){ S.items[i].book_qty = posR2S((Number(S.items[i].book_qty) || 0) - (Number(l.qty) || 0)); break; } }
+      });
+      posReceiptS = localReceipt(inv, null);
+      clearCart();
+      setMsg(okMsg((err ? "⚠️ السيرفر ماردّش — " : "📴 مفيش نت — ") + "الفاتورة " + inv.temp_no + " اتحفظت على الجهاز وهتترفع لوحدها أول ما النت يرجع (" + num(offQ.length) + " في الطابور)"));
+      render();
+      posPrintReceiptS();
+    }
+    if (!onlineNow){ offlineSave(false); return; }
+    try {
+      var res = await callSale(payload, clientRef);
+      var paidAmt = paid;
+      posReceiptS = { seq: res.invoice_seq, number: res.number, at: Date.now(), tillName: till.name, cashier: me ? me.name : "",
+        lines: snapshot, gross: t.gross, disc: Number(res.discount_total) || 0, tax: Number(res.tax_total) || 0, total: Number(res.total) || 0,
+        payMethod: posPayMethodS, paid: paidAmt, paidExact: remainder <= 0.005, hasPaid: true,
+        change: posPayMethodS === "cash" ? posR2S(paidAmt - Number(res.total)) : 0,
+        creditLeft: remainder > 0.005 ? remainder : 0,
+        soldOut: res.sold_out_of_stock || [], qr: "" };
+      clearCart();
+      setMsg(okMsg("✅ اتحفظت الفاتورة رقم " + res.invoice_seq + " واتخصم رصيدها من المخزن" +
+        (remainder > 0.005 ? " — مدفوع " + money(paid) + " وفاضل " + money(remainder) + " آجل على العميل" : "") +
+        ((res.sold_out_of_stock || []).length ? " — ⚠️ اتباع من غير رصيد: " + res.sold_out_of_stock.join("، ") : "")));
+      if (window.QRCodeGen && QRCodeGen.toDataURL){
+        var qrText = "فاتورة " + posReceiptS.seq + " | " + new Date(posReceiptS.at).toISOString() + " | الإجمالي " + posReceiptS.total + " ج";
+        try { posReceiptS.qr = await QRCodeGen.toDataURL(qrText, { width: 220, margin: 2, errorCorrectionLevel: "M" }); } catch(e){}
+      }
+      posLoadedS = false; await loadPosDataS(); render();
+      posPrintReceiptS();
+    } catch(e){
+      if (isNetErr(e) || !onlineNow){ offlineSave(true); return; }
+      setMsg(errMsg(e));
+    }
+  };
+
+  /* ---------- تقفيل الوردية: ممنوع وفيه طابور ---------- */
+  var prevPosCloseShiftS = posCloseShiftS;
+  posCloseShiftS = async function(shiftId){
+    offLoad();
+    if (offQ.length){
+      setMsg(errMsg(new Error("فيه " + num(offQ.length) + " فاتورة لسه في طابور الرفع — ارفعهم الأول (زرار «ارفع دلوقتي» فوق شاشة البيع) وبعدين اقفل الوردية")));
+      return;
+    }
+    return prevPosCloseShiftS.apply(this, arguments);
+  };
+
+  /* ---------- الحسابات اللي بتقرا المدفوع فعليًا (دفع جزئي) ---------- */
+  var prevPosShiftLiveS = posShiftLiveS;
+  posShiftLiveS = function(shift){
+    var out = prevPosShiftLiveS.apply(this, arguments);
+    try {
+      var docs = posDocsS.filter(function(d){ return Number(d.pos_shift_id) === Number(shift.id) && !d.voided_at && d.status !== "voided" && d.kind === "sale"; });
+      var cash = 0, credit = 0;
+      docs.forEach(function(d){
+        var m = posDocMethodS(d), total = Number(d.total || 0);
+        var paidPart = (d.paid_amount == null) ? (m === "credit" ? 0 : total) : Math.min(Math.max(Number(d.paid_amount) || 0, 0), total);
+        if (m === "cash" || m === "credit"){ cash += paidPart; credit += (total - paidPart); }
+      });
+      /* الكاش والآجل بس هما اللي بيتقروا من paid_amount — الفيزا والتحويل زي ما هما */
+      var nonCashCard = out.card, nonCashTransfer = out.transfer;
+      out.cash = posR2S(cash);
+      out.credit = posR2S(credit);
+      out.card = nonCashCard; out.transfer = nonCashTransfer;
+      out.expected = posR2S(Number(shift.opening_cash || 0) + cash - Number(out.returnsCash || 0) - Number(out.expenses || 0) + Number(out.deposits || 0) - Number(out.withdrawals || 0));
+    } catch(e){}
+    return out;
+  };
+  var prevPosPartyBalanceS = posPartyBalanceS;
+  posPartyBalanceS = function(p){
+    try {
+      if (shopLoadedS && typeof shopBalanceS === "function") return shopBalanceS(p);
+      var bal = Number(p.opening_balance) || 0;
+      posDocsS.forEach(function(d){
+        if (Number(d.party_id) !== Number(p.id) || d.voided_at || d.status === "voided") return;
+        var total = Number(d.total) || 0;
+        if (d.kind === "sale"){
+          var m = posDocMethodS(d);
+          var paidPart = (d.paid_amount == null) ? (m === "credit" ? 0 : total) : Math.min(Math.max(Number(d.paid_amount) || 0, 0), total);
+          bal += (total - paidPart);
+        } else if (d.kind === "return") bal -= total;
+      });
+      return posR2S(bal);
+    } catch(e){ return prevPosPartyBalanceS.apply(this, arguments); }
+  };
+
+  /* ---------- تشغيل الرفع التلقائي ---------- */
+  window.addEventListener("online", function(){ try { offLoad(); if (offQ.length) flushQueue(); } catch(e){} });
+  setInterval(function(){
+    try { if (!S) return; offLoad(); if (offQ.length && onlineNow && !flushing) flushQueue(); } catch(e){}
+  }, 60000);
+
+  /* دوال مشتركة مع الطبقة اللي بعدها */
+  window.__v188 = { offLoad: offLoad, offSave: offSave, offQ: function(){ return offQ; }, revQ: function(){ return revQ; }, flush: flushQueue, guardProbe: guardProbe, guardKnown: guardKnown, salePayload: salePayload };
+})();
+</script>
+<script>
+/* ===== V188 جزء ٢: الكاشير الأسرع + لوحة المحل ===== */
+(function(){
+  "use strict";
+
+  /* ---------- ٣) شبكة «الأكثر مبيعًا عندك» ---------- */
+  var fastCache = null;
+  function fastItems(){
+    if (fastCache) return fastCache;
+    var till = posTillByIdS(posTillIdS);
+    var wh = till ? Number(till.warehouse_id) : 0;
+    var since = Date.now() - 30 * 86400000;
+    var saleIds = {};
+    posDocsS.forEach(function(d){
+      if (d.kind === "sale" && !d.voided_at && d.status !== "voided" && Number(d.created_at || 0) >= since) saleIds[d.id] = 1;
+    });
+    var qtyById = {};
+    posLinesS.forEach(function(l){
+      if (!saleIds[l.document_id]) return;
+      var k = Number(l.item_id) || 0; if (!k) return;
+      qtyById[k] = (qtyById[k] || 0) + (Number(l.qty) || 0);
+    });
+    var out = [], seen = {};
+    /* المتعلّم على الصنف (items.fast_moving) بياخد الأولوية، وبعده الأكثر مبيعًا آخر ٣٠ يوم */
+    S.items.forEach(function(it){ if (Number(it.fast_moving) === 1 && (!wh || Number(it.warehouse_id) === wh)){ seen[it.id] = 1; out.push(it); } });
+    Object.keys(qtyById).sort(function(a, b){ return qtyById[b] - qtyById[a]; }).forEach(function(k){
+      if (seen[k]) return;
+      var it = null;
+      for (var i = 0; i < S.items.length; i++) if (Number(S.items[i].id) === Number(k)) { it = S.items[i]; break; }
+      if (!it) return;
+      if (wh && Number(it.warehouse_id) !== wh) return;
+      seen[it.id] = 1; out.push(it);
+    });
+    fastCache = out.slice(0, 8);
+    return fastCache;
+  }
+  function fastGridHtml(){
+    if (!S || !posTillsS.length) return "";
+    var list = fastItems();
+    if (!list.length) return "";
+    return '<div style="margin-top:12px"><div class="rowflex"><b class="small">⚡ الأكثر مبيعًا عندك</b><span class="spacer"></span><span class="small mut">دوسة تضيفه للسلة</span></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px">' +
+      list.map(function(it){
+        var zero = Number(it.book_qty || 0) <= 0;
+        return '<button type="button" onclick="posAddItemByIdS(' + it.id + ')" style="border:1px solid ' + (zero ? '#e7b4b4' : 'var(--border)') + ';border-radius:12px;background:var(--accent-soft);padding:8px 3px;font-family:inherit;cursor:pointer;min-height:66px;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;overflow:hidden">' +
+          '<span style="font-weight:800;font-size:12px;line-height:1.2;text-align:center;max-height:30px;overflow:hidden">' + esc(it.name) + '</span>' +
+          '<span style="font-size:11px;opacity:.8">' + money(it.price) + (zero ? ' · خلص' : '') + '</span></button>';
+      }).join("") + '</div></div>';
+  }
+  function addItemById(id){
+    var it = null;
+    for (var i = 0; i < S.items.length; i++) if (Number(S.items[i].id) === Number(id)) { it = S.items[i]; break; }
+    if (!it) return;
+    posAddLineS(it, 1);
+    if (Number(it.is_weighed) === 1) setMsg(okMsg("⚖️ «" + it.name + "» بالوزن — اكتب الوزن من الكيبورد تحت السطر"));
+    render();
+  }
+  function setWeight(idx, v){
+    var l = posCartS[idx]; if (!l) return;
+    var q = Number(v);
+    if (!(q > 0)){ setMsg(errMsg(new Error("الوزن لازم يكون أكبر من صفر"))); render(); return; }
+    l.qty = Math.round(q * 1000) / 1000;
+    render();
+  }
+  function weightPad(idx){
+    var l = posCartS[idx]; if (!l) return "";
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 0 8px 0">' +
+      '<span class="small mut">⚖️ وزن:</span>' +
+      '<button type="button" class="ghost" style="min-height:40px" onclick="posSetWeightS(' + idx + ',0.5)">½ كيلو</button>' +
+      '<button type="button" class="ghost" style="min-height:40px" onclick="posSetWeightS(' + idx + ',1)">1 كيلو</button>' +
+      '<button type="button" class="ghost" style="min-height:40px" onclick="posSetWeightS(' + idx + ',0.25)">ربع</button>' +
+      '<input type="number" min="0" step="0.001" inputmode="decimal" value="' + l.qty + '" placeholder="وزن حر" aria-label="وزن حر" style="width:98px;min-height:40px" onchange="posSetWeightS(' + idx + ',this.value)" />' +
+      '</div>';
+  }
+
+  /* ---------- اختيار العميل جوه السلة ---------- */
+  function customerSheet(){
+    var list = posPartiesS.slice().sort(function(a, b){ return String(a.name).localeCompare(String(b.name), "ar"); });
+    openModal('<h3 style="margin-top:0">👤 اختار العميل</h3>' +
+      '<input id="pos-cust-q" class="inp" style="width:100%;margin-bottom:8px" placeholder="ابحث بالاسم أو الموبايل" oninput="posCustomerFilterS(this.value)" />' +
+      '<div id="pos-cust-list">' + customerRows(list) + '</div>' +
+      '<div class="rowflex" style="margin-top:10px;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="ghost" onclick="posPartyIdS=0;closeModal();render()">بدون عميل (كاش)</button>' +
+      '<button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
+  }
+  function customerRows(list){
+    if (!list.length) return '<p class="small mut">مفيش عملاء مسجلين — أضف عميل من شاشة العملاء.</p>';
+    return list.slice(0, 60).map(function(p){
+      var bal = posPartyBalanceS(p);
+      return '<button type="button" onclick="posPickCustomerS(' + p.id + ')" style="display:flex;width:100%;text-align:right;gap:8px;align-items:center;border:1px solid var(--border);border-radius:12px;background:#fff;padding:10px;margin-bottom:6px;font-family:inherit;cursor:pointer;min-height:48px">' +
+        '<span style="flex:1;font-weight:800">' + esc(p.name) + (p.phone ? ' <span class="small mut" dir="ltr">' + esc(p.phone) + '</span>' : '') + '</span>' +
+        '<span class="small" style="' + (bal > 0.005 ? "color:var(--danger);font-weight:800" : "opacity:.6") + '">' + (bal > 0.005 ? money(bal) + " عليه" : "مفيش رصيد") + '</span></button>';
+    }).join("");
+  }
+  function pickCustomer(id){ posPartyIdS = Number(id) || 0; closeModal(); render(); }
+  function filterCustomers(q){
+    var t = String(q || "").trim();
+    var list = posPartiesS.filter(function(p){ return !t || String(p.name).indexOf(t) >= 0 || String(p.phone || "").indexOf(t) >= 0; });
+    var box = $("pos-cust-list"); if (box) box.innerHTML = customerRows(list);
+  }
+
+  /* ---------- ٤) لوحة الدفع الجزئي ---------- */
+  function paidNow(t){
+    var typed = Number(posPaidS) || 0;
+    if (typed > 0) return typed;
+    return posPayMethodS === "credit" ? 0 : t.total;
+  }
+  function partialOut(t){
+    var paid = paidNow(t);
+    var rem = posR2S(t.total - paid);
+    var party = posPartyByIdS(posPartyIdS);
+    var showM = hasPerm("viewMoney");
+    var h = "";
+    if (rem > 0.005){
+      h += '<div class="rowflex" style="justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)"><span>الباقي آجل</span><b style="color:var(--danger);font-size:17px">' + money(rem) + '</b></div>';
+      if (party && showM){
+        var after = posR2S(posPartyBalanceS(party) + rem);
+        var lim = Number(party.credit_limit) || 0;
+        h += '<div class="small" style="margin-top:4px">رصيد «' + esc(party.name) + '» بعده: <b>' + money(after) + '</b>' +
+          (lim > 0 ? ' · حد الائتمان ' + money(lim) + (after > lim + 0.005 ? ' <b style="color:var(--danger)">— تعدّى الحد</b>' : '') : '') + '</div>';
+      } else if (!party){
+        h += '<div class="small" style="color:var(--danger);margin-top:4px">لازم تختار العميل عشان الباقي يتسجل عليه</div>';
+      }
+    } else if (rem < -0.005){
+      h += '<div class="rowflex" style="justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)"><span>الباقي للعميل</span><b style="color:#1f7a3d;font-size:17px">' + money(-rem) + '</b></div>';
+    } else {
+      h += '<div class="small" style="margin-top:8px;color:#1f7a3d;font-weight:800">✅ مدفوع بالكامل</div>';
+    }
+    return h;
+  }
+  function partialHtml(t){
+    var typed = Number(posPaidS) || 0;
+    var val = typed > 0 ? typed : (posPayMethodS === "credit" ? "" : t.total);
+    function chip(label, amount){ return '<button type="button" class="ghost" style="min-height:40px;flex:1;min-width:64px" onclick="posSetPaidS(' + amount + ')">' + label + '</button>'; }
+    return '<div style="margin-top:10px;border:1px dashed var(--border);border-radius:12px;padding:10px">' +
+      '<div class="rowflex" style="justify-content:space-between;align-items:center"><b>💵 المدفوع دلوقتي</b>' +
+      '<input id="pos-paid-now" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(val) + '" style="width:132px;min-height:44px;font-size:16px;font-weight:800" oninput="posPaidS=this.value;posPartialRefreshS()" /></div>' +
+      '<div class="rowflex" style="gap:6px;margin-top:8px">' + chip("كل المبلغ", t.total) + chip("نص", posR2S(t.total / 2)) + chip("100", 100) + chip("صفر", 0) + '</div>' +
+      '<div id="pos-partial-out">' + partialOut(t) + '</div></div>';
+  }
+  function payBtnLabel(t){
+    var paid = paidNow(t);
+    var rem = posR2S(t.total - paid);
+    if (rem > 0.005) return "✅ تمام — " + money(paid) + " كاش و" + money(rem) + " آجل";
+    if (rem < -0.005) return "💰 دفع — الباقي للعميل " + money(-rem);
+    return "💰 دفع وطباعة الإيصال (F4)";
+  }
+
+  /* ---------- ٢) لوحة المحل: أول شاشة لوضع المحل ---------- */
+  function daysFromToday(dateStr){
+    try {
+      var d = String(dateStr || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+      var t = new Date(d + "T00:00:00").getTime();
+      var now = new Date(todayCairo() + "T00:00:00").getTime();
+      return Math.round((t - now) / 86400000);
+    } catch(e){ return null; }
+  }
+  function dashHtml(){
+    var showM = hasPerm("viewMoney");
+    var shift = null;
+    for (var i = 0; i < posShiftsS.length; i++){ if (!posShiftsS[i].closed_at){ shift = posShiftsS[i]; break; } }
+    var live = shift ? posShiftLiveS(shift) : null;
+    var b = shopTodayBoundsS();
+    var salesDocs = posDocsS.filter(function(d){
+      if (d.kind !== "sale" || d.voided_at || d.status === "voided") return false;
+      if (shift) return Number(d.pos_shift_id) === Number(shift.id);
+      return Number(d.created_at) >= b.from && Number(d.created_at) < b.to;
+    });
+    var salesTotal = 0, salesCount = salesDocs.length;
+    var ids = {};
+    salesDocs.forEach(function(d){ salesTotal += Number(d.total || 0); ids[d.id] = 1; });
+    var profit = 0;
+    posLinesS.forEach(function(l){
+      if (!ids[l.document_id]) return;
+      profit += (Number(l.unit_price || 0) - Number(l.unit_cost || 0)) * Number(l.qty || 0) - Number(l.line_discount || 0);
+    });
+    var drawer = live ? Number(live.expected || 0) : 0;
+
+    var hr = new Date().getHours();
+    var greet = hr < 12 ? "صباح الخير" : "مساء الخير";
+    var dayLabel = "";
+    try { dayLabel = new Date().toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long" }); } catch(e){}
+
+    var h = '<div style="display:flex;align-items:flex-start;gap:10px;margin:2px 0 12px">' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="font-size:22px;font-weight:800;line-height:1.25">' + greet + (me ? " يا " + esc(me.name) : "") + '</div>' +
+        '<div class="small mut" style="margin-top:3px">' + esc(dayLabel) + '</div>' +
+      '</div>' +
+      (shift ? '<span class="chip ok">🟢 شغال</span>' : '<span class="chip warn">⚪ مقفول</span>') +
+      '</div>';
+
+    /* كارت «النهاردة»: مبيعات · ربح · درج */
+    h += '<div class="card" style="padding:14px 6px;margin:0"><div class="rowflex" style="justify-content:center;margin-bottom:8px"><b style="font-size:15px">النهاردة</b></div>' +
+      '<div style="display:flex;align-items:stretch;text-align:center">' +
+      '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">مبيعات</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + (showM ? money(salesTotal) : "—") + '</div><div class="small mut" style="font-size:11px">' + num(salesCount) + ' فاتورة</div></div>' +
+      '<div style="width:1px;background:var(--border)"></div>' +
+      '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">الربح</div><div style="font-size:19px;font-weight:800;margin-top:3px;color:' + (profit < 0 ? "#b91c1c" : "#1f7a3d") + '">' + (showM ? money(posR2S(profit)) : "—") + '</div><div class="small mut" style="font-size:11px">تقريبي</div></div>' +
+      '<div style="width:1px;background:var(--border)"></div>' +
+      '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">الدرج</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + (showM ? money(drawer) : "—") + '</div><div class="small mut" style="font-size:11px">' + (shift ? "وردية " + esc(shopPeriodNameS(shift)) : "مفيش وردية") + '</div></div>' +
+      '</div></div>';
+
+    /* «محتاج منك حاجة» — ٤ صفوف بس، كل صف دوسة */
+    var outItems = S.items.filter(function(it){ return Number(it.book_qty || 0) <= 0; });
+    var creditParties = posPartiesS.filter(function(p){ return posPartyBalanceS(p) > 0.005; });
+    var creditTotal = 0, oldest = null;
+    creditParties.forEach(function(p){
+      creditTotal += Math.max(posPartyBalanceS(p), 0);
+      posDocsS.forEach(function(d){
+        if (Number(d.party_id) !== Number(p.id) || d.kind !== "sale" || d.voided_at) return;
+        if (oldest == null || Number(d.created_at) < oldest) oldest = Number(d.created_at);
+      });
+    });
+    var yShift = shift && shopCairoDayS(shift.opened_at) < todayCairo();
+    var expSoon = [];
+    for (var k = 0; k < S.items.length; k++){
+      var dd = daysFromToday(S.items[k].expiry_date);
+      if (dd != null && dd >= 0 && dd <= 30) expSoon.push({ it: S.items[k], d: dd });
+    }
+    var rows = [];
+    rows.push(outItems.length
+      ? { e: "📦", t: arCountS(num(outItems.length), "صنف") + " خلص رصيده", s: "دوس تشوفهم وتطلب", b: "شوفهم", act: "goTab('products')" }
+      : { e: "📦", t: "مفيش أصناف خلصت", s: "كل الأصناف فيها رصيد", b: "تمام ✓", act: "" });
+    rows.push(creditParties.length
+      ? { e: "📒", t: arCountS(num(creditParties.length), "عميل") + " عليهم فلوس", s: (showM ? money(creditTotal) : "فلوس آجلة") + (oldest ? " · أقدمها من " + num(Math.max(0, Math.round((Date.now() - oldest) / 86400000))) + " يوم" : ""), b: "الحسابات", act: "shopDashGoS('accounts')" }
+      : { e: "📒", t: "مفيش فلوس عند العملاء", s: "كله متحصّل", b: "تمام ✓", act: "" });
+    rows.push(yShift
+      ? { e: "🌙", t: "وردية " + esc(shopPeriodNameS(shift)) + " من امبارح لسه مفتوحة", s: "اقفلها عشان الدرج يتظبط", b: "اقفلها", act: "shopDashGoS('shift')" }
+      : { e: "🌙", t: shift ? "الوردية مفتوحة النهاردة" : "مفيش وردية مفتوحة", s: shift ? "من " + esc(fmtDT(shift.opened_at)) : "افتح وردية عشان الكاش يتحسب", b: shift ? "الوردية" : "افتح", act: "shopDashGoS('shift')" });
+    rows.push(expSoon.length
+      ? { e: "⏳", t: arCountS(num(expSoon.length), "صنف") + " قرب ينتهي", s: "خلال ٣٠ يوم", b: "شوفهم", act: "goTab('products')" }
+      : { e: "⏳", t: "مفيش صلاحيات قربت تنتهي", s: "خلال ٣٠ يوم", b: "تمام ✓", act: "" });
+
+    h += '<div class="rowflex" style="margin:14px 0 8px"><b>محتاج منك حاجة</b><span class="spacer"></span><span class="small mut">' + num(rows.filter(function(r){ return !!r.act; }).length) + '</span></div>';
+    h += rows.map(function(r){
+      var on = !!r.act;
+      return '<div class="card" style="display:flex;align-items:center;gap:10px;padding:11px;margin:0 0 8px">' +
+        '<div style="width:38px;height:38px;border-radius:12px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:18px;flex:0 0 auto;' + (on ? "" : "opacity:.55") + '">' + r.e + '</div>' +
+        '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14.5px">' + r.t + '</div><div class="small mut" style="margin-top:2px">' + r.s + '</div></div>' +
+        (on ? '<button type="button" onclick="' + r.act + '" style="border:0;border-radius:11px;padding:9px 12px;font-family:inherit;font-weight:800;font-size:13.5px;cursor:pointer;white-space:nowrap;background:var(--accent-soft);color:var(--accent-deep)">' + r.b + '</button>'
+            : '<span class="small" style="color:#1f7a3d;font-weight:800;white-space:nowrap">' + r.b + '</span>') +
+        '</div>';
+    }).join("");
+
+    /* آخر فاتورة + بيع جديد */
+    var last = null;
+    for (var j = 0; j < posDocsS.length; j++){ var d0 = posDocsS[j]; if (d0.kind === "sale" && !d0.voided_at && d0.status !== "voided"){ last = d0; break; } }
+    h += '<div class="card" style="margin:12px 0 0;padding:12px">' +
+      '<div class="rowflex"><b style="flex:1">🧾 آخر فاتورة</b></div>' +
+      (last
+        ? '<div class="rowflex" style="margin-top:6px"><span class="small mut">#' + num(last.invoice_seq != null ? last.invoice_seq : last.number) + ' · ' + esc(fmtDT(last.created_at)) + ' · ' + esc(posPayLabelS(posDocMethodS(last)).replace(/^\S+\s/, "")) + '</span><span class="spacer"></span><b>' + money(last.total) + '</b></div>'
+        : '<div class="small mut" style="margin-top:6px">لسه مفيش فاتورة متسجلة.</div>') +
+      '<button type="button" onclick="shopDashSellS()" style="width:100%;margin-top:10px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-family:inherit;font-weight:800;font-size:17px;padding:14px;cursor:pointer">🛒 بيع جديد</button>' +
+      '</div>';
+    return h;
+  }
+  function dashGoS(where){
+    if (where === "accounts"){ goTab("shop"); shopViewS = "accounts"; render(); return; }
+    if (where === "shift"){ goTab("pos"); posViewS = "shift"; render(); return; }
+  }
+  function dashSellS(){
+    goTab("pos"); posViewS = "sell"; render(); posFocusScanS();
+  }
+
+  /* ---------- التركيب على الشاشات القائمة ---------- */
+  window.posFastGridHtmlS = fastGridHtml;
+  window.posAddItemByIdS = addItemById;
+  window.posSetWeightS = setWeight;
+  window.posWeightPadHtmlS = weightPad;
+  window.posCustomerSheetS = customerSheet;
+  window.posPickCustomerS = pickCustomer;
+  window.posCustomerFilterS = filterCustomers;
+  window.posPartialHtmlS = partialHtml;
+  window.posPayBtnLabelS = payBtnLabel;
+  window.posSetPaidS = function(v){ posPaidS = String(Number(v) || 0); render(); };
+  window.posPartialRefreshS = function(){
+    var el = $("pos-partial-out"); if (el) el.innerHTML = partialOut(posTotalsS());
+    var btn = $("pos-pay-lbl"); if (btn) btn.textContent = payBtnLabel(posTotalsS());
+  };
+
+  var prevShopDocCashS = shopDocCashS;
+  shopDocCashS = function(d){
+    try {
+      if (d && d.kind === "sale" && d.paid_amount != null){
+        var total = Number(d.total || 0);
+        return Math.min(Math.max(Number(d.paid_amount) || 0, 0), total);
+      }
+    } catch(e){}
+    return prevShopDocCashS.apply(this, arguments);
+  };
+
+  var prevShiftHtml = posShiftHtmlS;
+  posShiftHtmlS = function(){ return prevShiftHtml.apply(this, arguments) + posRevHtmlS(); };
+
+  var prevHome = homeHtml;
+  homeHtml = function(){
+    try {
+      if (S && S.company && !isGoldCompany() && modulePosOnS()){
+        if (!posLoadedS && !posLoadingS){
+          try { loadPosDataS().then(function(){ try { if (screenName === "app" && tab === "home") render(); } catch(e){} }); } catch(e){}
+        }
+        return dashHtml();
+      }
+    } catch(e){}
+    return prevHome.apply(this, arguments);
+  };
+  window.shopDashHtmlS = dashHtml;
+  window.shopDashGoS = dashGoS;
+  window.shopDashSellS = dashSellS;
+})();
+</script>
+
+<script>
+/* شاشة البيع: نسخة V188 من نفس دالة V187 مع شريط الأوفلاين والشبكة السريعة وكيبورد الوزن واختيار العميل والدفع الجزئي */
+posSellHtmlS = function(){
+  var till = posTillByIdS(posTillIdS);
+  var shift = till ? posOpenShiftForTillS(till.id) : null;
+  var h = posOffBarHtmlS() + '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:10px">' +
+    '<label><b>الدرج</b> <select id="pos-till" onchange="posTillChangeS(this.value)">' +
+    (posTillsS.filter(function(t){ return Number(t.active) !== 0; }).map(function(t){ return '<option value="' + t.id + '"' + (Number(posTillIdS) === Number(t.id) ? " selected" : "") + '>' + esc(t.name) + (t.device_label ? " · " + esc(t.device_label) : "") + '</option>'; }).join("") || '<option value="0">— مفيش أدراج ظاهرة لحسابك —</option>') + '</select></label>' +
+    (shift ? '<span class="chip ok">🟢 وردية مفتوحة من ' + esc(fmtDT(new Date(shift.opened_at).getTime())) + ' · فتحها ' + esc(shift.opened_by || "") + ' · كاش بداية ' + money(shift.opening_cash) + '</span>'
+           : '<span class="chip warn">🔴 مفيش وردية مفتوحة على الدرج ده</span> <button type="button" class="btn" style="min-height:44px" onclick="posSetViewS(\'shift\')">فتح وردية</button>') +
+    '</div>';
+  if (!posTillsS.length) h += '<p class="mut" style="margin:10px 0 0">مفيش أدراج مقروءة لحسابك — الأدراج بتتقرا بصلاحية شاشة الوردية (pos_shift). فعّل الدرج من تبويب «الوردية والأدراج» أو راجع شاشاتك من صاحب التطبيق.</p>';
+  /* شريط المعلّقات */
+  if (posHoldsS.length){
+    var holdsTotal = posHoldsS.reduce(function(s, x){ return s + Number(x.total || 0); }, 0);
+    h += '<div style="margin-top:10px"><b>⏸️ فواتير معلّقة: ' + num(posHoldsS.length) + ' · إجماليها ' + money(holdsTotal) + '</b><div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-top:6px">' +
+      posHoldsS.map(function(x){ return '<button type="button" class="ghost" style="min-height:44px" onclick="posResumeHoldS(' + x.id + ')">▶️ ' + esc(x.by_name || "فاتورة") + ' · ' + money(x.total) + ' · ' + esc(fmtDT(new Date(x.created_at).getTime())) + '</button>'; }).join("") + '</div></div>';
+  }
+  /* خانة المسح */
+  h += '<div class="rowflex" style="margin-top:12px;gap:8px"><input id="pos-scan" type="text" placeholder="📷 امسح الباركود أو اكتب الكود ودوس Enter" autocomplete="off" style="flex:1;min-height:48px;font-size:17px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();posScanAddS();}" ' + (shift ? "" : "disabled") + ' />' +
+    '<button type="button" class="btn" style="min-height:48px" onclick="posScanAddS()" ' + (shift ? "" : "disabled") + '>➕ إضافة</button></div>';
+  h += posFastGridHtmlS();
+  if (posScanUnknownS){
+    h += '<div class="warnmsg" style="margin-top:10px">⚠️ الباركود ده مش مسجّل: <b dir="ltr">' + esc(posScanUnknownS) + '</b><div class="rowflex" style="margin-top:8px;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="btn" style="min-height:44px" onclick="posQuickModeS=\'full\';render()">➕ ضيف صنف</button>' +
+      '<button type="button" class="ghost" style="min-height:44px" onclick="posQuickModeS=\'quick\';render()">⚡ إضافة سريعة</button>' +
+      '<button type="button" class="ghost" style="min-height:44px" onclick="posScanUnknownS=\'\';posQuickModeS=\'\';render()">✖️ إغلاق</button></div>' +
+      (posQuickModeS ? '<div class="rowflex" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:end">' +
+        '<label>اسم الصنف <input id="pos-qa-name" type="text" style="min-width:170px" /></label>' +
+        '<label>سعر البيع <input id="pos-qa-price" type="number" min="0" step="0.01" style="width:110px" /></label>' +
+        (posQuickModeS === "full" ? '<label>سعر الشراء <input id="pos-qa-cost" type="number" min="0" step="0.01" style="width:110px" /></label><label>الفئة <input id="pos-qa-cat" type="text" style="width:120px" /></label>' : '') +
+        '<button type="button" class="btn" style="min-height:44px" onclick="posQuickAddSubmitS()">' + (posQuickModeS === "full" ? "حفظ الصنف وإضافته للفاتورة" : "إضافة سريعة وإضافتها للفاتورة") + '</button></div>' +
+        (posQuickModeS === "quick" ? '<p class="small mut" style="margin:6px 0 0">الإضافة السريعة بتسجل الصنف برصيد صفر وحالة «محتاج ضبط» وبيظهر في تقرير الأصناف المحتاجة ضبط.</p>' : '') : '') +
+      '</div>';
+  }
+  if (!shift){ h += '<p class="mut" style="margin:10px 0 0">البيع بيشتغل على وردية مفتوحة للدرج المختار بس — افتح الوردية الأول.</p></div>'; return h; }
+  /* الفاتورة والإجمالي: عمودين على الشاشات الواسعة وبيتكوموا على الموبايل */
+  var t = posTotalsS();
+  var lines = posCartS.map(function(l, idx){
+    var lineTotal = posR2S((Number(l.qty) || 0) * (Number(l.price) || 0) - (Number(l.discount) || 0));
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:130px"><b>' + esc(l.name) + '</b>' + (l.weighed ? ' <span class="chip">⚖️ بالوزن</span>' : '') + '<div class="small mut">الرصيد الدفتري: ' + num(l.bookQty) + (Number(l.bookQty) <= 0 ? ' · <span style="color:var(--danger)">هيتباع من غير رصيد</span>' : '') + '</div></div>' +
+      '<label>الكمية <input type="number" min="0" step="' + (l.weighed ? "0.001" : "1") + '" value="' + l.qty + '" style="width:90px;min-height:44px" onchange="posSetLineQtyS(' + idx + ',this.value)" /></label>' +
+      '<label>السعر <input type="number" min="0" step="0.01" value="' + l.price + '" style="width:100px;min-height:44px" onchange="posSetLinePriceS(' + idx + ',this.value)" ' + (hasPerm("pos_cost") ? "" : 'title="تعديل السعر بيحتاج موافقة مشرف"') + ' /></label>' +
+      '<label>خصم <input type="number" min="0" step="0.01" value="' + (l.discount || 0) + '" style="width:90px;min-height:44px" onchange="posSetLineDiscS(' + idx + ',this.value)" ' + (hasPerm("pos_discount") ? "" : "disabled") + ' /></label>' +
+      '<b style="min-width:80px;text-align:end">' + money(lineTotal) + '</b>' +
+      '<button type="button" class="ghost" style="min-height:44px" onclick="posRemoveLineS(' + idx + ')" aria-label="حذف السطر">🗑️</button></div>' + (l.weighed ? posWeightPadHtmlS(idx) : "");
+  }).join("");
+  h += '<div style="display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px" class="pos-cols"><div class="card" style="margin:0"><h3 style="margin-top:0">🧾 الفاتورة</h3>' + (lines || '<p class="mut">الفاتورة فاضية — امسح باركود أو اكتب كود صنف في مخزن الدرج.</p>') + '</div>' +
+    '<div class="card" style="margin:0"><h3 style="margin-top:0">💰 الإجمالي والدفع</h3>' +
+    '<div class="rowflex" style="justify-content:space-between"><span>الإجمالي قبل الخصم</span><b>' + money(t.gross) + '</b></div>' +
+    '<div class="rowflex" style="justify-content:space-between;align-items:center"><span>خصم الفاتورة</span><input type="number" min="0" step="0.01" value="' + esc(posInvDiscS) + '" style="width:110px;min-height:44px" onchange="posInvDiscS=this.value;render()" ' + (hasPerm("pos_discount") ? "" : "disabled") + ' /></div>' +
+    (t.disc ? '<div class="rowflex" style="justify-content:space-between"><span>إجمالي الخصم</span><b>− ' + money(t.disc) + '</b></div>' : '') +
+    (t.tax ? '<div class="rowflex" style="justify-content:space-between"><span>الضريبة (' + num(posSettingsS ? posSettingsS.tax_rate : 0) + '٪)</span><b>' + money(t.tax) + '</b></div>' : '') +
+    '<div class="rowflex" style="justify-content:space-between;font-size:20px;border-top:2px solid var(--border);padding-top:8px;margin-top:6px"><span><b>الصافي المستحق</b></span><b>' + money(t.total) + '</b></div>' +
+    '<button type="button" class="ghost" style="min-height:44px;width:100%;margin-top:8px;font-weight:800" onclick="posCustomerSheetS()">👤 ' + (posPartyByIdS(posPartyIdS) ? esc(posPartyByIdS(posPartyIdS).name) : "اختار العميل") + '</button>' +
+    '<div class="rowflex" style="margin-top:10px;gap:8px;flex-wrap:wrap">' + ["cash", "card", "transfer", "credit"].map(function(m){ return '<button type="button" class="' + (posPayMethodS === m ? "btn" : "ghost") + '" style="min-height:48px;flex:1" onclick="posPayMethodS=\'' + m + '\';render()">' + posPayLabelS(m) + '</button>'; }).join("") + '</div>' +
+    (posPayMethodS === "cash" ? '<label style="display:block;margin-top:10px">المدفوع <input id="pos-paid" type="number" min="0" step="0.01" value="' + esc(posPaidS) + '" style="width:150px;min-height:48px;font-size:17px" oninput="posPaidS=this.value;posChangeSyncS()" /></label>' +
+      '<div id="pos-change" style="font-size:22px;margin-top:6px">' + posChangeHtmlS(t) + '</div>' : '') +
+    (posPayMethodS === "credit" ? posCreditHtmlS() : '') + posPartialHtmlS(t) +
+    '<div class="rowflex" style="margin-top:12px;gap:8px;flex-wrap:wrap">' +
+    '<button type="button" class="btn" style="min-height:52px;flex:2;font-size:17px" onclick="posPayS()" ' + (!posCartS.length ? "disabled" : "") + '>' + posPayBtnLabelS(t) + '</button>' +
+    '<button type="button" class="ghost" style="min-height:52px;flex:1" onclick="posHoldS()" ' + (!posCartS.length || !onlineNow ? "disabled" : "") + '>⏸️ تعليق (F2)</button>' +
+    (posCartS.length ? '<button type="button" class="ghost" style="min-height:52px" onclick="posClearCartS()">🧹 تفريغ</button>' : '') + '</div>' +
+    '<p class="small mut" style="margin:8px 0 0">اختصارات: F2 تعليق · F3 استكمال أول معلّقة · F4 دفع كاش · F8 طباعة آخر إيصال · Esc تفريغ خانة المسح. بعد الدفع الفاتورة بتتحفظ ورقمها بييجي من السيرفر والرصيد بيتخصم فورًا — مفيش زرار حفظ.</p>' +
+    '</div></div></div>';
+  var needSup = posNeedsSupS();
+  if (needSup) h += posSupBlockHtmlS(needSup);
+  if (posReceiptS) h += posReceiptCardHtmlS(posReceiptS);
+  return h;
+};
+
+</script>
+<!-- INVENTORY-V188:END -->
 </body>
 </html>
