@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V160-shop-home-no-double-nav" />
+<meta name="inventory-version" content="V161-shop-home-numbers-agree" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6355,7 +6355,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V160-shop-home-no-double-nav";
+var APP_VERSION = "V161-shop-home-numbers-agree";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -30239,6 +30239,7 @@ function shopHomeHtmlS(){
   var out = S.items.filter(function(i){ return Number(i.book_qty || 0) <= 0; });
   var low = S.items.filter(function(i){ return Number(i.book_qty || 0) > 0 && Number(i.min_qty || 0) > 0 && Number(i.book_qty || 0) <= Number(i.min_qty || 0); });
   var shortage = out.concat(low);
+  var dayReturns = shopSumS(day.docs.filter(function(d){ return d.kind === "return"; }), function(d){ return Number(d.total || 0); });
   qcLoadS();
   var h = '';
   /* (V157) شاشة المحل الرئيسية على إيقاع الكونسبت المعتمد:
@@ -30259,7 +30260,7 @@ function shopHomeHtmlS(){
 
   /* كارت واحد بثلاث خانات: مبيعات · ربح · فواتير */
   h += '<div class="v96-card" style="padding:14px 6px"><div style="display:flex;align-items:stretch;text-align:center">' +
-    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">مبيعات النهاردة</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + (showM ? money(day.salesTotal) : "—") + '</div></div>' +
+    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">مبيعات النهاردة' + (dayReturns > 0 ? ' <span style="font-size:11px">(صافي)</span>' : '') + '</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + (showM ? money(day.salesTotal) : "—") + '</div>' + (showM && dayReturns > 0 ? '<div class="small mut" style="font-size:11px;margin-top:1px">بعد مرتجع ' + money(dayReturns) + '</div>' : '') + '</div>' +
     '<div style="width:1px;background:var(--border)"></div>' +
     '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">الربح</div><div style="font-size:19px;font-weight:800;margin-top:3px;color:' + (Number(day.approxProfit) < 0 ? '#b91c1c' : '#1f7a3d') + '">' + (showM ? money(day.approxProfit) : "—") + '</div></div>' +
     '<div style="width:1px;background:var(--border)"></div>' +
@@ -30290,7 +30291,7 @@ function shopHomeHtmlS(){
       (so.openedBy ? '<span class="small mut">· ' + esc(so.openedBy) + '</span>' : "") +
       '<span class="sp" style="flex:1"></span>' +
       '<span class="small mut">من ' + esc(fmtDT(so.openedAt).replace(/^\S+\s/, "")) + '</span></div>' +
-      (showM ? '<div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap"><span class="small">الدرج <b>' + money(so.expectedCash) + '</b></span><span class="small">' + num(so.salesCount) + ' فاتورة</span><span class="small">' + money(so.salesTotal) + '</span></div>' : "") +
+      (showM ? '<div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap"><span class="small">الدرج <b>' + money(so.expectedCash) + '</b></span><span class="small">' + num(so.salesCount) + ' فاتورة</span><span class="small">مبيعات الوردية <b>' + money(so.salesTotal) + '</b></span></div>' : "") +
     '</div>';
   } else if (canOp) {
     h += shopOpenShiftFormHtmlS();
