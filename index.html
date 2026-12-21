@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V130-shop-bar-visible-in-shop" />
+<meta name="inventory-version" content="V131-shop-bar-six-and-receipt-header" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -6125,7 +6125,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V130-shop-bar-visible-in-shop";
+var APP_VERSION = "V131-shop-bar-six-and-receipt-header";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -8361,6 +8361,8 @@ async function enterDemo(btype){
     await loadState();
     /* المحل بيدخل على إدارة المحل من أول لحظة (مش على شاشة الجرد) */
     tab = firstVisibleTabS();
+    /* (V131) تثبيت الدخول على «المحل»: أي إعادة رسم بعد الدخول مكانت بترجّعه للرئيسية */
+    if (navLayoutS() === "shop" && TABS.filter(function(x){ return x[0] === "shop" && x[2]() && screenAllowedS("shop"); }).length) tab = "shop";
     playLoginChimeS();
     retryIntroSoundAfterLoginS();
     render();
@@ -11363,15 +11365,15 @@ function navTabsHtmlS(){
   var out = "";
   out += shopTabBtn("home", "🏠 الرئيسية", "goTab(&#39;home&#39;)", tab === "home");
   out += shopTabBtn("shop", "🛒 البيع", "goTab(&#39;shop&#39;);shopGoS(&#39;sale&#39;)", tab === "shop" && shopViewS === "sale");
-  out += shopTabBtn("products", "📦 المخزن", "goTab(&#39;products&#39;)", tab === "products");
+  out += shopTabBtn("products", "📦 مخزن", "goTab(&#39;products&#39;)", tab === "products");
   var st = vis.filter(function(x){ return STOCKTAKE_TAB_IDS.indexOf(x[0]) >= 0; });
   var curIsSt = STOCKTAKE_TAB_IDS.indexOf(tab) >= 0;
   var open = stocktakeNavOpenS || curIsSt;
   out += '<button type="button" class="' + (curIsSt ? "on" : "") + '" onclick="toggleStocktakeNavS()" aria-expanded="' + (open ? "true" : "false") + '">🧮 الجرد ' + (open ? "▴" : "▾") + '</button>';
   if (open) out += st.map(navTabBtnS).join("");
-  out += shopTabBtn("shop", "👥 العملاء", "goTab(&#39;shop&#39;);shopGoS(&#39;accounts&#39;)", tab === "shop" && shopViewS === "accounts");
+  out += shopTabBtn("shop", "👥 عملاء", "goTab(&#39;shop&#39;);shopGoS(&#39;accounts&#39;)", tab === "shop" && shopViewS === "accounts");
   out += shopTabBtn("reports-hub", "📊 تقارير", "goTab(&#39;reports-hub&#39;)", tab === "reports-hub");
-  out += '<button type="button" onclick="shopMoreMenuS()" aria-label="المزيد" title="المزيد">⋯ المزيد</button>';
+  /* (V131) «المزيد» مكانه الهيدر — الشريط فيه الست تابات بالظبط وخلاص */
   return out;
 }
 function firstVisibleTabS(){
@@ -30606,6 +30608,9 @@ function receiptSheetHtmlS(d, widthPx){
         '<h2 style="text-align:center;margin:4px 0">' + esc(S.company.name) + "</h2>" +
         (header ? invBrandLinesHtmlS(header, "text-align:center;margin:2px 0") : "") +
         '<p style="text-align:center;margin:2px 0">' + kindLabel + " رقم " + num(d.number) + " · " + esc(fmtDT(d.created_at)) + "</p>") +
+    (S.company && S.company.phone ? '<p style="text-align:center;margin:1px 0;font-size:12px">تليفون: <span dir="ltr">' + esc(S.company.phone) + "</span></p>" : "") +
+    (S.company && S.company.address ? '<p style="text-align:center;margin:1px 0;font-size:12px;white-space:pre-line">' + esc(S.company.address) + "</p>" : "") +
+    (posSettingsS && posSettingsS.tax_number ? '<p style="text-align:center;margin:1px 0;font-size:12px">الرقم الضريبي: ' + esc(posSettingsS.tax_number) + "</p>" : "") +
     (shopDocPartyNameS(d) ? '<p style="margin:2px 0">' + (d.kind === "sale" || d.kind === "return" ? "العميل: " : "المورد: ") + esc(shopDocPartyNameS(d)) + "</p>" : "") +
     (d.supplier_invoice_no ? '<p style="margin:2px 0">فاتورة المورد: ' + esc(d.supplier_invoice_no) + "</p>" : "") +
     '<table style="width:100%;border-collapse:collapse"><thead><tr><th style="border-bottom:2px solid ' + brand.color + ';text-align:start;padding:4px">الصنف</th><th style="border-bottom:2px solid ' + brand.color + ';padding:4px">كمية</th>' +
@@ -45552,6 +45557,7 @@ function guestRunPending(p){
 }
 /* ---------- الشيت نفسه ---------- */
 function guestOpenSheet(){
+  if (LOCAL_DEMO) return; /* (V131) الزائر في الديمو لازم يشوف الإيصال مش شيت «احفظ شغلك» */
   if (!guestActive() || GREG_SHEET_OPEN) return;
   GREG_SHEET_OPEN = true;
   GREG_STEP = 1;
