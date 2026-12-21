@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V137-shop-bar-one-line-no-icons" />
+<meta name="inventory-version" content="V138-shop-home-concept" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -6133,7 +6133,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V137-shop-bar-one-line-no-icons";
+var APP_VERSION = "V138-shop-home-concept";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -23427,19 +23427,47 @@ function shopHomeHtmlS(){
   var day = shopPeriodSummaryS(b.from, b.to);
   var shift = shopOpenShiftS();
   var so = shift ? shopShiftOutS(shift) : null;
-  var h = homeModeToggleHtmlS() + plusMigMsgHtmlS() + setupCardHtmlS() + (homeModeS() === "simple" ? shopTilesHtmlS() : "");
-  h += '<div class="rowflex" style="margin-bottom:10px"><div style="flex:1;min-width:160px"><div style="font-size:21px;font-weight:800">🏪 ' + esc(S.company.name) + '</div>' +
-    '<div class="small mut">وضع المحل' + (shift ? ' — وردية ' + esc(shopPeriodNameS(shift)) : "") + '</div></div>' +
-    (shift ? '<span class="chip ok">🟢 مفتوح</span>' : '<span class="chip warn">⚪ مفيش وردية مفتوحة</span>') + '</div>';
-  if (!shift) h += shopOpenShiftFormHtmlS();
-  h += '<div style="background:linear-gradient(135deg,var(--accent),var(--accent-deep));color:#fff;border-radius:20px;padding:18px;margin-bottom:12px">' +
-    '<div style="font-size:14px;opacity:.92">💰 مبيعات النهاردة</div>' +
-    (showM ? '<div style="font-size:32px;font-weight:800;margin:4px 0">' + money(day.salesTotal) + '</div>' : '<div style="font-size:32px;font-weight:800;margin:4px 0">' + arCountS(num(day.salesCount), "فاتورة") + '</div>') +
-    '<div style="font-size:13px;opacity:.92">' + arCountS(num(day.salesCount), "فاتورة") + '' + (showM && day.salesCredit > 0 ? ' · منها آجل ' + money(day.salesCredit) : "") + '</div></div>';
   var creditAtCustomers = shopSumS(shopPartiesS.filter(function(p){ return p.kind === "customer"; }), function(p){ return Math.max(shopBalanceS(p), 0); });
-  h += '<div class="rowflex" style="align-items:stretch">' +
-    '<div class="card" style="flex:1;min-width:150px;margin-bottom:12px"><div class="small mut">🧮 الكاش المتوقع في الدرج</div><div style="font-size:21px;font-weight:800">' + (showM ? (so ? money(so.expectedCash) : "—") : "—") + '</div><div class="small mut">' + (shift ? "كاش أول الوردية + حركة الكاش لحد دلوقتي" : "افتح وردية عشان يتحسب") + '</div></div>' +
-    '<div class="card" style="flex:1;min-width:150px;margin-bottom:12px"><div class="small mut">📒 آجل عند العملاء</div><div style="font-size:21px;font-weight:800">' + (showM ? money(creditAtCustomers) : "—") + '</div><div class="small mut">' + (showM ? "فلوسك اللي عند العملاء لسه" : "الأرصدة بتظهر للأدوار المالية بس") + '</div></div></div>';
+  var outItems = S.items.filter(function(i){ return Number(i.book_qty || 0) <= 0; });
+  var lowItems = S.items.filter(function(i){ return Number(i.book_qty || 0) > 0 && Number(i.min_qty || 0) > 0 && Number(i.book_qty || 0) <= Number(i.min_qty || 0); });
+  var needCount = (outItems.length || lowItems.length) ? 1 : 0;
+  var queue = [];
+  if (shift) queue.push({ icon: "🌙", title: "وردية " + esc(shopPeriodNameS(shift)) + " مفتوحة", sub: (showM && so ? "كاش الدرج " + money(so.expectedCash) : "من " + esc(fmtDT(shift.opened_at))), btn: "اقفلها", go: "close", primary: true });
+  else queue.push({ icon: "🕗", title: "افتح وردية النهاردة", sub: "عشان الكاش والحسابات تبدأ", btn: "افتح", go: "home", primary: true });
+  if (needCount) queue.push({ icon: "⚠️", title: arCountS(num(outItems.length + lowItems.length), "صنف") + " محتاج انتباه", sub: (outItems.length ? arCountS(num(outItems.length), "صنف") + " خلص خالص" : "أصناف تحت الحد الأدنى"), btn: "شوفهم", go: "products", primary: false });
+  if (showM && creditAtCustomers > 0) queue.push({ icon: "📒", title: "فلوس عند العملاء", sub: money(creditAtCustomers) + " لسه ماتحصّلتش", btn: "الحسابات", go: "accounts", primary: false });
+  if (canOp) queue.push({ icon: "🧾", title: "بيع جديد", sub: "امسح الباركود أو اكتب اسم الصنف", btn: "ابدأ بيع", go: "sale", primary: true });
+
+  var h = homeModeToggleHtmlS() + plusMigMsgHtmlS() + setupCardHtmlS();
+  /* ترويسة: تحية + فرع + تاريخ — نفس إيقاع الكونسبت */
+  var hr = new Date().getHours();
+  var greet = hr < 12 ? "صباح الخير" : (hr < 18 ? "مساء الخير" : "مساء الخير");
+  h += '<div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:14px">' +
+    '<div style="flex:1;min-width:0"><div style="font-size:15px;color:var(--mut)">' + esc(S.company.name) + (shift ? " · " + esc(shopPeriodNameS(shift)) : "") + '</div>' +
+    '<div style="font-size:26px;font-weight:800;line-height:1.25;margin-top:2px">' + greet + " يا " + esc(myName || "") + '</div>' +
+    '<div style="font-size:13px;color:var(--mut);margin-top:2px">' + esc(typeof fmtDateArS === "function" ? fmtDateArS(Date.now()) : new Date().toLocaleDateString("ar-EG")) + '</div></div>' +
+    (shift ? '<span class="chip ok">🟢 شغال</span>' : '<span class="chip warn">⚪ مقفول</span>') + '</div>';
+  /* كارت الأرقام: ثلاثة في سطر واحد بفواصل — مبيعات / ربح / فواتير */
+  h += '<div class="card" style="padding:14px 8px;margin-bottom:16px"><div style="display:flex;align-items:center;text-align:center">' +
+    '<div style="flex:1;min-width:0"><div class="small mut">مبيعات النهاردة</div><div style="font-size:19px;font-weight:800;margin-top:2px">' + (showM ? money(day.salesTotal) : "—") + '</div></div>' +
+    '<div style="width:1px;align-self:stretch;background:var(--border)"></div>' +
+    '<div style="flex:1;min-width:0"><div class="small mut">الربح</div><div style="font-size:19px;font-weight:800;margin-top:2px;color:#1f7a3d">' + (showM ? money(day.approxProfit) : "—") + '</div></div>' +
+    '<div style="width:1px;align-self:stretch;background:var(--border)"></div>' +
+    '<div style="flex:1;min-width:0"><div class="small mut">فواتير</div><div style="font-size:19px;font-weight:800;margin-top:2px">' + num(day.salesCount) + '</div></div>' +
+    '</div></div>';
+  /* «محتاجك فيهم»: كارت لكل بند، زرار واحد لكل كارت */
+  h += '<div class="rowflex" style="align-items:center;margin:4px 0 8px"><span style="font-weight:800;font-size:15px">محتاجك فيهم</span><span class="spacer"></span>' +
+    '<span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:800">' + num(queue.length) + '</span></div>';
+  h += queue.map(function(q){
+    return '<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px;margin-bottom:10px">' +
+      '<div style="width:40px;height:40px;border-radius:12px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto">' + q.icon + '</div>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">' + q.title + '</div><div class="small mut" style="margin-top:2px">' + q.sub + '</div></div>' +
+      '<button type="button" onclick="shopGoS(\'' + q.go + '\')" style="border:0;border-radius:12px;padding:10px 14px;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap;' +
+      (q.primary ? 'background:var(--accent);color:#fff' : 'background:var(--accent-soft);color:var(--accent-deep)') + '">' + q.btn + '</button></div>';
+  }).join("");
+  /* «النهاردة في المحل» */
+  h += '<div class="rowflex" style="align-items:center;margin:16px 0 8px"><span style="font-weight:800;font-size:15px">النهاردة في المحل</span></div>';
+  if (!shift) h += shopOpenShiftFormHtmlS();
   if (canOp) h += '<button type="button" onclick="shopGoS(\'sale\')" style="width:100%;border:0;border-radius:16px;background:var(--accent);color:#fff;font-size:19px;font-weight:800;padding:16px;cursor:pointer;margin-bottom:12px">🧾 بيع جديد</button>';
   if (S.company.business_type === "car_parts" && !partsModuleOn() && hasPerm("manageWarehouses")) h += '<div class="card" style="border-color:var(--accent)"><h3 style="margin-top:0">🚗 قسم قطع الغيار</h3><p class="small mut">أرقام OE/OEM وتوافق موديلات ووحدات بيع وجودة وضمان وطلبيات خاصة ومرتجعات وتسعير جماعي — القسم مقفول للشركة دي دلوقتي.</p><button type="button" class="btn" onclick="partsEnableModuleS()">فعّل قسم قطع الغيار</button></div>';
   if (partsOnS()) {
