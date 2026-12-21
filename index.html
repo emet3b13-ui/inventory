@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V183-numbers-year-fix" />
+<meta name="inventory-version" content="V184-compare-warehouse-name" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6423,7 +6423,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V183-numbers-year-fix";
+var APP_VERSION = "V184-compare-warehouse-name";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15921,6 +15921,20 @@ function mvCompareSaveBtnS(){
   if (!hasPerm("viewReports")) return "";
   return '<div class="rowflex" style="margin-top:10px"><button type="button" class="ghost" onclick="mvSnapshotAskS()">احفظ الجرد الحالي كمرجع</button></div>';
 }
+/* (V184) اسم المخزن في «أكتر مخازن اتغيرت»: مطابقة صارمة، وبعدها مطابقة نصية، وبعدها الاسم، وأخيرًا المعرّف نفسه، مش شرطة */
+function mvWhLabelS(k){
+  var w = null;
+  try { w = whById(k); } catch(e){}
+  if (!w && S && S.warehouses) w = S.warehouses.filter(function(x){ return String(x.id) === String(k); })[0] || null;
+  if (w && w.name) return w.name;
+  var key = String(k == null ? "" : k).trim();
+  if (!key || key === "null" || key === "undefined" || key === "0") return "من غير مخزن";
+  if (S && S.warehouses){
+    var byNm = S.warehouses.filter(function(x){ return String(x.name || "").trim() === key; })[0];
+    if (byNm) return byNm.name;
+  }
+  return key;
+}
 function mvComparePreviewHtmlS(){
   var head = '<div class="rowflex"><h3 style="margin:0;flex:1">المقارنة بالجرد السابق</h3>' +
     '<button type="button" class="ghost" onclick="hubClosePreviewS(\'mv-compare\')">إغلاق العرض</button></div>';
@@ -15950,7 +15964,7 @@ function mvComparePreviewHtmlS(){
   movers.sort(function(x, y){ return Math.abs(y.now - y.before) - Math.abs(x.now - x.before); });
   var mvHtml = movers.slice(0, 3).map(function(m){
     var d = shopRound2S(m.now - m.before);
-    return '<div class="rowflex" style="margin:4px 0;align-items:center"><span class="small" style="flex:1;min-width:110px">' + esc(whNameS(m.wh)) + '</span>' +
+    return '<div class="rowflex" style="margin:4px 0;align-items:center"><span class="small" style="flex:1;min-width:110px">' + esc(mvWhLabelS(m.wh)) + '</span>' +
       '<span class="small mut">من ' + mvLtrS(money(m.before)) + ' لـ ' + mvLtrS(money(m.now)) + '</span>' +
       '<b class="small" style="margin-inline-start:8px">' + (d > 0 ? "زاد " : d < 0 ? "قل " : "ثابت ") + (d ? mvLtrS(money(Math.abs(d))) : "") + '</b></div>';
   }).join("");
