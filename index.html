@@ -31869,7 +31869,12 @@ function posHtml(){
   if (!visViews.some(function(v){ return v[0] === posViewS; })) posViewS = visViews[0][0];
   var h = "";
   /* (V188) البيع بقى شغال من غير نت — شريط الطابور جوه شاشة البيع هو اللي بيقول الحالة */
-  h += '<div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">' + visViews.map(function(v){ return '<button type="button" class="' + (posViewS === v[0] ? "btn" : "ghost") + '" style="min-height:44px" onclick="posSetViewS(\'' + v[0] + '\')">' + v[1] + '</button>'; }).join("") + '</div>';
+  if (posViewS === "sell" && !window.posMenuOpenS) {
+    /* (V188) الكاشير شاشة واحدة: أدوات الوردية والفواتير ورا «⋯» بدل صف تبويبات فوق الدرج */
+    h += '<div class="rowflex" style="justify-content:flex-end;margin-bottom:8px"><button type="button" class="ghost" style="min-height:38px;font-size:13px" onclick="posMoreMenuS()">⋯ الوردية والفواتير والتقارير</button></div>';
+  } else {
+    h += '<div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">' + visViews.map(function(v){ return '<button type="button" class="' + (posViewS === v[0] ? "btn" : "ghost") + '" style="min-height:44px" onclick="posSetViewS(\'' + v[0] + '\')">' + v[1] + '</button>'; }).join("") + '</div>';
+  }
   if (posViewS === "sell") h += posSellHtmlS();
   else if (posViewS === "shift") h += posShiftHtmlS();
   else if (posViewS === "invoices") h += posInvoicesHtmlS();
@@ -50163,6 +50168,12 @@ document.addEventListener("DOMContentLoaded",sync);sync();
     } catch(e){}
     return prevShopDocCashS.apply(this, arguments);
   };
+
+
+  window.posMenuOpenS = false;
+  window.posMoreMenuS = function(){ window.posMenuOpenS = !window.posMenuOpenS; render(); };
+  var prevPosSetView = posSetViewS;
+  posSetViewS = function(v){ window.posMenuOpenS = false; return prevPosSetView.apply(this, arguments); };
 
   var prevShiftHtml = posShiftHtmlS;
   posShiftHtmlS = function(){ return prevShiftHtml.apply(this, arguments) + posRevHtmlS(); };
