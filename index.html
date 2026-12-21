@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V149-it-stack-rows-fix" />
+<meta name="inventory-version" content="V152-summary-visual" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -1530,12 +1530,20 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 
 .mv-card .mv-hero{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
 .mv-card .mv-net{flex:1 1 210px;background:linear-gradient(150deg,#2a1c13,#432818);color:#fdf3e6;border-radius:14px;padding:12px 14px}
-.mv-card .mv-net>span{display:block;font-size:11px;color:#c2a98f}
-.mv-card .mv-net>b{display:block;font-size:24px;font-weight:800;margin:4px 0 2px;letter-spacing:-.4px;white-space:nowrap}
+.mv-card{color:var(--text)}
+.mv-card .mv-net>span{display:block;font-size:12px;font-weight:600;color:#f0ddc6}
+.mv-card .mv-net .mv-sub{display:block;font-size:12px;font-weight:500;color:#f7ecdd;margin-top:4px;line-height:1.6}
+.mv-card .mv-bars{color:var(--text)}
+.mv-card .mv-bars .small,.mv-card .mv-bars span{color:var(--dim)}
+.mv-card .mv-bars b{color:var(--text);font-weight:800}
+.mv-card .mv-dec{color:var(--text)}
+.mv-card .mv-dec b{color:var(--text)}
+.mv-card .mv-dec .small{color:var(--dim)}
+.mv-card .mv-net>b{display:block;font-size:24px;font-weight:800;margin:4px 0 2px;letter-spacing:-.4px;white-space:nowrap;text-align:right}
 .mv-card .mv-split{flex:1 1 240px;display:flex;gap:8px}
 .mv-card .mv-split>div{flex:1;border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface)}
 .mv-card .mv-split span{display:block;font-size:11px;color:var(--dim)}
-.mv-card .mv-split b{display:block;font-size:15px;margin:3px 0;white-space:nowrap}
+.mv-card .mv-split b{display:block;font-size:15px;margin:3px 0;white-space:nowrap;text-align:right}
 .mv-card .mv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
 .mv-card .mv-bars{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--bg)}
 .mv-card .mv-dec{margin-top:10px;border-color:var(--accent)}
@@ -6346,7 +6354,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V151-summary-fixes";
+var APP_VERSION = "V152-summary-visual";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15231,6 +15239,27 @@ function mvPctS(part, whole){
   return Math.round(Math.abs(Number(part) || 0) / w * 100);
 }
 
+
+function mvIsPermScopedS(){
+  try { return !!(me && ((typeof isStorekeeperScoped === "function" && isStorekeeperScoped(me) && me.warehouse_id) || (typeof myDivisionScope === "function" && myDivisionScope()))); } catch(e){ return false; }
+}
+function mvIsFilteredS(){
+  try { return !!(typeof divFilterWhIds === "function" && divFilterWhIds()); } catch(e){ return false; }
+}
+function mvScopeChipS(){
+  var a = mvAggS(scopedItems());
+  if (mvIsPermScopedS()) return "نطاقك · " + num(a.whN) + " مخزن";
+  if (mvIsFilteredS()) return "نطاق مفلتر · " + num(a.whN) + " مخزن";
+  return "كل المخازن · " + num(a.whN);
+}
+function mvScopeLineS(a){
+  var allN = (typeof S !== "undefined" && S && S.items) ? S.items.length : 0;
+  if (mvIsPermScopedS() || (allN && a.n < allN)) {
+    return "الأرقام على نطاقك بس — " + num(a.n) + " صنف" + (allN ? " من " + num(allN) + " في الشركة" : "") + " · اتعدّ " + num(a.countedN) + " · " + num(a.matchN) + " مطابق";
+  }
+  return "حالة المخزون دلوقتي — مش خاصة بالفترة اللي فوق · " + num(a.n) + " صنف · اتعدّ " + num(a.countedN) + " · " + num(a.matchN) + " مطابق";
+}
+
 function mvSummaryCardS(){
   var a = mvAggS(scopedItems());
   var showM = moneyHereS();
@@ -15245,13 +15274,13 @@ function mvSummaryCardS(){
       '<span style="flex:2;min-width:80px;background:var(--accent-soft);border-radius:999px;height:12px;overflow:hidden"><span style="display:block;height:100%;width:' + Math.max(pc, 3) + '%;background:' + (w.netV < 0 ? "var(--danger)" : "var(--accent)") + '"></span></span>' +
       '<b class="small" dir="ltr" style="min-width:96px;text-align:left">' + money(w.netV) + '</b></div>';
   }).join("");
-  var h = '<div class="card hero mv-card">' +
+  var h = '<div class="card mv-card">' +
     '<div class="rowflex"><h3 style="margin:0">' + icS("chart", 18) + ' ملخص العجز والزيادة</h3><span class="spacer"></span>' +
-      '<span class="chip">كل المخازن · ' + num(a.whN) + '</span></div>' +
-    '<p class="small mut" style="margin:2px 0 0">حالة المخزون دلوقتي — مش خاصة بالفترة اللي فوق · ' + num(a.n) + ' صنف · اتعدّ ' + num(a.countedN) + ' · ' + num(a.matchN) + ' مطابق</p>' +
+      '<span class="chip">' + mvScopeChipS() + '</span></div>' +
+    '<p class="small mut" style="margin:2px 0 0">' + mvScopeLineS(a) + '</p>' +
     '<div class="mv-hero">' +
       '<div class="mv-net"><span>صافي الفروقات</span><b dir="ltr" class="' + (a.netV > 0 ? "mv-pos" : a.netV < 0 ? "mv-neg" : "") + '">' + money(a.netV) + '</b>' +
-        '<span class="small">' + (a.netV > 0 ? "زيادة" : a.netV < 0 ? "عجز" : "متطابق") + (moneyHereS() ? ' · ' + mvPctS(a.netV, a.bookV) + '٪ من قيمة المخزن' : '') + '</span></div>' +
+        '<span class="mv-sub">' + (a.netV > 0 ? "زيادة" : a.netV < 0 ? "عجز" : "متطابق") + (moneyHereS() ? ' · ' + mvPctS(a.netV, a.bookV) + '٪ من قيمة المخزن' : '') + '</span></div>' +
       '<div class="mv-split">' +
         '<div><span>قيمة العجز</span><b dir="ltr" class="mv-neg">' + money(a.shortV) + '</b><span class="small">' + num(a.shortN) + ' صنف</span></div>' +
         '<div><span>قيمة الزيادة</span><b dir="ltr" class="mv-pos">' + money(a.surpV) + '</b><span class="small">' + num(a.surpN) + ' صنف</span></div>' +
