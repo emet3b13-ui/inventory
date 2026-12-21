@@ -6346,7 +6346,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V150-shortage-summary";
+var APP_VERSION = "V151-summary-fixes";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15251,7 +15251,7 @@ function mvSummaryCardS(){
     '<p class="small mut" style="margin:2px 0 0">حالة المخزون دلوقتي — مش خاصة بالفترة اللي فوق · ' + num(a.n) + ' صنف · اتعدّ ' + num(a.countedN) + ' · ' + num(a.matchN) + ' مطابق</p>' +
     '<div class="mv-hero">' +
       '<div class="mv-net"><span>صافي الفروقات</span><b dir="ltr" class="' + (a.netV > 0 ? "mv-pos" : a.netV < 0 ? "mv-neg" : "") + '">' + money(a.netV) + '</b>' +
-        '<span class="small">' + (a.netV > 0 ? "زيادة" : a.netV < 0 ? "عجز" : "متطابق") + ' · ' + mvPctS(a.netV, a.bookV) + '٪ من قيمة المخزن</span></div>' +
+        '<span class="small">' + (a.netV > 0 ? "زيادة" : a.netV < 0 ? "عجز" : "متطابق") + (moneyHereS() ? ' · ' + mvPctS(a.netV, a.bookV) + '٪ من قيمة المخزن' : '') + '</span></div>' +
       '<div class="mv-split">' +
         '<div><span>قيمة العجز</span><b dir="ltr" class="mv-neg">' + money(a.shortV) + '</b><span class="small">' + num(a.shortN) + ' صنف</span></div>' +
         '<div><span>قيمة الزيادة</span><b dir="ltr" class="mv-pos">' + money(a.surpV) + '</b><span class="small">' + num(a.surpN) + ' صنف</span></div>' +
@@ -15263,14 +15263,19 @@ function mvSummaryCardS(){
       '<div class="kpi"><b>' + num(varN) + '</b><span>أصناف فيها فرق من ' + num(a.countedN) + '</span></div>' +
       '<div class="kpi"><b>' + num(accPct) + '٪</b><span>دقة العدّ</span></div>' +
     '</div>' +
-    (top3.length ? '<div class="mv-bars"><div class="rowflex"><b class="small">أكبر 3 مخازن = ' + mvPctS(top3V, a.netV) + '٪ من صافي العجز</b><span class="spacer"></span><span class="small mut">قيمة الفرق لكل مخزن</span></div>' + bars + '</div>' : "") +
+    (top3.length ? '<div class="mv-bars"><div class="rowflex"><b class="small">أكبر 3 مخازن' + (moneyHereS() ? ' = ' + mvPctS(top3V, a.netV) + '٪ من صافي العجز' : '') + '</b><span class="spacer"></span><span class="small mut">قيمة الفرق لكل مخزن</span></div>' + bars + '</div>' : "") +
     '<button type="button" class="card mv-dec" style="width:100%;text-align:right;cursor:pointer;font-family:inherit" onclick="mvOpenDecisionsS()">' +
       '<div class="rowflex"><b>🧭 محتاج قرارك — ' + num(a.decN) + ' بند</b><span class="spacer"></span><b dir="ltr">' + money(a.decV) + '</b></div>' +
-      '<div class="small mut">' + (a.decN ? 'يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز · دوس تشوف الأربع مجموعات وأكشن كل واحدة' : 'مفيش فروق معلّقة — كل الفروقات ليها سبب وصورة') + '</div></button>' +
+      '<div class="small mut">' + (a.decN ? (moneyHereS() ? 'يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز · ' : '') + 'دوس تشوف الأربع مجموعات وأكشن كل واحدة' : 'مفيش فروق معلّقة — كل الفروقات ليها سبب وصورة') + '</div></button>' +
     '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin-top:10px">' +
       '<button type="button" class="ghost" onclick="goTab(\'analytics\')">📈 التفاصيل في التحليل</button>' +
       '<button type="button" class="ghost" onclick="hubShowPreviewS(\'count-variance\')">📦 كل الفروقات صنف صنف</button>' +
       (hasPerm("print") ? '<button type="button" class="ghost" onclick="mvPrintSummaryS()">🖨️ ملخص PDF</button>' : "") +
+    '</div>' +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button type="button" class="ghost" onclick="goReport()">📋 التقرير النهائي</button>' +
+      (hasPerm("export") ? '<button type="button" class="ghost" onclick="exportMinutes()">⬇️ Excel</button>' : "") +
+      (hasPerm("print") ? '<button type="button" class="ghost" onclick="printOfficialMinutes()">🖨️ اطبع المحضر — إمضاء حية</button>' : "") +
     '</div>' +
     (a.noCostN ? '<p class="small mut" style="margin:6px 0 0">' + num(a.noCostN) + ' صنف مفيش له تكلفة مسجّلة — اتقيم بسعر البيع وده مذكور في التقرير.</p>' : "") +
     '</div>';
@@ -15287,7 +15292,7 @@ function mvDecisionsHtmlS(){
       '<button type="button" class="ghost" onclick="mvGoDecS(\'' + k + '\')">' + esc(m.a) + '</button></div>';
   }).join("");
   return '<h3 style="margin-top:0">🧭 محتاج قرارك</h3>' +
-    '<p class="small mut" style="margin:4px 0 10px">كل بند في خانة واحدة بس، عشان مجموع الأربع خانات يساوي الإجمالي: ' + num(a.decN) + ' بند بقيمة ' + money(a.decV) + '، يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز.</p>' +
+    '<p class="small mut" style="margin:4px 0 10px">كل بند في خانة واحدة بس، عشان مجموع الأربع خانات يساوي الإجمالي: ' + num(a.decN) + ' بند بقيمة ' + money(a.decV) + '، ' + (moneyHereS() ? 'يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز.' : '') + '</p>' +
     rows +
     '<div class="rowflex" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px"><b>الإجمالي المعلّق</b><span class="spacer"></span><b dir="ltr">' + money(a.decV) + '</b></div>' +
     '<p class="small mut" style="margin-top:10px">الأكشن بيفتح تقرير «الجرد والفروقات» مرتّب بالقيمة — ومنه توصل للصنف وتسجّل السبب أو ترفع الصورة. المحضر مش بيتقفل غير لما الأربع خانات تتصفّى.</p>' +
@@ -27900,7 +27905,7 @@ function analyticsHtmlS(){
   var b = periodBoundsS();
   var h = '<div class="card"><h2 style="margin-top:0">📈 التحليل</h2>' + plusMigMsgHtmlS() + periodPickerHtmlS("render()");
   h += '<p class="small mut">الفترة: <b>' + esc(b.label) + "</b> (" + esc(b.fromDay) + " — " + esc(b.toDay) + ") · المقارنة مع الفترة اللي قبلها بنفس الطول.</p>" + exportBtnsHtmlS("analytics") + '</div>';
-  if (isShopBizS()) h += shopAnalyticsHtmlS(b);
+  if (isShopBizS()) h += shopAnalyticsHtmlS(b) + mvWhSectionHtmlS();
   else h += companyAnalyticsHtmlS(b);
   return h;
 }
