@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V143-fold-icon-direct-search" />
+<meta name="inventory-version" content="V144-session-stays" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -5713,7 +5713,7 @@ function deviceId(){
 function baseHeaders(extra){
   var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
   if (companyCode) h["x-company-code"] = companyCode;
-  if (mySessionToken) { h["x-member-token"] = mySessionToken; if (me) h["x-member-id"] = String(me.id); }
+  if (mySessionToken) { h["x-member-token"] = mySessionToken; var hdrMidS = me ? me.id : ((typeof mySessionMemberId !== "undefined" && mySessionMemberId) ? mySessionMemberId : 0); if (hdrMidS) h["x-member-id"] = String(hdrMidS); }
   /* دخول الأدمن المباشر من لوحة صاحب التطبيق: اعتماد المالك بيتبعت مع الطلبات فالخادم يعرف إن
      العمليات دي من جلسة المالك نفسها (is_owner) — بداله كانت هتتمنع بترحيل الإنفاذ لأنها بلا رمز عضو */
   if (adminMode && ownerPw) h["x-owner-pw"] = ownerPw;
@@ -6316,7 +6316,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V143-fold-icon-direct-search";
+var APP_VERSION = "V144-session-stays";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -7408,6 +7408,9 @@ function applyStateCacheS(p){
 }
 async function loadState(){
   var cid = S.company.id;
+  /* V144: رمز الجلسة المحفوظ بيتحمّل قبل أي طلب — قراءة members مقفولة بيه
+     (قفل الدخول)، ومن غيره بترجع فاضية والجلسة بتضيع عند كل فتح */
+  if (!mySessionToken && !adminMode && S.company.code) sessionTokenLoadForCode(S.company.code);
   /* V140 سرعة: الطلبات المتسامحة اللي كانت بتتنفذ ورا بعضها (١١ رحلة شبكة متسلسلة)
      بتتبعت كلها بالتوازي من أول لحظة مع الطلبات الأساسية، وكل واحدة نتيجتها بتتقرا
      في مكانها الأصلي بنفس منطق التسامح والبدائل بالظبط — زمن الدخول والمزامنة بيقصر
@@ -7564,7 +7567,15 @@ async function loadState(){
     }
   } catch(e){}
   if (adminMode) { me = adminBuildMe(); myName = me.name; bootstrapMode = false; }
-  else { me = null; if (myName) { var found = S.members.find(function(m){ return m.name === myName && m.status === "approved"; }); if (found) me = found; } }
+  else {
+    var prevMeS = me;
+    me = null;
+    if (myName) { var found = S.members.find(function(m){ return m.name === myName && m.status === "approved"; }); if (found) me = found; }
+    /* V144: قائمة أعضاء فاضية (رمز اتلفّ من جهاز تاني أو تعثّر مؤقت) مش معناها
+       إن العضو اتشال — بنحتفظ بهويته الحالية بدل طرده لشاشة «أنت مين؟» في نص
+       الشغل. الخروج الحقيقي بيحصل بس لو القائمة اتحمّلت فعلًا والعضو مش فيها */
+    if (!me && prevMeS && Number(prevMeS.company_id) === Number(cid) && (!S.members || !S.members.length)) me = prevMeS;
+  }
   loadQueue();
   /* سجل التدقيق: قراءته مقصورة على الشركة بسياسات RLS — لو الترحيل لسه متشغّلش القراءة بتترفض وبنتجاهلها بهدوء */
   try {
@@ -9347,29 +9358,58 @@ function rememberedClearIfPin(mid){ var r = rememberedLoad(); if (r && r.kind ==
    وبيتحفظ على الجهاز بدل الـ PIN نفسه — الـ PIN لا يُحفظ أبدًا كنص. الرمز بيتبعت في هيدر
    x-member-token مع كل طلب، فالخادم يقدر يتحقق فعليًا من هوية المتصل وصلاحياته في قاعدة البيانات */
 var mySessionToken = "";
+var mySessionMemberId = 0;
 var SESSION_TOKEN_KEY = "inv-session-token";
+/* V144 (إصلاح «بيخرج كل شوية ويرجعني لأنت مين؟»): الرمز كان بيتصدر قبل ما me يتعيّن
+   في مسار اختيار الاسم، وsessionTokenSave كانت بتشترط me فالحفظ كان بيقع في صمت،
+   واستعادة الجلسة عند الفتح ماكانتش بتحمّل الرمز أصلًا — فقراءة members المقفولة
+   برمز عضو صالح (قفل الدخول) بترجع فاضية، والعضو «مش بيتلاقى»، والجلسة بتتمسح
+   ويرجع لشاشة «أنت مين؟» مع كل تحديث أو إعادة فتح. دلوقتي: الحفظ بكود الشركة
+   ورقم العضو صراحة، والتحميل بالكود قبل أي تحميل بيانات، وإعادة استخدام الرمز
+   الصالح بدل تدويره (التدوير كان بيطرد نفس العضو من جهازه التاني). */
+function sessionTokenSaveFor(code, memberId){
+  try { if (mySessionToken && code && memberId) localStorage.setItem(SESSION_TOKEN_KEY, JSON.stringify({ code: code, memberId: memberId, token: mySessionToken })); } catch(e){}
+}
 function sessionTokenSave(){
-  try { if (mySessionToken && me && S && S.company) localStorage.setItem(SESSION_TOKEN_KEY, JSON.stringify({ code: S.company.code, memberId: me.id, token: mySessionToken })); } catch(e){}
+  if (me && S && S.company) sessionTokenSaveFor(S.company.code, me.id);
 }
 function sessionTokenLoadFor(code, memberId){
-  try { var o = JSON.parse(localStorage.getItem(SESSION_TOKEN_KEY) || "null"); if (o && o.code === code && Number(o.memberId) === Number(memberId) && o.token) { mySessionToken = String(o.token); return true; } } catch(e){}
+  try { var o = JSON.parse(localStorage.getItem(SESSION_TOKEN_KEY) || "null"); if (o && o.code === code && Number(o.memberId) === Number(memberId) && o.token) { mySessionToken = String(o.token); mySessionMemberId = Number(o.memberId) || 0; return true; } } catch(e){}
   return false;
+}
+function sessionTokenLoadForCode(code){
+  try { var o = JSON.parse(localStorage.getItem(SESSION_TOKEN_KEY) || "null"); if (o && code && String(o.code || "").toUpperCase() === String(code).toUpperCase() && o.token) { mySessionToken = String(o.token); mySessionMemberId = Number(o.memberId) || 0; return mySessionMemberId; } } catch(e){}
+  return 0;
 }
 function sessionTokenClear(){
   if (LOCAL_DEMO && invActIdentity) alog("signout");
   invActIdentity = ""; if (invActViews) invActViews.inv = null;
   var oldTok = mySessionToken, oldMe = me;
-  mySessionToken = "";
+  mySessionToken = ""; mySessionMemberId = 0;
   try { localStorage.removeItem(SESSION_TOKEN_KEY); } catch(e){}
   if (oldTok && oldMe && !LOCAL_DEMO) { try { sbRpc("member_logout_token", { p_member_id: oldMe.id, p_token: oldTok }).catch(function(){}); } catch(e){} }
 }
 /* إصدار رمز جلسة بعد دخول ناجح بالـ PIN: لو ترحيل الإنفاذ لسه متشغّلش على القاعدة، الـ RPC مش موجودة
    والجلسة بتكمل من غير رمز زي ما كانت — وبمجرد تشغيل الترحيل بتبدأ الرموز تصدر تلقائيًا */
 async function issueSessionToken(m, pin){
-  mySessionToken = "";
+  var code = (S && S.company && S.company.code) || companyCode || "";
+  /* رمز محفوظ على الجهاز ده ولسه صالح على الخادم: بنعيد استخدامه بدل إصدار
+     جديد — كل إصدار بيلفّ الرمز وبيبطّل جلسة نفس العضو على أي جهاز تاني */
+  var savedTok = "";
+  try { var o = JSON.parse(localStorage.getItem(SESSION_TOKEN_KEY) || "null"); if (o && o.code === code && Number(o.memberId) === Number(m.id) && o.token) savedTok = String(o.token); } catch(e){}
+  if (!savedTok) { var rem = rememberedLoad(); if (rem && rem.kind === "pin" && rem.companyCode === code && Number(rem.memberId) === Number(m.id) && rem.token) savedTok = String(rem.token); }
+  if (savedTok) {
+    try {
+      if (await sbRpc("member_verify_token", { p_member_id: m.id, p_token: savedTok })) {
+        mySessionToken = savedTok; mySessionMemberId = m.id; sessionTokenSaveFor(code, m.id);
+        return;
+      }
+    } catch(e){}
+  }
+  mySessionToken = ""; mySessionMemberId = 0;
   try {
     var tok = await sbRpc("member_login_token", { p_member_id: m.id, p_pin: pin });
-    if (tok) { mySessionToken = String(tok); sessionTokenSave(); }
+    if (tok) { mySessionToken = String(tok); mySessionMemberId = m.id; sessionTokenSaveFor(code, m.id); }
   } catch(e){}
 }
 function rememberSavePinIfChecked(m, pin){
@@ -45671,9 +45711,30 @@ async function boot(){
         var sessName = sessionUserLoad();
         if (sessName) {
           myName = sessName;
+          /* V144: الرمز المحفوظ بيتحمّل قبل التحميل — من غيره قراءة الأعضاء
+             المقفولة بترجع فاضية والاستعادة بتفشل كل مرة */
+          sessionTokenLoadForCode(companyCode);
           await loadState();
           if (me) { applyLastTab(); render(); return; }
-          myName = ""; me = null;
+          if (S.members && S.members.length) {
+            /* القائمة اتحمّلت فعلًا والعضو مش معتمد فيها (اتوقف/اتمسح):
+               دي الحالة الوحيدة اللي الجلسة بتتمسح فيها وبنرجع للاختيار */
+            myName = ""; me = null;
+          } else {
+            /* الأعضاء رجعوا فاضيين (رمز قديم اتلفّ من جهاز تاني أو تعثّر
+               مؤقت): الجلسة المحفوظة ما تتمسحش ولا الرمز يتلغي — بنفتح من
+               نسخة الجهاز لو موجودة، وإلا شاشة الاختيار برسالة واضحة وPIN
+               مرة واحدة تجدّد الجلسة وبعدها يفضل داخل على طول */
+            var cacheP2 = loadStateCacheByCodeS(companyCode);
+            if (cacheP2 && Number(cacheP2.company.active) === 1) {
+              applyStateCacheS(cacheP2);
+              if (me) { applyLastTab(); render(); return; }
+            }
+            myName = sessName; me = null;
+            await gateLoadLightS(rows[0]);
+            renderPicker(errMsg(new Error("جلستك محفوظة على الجهاز ده — اختار اسمك وادخل رقمك السري مرة واحدة بس عشان تتجدّد، وبعدها هتفضل داخل على طول والتطبيق مش هيخرّجك تاني.")));
+            return;
+          }
         }
         clearEntryIdentity();
         await gateLoadLightS(rows[0]);
@@ -46499,6 +46560,7 @@ function versionGuardBootS(){
     try { if (typeof openBigListModalS !== "function" || typeof openRecentCountedModalS !== "function" || typeof openMyCountsModalS !== "function" || typeof openUncountedModalS !== "function") missing.push("قائمة العرض المنبثقة الكبيرة"); } catch(e){ missing.push("قائمة العرض المنبثقة الكبيرة"); }
     try { if (typeof hideNotifBarS !== "function" || typeof seenNotifS !== "function") missing.push("إخفاء شريط التنبيهات و«شوفتها»"); } catch(e){ missing.push("إخفاء شريط التنبيهات و«شوفتها»"); }
     try { if (typeof itemTypeStackHtmlS !== "function" || typeof backToItemTypeListS !== "function" || typeof goToNextItemSearchS !== "function" || typeof scheduleNextItemSearchS !== "function") missing.push("أصناف Item Type فوق بعض من غير تقليب تلقائي"); } catch(e){ missing.push("أصناف Item Type فوق بعض من غير تقليب تلقائي"); }
+    try { if (typeof sessionTokenLoadForCode !== "function" || typeof sessionTokenSaveFor !== "function") missing.push("بقاء الجلسة من غير خروج"); } catch(e){ missing.push("بقاء الجلسة من غير خروج"); }
     if (missing.length) guardBannerS("⚠️ فحص السلامة لقى مزايا ناقصة في النسخة دي (" + missing.join("، ") + ") — حدّث التطبيق عشان ترجع كاملة.");
     setTimeout(function(){
       try { if (!document.getElementById("zoom-ctl")) guardBannerS("⚠️ فحص السلامة: كبسولة الزوم مش ظاهرة في النسخة دي — حدّث التطبيق عشان ترجع كاملة."); } catch(e){}
@@ -46561,8 +46623,12 @@ async function autoVersionProbeS(){
   autoUpdCheckingS = false;
   autoUpdMaybeApplyS();
 }
+var lastInteractS = Date.now();
 function autoUpdMaybeApplyS(){
   if (!autoUpdPendingS) return;
+  /* V144: التحديث التلقائي ما يقطعش الشغل — لو المستخدم لمس الشاشة أو كتب
+     من أقل من ٣٠ ثانية بنستنى لحظة هدوء، وبعدها بيطبّق ويرجّعه لنفس مكانه */
+  if (Date.now() - lastInteractS < 30000) return;
   try {
     if (sessionStorage.getItem("inv-auto-updated-to") === autoUpdPendingS) { autoUpdPendingS = ""; return; }
   } catch(e){}
@@ -46631,6 +46697,7 @@ async function autoDataProbeS(){
   autoProbeBusyS = false;
 }
 function autoUpdateInitS(){
+  ["pointerdown", "keydown", "touchstart"].forEach(function(ev){ document.addEventListener(ev, function(){ lastInteractS = Date.now(); }, true); });
   autoUpdRestoreS();
   versionGuardBootS();
   setInterval(function(){ autoDataProbeS(); autoUpdMaybeApplyS(); }, 5000);
