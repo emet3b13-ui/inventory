@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V156-summary-bidi-note" />
+<meta name="inventory-version" content="V157-shop-home-concept" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6355,7 +6355,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V156-summary-bidi-note";
+var APP_VERSION = "V157-shop-home-concept";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -30240,32 +30240,83 @@ function shopHomeHtmlS(){
   var shortage = out.concat(low);
   qcLoadS();
   var h = '';
-  h += '<div class="v96-hero"><div class="k">مبيعات النهاردة</div><div class="v">' + (showM ? money(day.salesTotal) : arCountS(num(day.salesCount), "فاتورة")) + '</div>' +
-    '<div class="s">' + arCountS(num(day.salesCount), "فاتورة") + (showM && day.salesCredit > 0 ? ' · منها آجل ' + money(day.salesCredit) : "") + (shift && so ? ' · من ' + esc(fmtDT(so.openedAt)) : "") + '</div></div>';
-  h += '<div class="v96-duo"><div class="v96-card"><div class="k">الكاش المتوقع في الدرج</div><div class="v">' + (showM ? (so ? money(so.expectedCash) : "—") : "—") + '</div><div class="s">' + (shift ? "كاش البداية + حركة الكاش" : "افتح وردية عشان يتحسب") + '</div></div>' +
-    '<div class="v96-card"><div class="k">آجل عند العملاء</div><div class="v">' + (showM ? money(creditAtCustomers) : "—") + '</div><div class="s">' + (showM ? "فلوسك اللي عند العملاء" : "الأرصدة للأدوار المالية") + '</div></div></div>';
-  if (canOp) h += '<button type="button" class="v96-big" onclick="shopGoS(\'sale\')">🧾 بيع جديد</button>';
-  h += '<div class="v96-sect"><b>مهام النهاردة</b>' + (qcActiveS() ? '<span class="v96-chip warn">جرد شغال</span>' : "") + '</div>';
-  h += '<div class="v96-tiles">' +
-    '<button type="button" class="v96-tile" onclick="shopGoS(\'scan\')"><div class="e">📷</div><b>مسح باركود</b><div class="s">بيع أو عدّ بمسحة واحدة</div></button>' +
-    '<button type="button" class="v96-tile" onclick="shopGoS(\'qcount\')"><div class="e">🧮</div><b>جرد سريع</b><div class="s">' + (qcActiveS() ? num(qcStatsS().done) + ' من ' + num(qcStatsS().total) + ' اتعدّوا' : "عدّ قسم في دقايق") + '</div></button>' +
-    '<button type="button" class="v96-tile" onclick="shopShortagesSheetS()"><div class="e">⚠️</div>' + (shortage.length ? '<span class="bg">' + num(shortage.length) + '</span>' : "") + '<b>النواقص</b><div class="s">تحت الحد الأدنى</div></button>' +
-    '<button type="button" class="v96-tile" onclick="shopGoS(\'accounts\')"><div class="e">👥</div><b>الحسابات</b><div class="s">آجل العملاء والموردين</div></button></div>';
-  h += '<div class="v96-sect"><b>⚠️ أصناف محتاجة طلب</b><a onclick="shopShortagesSheetS()">الكل (' + num(shortage.length) + ')</a></div>';
+  /* (V157) شاشة المحل الرئيسية على إيقاع الكونسبت المعتمد:
+     تحية + محل + فرع، كارت أرقام واحد، «محتاجك فيهم» بكارت لكل بند وزرار واحد،
+     وبعدين «النهاردة في المحل». أي حاجة مش في الموك أب نزلت في «تفاصيل النهاردة» القابل للفتح. */
+  var hr = new Date().getHours();
+  var greet = hr < 12 ? "صباح الخير" : "مساء الخير";
+  var dayLabel = (function(){
+    try { return new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }); } catch(e){ return ""; }
+  })();
+  h += '<div style="display:flex;align-items:flex-start;gap:10px;margin:2px 0 14px">' +
+    '<div style="flex:1;min-width:0">' +
+      '<div class="small mut">' + esc(S.company.name) + '</div>' +
+      '<div style="font-size:24px;font-weight:800;line-height:1.25;margin-top:2px">' + greet + ' يا ' + esc(myName || "") + '</div>' +
+      '<div class="small mut" style="margin-top:3px">' + esc(dayLabel) + '</div>' +
+    '</div>' +
+    (shift ? '<span class="v96-chip ok">🟢 شغال</span>' : '<span class="v96-chip warn">⚪ مقفول</span>') +
+  '</div>';
+
+  /* كارت واحد بثلاث خانات: مبيعات · ربح · فواتير */
+  h += '<div class="v96-card" style="padding:14px 6px"><div style="display:flex;align-items:stretch;text-align:center">' +
+    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">مبيعات النهاردة</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + (showM ? money(day.salesTotal) : "—") + '</div></div>' +
+    '<div style="width:1px;background:var(--border)"></div>' +
+    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">الربح</div><div style="font-size:19px;font-weight:800;margin-top:3px;color:#1f7a3d">' + (showM ? money(day.approxProfit) : "—") + '</div></div>' +
+    '<div style="width:1px;background:var(--border)"></div>' +
+    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">فواتير</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + num(day.salesCount) + '</div></div>' +
+  '</div></div>';
+
+  /* قائمة «محتاجك فيهم» — كارت لكل بند: أيقونة، سطر أرقام واحد، زرار واحد */
+  var q = [];
+  if (shift && so) q.push({ e: "🌙", t: "وردية " + esc(so.periodName) + " لسه مفتوحة", s: (showM ? "كاش الدرج " + money(so.expectedCash) : "من " + esc(fmtDT(so.openedAt))), b: "اقفلها", go: "close", p: true });
+  else if (canOp) q.push({ e: "🕗", t: "افتح وردية النهاردة", s: "عشان الكاش والدرج يبدأوا يتحسبوا", b: "افتح", go: "home", p: true });
+  if (shortage.length) q.push({ e: "⚠️", t: arCountS(num(shortage.length), "صنف") + " محتاج انتباه", s: (out.length ? arCountS(num(out.length), "صنف") + " خلص خالص" : "تحت الحد الأدنى"), b: "شوفهم", go: "products", p: false });
+  if (showM && creditAtCustomers > 0) q.push({ e: "📒", t: "فلوس عند العملاء", s: money(creditAtCustomers) + " لسه ماتحصّلتش", b: "الحسابات", go: "accounts", p: false });
+  if (qcActiveS()) q.push({ e: "🧮", t: "جرد سريع شغال", s: num(qcStatsS().done) + " من " + num(qcStatsS().total) + " اتعدّوا", b: "كمّل", go: "qcount", p: false });
+  h += '<div class="v96-sect" style="margin-top:14px"><b>محتاجك فيهم</b><span class="v96-chip">' + num(q.length) + '</span></div>';
+  h += q.map(function(x){
+    return '<div class="v96-card" style="display:flex;align-items:center;gap:10px;padding:12px;margin-bottom:9px">' +
+      '<div style="width:40px;height:40px;border-radius:12px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto">' + x.e + '</div>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">' + x.t + '</div><div class="small mut" style="margin-top:2px">' + x.s + '</div></div>' +
+      '<button type="button" onclick="shopGoS(\'' + x.go + '\')" style="border:0;border-radius:12px;padding:10px 14px;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap;' +
+      (x.p ? 'background:var(--accent);color:#fff' : 'background:var(--accent-soft);color:var(--accent-deep)') + '">' + x.b + '</button></div>';
+  }).join("");
+
+  /* «النهاردة في المحل»: الوردية + الزرار الكبير */
+  h += '<div class="v96-sect" style="margin-top:16px"><b>النهاردة في المحل</b></div>';
+  if (shift && so) {
+    h += '<div class="v96-card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<span class="v96-dot" style="background:#16a34a"></span><b>وردية ' + esc(so.periodName) + '</b>' +
+      (so.openedBy ? '<span class="small mut">· ' + esc(so.openedBy) + '</span>' : "") +
+      '<span class="sp" style="flex:1"></span>' +
+      '<span class="small mut">من ' + esc(fmtDT(so.openedAt).replace(/^\S+\s/, "")) + '</span></div>' +
+      (showM ? '<div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap"><span class="small">الدرج <b>' + money(so.expectedCash) + '</b></span><span class="small">' + num(so.salesCount) + ' فاتورة</span><span class="small">' + money(so.salesTotal) + '</span></div>' : "") +
+    '</div>';
+  } else if (canOp) {
+    h += shopOpenShiftFormHtmlS();
+  }
+  if (canOp) h += '<button type="button" class="v96-big" onclick="shopGoS(\'sale\')" style="margin-top:10px">🧾 بيع جديد</button>';
+
+  /* تفاصيل النهاردة: كل اللي مش في الموك أب، من غير ما يتشال */
+  h += '<details class="v96-card" style="margin-top:12px;padding:10px 12px"><summary style="cursor:pointer;font-weight:800;font-size:14px">تفاصيل النهاردة</summary>' +
+    '<div style="margin-top:10px">' +
+    '<div class="v96-sect" style="margin:0 0 8px"><b>مهام سريعة</b>' + (qcActiveS() ? '<span class="v96-chip warn">جرد شغال</span>' : "") + '</div>' +
+    '<div class="v96-tiles">' +
+      '<button type="button" class="v96-tile" onclick="shopGoS(\'scan\')"><div class="e">📷</div><b>مسح باركود</b></button>' +
+      '<button type="button" class="v96-tile" onclick="shopGoS(\'qcount\')"><div class="e">🧮</div><b>جرد سريع</b></button>' +
+      '<button type="button" class="v96-tile" onclick="shopShortagesSheetS()"><div class="e">⚠️</div><b>النواقص</b></button>' +
+      '<button type="button" class="v96-tile" onclick="shopGoS(\'accounts\')"><div class="e">👥</div><b>الحسابات</b></button>' +
+    '</div>';
+  h += '<div class="v96-sect" style="margin:12px 0 8px"><b>⚠️ أصناف محتاجة طلب</b><a onclick="shopShortagesSheetS()">الكل (' + num(shortage.length) + ')</a></div>';
   h += '<div class="v96-low">';
   if (!shortage.length) h += '<div class="small mut">مفيش نواقص — كل الأصناف فوق الحد الأدنى.</div>';
-  else h += shortage.slice(0, 3).map(function(i){
+  else h += shortage.slice(0, 5).map(function(i){
     var zero = Number(i.book_qty || 0) <= 0;
-    return '<div class="r"><span class="v96-dot" style="background:' + (zero ? "#dc2626" : "#f59e0b") + '"></span><b>' + esc(i.name) + '</b><span class="sp"></span><span class="mut">' + (zero ? "خلص" : "فاضل " + num(i.book_qty)) + ' · الحد ' + num(i.min_qty) + '</span></div>';
+    return '<div class="r"><span class="v96-dot" style="background:' + (zero ? "#dc2626" : "#f59e0b") + '"></span><b>' + esc(i.name) + '</b><span class="sp"></span><span class="mut">' + (zero ? "خلص" : "فاضل " + num(i.book_qty)) + '</span></div>';
   }).join("");
   h += '</div>';
-  if (shift && so) {
-    h += '<div class="v96-card" style="margin-top:10px"><div class="rowflex"><b style="flex:1">🕗 وردية ' + esc(so.periodName) + '</b><span class="v96-chip ok">مفتوحة</span></div>' +
-      '<div class="rowflex" style="margin-top:6px;flex-wrap:wrap"><span class="small">🧾 ' + num(so.salesCount) + ' فاتورة</span>' + (showM ? '<span class="small">💰 ' + money(so.salesTotal) + '</span><span class="small">🧮 ' + money(so.expectedCash) + '</span>' : "") + '</div>' +
-      (canOp ? '<button type="button" class="v96-cta" style="background:var(--surface);color:var(--accent-deep);border:1px solid var(--border)" onclick="shopGoS(\'close\')">🌙 اقفل الوردية</button>' : "") + '</div>';
-  } else if (canOp) {
-    h += '<div class="v96-card" style="margin-top:10px"><b>🕗 مفيش وردية مفتوحة</b><p class="small mut" style="margin:4px 0 8px">افتح وردية بكاش البداية عشان المبيعات والدرج يتحسبوا.</p><button type="button" class="v96-cta" style="margin-top:0" onclick="shopGoS(\'close\')">افتح وردية</button></div>';
-  }
+  h += '<div class="small mut" style="margin-top:10px">مبيعات النهاردة ' + (showM ? money(day.salesTotal) : "—") + (showM && day.salesCredit > 0 ? " · منها آجل " + money(day.salesCredit) : "") + ' · كاش الدرج ' + (showM ? (so ? money(so.expectedCash) : "—") : "—") + '</div>';
+  h += '</div></details>';
   return h;
 }
 function shopShortagesSheetS(){
