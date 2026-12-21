@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V157-a4-and-compare" />
+<meta name="inventory-version" content="V177-merge-a4-and-shop" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -271,6 +271,8 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
 .support-fab:active{cursor:grabbing}
 /* أثناء التمرير الزرار بيختفي بهدوء عشان ميغطيش آخر صف في القوايم، وبيرجع أول ما التمرير يقف — ومساحة الصفحة السفلية (padding في .wrap) بتضمن إن آخر عنصر يقدر يطلع فوق مكانه أصلًا */
 .support-fab.fab-hide{opacity:0;pointer-events:none;transform:translateY(16px)}
+/* (V163) وضع المحل: مفيش عوائم فوق الإجراء الأساسي */
+#app.shopmode .support-fab,#app.shopmode #zoom-ctl{display:none!important}
 /* زرار خروج ثابت (V19): ظاهر دائمًا بعد الدخول في أي تبويب وأي نشاط — بديل مضمون لما الهيدر يختفي بعد التمرير.
    مكانه أسفل الطرف المقابل لزرار الدعم الفني (الدعم أسفل البداية = اليمين في RTL، والخروج أسفل النهاية = الشمال) فعمره ما يغطيه،
    ولا يختفي أثناء التمرير زي زرار الدعم. ٤٤px مساحة لمس، فوق المحتوى وتحت النوافذ المنبثقة (z-index أقل من المودال ٩٠). */
@@ -1072,7 +1074,12 @@ body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-ba
 .v96-tr.big b{color:var(--accent);font-size:19px}
 .v96-seg{display:flex;gap:6px;margin-top:10px}
 .v96-seg button{flex:1;font-size:11.5px;font-weight:800;padding:10px 0;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--dim);cursor:pointer;font-family:inherit}
-.v96-seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.v96-seg button.on{background:var(--accent-soft);color:var(--accent-deep);border-color:var(--accent)}
+/* (V165) ربح الفاتورة تحت الإجمالي — أخضر هادي زي الكونسبت */
+.v96-profit{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border-radius:12px;background:#e8f5ec;color:#166534;font-weight:800;font-size:14px}
+.v96-profit b{font-size:15px}
+.v96-profit span{margin-inline-start:auto;background:#fff;border-radius:999px;padding:2px 10px;font-size:12px;color:#166534}
+.v96-profit-note{font-size:11px;color:var(--mut);margin-top:4px;line-height:1.5}
 .v96-pay{background:var(--surface);border:1px solid var(--border);border-radius:18px;margin-top:10px;padding:10px 13px;display:flex;gap:10px;flex-wrap:wrap}
 .v96-pay>div{flex:1;min-width:90px}
 .v96-pay .k{font-size:10px;color:var(--dim)}
@@ -1081,6 +1088,17 @@ body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-ba
 .v96-cta{width:100%;border:0;border-radius:14px;background:var(--accent);color:#fff;font-size:16.5px;font-weight:800;padding:14px;cursor:pointer;margin-top:12px;font-family:inherit}
 .v96-cta[disabled]{opacity:.6}
 .v96-mini{display:flex;justify-content:center;gap:12px;font-size:10.5px;color:var(--accent-deep);font-weight:800;margin-top:9px;flex-wrap:wrap}
+/* (V171) لوحة الدفع مثبتة تحت — «المطلوب» و«تم البيع» مايغيبوش وانت بتنزل في سلة طويلة */
+.v96-pinbar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--bg);padding:8px 12px 10px;border-radius:18px 18px 0 0;box-shadow:0 -10px 22px rgba(60,40,20,.12)}
+.spb-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.spb-tot{display:flex;flex-direction:column;line-height:1.25}
+.spb-tot span{font-size:10.5px;color:var(--dim)}
+.spb-tot b{font-size:19px;color:var(--accent)}
+.spb-profit{display:flex;flex-direction:column;align-items:flex-end;background:#e8f5ec;color:#166534;border-radius:12px;padding:5px 10px;line-height:1.3}
+.spb-profit span{font-size:10px}
+.spb-profit b{font-size:14px}
+.spb-profit i{font-style:normal;background:#fff;border-radius:999px;padding:1px 7px;font-size:11px;margin-inline-start:4px}
+.spb-profit.neg{background:#fdeaea;color:#b91c1c}
 .v96-mini span{cursor:pointer}
 .v96-cam{position:relative;margin-top:8px;height:214px;border-radius:20px;background:radial-gradient(circle at 50% 45%,#3b2a1d,#1c130c);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;border:0;width:100%}
 .v96-cam .tx{color:#f7ede2;font-size:12.5px;font-weight:800}
@@ -1129,6 +1147,12 @@ body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-ba
   #app.shopmode nav.tabs>button{font-size:11.5px!important}
 }
 #app.shopmode .usercard,#app.shopmode .shop-pill,#app.shopmode .ticker,#app.shopmode .hello-bar{display:none!important}
+/* (V168) هيدر المحل: سطرين بارتفاعهم الطبيعي، مش ثابت فوق المحتوى، ومش بيقص أي سطر */
+#app.shopmode header.shop-top{position:sticky!important;top:0;z-index:40;height:auto!important;padding:8px 12px!important;background:var(--bg)}
+#app.shopmode header.shop-top .row{flex-wrap:wrap!important;align-items:center;gap:9px;min-width:0}
+#app.shopmode .shop-top .row>div{overflow:visible!important}
+/* (V168) «الرئيسية» موجودة في شريط التابات — مفيش زرار عائم مكرر في وضع المحل */
+#app.shopmode .home-fab{display:none!important}
 header.shop-top .row{display:flex;align-items:center;gap:9px;flex-wrap:nowrap!important;min-width:0}
 .shop-top .row>div{min-width:0;overflow:hidden}
 .shop-top .co-name{font-size:15px;font-weight:800;line-height:1.25}
@@ -6356,7 +6380,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V157-a4-and-compare";
+var APP_VERSION = "V177-merge-a4-and-shop";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -8932,12 +8956,18 @@ async function seedDemoShopData(bt, cid, whId, items, now, h, today){
            making_mode: "per_g", making_value: 150, making_amount: 75, stamp_amount: 5, vat_rate: 14, vat_amount: 10.5, line_total: 3052.82 }]);
     } else {
       var it0 = items[0], it1 = items[1], it2 = items[2];
+      /* (V175) بيانات الديمو بس: هوامش متباينة بدل 80% موحّد — فيه صنف بربح كبير وصنف على خسارة */
+      var DEMO_COST_F = [0.62, 0.85, 0.94, 0.70, 1.06, 0.78, 0.90, 0.55, 0.83, 0.68];
+      function demoCostOf(it){
+        var k = items.indexOf(it); if (k < 0) k = 0;
+        return Math.round(Number(it.price || 0) * DEMO_COST_F[k % DEMO_COST_F.length] * 100) / 100;
+      }
       for (var ci = 0; ci < items.length; ci++) {
-        var cp = Math.round(Number(items[ci].price || 0) * 0.8 * 100) / 100;
+        var cp = demoCostOf(items[ci]);
         if (cp > 0) await sbUpdate("items", { id: "eq." + items[ci].id, company_id: "eq." + cid }, { cost_price: cp, avg_cost: cp });
       }
       function line(it, qty){
-        var price = Number(it.price || 0), cost = Math.round(price * 0.8 * 100) / 100;
+        var price = Number(it.price || 0), cost = demoCostOf(it);
         return { item_id: it.id, item_name: it.name, sku: it.sku || "", qty: qty,
           unit_price: price, unit_cost: cost, discount: 0, tax_rate: 0, tax_amount: 0,
           unit: it.unit || "قطعة", qty_units: qty, _total: Math.round(qty * price * 100) / 100, _cost: cost };
@@ -9047,8 +9077,6 @@ async function seedDemo(){
     it({ warehouse_id: wh2.id, name: "بطارية ليثيوم 18650", sku: "BAT-18650", book_qty: 2000, zone: "B", price: 120, open_qty: 2500, open_value: 300000, in_qty: 0, in_value: 0, out_qty: 500, out_value: 60000, close_value: 240000, counted_qty: 1980, counted_by: "كريم عادل", method: "manual", diff_reason: "خطأ تسجيل", diff_photo_key: demoPhotoKey, counted_at: h(25) }),
     it({ warehouse_id: wh2.id, name: "شاحن بطاريات TP4056", sku: "CHG-TP4056", book_qty: 300, zone: "B", price: 45, counted_qty: 315, counted_by: "سارة محمود", method: "manual", diff_reason: "إضافة اتسجلت مرتين (مكررة)", diff_photo_key: demoPhotoKey, counted_at: h(24) })
   ]);
-  /* لقطة جرد السنة اللي فاتت في الوضع التجريبي بس — عشان كارت المقارنة يبان شغال.
-     في شركة حقيقية مفيش لقطة إلا لما المستخدم يحفظها بنفسه. */
   if (bt === "company") {
     try {
       await sbInsert("count_snapshots", [{ company_id: cid, label: "جرد 31/12/2025", count_day: "2025-12-31",
@@ -9662,6 +9690,8 @@ function applyLastTab(){
   }
 }
 function navSync(){
+  /* (V164) مسطرة الزووم العائمة تختفي في وضع المحل — مفيش عوائم فوق الإجراء الأساسي */
+  try { var zc = document.getElementById("zoom-ctl"); if (zc) zc.style.display = (navLayoutS() === "shop" ? "none" : ""); } catch(e){}
   lastScreenSave();
   var snap = currentNavSnap();
   var key = JSON.stringify(snap);
@@ -11440,6 +11470,8 @@ function decisionPops(){
 }
 function showPopups(){
   var box = $("popups"); if (!box || !S) return;
+  /* (V163) في وضع المحل مفيش تنبيهات عائمة فوق الإجراء الأساسي — بتنزل في «محتاجك فيهم» */
+  if (navLayoutS() === "shop") { box.innerHTML = ""; return; }
   var notifs = deriveNotifications();
   /* إشعار اتحل واختفى من القايمة المشتقة بيتمسح من البوب أب المعروض فورًا — مفيش تنبيه بيعيش بعد حل مشكلته */
   activeInfoPops = activeInfoPops.filter(function(p){ return notifs.some(function(n){ return n.id === p.id; }); });
@@ -11801,7 +11833,7 @@ function navTabsHtmlS(){
     return '<button type="button" class="' + (on ? "on" : "") + '" onclick="' + onclick + '">' + label + '</button>';
   }
   var out = "";
-  out += shopTabBtn("home", "<span class=\"ic\">🏠</span> الرئيسية", "goTab(&#39;home&#39;)", tab === "home");
+  out += shopTabBtn("home", "<span class=\"ic\">🏠</span> الرئيسية", "goTab(&#39;home&#39;);shopGoS(&#39;home&#39;)", tab === "home" || (tab === "shop" && shopViewS === "home"));
   out += shopTabBtn("shop", "<span class=\"ic\">🛒</span> البيع", "goTab(&#39;shop&#39;);shopGoS(&#39;sale&#39;)", tab === "shop" && shopViewS === "sale");
   out += shopTabBtn("products", "<span class=\"ic\">📦</span> مخزن", "goTab(&#39;products&#39;)", tab === "products");
   var st = vis.filter(function(x){ return STOCKTAKE_TAB_IDS.indexOf(x[0]) >= 0; });
@@ -11890,8 +11922,10 @@ function shopTopHtmlS(){
   var c = S.company, shift = shopOpenShiftS();
   return '<div class="row">' +
     (c.logo_blob_key ? '<img class="logo" src="' + esc(pubUrl("company-logos", c.logo_blob_key)) + '" alt="شعار المحل" />' : '<img class="logo" src="icon-512.png" alt="Inventory" />') +
-    '<div style="min-width:0;flex:1 1 auto"><b class="co-name">' + esc(c.name) + '</b><div class="small mut">' + (langIsEn() ? 'Shop mode · one branch' : 'وضع المحل · فرع واحد') + '</div></div>' +
-    (shift ? '<span class="v96-chip ok">● ' + (langIsEn() ? 'Shift open' : 'وردية مفتوحة') + '</span>' : '<span class="v96-chip warn">● ' + (langIsEn() ? 'No shift' : 'مفيش وردية') + '</span>') +
+    '<div style="min-width:0;flex:1 1 auto">' +
+      '<b class="co-name" style="display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c.name) + '</b>' +
+      '<div style="display:flex;align-items:center;gap:8px;min-width:0;margin-top:2px"><span class="small mut" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (langIsEn() ? 'Shop mode · one branch' : 'وضع المحل · فرع واحد') + '</span>' +
+      (shift ? '<span class="v96-chip ok" style="flex:0 0 auto">● ' + (langIsEn() ? 'Shift open' : 'وردية مفتوحة') + '</span>' : '<span class="v96-chip warn" style="flex:0 0 auto">● ' + (langIsEn() ? 'No shift' : 'مفيش وردية') + '</span>') + '</div></div>' +
     '<button type="button" class="ghost monly" onclick="toggleMobileMenu()" aria-label="القائمة" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '">☰</button>' +
     '</div>';
 }
@@ -11904,7 +11938,8 @@ function shopBottomNavS(){
   return '<nav class="mnav shop-nav" aria-label="تنقل المحل">' + btns + '</nav>';
 }
 function mobileNavHtmlS(){
-  if (tab === "shop") return shopBottomNavS();
+  /* (V160) في وضع المحل شريط الست تابات فوق هو التنقّل — الشريط السفلي القديم كان بيتكرر تحته */
+  if (tab === "shop") return "";
   function vis(id){ var t = null; for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === id) t = TABS[i]; return !!t && t[2]() && screenAllowedS(id) && !planScreenHiddenS(id); }
   var defs = [["home", "home", "الرئيسية"], ["count", "count", "العدّ"], ["warehouses", "warehouse", "المخازن"], ["reports-hub", "reports", "التقارير"]];
   var btns = defs.filter(function(d){ return vis(d[0]); }).map(function(d){
@@ -25214,7 +25249,7 @@ function shopHomeHtmlS(){
   h += '<div class="rowflex" style="align-items:center;margin:16px 0 8px"><span style="font-weight:800;font-size:15px">النهاردة في المحل</span></div>';
   if (!shift) h += shopOpenShiftFormHtmlS();
 
-  if (canOp) h += '<button type="button" onclick="shopGoS(\'sale\')" style="width:100%;border:0;border-radius:16px;background:var(--accent);color:#fff;font-size:19px;font-weight:800;padding:16px;cursor:pointer;margin-bottom:12px">🧾 بيع جديد</button>';
+  if (canOp) h += '<button type="button" onclick="shopGoS(\'sale\')" style="width:100%;border:0;border-radius:16px;background:var(--accent);color:#fff;font-size:19px;font-weight:800;padding:16px;cursor:pointer;margin-bottom:12px">🛒 بيع جديد</button>';
   if (S.company.business_type === "car_parts" && !partsModuleOn() && hasPerm("manageWarehouses")) h += '<div class="card" style="border-color:var(--accent)"><h3 style="margin-top:0">🚗 قسم قطع الغيار</h3><p class="small mut">أرقام OE/OEM وتوافق موديلات ووحدات بيع وجودة وضمان وطلبيات خاصة ومرتجعات وتسعير جماعي — القسم مقفول للشركة دي دلوقتي.</p><button type="button" class="btn" onclick="partsEnableModuleS()">فعّل قسم قطع الغيار</button></div>';
   if (partsOnS()) {
     ensurePartsDataS();
@@ -28011,7 +28046,7 @@ function reportDefsS(){
     if (shopOnly && !shop) return;
     defs.push({ section: section, id: id, title: title, desc: desc, build: build });
   };
-  /* (V157) كارتات الجرد — أول المركز */
+  /* (V177) كارتات الجرد — أول المركز */
   defs.push({ section: "📦 الجرد والفروقات", id: "mv-a4", custom: "mv-a4",
     title: "ملخص العجز والزيادة — A4",
     desc: "صفحة A4 للطباعة: صافي الفروقات وتحليلها والقرارات — PDF صفحتين وExcel بخمس شيتات بنفس أرقام الشاشة.",
@@ -30846,34 +30881,87 @@ function shopHomeHtmlS(){
   var out = S.items.filter(function(i){ return Number(i.book_qty || 0) <= 0; });
   var low = S.items.filter(function(i){ return Number(i.book_qty || 0) > 0 && Number(i.min_qty || 0) > 0 && Number(i.book_qty || 0) <= Number(i.min_qty || 0); });
   var shortage = out.concat(low);
+  var dayReturns = shopSumS(day.docs.filter(function(d){ return d.kind === "return"; }), function(d){ return Number(d.total || 0); });
   qcLoadS();
   var h = '';
-  h += '<div class="v96-hero"><div class="k">مبيعات النهاردة</div><div class="v">' + (showM ? money(day.salesTotal) : arCountS(num(day.salesCount), "فاتورة")) + '</div>' +
-    '<div class="s">' + arCountS(num(day.salesCount), "فاتورة") + (showM && day.salesCredit > 0 ? ' · منها آجل ' + money(day.salesCredit) : "") + (shift && so ? ' · من ' + esc(fmtDT(so.openedAt)) : "") + '</div></div>';
-  h += '<div class="v96-duo"><div class="v96-card"><div class="k">الكاش المتوقع في الدرج</div><div class="v">' + (showM ? (so ? money(so.expectedCash) : "—") : "—") + '</div><div class="s">' + (shift ? "كاش البداية + حركة الكاش" : "افتح وردية عشان يتحسب") + '</div></div>' +
-    '<div class="v96-card"><div class="k">آجل عند العملاء</div><div class="v">' + (showM ? money(creditAtCustomers) : "—") + '</div><div class="s">' + (showM ? "فلوسك اللي عند العملاء" : "الأرصدة للأدوار المالية") + '</div></div></div>';
-  if (canOp) h += '<button type="button" class="v96-big" onclick="shopGoS(\'sale\')">🧾 بيع جديد</button>';
-  h += '<div class="v96-sect"><b>مهام النهاردة</b>' + (qcActiveS() ? '<span class="v96-chip warn">جرد شغال</span>' : "") + '</div>';
-  h += '<div class="v96-tiles">' +
-    '<button type="button" class="v96-tile" onclick="shopGoS(\'scan\')"><div class="e">📷</div><b>مسح باركود</b><div class="s">بيع أو عدّ بمسحة واحدة</div></button>' +
-    '<button type="button" class="v96-tile" onclick="shopGoS(\'qcount\')"><div class="e">🧮</div><b>جرد سريع</b><div class="s">' + (qcActiveS() ? num(qcStatsS().done) + ' من ' + num(qcStatsS().total) + ' اتعدّوا' : "عدّ قسم في دقايق") + '</div></button>' +
-    '<button type="button" class="v96-tile" onclick="shopShortagesSheetS()"><div class="e">⚠️</div>' + (shortage.length ? '<span class="bg">' + num(shortage.length) + '</span>' : "") + '<b>النواقص</b><div class="s">تحت الحد الأدنى</div></button>' +
-    '<button type="button" class="v96-tile" onclick="shopGoS(\'accounts\')"><div class="e">👥</div><b>الحسابات</b><div class="s">آجل العملاء والموردين</div></button></div>';
-  h += '<div class="v96-sect"><b>⚠️ أصناف محتاجة طلب</b><a onclick="shopShortagesSheetS()">الكل (' + num(shortage.length) + ')</a></div>';
+  /* (V157) شاشة المحل الرئيسية على إيقاع الكونسبت المعتمد:
+     تحية + محل + فرع، كارت أرقام واحد، «محتاجك فيهم» بكارت لكل بند وزرار واحد،
+     وبعدين «النهاردة في المحل». أي حاجة مش في الموك أب نزلت في «تفاصيل النهاردة» القابل للفتح. */
+  var hr = new Date().getHours();
+  var greet = hr < 12 ? "صباح الخير" : "مساء الخير";
+  var dayLabel = (function(){
+    try { return new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }); } catch(e){ return ""; }
+  })();
+  h += '<div style="display:flex;align-items:flex-start;gap:10px;margin:2px 0 14px">' +
+    '<div style="flex:1;min-width:0">' +
+      '<div style="font-size:24px;font-weight:800;line-height:1.25;margin-top:2px">' + greet + ' يا ' + esc(myName || "") + '</div>' +
+      '<div class="small mut" style="margin-top:3px">' + esc(dayLabel) + '</div>' +
+    '</div>' +
+    (shift ? '<span class="v96-chip ok">🟢 شغال</span>' : '<span class="v96-chip warn">⚪ مقفول</span>') +
+  '</div>';
+
+  /* كارت واحد بثلاث خانات: مبيعات · ربح · فواتير */
+  h += '<div class="v96-card" style="padding:14px 6px"><div style="display:flex;align-items:stretch;text-align:center">' +
+    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">مبيعات النهاردة' + (dayReturns > 0 ? ' <span style="font-size:11px">(صافي)</span>' : '') + '</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + (showM ? money(day.salesTotal) : "—") + '</div>' + (showM && dayReturns > 0 ? '<div class="small mut" style="font-size:11px;margin-top:1px">بعد مرتجع ' + money(dayReturns) + '</div>' : '') + '</div>' +
+    '<div style="width:1px;background:var(--border)"></div>' +
+    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">الربح</div><div style="font-size:19px;font-weight:800;margin-top:3px;color:' + (Number(day.approxProfit) < 0 ? '#b91c1c' : '#1f7a3d') + '">' + (showM ? money(day.approxProfit) : "—") + '</div></div>' +
+    '<div style="width:1px;background:var(--border)"></div>' +
+    '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">فواتير</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + num(day.salesCount) + '</div></div>' +
+  '</div></div>';
+
+  /* قائمة «محتاجك فيهم» — كارت لكل بند: أيقونة، سطر أرقام واحد، زرار واحد */
+  var q = [];
+  var pendingJoins = (S.members || []).filter(function(m){ return m.status === "pending"; });
+  if (pendingJoins.length && hasPerm("approveMembers")) q.push({ e: "🙋", t: arCountS(num(pendingJoins.length), "طلب انضمام"), s: "مستنيين موافقتك على الفريق", b: "راجع", act: "goTab('team')", p: false });
+  if (shift && so) q.push({ e: "🌙", t: "وردية " + esc(so.periodName) + " لسه مفتوحة", s: (showM ? "كاش الدرج " + money(so.expectedCash) : "من " + esc(fmtDT(so.openedAt))), b: "اقفلها", go: "close", p: true });
+  else if (canOp) q.push({ e: "🕗", t: "افتح وردية النهاردة", s: "عشان الكاش والدرج يبدأوا يتحسبوا", b: "افتح", go: "home", p: true });
+  if (shortage.length) q.push({ e: "⚠️", t: arCountS(num(shortage.length), "صنف") + " محتاج انتباه", s: (out.length ? arCountS(num(out.length), "صنف") + " خلص خالص" : "تحت الحد الأدنى"), b: "شوفهم", go: "products", p: false });
+  if (showM && creditAtCustomers > 0) q.push({ e: "📒", t: "فلوس عند العملاء", s: money(creditAtCustomers) + " لسه ماتحصّلتش", b: "الحسابات", go: "accounts", p: false });
+  if (qcActiveS()) q.push({ e: "🧮", t: "جرد سريع شغال", s: num(qcStatsS().done) + " من " + num(qcStatsS().total) + " اتعدّوا", b: "كمّل", go: "qcount", p: false });
+  h += '<div class="v96-sect" style="margin-top:14px"><b>محتاجك فيهم</b><span class="v96-chip">' + num(q.length) + '</span></div>';
+  h += q.map(function(x){
+    return '<div class="v96-card" style="display:flex;align-items:center;gap:10px;padding:12px;margin-bottom:9px">' +
+      '<div style="width:40px;height:40px;border-radius:12px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto">' + x.e + '</div>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">' + x.t + '</div><div class="small mut" style="margin-top:2px">' + x.s + '</div></div>' +
+      '<button type="button" onclick="' + (x.act || ("shopGoS('" + x.go + "')")) + '" style="border:0;border-radius:12px;padding:10px 14px;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap;' +
+      (x.p ? 'background:var(--accent);color:#fff' : 'background:var(--accent-soft);color:var(--accent-deep)') + '">' + x.b + '</button></div>';
+  }).join("");
+
+  /* «النهاردة في المحل»: الوردية + الزرار الكبير */
+  h += '<div class="v96-sect" style="margin-top:16px"><b>النهاردة في المحل</b></div>';
+  if (shift && so) {
+    h += '<div class="v96-card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<span class="v96-dot" style="background:#16a34a"></span><b>وردية ' + esc(so.periodName) + '</b>' +
+      (so.openedBy ? '<span class="small mut">· ' + esc(so.openedBy) + '</span>' : "") +
+      '<span class="sp" style="flex:1"></span>' +
+      '<span class="small mut">من ' + esc(fmtDT(so.openedAt).replace(/^\S+\s/, "")) + '</span></div>' +
+      (showM ? '<div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap"><span class="small">الدرج <b>' + money(so.expectedCash) + '</b></span><span class="small">' + num(so.salesCount) + ' فاتورة</span><span class="small">مبيعات الوردية <b>' + money(so.salesTotal) + '</b></span></div>' : "") +
+    '</div>';
+  } else if (canOp) {
+    h += shopOpenShiftFormHtmlS();
+  }
+  if (canOp) h += '<button type="button" class="v96-big" onclick="shopGoS(\'sale\')" style="margin-top:10px">🛒 بيع جديد</button>';
+
+  /* تفاصيل النهاردة: كل اللي مش في الموك أب، من غير ما يتشال */
+  h += '<details class="v96-card" style="margin-top:12px;padding:10px 12px"><summary style="cursor:pointer;font-weight:800;font-size:14px">تفاصيل النهاردة</summary>' +
+    '<div style="margin-top:10px">' +
+    '<div class="v96-sect" style="margin:0 0 8px"><b>مهام سريعة</b>' + (qcActiveS() ? '<span class="v96-chip warn">جرد شغال</span>' : "") + '</div>' +
+    '<div class="v96-tiles">' +
+      '<button type="button" class="v96-tile" onclick="shopGoS(\'scan\')"><div class="e">📷</div><b>مسح باركود</b></button>' +
+      '<button type="button" class="v96-tile" onclick="shopGoS(\'qcount\')"><div class="e">🧮</div><b>جرد سريع</b></button>' +
+      '<button type="button" class="v96-tile" onclick="shopShortagesSheetS()"><div class="e">⚠️</div><b>النواقص</b></button>' +
+      '<button type="button" class="v96-tile" onclick="shopGoS(\'accounts\')"><div class="e">👥</div><b>الحسابات</b></button>' +
+    '</div>';
+  h += '<div class="v96-sect" style="margin:12px 0 8px"><b>⚠️ أصناف محتاجة طلب</b><a onclick="shopShortagesSheetS()">الكل (' + num(shortage.length) + ')</a></div>';
   h += '<div class="v96-low">';
   if (!shortage.length) h += '<div class="small mut">مفيش نواقص — كل الأصناف فوق الحد الأدنى.</div>';
-  else h += shortage.slice(0, 3).map(function(i){
+  else h += shortage.slice(0, 5).map(function(i){
     var zero = Number(i.book_qty || 0) <= 0;
-    return '<div class="r"><span class="v96-dot" style="background:' + (zero ? "#dc2626" : "#f59e0b") + '"></span><b>' + esc(i.name) + '</b><span class="sp"></span><span class="mut">' + (zero ? "خلص" : "فاضل " + num(i.book_qty)) + ' · الحد ' + num(i.min_qty) + '</span></div>';
+    return '<div class="r"><span class="v96-dot" style="background:' + (zero ? "#dc2626" : "#f59e0b") + '"></span><b>' + esc(i.name) + '</b><span class="sp"></span><span class="mut">' + (zero ? "خلص" : "فاضل " + num(i.book_qty)) + '</span></div>';
   }).join("");
   h += '</div>';
-  if (shift && so) {
-    h += '<div class="v96-card" style="margin-top:10px"><div class="rowflex"><b style="flex:1">🕗 وردية ' + esc(so.periodName) + '</b><span class="v96-chip ok">مفتوحة</span></div>' +
-      '<div class="rowflex" style="margin-top:6px;flex-wrap:wrap"><span class="small">🧾 ' + num(so.salesCount) + ' فاتورة</span>' + (showM ? '<span class="small">💰 ' + money(so.salesTotal) + '</span><span class="small">🧮 ' + money(so.expectedCash) + '</span>' : "") + '</div>' +
-      (canOp ? '<button type="button" class="v96-cta" style="background:var(--surface);color:var(--accent-deep);border:1px solid var(--border)" onclick="shopGoS(\'close\')">🌙 اقفل الوردية</button>' : "") + '</div>';
-  } else if (canOp) {
-    h += '<div class="v96-card" style="margin-top:10px"><b>🕗 مفيش وردية مفتوحة</b><p class="small mut" style="margin:4px 0 8px">افتح وردية بكاش البداية عشان المبيعات والدرج يتحسبوا.</p><button type="button" class="v96-cta" style="margin-top:0" onclick="shopGoS(\'close\')">افتح وردية</button></div>';
-  }
+  h += '<div class="small mut" style="margin-top:10px">مبيعات النهاردة ' + (showM ? money(day.salesTotal) : "—") + (showM && day.salesCredit > 0 ? " · منها آجل " + money(day.salesCredit) : "") + ' · كاش الدرج ' + (showM ? (so ? money(so.expectedCash) : "—") : "—") + '</div>';
+  h += '</div></details>';
   return h;
 }
 function shopShortagesSheetS(){
@@ -30924,10 +31012,22 @@ function shopRenderSaleCartS(box){
     }).join("") + '</div>';
     h += '<div class="v96-tot">';
     if (showM) {
-      h += '<div class="v96-tr"><span>الإجمالي</span><b>' + money(calc.grossTotal) + '</b></div>';
+      /* (V167) رقم واحد بس لما مفيش خصم ولا ضريبة — الإجمالي والمطلوب هما نفس الحاجة */
+      if (calc.discountTotal > 0 || calc.taxTotal > 0) h += '<div class="v96-tr"><span>الإجمالي</span><b>' + money(calc.grossTotal) + '</b></div>';
       if (calc.discountTotal > 0) h += '<div class="v96-tr"><span>خصم</span><b>−' + money(calc.discountTotal) + '</b></div>';
       if (calc.taxTotal > 0) h += '<div class="v96-tr"><span>ضريبة</span><b>' + money(calc.taxTotal) + '</b></div>';
       h += '<div class="v96-tr big"><span>' + (isReturn ? "إجمالي المرتجع" : "المطلوب") + '</span><b>' + money(calc.total) + '</b></div>';
+      /* (V163) ربح الفاتورة دي — تقديري على آخر سعر شراء لكل صنف */
+      if (!isReturn) {
+        var costSum = 0;
+        calc.lines.forEach(function(x){ var c = Number((x.it && x.it.cost_price) || 0); if (c > 0) costSum += c * Number(x.baseQty || x.qty || 0); });
+        if (costSum > 0) {
+          var profitNow = shopRound2S(calc.subtotal - calc.discountTotal - costSum);
+          var profitPct = calc.subtotal > 0 ? Math.round(profitNow / calc.subtotal * 100) : 0;
+          h += '<div class="v96-profit"><b>ربح الفاتورة دي ' + money(profitNow) + '</b><span>' + num(profitPct) + '٪</span></div>' +
+            '<div class="v96-profit-note">تقديري — محسوب على آخر سعر شراء لكل صنف</div>';
+        }
+      }
     } else {
       h += '<div class="v96-tr big"><span>الأصناف</span><b>' + num(shopCartS.length) + '</b></div>';
     }
@@ -47896,16 +47996,7 @@ function shopRenderSaleCartS(box){
         (showM ? '<b style="min-width:58px;text-align:start">' + money(shopRound2S(x.net + x.tax)) + '</b>' : "") +
         '<button type="button" class="ghost" style="border:0;background:transparent;color:var(--dim)" onclick="shopCartS.splice(' + idx + ',1);shopRenderCartS()" aria-label="حذف">✕</button></div>';
     }).join("") + '</div>';
-    h += '<div class="v96-tot">';
-    if (showM) {
-      h += '<div class="v96-tr"><span>الإجمالي</span><b>' + money(calc.grossTotal) + '</b></div>';
-      if (calc.discountTotal > 0) h += '<div class="v96-tr"><span>خصم</span><b>−' + money(calc.discountTotal) + '</b></div>';
-      if (calc.taxTotal > 0) h += '<div class="v96-tr"><span>ضريبة</span><b>' + money(calc.taxTotal) + '</b></div>';
-      h += '<div class="v96-tr big"><span>' + (isReturn ? "إجمالي المرتجع" : "المطلوب") + '</span><b>' + money(calc.total) + '</b></div>';
-    } else {
-      h += '<div class="v96-tr big"><span>الأصناف</span><b>' + num(shopCartS.length) + '</b></div>';
-    }
-    h += '</div>';
+
     if (canOp) {
       h += '<div class="v96-seg"><button type="button" class="' + (shopPayKindS === "cash" && shopPayChoiceS !== "credit" ? "on" : "") + '" onclick="shopPayKindS=\'cash\';shopPayChoiceS=\'cash\';shopRenderCartS()">💵 كاش</button>' +
         '<button type="button" class="' + (shopPayKindS === "card" ? "on" : "") + '" onclick="shopPayKindS=\'card\';shopPayChoiceS=\'cash\';shopRenderCartS()">💳 فيزا</button>' +
@@ -47924,20 +48015,52 @@ function shopRenderSaleCartS(box){
         if (cs) h += '<div class="rowflex" style="margin-top:8px">' + cs + '</div>';
         else h += '<p class="small mut" style="margin-top:6px">مفيش حسابات تحصيل مسجّلة — الفيزا هتتسجل كاش. ضيف حساب من الإعدادات لو عايز تفصلها.</p>';
       }
-      h += '<button type="button" class="v96-cta" ' + (shopSavingS ? "disabled" : "") + ' onclick="shopSaveDocS(\'' + (shopPayChoiceS === "credit" ? "credit" : "cash") + '\')">' +
-        (shopSavingS ? "⏳ جارٍ الحفظ…" : (shopPayChoiceS === "credit" ? (isReturn ? "خصم المرتجع من حساب العميل" : "تأكيد الآجل") : "تم البيع") + (showM ? " · " + money(calc.total) : "")) + '</button>';
-      h += '<div class="v96-mini"><span onclick="shopSuspendDraftS()">تعليق الفاتورة</span>' +
-        (settingS("returnsEnabled") ? '<span onclick="shopSaleModeS=\'return\';render()">مرتجع</span>' : "") +
-        '<span onclick="shopAdvToggleS()">خيارات</span></div>';
-      if (shopAdvOpenS) {
-        h += '<div class="v96-card" style="margin-top:8px"><div class="small mut" style="margin-bottom:6px">خيارات متقدمة</div>';
-        if (showM && settingS("discountAllowed")) h += '<label class="small" style="display:block">خصم على الفاتورة (ج) — أقصى ' + num(settingS("discountMaxPct")) + '٪ <input type="number" min="0" step="any" class="inp" style="width:130px" value="' + esc(shopInvDiscS) + '" onchange="shopInvDiscS=this.value;shopRenderCartS()" /></label>';
-        h += '<label class="small" style="display:block;margin-top:6px">ملحوظة <input id="shop-note" class="inp" style="width:100%" value="' + esc(shopNoteS) + '" oninput="shopNoteS=this.value" /></label>';
-        h += '<div class="small mut" style="margin-top:6px">تعديل سعر السطر أو وحدته: من قايمة الأصناف في السلة، أو من شاشة المسح.</div></div>';
-      }
     }
+    h += '<div class="v96-mini"><span onclick="shopSuspendDraftS()">تعليق الفاتورة</span>' +
+      (settingS("returnsEnabled") ? '<span onclick="shopSaleModeS=\'return\';render()">مرتجع</span>' : "") +
+      '<span onclick="shopAdvToggleS()">خيارات</span></div>';
+    if (shopAdvOpenS) {
+      h += '<div class="v96-card" style="margin-top:8px"><div class="small mut" style="margin-bottom:6px">خيارات متقدمة</div>';
+      if (showM && settingS("discountAllowed")) h += '<label class="small" style="display:block">خصم على الفاتورة (ج) — أقصى ' + num(settingS("discountMaxPct")) + '٪ <input type="number" min="0" step="any" class="inp" style="width:130px" value="' + esc(shopInvDiscS) + '" onchange="shopInvDiscS=this.value;shopRenderCartS()" /></label>';
+      h += '<label class="small" style="display:block;margin-top:6px">ملحوظة <input id="shop-note" class="inp" style="width:100%" value="' + esc(shopNoteS) + '" oninput="shopNoteS=this.value" /></label>';
+      h += '<div class="small mut" style="margin-top:6px">تعديل سعر السطر أو وحدته: من قايمة الأصناف في السلة، أو من شاشة المسح.</div></div>';
+    }
+
+    /* (V175) الشريط المثبت: سطر واحد للمطلوب والربح، و«تقديري» انتقل لتفاصيل السلة */
+    var foot = '<div class="spb-row">';
+    if (showM) {
+      foot += '<div class="spb-tot"><span>' + (isReturn ? "إجمالي المرتجع" : "المطلوب") + '</span><b>' + money(calc.total) + '</b></div>';
+      if (!isReturn) {
+        var costSum = 0, anyCost = false, noCost = 0, usedAvg = false;
+        calc.lines.forEach(function(x){
+          var it = x.it || {}; var q = Number(x.baseQty || x.qty || 0);
+          var avg = Number(it.avg_cost || 0), last = Number(it.cost_price || 0);
+          if (avg > 0) { costSum += avg * q; anyCost = true; usedAvg = true; }
+          else if (last > 0) { costSum += last * q; anyCost = true; }
+          else noCost++;
+        });
+        if (anyCost) {
+          var profitNow = shopRound2S(calc.subtotal - calc.discountTotal - costSum);
+          var profitPct = calc.subtotal > 0 ? Math.round(profitNow / calc.subtotal * 100) : 0;
+          foot += '<div class="spb-profit' + (profitNow < 0 ? " neg" : "") + '"><span>ربح الفاتورة</span><b>' + money(profitNow) + ' <i>' + num(profitPct) + '٪</i></b></div>';
+          h += '<div class="v96-profit-note">تقديري — الربح محسوب على ' + (usedAvg ? "متوسط التكلفة المتحرك" : "آخر سعر شراء") + ' لكل صنف' + (noCost > 0 ? " · " + num(noCost) + ' صنف من غير تكلفة مسجّلة' : "") + '</div>';
+        }
+      }
+    } else {
+      foot += '<div class="spb-tot"><span>الأصناف</span><b>' + num(shopCartS.length) + '</b></div>';
+    }
+    foot += '</div>';
+    if (canOp) {
+      foot += '<button type="button" class="v96-cta" ' + (shopSavingS ? "disabled" : "") + ' onclick="shopSaveDocS(\'' + (shopPayChoiceS === "credit" ? "credit" : "cash") + '\')">' +
+        (shopSavingS ? "⏳ جارٍ الحفظ…" : (shopPayChoiceS === "credit" ? (isReturn ? "خصم المرتجع من حساب العميل" : "تأكيد الآجل") : "تم البيع") + (showM ? " · " + money(calc.total) : "")) + '</button>';
+    }
+    h += '<div class="v96-pinbar">' + foot + '</div>';
   }
   box.innerHTML = h;
+  try {
+    var pb = box.querySelector(".v96-pinbar");
+    box.style.paddingBottom = pb ? (pb.offsetHeight + 18) + "px" : "";
+  } catch(e){}
 }
 
 /* V96: رأس شاشة البيع بشكل الكاشير المعتمد (مضغوط) */
