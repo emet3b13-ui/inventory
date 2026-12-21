@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V171-pinned-checkout-real-cost" />
+<meta name="inventory-version" content="V172-pinned-checkout-compact" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6370,7 +6370,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V171-pinned-checkout-real-cost";
+var APP_VERSION = "V172-pinned-checkout-compact";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -47376,15 +47376,42 @@ function shopRenderSaleCartS(box){
         '<button type="button" class="ghost" style="border:0;background:transparent;color:var(--dim)" onclick="shopCartS.splice(' + idx + ',1);shopRenderCartS()" aria-label="حذف">✕</button></div>';
     }).join("") + '</div>';
 
-    /* (V171) لوحة الدفع تتجمّع لوحدها وتتثبت تحت: المطلوب + الربح + طريقة الدفع + تم البيع */
+    if (canOp) {
+      h += '<div class="v96-seg"><button type="button" class="' + (shopPayKindS === "cash" && shopPayChoiceS !== "credit" ? "on" : "") + '" onclick="shopPayKindS=\'cash\';shopPayChoiceS=\'cash\';shopRenderCartS()">💵 كاش</button>' +
+        '<button type="button" class="' + (shopPayKindS === "card" ? "on" : "") + '" onclick="shopPayKindS=\'card\';shopPayChoiceS=\'cash\';shopRenderCartS()">💳 فيزا</button>' +
+        '<button type="button" class="' + (shopPayChoiceS === "credit" ? "on" : "") + '" onclick="shopPayKindS=\'credit\';shopPayChoiceS=\'credit\';shopRenderCartS()">🧾 آجل</button></div>';
+      var tendered = Number(shopTenderedS) || 0;
+      var change = shopTenderedS !== "" && tendered >= calc.total ? shopRound2S(tendered - calc.total) : null;
+      h += '<div class="v96-pay">';
+      if (showM && shopPayChoiceS !== "credit") h += '<div><div class="k">المدفوع</div><input type="number" min="0" step="any" class="inp" style="width:100%;font-weight:800" value="' + esc(shopTenderedS) + '" placeholder="' + num(calc.total) + '" onchange="shopTenderedS=this.value;shopRenderCartS()" aria-label="المدفوع" /></div>';
+      if (showM && shopPayChoiceS !== "credit") h += '<div><div class="k">الباقي للعميل</div><div class="v g">' + (change == null ? "-" : money(change)) + '</div></div>';
+      h += '<div><div class="k">العميل</div><select class="inp" style="width:100%" onchange="shopPartySelS=Number(this.value);partsApplyWorkshopS()"><option value="0">زبون نقدي</option>' +
+        shopPartiesS.filter(function(p){ return p.kind === "customer"; }).map(function(p){ return '<option value="' + p.id + '"' + (shopPartySelS === p.id ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></div>';
+      h += '</div>';
+      if (shopPayKindS === "card" && typeof collSelectHtmlS === "function") {
+        try { ensureCollDataS(); } catch(e){}
+        var cs = collSelectHtmlS("shop-collacc", shopCollSelS, "استلمت على حساب (فيزا/انستاباي/تحويل)", "shopCollSelS=Number(this.value)");
+        if (cs) h += '<div class="rowflex" style="margin-top:8px">' + cs + '</div>';
+        else h += '<p class="small mut" style="margin-top:6px">مفيش حسابات تحصيل مسجّلة — الفيزا هتتسجل كاش. ضيف حساب من الإعدادات لو عايز تفصلها.</p>';
+      }
+    }
+    h += '<div class="v96-mini"><span onclick="shopSuspendDraftS()">تعليق الفاتورة</span>' +
+      (settingS("returnsEnabled") ? '<span onclick="shopSaleModeS=\'return\';render()">مرتجع</span>' : "") +
+      '<span onclick="shopAdvToggleS()">خيارات</span></div>';
+    if (shopAdvOpenS) {
+      h += '<div class="v96-card" style="margin-top:8px"><div class="small mut" style="margin-bottom:6px">خيارات متقدمة</div>';
+      if (showM && settingS("discountAllowed")) h += '<label class="small" style="display:block">خصم على الفاتورة (ج) — أقصى ' + num(settingS("discountMaxPct")) + '٪ <input type="number" min="0" step="any" class="inp" style="width:130px" value="' + esc(shopInvDiscS) + '" onchange="shopInvDiscS=this.value;shopRenderCartS()" /></label>';
+      h += '<label class="small" style="display:block;margin-top:6px">ملحوظة <input id="shop-note" class="inp" style="width:100%" value="' + esc(shopNoteS) + '" oninput="shopNoteS=this.value" /></label>';
+      h += '<div class="small mut" style="margin-top:6px">تعديل سعر السطر أو وحدته: من قايمة الأصناف في السلة، أو من شاشة المسح.</div></div>';
+    }
+
+    /* (V172) لوحة الدفع المثبتة تحت: المطلوب + الربح + تم البيع بس */
     var foot = '<div class="v96-tot">';
     if (showM) {
-      /* (V167) رقم واحد بس لما مفيش خصم ولا ضريبة — الإجمالي والمطلوب هما نفس الحاجة */
       if (calc.discountTotal > 0 || calc.taxTotal > 0) foot += '<div class="v96-tr"><span>الإجمالي</span><b>' + money(calc.grossTotal) + '</b></div>';
       if (calc.discountTotal > 0) foot += '<div class="v96-tr"><span>خصم</span><b>−' + money(calc.discountTotal) + '</b></div>';
       if (calc.taxTotal > 0) foot += '<div class="v96-tr"><span>ضريبة</span><b>' + money(calc.taxTotal) + '</b></div>';
       foot += '<div class="v96-tr big"><span>' + (isReturn ? "إجمالي المرتجع" : "المطلوب") + '</span><b>' + money(calc.total) + '</b></div>';
-      /* (V171) ربح الفاتورة دي — بنفس تكلفة التطبيق: متوسط التكلفة المتحرك قبل آخر سعر شراء */
       if (!isReturn) {
         var costSum = 0, anyCost = false, noCost = 0, usedAvg = false;
         calc.lines.forEach(function(x){
@@ -47406,35 +47433,8 @@ function shopRenderSaleCartS(box){
     }
     foot += '</div>';
     if (canOp) {
-      foot += '<div class="v96-seg"><button type="button" class="' + (shopPayKindS === "cash" && shopPayChoiceS !== "credit" ? "on" : "") + '" onclick="shopPayKindS=\'cash\';shopPayChoiceS=\'cash\';shopRenderCartS()">💵 كاش</button>' +
-        '<button type="button" class="' + (shopPayKindS === "card" ? "on" : "") + '" onclick="shopPayKindS=\'card\';shopPayChoiceS=\'cash\';shopRenderCartS()">💳 فيزا</button>' +
-        '<button type="button" class="' + (shopPayChoiceS === "credit" ? "on" : "") + '" onclick="shopPayKindS=\'credit\';shopPayChoiceS=\'credit\';shopRenderCartS()">🧾 آجل</button></div>';
-      var tendered = Number(shopTenderedS) || 0;
-      var change = shopTenderedS !== "" && tendered >= calc.total ? shopRound2S(tendered - calc.total) : null;
-      foot += '<div class="v96-pay">';
-      if (showM && shopPayChoiceS !== "credit") foot += '<div><div class="k">المدفوع</div><input type="number" min="0" step="any" class="inp" style="width:100%;font-weight:800" value="' + esc(shopTenderedS) + '" placeholder="' + num(calc.total) + '" onchange="shopTenderedS=this.value;shopRenderCartS()" aria-label="المدفوع" /></div>';
-      if (showM && shopPayChoiceS !== "credit") foot += '<div><div class="k">الباقي للعميل</div><div class="v g">' + (change == null ? "-" : money(change)) + '</div></div>';
-      foot += '<div><div class="k">العميل</div><select class="inp" style="width:100%" onchange="shopPartySelS=Number(this.value);partsApplyWorkshopS()"><option value="0">زبون نقدي</option>' +
-        shopPartiesS.filter(function(p){ return p.kind === "customer"; }).map(function(p){ return '<option value="' + p.id + '"' + (shopPartySelS === p.id ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></div>';
-      foot += '</div>';
-      if (shopPayKindS === "card" && typeof collSelectHtmlS === "function") {
-        try { ensureCollDataS(); } catch(e){}
-        var cs = collSelectHtmlS("shop-collacc", shopCollSelS, "استلمت على حساب (فيزا/انستاباي/تحويل)", "shopCollSelS=Number(this.value)");
-        if (cs) foot += '<div class="rowflex" style="margin-top:8px">' + cs + '</div>';
-        else foot += '<p class="small mut" style="margin-top:6px">مفيش حسابات تحصيل مسجّلة — الفيزا هتتسجل كاش. ضيف حساب من الإعدادات لو عايز تفصلها.</p>';
-      }
       foot += '<button type="button" class="v96-cta" ' + (shopSavingS ? "disabled" : "") + ' onclick="shopSaveDocS(\'' + (shopPayChoiceS === "credit" ? "credit" : "cash") + '\')">' +
         (shopSavingS ? "⏳ جارٍ الحفظ…" : (shopPayChoiceS === "credit" ? (isReturn ? "خصم المرتجع من حساب العميل" : "تأكيد الآجل") : "تم البيع") + (showM ? " · " + money(calc.total) : "")) + '</button>';
-    }
-
-    h += '<div class="v96-mini"><span onclick="shopSuspendDraftS()">تعليق الفاتورة</span>' +
-      (settingS("returnsEnabled") ? '<span onclick="shopSaleModeS=\'return\';render()">مرتجع</span>' : "") +
-      '<span onclick="shopAdvToggleS()">خيارات</span></div>';
-    if (shopAdvOpenS) {
-      h += '<div class="v96-card" style="margin-top:8px"><div class="small mut" style="margin-bottom:6px">خيارات متقدمة</div>';
-      if (showM && settingS("discountAllowed")) h += '<label class="small" style="display:block">خصم على الفاتورة (ج) — أقصى ' + num(settingS("discountMaxPct")) + '٪ <input type="number" min="0" step="any" class="inp" style="width:130px" value="' + esc(shopInvDiscS) + '" onchange="shopInvDiscS=this.value;shopRenderCartS()" /></label>';
-      h += '<label class="small" style="display:block;margin-top:6px">ملحوظة <input id="shop-note" class="inp" style="width:100%" value="' + esc(shopNoteS) + '" oninput="shopNoteS=this.value" /></label>';
-      h += '<div class="small mut" style="margin-top:6px">تعديل سعر السطر أو وحدته: من قايمة الأصناف في السلة، أو من شاشة المسح.</div></div>';
     }
     h += '<div class="v96-foot">' + foot + '</div>';
   }
