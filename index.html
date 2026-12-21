@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V190-minutes-counted-only" />
+<meta name="inventory-version" content="V191-pdf-zoom-fix" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -15725,6 +15725,27 @@ function mvA4Page2S(D){
 }
 function mvA4SheetHtmlS(){ mvA4EnsureCssS(); var D = mvA4DataS(); return mvA4Page1S(D) + mvA4Page2S(D); }
 
+/* ===== html2canvas وزوم الشاشة =====
+   زوم الشاشة (V113) بيتحفظ في localStorage وبيتطبق كـ CSS zoom على <html>.
+   html2canvas 1.4.1 مابيفهمش zoom خالص: بياخد مقاسات الصناديق ومواضعها من
+   getBoundingClientRect (متأثرة بالزوم) وبيرسم النص بمقاسه من getComputedStyle
+   (مش متأثر بالزوم). فلو الزوم أقل من ١٠٠٪ الصناديق بتصغر تحت الحروف فالكلام
+   يتراكب على بعضه في الـPDF، ولو أكبر من ١٠٠٪ تطلع فراغات بين الكلمات.
+   الحل: نصفّر الزوم لحظة التصوير ونرجّعه بعدها — نفس اللي بيحصل في الطباعة
+   (html{zoom:1!important} في @media print). التصوير كله جوه نفس الاستدعاء
+   عشان الزوم يترجّع مرة واحدة حتى لو التصوير فشل. */
+async function h2cNoZoomS(fn){
+  var root = document.documentElement;
+  var prev = root.style.zoom;
+  var changed = !!(prev && prev !== "1");
+  if (changed) {
+    root.style.zoom = "1";
+    await new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(r); }); });
+  }
+  try { return await fn(); }
+  finally { if (changed) root.style.zoom = prev; }
+}
+
 async function mvA4PdfS(btn){
   var done = hubBusyS(btn, "⏳ جارٍ التحضير…");
   hubSetMsgS("mv-a4", "⏳ جارٍ تحضير صفحة A4…", "");
@@ -15741,7 +15762,8 @@ async function mvA4PdfS(btn){
       var pages = holder.querySelectorAll(".mva4-page");
       for (var i = 0; i < pages.length; i++) {
         if (i) pdf.addPage();
-        var canvas = await window.html2canvas(pages[i], { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+        var pg = pages[i];
+        var canvas = await h2cNoZoomS(function(){ return window.html2canvas(pg, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }); });
         var img = canvas.toDataURL("image/jpeg", 0.94);
         var wmm = 210, hmm = canvas.height * 210 / canvas.width;
         if (hmm > 297) { hmm = 297; wmm = canvas.width * 297 / canvas.height; pdf.addImage(img, "JPEG", (210 - wmm) / 2, 0, wmm, hmm); }
@@ -27699,7 +27721,7 @@ async function pdfBlobFromHtmlS(html){
   holder.innerHTML = html;
   document.body.appendChild(holder);
   try {
-    var canvas = await window.html2canvas(holder.firstChild || holder, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+    var canvas = await h2cNoZoomS(function(){ return window.html2canvas(holder.firstChild || holder, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }); });
     var img = canvas.toDataURL("image/jpeg", 0.92);
     var pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     var imgH = canvas.height * 210 / canvas.width;
@@ -32214,7 +32236,7 @@ async function posPrintReceiptS(){
   document.body.appendChild(holder);
   try {
     if (!window.html2canvas) throw new Error("no html2canvas");
-    var canvas = await window.html2canvas(holder.firstChild, { scale: 2, backgroundColor: "#ffffff", logging: false });
+    var canvas = await h2cNoZoomS(function(){ return window.html2canvas(holder.firstChild, { scale: 2, backgroundColor: "#ffffff", logging: false }); });
     pa.innerHTML = '<img src="' + canvas.toDataURL("image/png") + '" alt="إيصال" style="width:80mm" />';
   } catch(e) {
     pa.innerHTML = posReceiptInnerS(r, "80mm");
