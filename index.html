@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V177-merge-a4-and-shop" />
+<meta name="inventory-version" content="V178-customers-concept" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -1089,6 +1089,25 @@ body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-ba
 .v96-cta[disabled]{opacity:.6}
 .v96-mini{display:flex;justify-content:center;gap:12px;font-size:10.5px;color:var(--accent-deep);font-weight:800;margin-top:9px;flex-wrap:wrap}
 /* (V171) لوحة الدفع مثبتة تحت — «المطلوب» و«تم البيع» مايغيبوش وانت بتنزل في سلة طويلة */
+.acard{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px;margin:10px 0}
+.acard-h{font-size:12px;color:var(--dim);text-align:end}
+.acard-big{font-size:30px;font-weight:800;text-align:end;line-height:1.15}
+.acard-big small{font-size:13px;font-weight:700;color:var(--dim)}
+.acard-late{display:inline-block;background:#fdeaea;color:#b91c1c;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;margin-top:4px}
+.abuckets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+.abuck{background:var(--accent-soft);border:1px solid var(--border);border-radius:12px;padding:7px 6px;text-align:center;min-width:0}
+.abuck span{display:block;font-size:9.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abuck b{font-size:13px}
+.asec{display:flex;align-items:center;gap:8px;margin:16px 0 8px;color:var(--dim);font-size:12px;font-weight:800}
+.asec:after{content:"";flex:1;height:1px;background:var(--border)}
+.arow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:11px 12px;margin-bottom:7px}
+.arow .an{flex:1;min-width:0}
+.arow .an b{display:block;font-size:13.5px}
+.arow .an span{font-size:10.5px;color:var(--dim)}
+.arow .av{text-align:end;font-weight:800;font-size:14px;white-space:nowrap}
+.arow .av i{display:block;font-style:normal;font-size:10px;color:#b91c1c;font-weight:700}
+.achip{border:1px solid var(--border);background:var(--accent-soft);color:var(--accent-deep);border-radius:12px;padding:8px 12px;font-weight:800;font-size:11.5px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.achip.red{background:#fdeaea;color:#b91c1c;border-color:#f3c9c9}
 .v96-pinbar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--bg);padding:8px 12px 10px;border-radius:18px 18px 0 0;box-shadow:0 -10px 22px rgba(60,40,20,.12)}
 .spb-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .spb-tot{display:flex;flex-direction:column;line-height:1.25}
@@ -6380,7 +6399,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V177-merge-a4-and-shop";
+var APP_VERSION = "V178-customers-concept";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -26637,18 +26656,80 @@ function shopAccountsHtmlS(){
   ensureCollDataS();
   var showM = shopMoneyS(); var canOp = shopCanOperateS();
   var kind = shopPartyKindS; var isCustomer = kind === "customer";
-  var h = '<div class="card">' + shopSubHeadHtmlS("👥 الحسابات", "أرصدة العملاء والموردين والدفعات");
-  h += '<div style="display:flex;background:var(--accent-soft);border-radius:999px;padding:4px;margin-bottom:10px">' +
-    [["customer", "👥 العملاء"], ["supplier", "🚚 الموردين"]].map(function(t){
-      var on = kind === t[0];
-      return '<button type="button" onclick="shopPartyKindS=\'' + t[0] + '\';shopPayOpenS=0;shopEditPartyS=0;render()" style="flex:1;border:0;border-radius:999px;padding:9px;font-weight:800;cursor:pointer;background:' + (on ? "var(--accent)" : "transparent") + ';color:' + (on ? "#fff" : "var(--dim)") + '">' + t[1] + '</button>';
-    }).join("") + '</div>';
+  /* (V178) شاشة العملاء والموردين بشكل الكونسبت 04 */
+  var custAll = shopPartiesS.filter(function(p){ return p.kind === "customer"; });
+  var supAll = shopPartiesS.filter(function(p){ return p.kind === "supplier"; });
+  function dueAtOfS(p){
+    var d0 = Math.max(Number(settingS("reminderDays")) || 7, 0), oldest = null;
+    shopDocsS.forEach(function(d){
+      if (d.party_id !== p.id || d.status === "historical" || d.status === "received") return;
+      if (shopDocCreditS(d) <= 0.005) return;
+      var due = d.due_date ? dayStartMsS(d.due_date) : Number(d.created_at) + d0 * 86400000;
+      if (oldest == null || due < oldest) oldest = due;
+    });
+    return oldest;
+  }
+  function bucketsOfS(list){
+    var b = { notDue: 0, late15: 0, more: 0, total: 0, lateTotal: 0, rows: [] };
+    list.forEach(function(p){
+      var bal = Math.max(shopBalanceS(p), 0);
+      if (bal <= 0.005) return;
+      var due = dueAtOfS(p);
+      var late = due == null ? 0 : Math.floor((Date.now() - due) / 86400000);
+      b.total += bal;
+      if (due == null || late <= 0) b.notDue += bal;
+      else if (late <= 15) { b.late15 += bal; b.lateTotal += bal; }
+      else { b.more += bal; b.lateTotal += bal; }
+      b.rows.push({ p: p, bal: bal, due: due, late: Math.max(late, 0) });
+    });
+    b.rows.sort(function(a, c){ return (c.late - a.late) || (c.bal - a.bal); });
+    b.total = shopRound2S(b.total); b.lateTotal = shopRound2S(b.lateTotal);
+    b.notDue = shopRound2S(b.notDue); b.late15 = shopRound2S(b.late15); b.more = shopRound2S(b.more);
+    return b;
+  }
+  var cb = bucketsOfS(custAll), sb2 = bucketsOfS(supAll), cur = isCustomer ? cb : sb2;
   var listAll = shopPartiesS.filter(function(p){ return p.kind === kind; });
-  var totalPos = shopSumS(listAll, function(p){ return Math.max(shopBalanceS(p), 0); });
-  h += '<div style="background:linear-gradient(135deg,var(--accent),var(--accent-deep));color:#fff;border-radius:18px;padding:16px;margin-bottom:10px">' +
-    '<div style="font-size:13px;opacity:.92">' + (isCustomer ? "📒 ليك عند العملاء" : "📒 عليك للموردين") + '</div>' +
-    '<div style="font-size:27px;font-weight:800">' + (showM ? money(totalPos) : "—") + '</div>' +
-    '<div style="font-size:12px;opacity:.92">' + num(listAll.length) + ' ' + (isCustomer ? "عميل" : "مورد") + ' مسجّل' + (showM ? "" : " · الأرصدة بتظهر للأدوار المالية بس") + '</div></div>';
+  var totalPos = cur.total;
+  var h = '<div class="rowflex" style="align-items:flex-start;margin-bottom:2px"><div style="flex:1">' +
+    '<div style="font-size:19px;font-weight:800">العملاء والموردين</div>' +
+    '<div class="small mut">' + num(custAll.length) + ' عميل · ' + num(supAll.length) + ' مورد</div></div>' +
+    (canOp ? '<button type="button" class="ghost" onclick="shopAddPartyS(\'' + kind + '\')">+ جديد</button>' : "") + '</div>';
+  h += '<div style="display:flex;background:var(--accent-soft);border-radius:999px;padding:4px;margin:10px 0">' +
+    [["customer", "العملاء", custAll.length], ["supplier", "الموردين", supAll.length]].map(function(t){
+      var on = kind === t[0];
+      return '<button type="button" onclick="shopPartyKindS=\'' + t[0] + '\';shopPayOpenS=0;shopEditPartyS=0;render()" style="flex:1;border:0;border-radius:999px;padding:9px;font-weight:800;font-size:12.5px;cursor:pointer;background:' + (on ? "var(--surface)" : "transparent") + ';color:' + (on ? "var(--text)" : "var(--dim)") + ';box-shadow:' + (on ? "0 1px 4px rgba(60,40,20,.10)" : "none") + '">' + t[1] + ' <b>' + num(t[2]) + '</b></button>';
+    }).join("") + '</div>';
+  h += '<div class="acard">' +
+    '<div class="acard-h">' + (isCustomer ? "مستحق عند العملاء" : "لازم تدفع للموردين") + '</div>' +
+    '<div class="acard-big">' + (showM ? money(cur.total) : "—") + ' <small>ج.م</small></div>' +
+    (showM && cur.lateTotal > 0.005 ? '<div class="acard-late">ⓘ منهم متأخر ' + money(cur.lateTotal) + '</div>' : "") +
+    (showM ? "" : '<div class="small mut" style="text-align:end">الأرصدة بتظهر للأدوار المالية بس</div>') +
+    '<div class="abuckets">' +
+      '<div class="abuck"><span>' + (isCustomer ? "لسه ميعاده" : "مش مستحق") + '</span><b>' + (showM ? money(cur.notDue) : "—") + '</b></div>' +
+      '<div class="abuck"><span>متأخر لحد 15 يوم</span><b>' + (showM ? money(cur.late15) : "—") + '</b></div>' +
+      '<div class="abuck"><span>متأخر أكثر من 15</span><b>' + (showM ? money(cur.more) : "—") + '</b></div>' +
+    '</div></div>';
+  var topRows = cur.rows.slice(0, 3);
+  if (topRows.length) {
+    h += '<div class="asec">الأهم الأول</div>';
+    h += topRows.map(function(x){
+      var lastPay = null;
+      shopPaymentsS.forEach(function(y){ if (y.party_id === x.p.id) { var t = Number(y.created_at) || 0; if (lastPay == null || t > lastPay) lastPay = t; } });
+      var sub = lastPay ? "آخر دفعة " + fmtD(lastPay) : "مفيش دفعات مسجّلة";
+      if (x.late > 0) sub += " · متأخر " + num(x.late) + " يوم";
+      else if (x.due) sub += " · مياعده " + fmtD(x.due);
+      var action = x.late > 0
+        ? '<button type="button" class="achip red" onclick="shopRemindS(' + x.p.id + ')">تذكير</button>'
+        : '<button type="button" class="achip" onclick="stmtPartyS=' + x.p.id + ';render()">كشف</button>';
+      return '<div class="arow"><div class="an"><b>' + esc(x.p.name) + '</b><span>' + esc(sub) + '</span></div>' +
+        '<div class="av">' + (showM ? money(x.bal) : "—") + '<i>' + (x.late > 0 ? "متأخر" : "لسه") + '</i></div>' + action + '</div>';
+    }).join("");
+    if (cur.rows.length > topRows.length) {
+      var restSum = shopRound2S(cur.total - topRows.reduce(function(a, x){ return a + x.bal; }, 0));
+      h += '<div class="arow" style="background:transparent;border-style:dashed"><div class="an"><b>' + num(cur.rows.length - topRows.length) + ' ' + (isCustomer ? "عميل" : "مورد") + ' تاني عليهم فلوس</b></div><div class="av">' + (showM ? money(restSum) : "—") + '</div></div>';
+    }
+  }
+  h += '<div class="asec">كل الحسابات</div>';
   h += '<input class="inp" style="width:100%" placeholder="🔍 دور بالاسم أو رقم الموبايل…" value="' + esc(shopPartyQueryS) + '" oninput="shopPartyQueryS=this.value;render()" aria-label="بحث في الحسابات" />';
   if (canOp) h += '<div class="rowflex" style="margin-top:8px"><input id="shop-np-name-' + kind + '" class="inp" style="flex:1;min-width:140px" placeholder="' + (isCustomer ? "اسم عميل جديد" : "اسم مورد جديد") + '" aria-label="اسم الطرف الجديد" /><input id="shop-np-phone-' + kind + '" class="inp" style="width:140px" placeholder="الموبايل" aria-label="موبايل الطرف الجديد" /><input id="shop-np-note-' + kind + '" class="inp" style="flex:1;min-width:120px" placeholder="ملحوظة (اختياري)" aria-label="ملحوظة الطرف الجديد" /><button type="button" class="btn" onclick="shopAddPartyS(\'' + kind + '\',false)">＋ إضافة ' + (isCustomer ? "عميل" : "مورد") + '</button></div>';
   if (shopReminderMsgS) h += '<p class="small" style="color:var(--ok,#1d9e75)">' + esc(shopReminderMsgS) + '</p>';
