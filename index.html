@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V189-demo-weighed-grid" />
+<meta name="inventory-version" content="V190-minutes-counted-only" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6435,7 +6435,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V187-minutes-filter-ab-bw";
+var APP_VERSION = "V190-minutes-counted-only";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -22075,7 +22075,16 @@ function reportsHtml(){
 }
 /* مخزن المحضر اللي بيتطبع دلوقتي (نفس اختيار printOfficialMinutes القديم) */
 function cmMinutesWhIdS(){
-  var whP = null; try { whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0]; } catch(e){ whP = null; }
+  /* (V190 — طلب محمود) مخزن المحضر الافتراضي من اللي اتعدّت فعلًا بس:
+     النشط اللي اتعدّ، وإلا أول مخزن اتعدّ — اللي لسه صفر ما بيجيش.
+     الرجوع للنشط/الأول بس لو مفيش أي مخزن اتعدّ (لحالة التوقيعات)،
+     والطباعة نفسها بتقف برسالة واضحة في الحالة دي */
+  var whP = null;
+  try {
+    var countedPool = minutesCountedPoolS(sectorWarehousesS());
+    whP = countedPool.find(function(w){ return w.status === "active"; }) || countedPool[0]
+      || sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
+  } catch(e){ whP = null; }
   return whP ? Number(whP.id) : 0;
 }
 /* حالة سلسلة الاعتماد للمخزن اللي المحضر بيطبعه — مصدر واحد للبطاقة وللزرار وللطباعة،
@@ -22096,7 +22105,10 @@ function cmMinutesDoneS(){ try { return cmMinutesStateS().done; } catch(e){ retu
    محضر الجرد: فلترة المخازن في جدول واختيار اللي هيتعرض محضرهم بس،
    والطباعة بتصميم مدمج أ+ب (هيدر وفوتر كحلي رسمي بهوية Inventory +
    ملخص في كروت خضراء عصرية فاتحة) أو تصميم ج أبيض وأسود موفّر للحبر
-   للطباعة من غير ألوان. اختيار المخازن والفلتر ونوع الطباعة على الجهاز. */
+   للطباعة من غير ألوان. اختيار المخازن والفلتر ونوع الطباعة على الجهاز.
+   (V190 — طلب محمود: «تجبلي المخازن اللي اتعدت فعلا متجبش اللي صفر لسة»)
+   الجدول والاختيار والعرض والطباعة للمخازن اللي اتعدّت فعلًا بس (اتعدّ > صفر) —
+   اللي لسه صفر ما بتظهرش ولا تدخل المحضر لحد ما يبدأ عدّها. */
 var minutesWhSelS = null; /* {whId:1} — null يعني لسه ما اختارش: الافتراضي المخزن النشط */
 var minutesWhFilterS = "all"; /* all | sel | رقم القطاع */
 var minutesWhSearchS = "";
@@ -22137,8 +22149,16 @@ function minutesWhStatsS(w, src){
   var div = (w.division_id && S.divisions) ? S.divisions.find(function(d){ return Number(d.id) === Number(w.division_id); }) : null;
   return { w: w, items: items, total: items.length, counted: counted.length, pctMain: pctMain, diffs: diffs.length, status: status, divName: div ? div.name : "—" };
 }
-function minutesSelIdsS(pool){
+/* (V190) المخازن اللي اتعدّت فعلًا بس: فيها صنف واحد على الأقل اتعدّ —
+   اللي «اتعدّ» عندها صفر لسه بره الجدول والاختيار والعرض والطباعة */
+function minutesCountedPoolS(pool, src){
   pool = pool || minutesPoolS();
+  src = src || minutesItemsSrcS();
+  return pool.filter(function(w){ return minutesWhStatsS(w, src).counted > 0; });
+}
+function minutesSelIdsS(pool){
+  /* (V190) الاختيار من اللي اتعدّت فعلًا بس — اختيار سابق لمخزن لسه صفر بيقع لوحده */
+  pool = minutesCountedPoolS(pool);
   if (!minutesWhSelS){
     var act = pool.find(function(w){ return w.status === "active"; }) || pool[0];
     return act ? [Number(act.id)] : [];
@@ -22166,8 +22186,8 @@ function minutesSetStyleS(s){
 }
 function officialMinutesCardHtml(){
   if (!minutesAllowedS()) return "";
-  var pool = minutesPoolS();
   var src = minutesItemsSrcS();
+  var pool = minutesCountedPoolS(minutesPoolS(), src); /* (V190) اللي اتعدّت فعلًا بس */
   var selIds = minutesSelIdsS(pool);
   var selSet = {}; selIds.forEach(function(x){ selSet[x] = 1; });
   var divs = (S.divisions || []).filter(function(d){ return pool.some(function(w){ return Number(w.division_id) === Number(d.id); }); });
@@ -22197,7 +22217,7 @@ function officialMinutesCardHtml(){
   }).join("");
   var selNames = pool.filter(function(w){ return selSet[w.id]; }).map(function(w){ return w.name; });
   return '<div class="card" style="border-color:#0f2a4a"><h3 style="margin-top:0">📄 المحضر الرسمي للجرد — فلتر المخازن واطبع محضرها</h3>' +
-    '<p class="small" style="margin:4px 0 10px">علّم على المخازن اللي عايز تشوف محضرها بس — أول ورقة ملخص تحليل الجرد بالتوقيعات، وبعدها كشف سطور الأصناف كاملة (الدفتري والمعدود وفرق الكمية ومين عدّ وإمتى)، وخانات الإمضاء الحي جاهزة بأسماء ناس قطاع كل مخزن. النسبة الرئيسية على الأصناف اللي فيها كمية دفترية.</p>' +
+    '<p class="small" style="margin:4px 0 10px">علّم على المخازن اللي عايز تشوف محضرها بس — الجدول بيجيب المخازن اللي اتعدّت فعلًا بس، واللي لسه صفر مش بتظهر لحد ما يبدأ عدّها. أول ورقة ملخص تحليل الجرد بالتوقيعات، وبعدها كشف سطور الأصناف كاملة (الدفتري والمعدود وفرق الكمية ومين عدّ وإمتى)، وخانات الإمضاء الحي جاهزة بأسماء ناس قطاع كل مخزن. النسبة الرئيسية على الأصناف اللي فيها كمية دفترية.</p>' +
     '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">' + chip("all", "الكل") +
       divs.map(function(d){ return chip(d.id, esc(d.name)); }).join("") +
       chip("sel", "المختارة بس (" + num(selIds.length) + ")") + '</div>' +
@@ -22206,20 +22226,20 @@ function officialMinutesCardHtml(){
       ? '<div style="overflow-x:auto"><table style="width:100%;min-width:600px;border-collapse:collapse;font-size:14px"><thead><tr style="background:#0f2a4a;color:#fff">' +
         ["اختيار", "المخزن", divisionWord(), "الأصناف", "اتعدّ", "النسبة الرئيسية", "حالة المحضر", "طباعة"].map(function(h){ return '<th style="padding:8px 6px;text-align:right;white-space:nowrap">' + h + '</th>'; }).join("") +
         '</tr></thead><tbody>' + rows + '</tbody></table></div>'
-      : '<p class="small mut" style="margin:6px 0">مفيش مخازن مطابقة للفلتر والبحث ده.</p>') +
+      : '<p class="small mut" style="margin:6px 0">' + (pool.length ? "مفيش مخازن مطابقة للفلتر والبحث ده." : "مفيش مخزن اتعدّ فعلًا لسه — المخازن اللي لسه صفر مش بتظهر هنا، وأول ما يبدأ عدّ مخزن هيظهر على طول.") + '</p>') +
     '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-top:12px;align-items:center"><b class="small">شكل الطباعة:</b>' +
       '<button type="button" class="' + (minutesPrintStyleS === "color" ? "btn" : "ghost") + '" style="min-height:42px" onclick="minutesSetStyleS(\'color\')">🎨 ملون — هيدر كحلي وكروت خضراء</button>' +
       '<button type="button" class="' + (minutesPrintStyleS === "bw" ? "btn" : "ghost") + '" style="min-height:42px" onclick="minutesSetStyleS(\'bw\')">⬛ أبيض وأسود — توفير حبر</button></div>' +
     '<div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-top:12px;background:#0f2a4a;color:#fff;border-radius:12px;padding:10px 12px;align-items:center">' +
-      '<span style="flex:1;min-width:180px;font-weight:700">' + (selIds.length ? "مختار " + num(selIds.length) + " مخزن — هيتعرض محضرهم بس: " + esc(selNames.join("، ")) : "مفيش مخزن مختار — علّم على مخزن واحد على الأقل") + '</span>' +
+      '<span style="flex:1;min-width:180px;font-weight:700">' + (selIds.length ? "مختار " + num(selIds.length) + " مخزن — هيتعرض محضرهم بس: " + esc(selNames.join("، ")) : (pool.length ? "مفيش مخزن مختار — علّم على مخزن واحد على الأقل" : "مفيش مخزن اتعدّ فعلًا لسه — أول ما يبدأ عدّ مخزن هيظهر هنا")) + '</span>' +
       '<button type="button" class="ghost" style="min-height:44px;background:#fff;color:#0f2a4a;border-color:#fff"' + (selIds.length ? "" : " disabled") + ' onclick="viewSelectedMinutesS()">👁️ عرض المختار</button>' +
       '<button type="button" class="btn" style="min-height:44px"' + (selIds.length ? "" : " disabled") + ' onclick="printSelectedMinutesS()">🖨️ طباعة المختار — إمضاء حية / PDF</button></div>' +
     '<p class="small mut" style="margin:8px 0 0">للطباعة الملونة فعّل «طباعة الخلفيات» (Background graphics) من إعدادات الطباعة عشان الهيدر الكحلي والكروت يطلعوا بألوانهم — ولو الطابعة مش ألوان اختار «أبيض وأسود».</p></div>';
 }
 function viewSelectedMinutesS(){
   if (!minutesAllowedS()) return;
-  var pool = minutesPoolS();
   var src = minutesItemsSrcS();
+  var pool = minutesCountedPoolS(minutesPoolS(), src); /* (V190) اللي اتعدّت فعلًا بس */
   var selIds = minutesSelIdsS(pool);
   if (!selIds.length){ setMsg(errMsg(new Error("اختار مخزن واحد على الأقل من جدول محضر الجرد"))); return; }
   var cards = selIds.map(function(id){
@@ -22264,11 +22284,16 @@ function cmPrintOfficialMinutesS(whIdP, isDraft){
 /* طباعة محاضر مخازن مختارة ورا بعض في نفس شغلانة الطباعة — كل مخزن ورقة
    ملخصه وكشف أصنافه بقطاعه وتوقيعات ناسه بس */
 function cmPrintMinutesListS(ids, isDraft, style){
-  var pool = minutesPoolS();
-  var blocks = (ids || []).map(function(id, ix, arr){
+  /* (V190) الطباعة للمخازن اللي اتعدّت فعلًا بس — اللي لسه صفر ما تدخلش المحضر
+     حتى لو اتطلبت من زرار قديم أو اختيار سابق، ومفيش مخزن بديل افتراضي صفر */
+  var pool = minutesCountedPoolS();
+  var countedIds = (ids || []).filter(function(id){ return pool.some(function(w){ return Number(w.id) === Number(id); }); });
+  if (!countedIds.length){
+    try { setMsg(errMsg(new Error("مفيش مخزن اتعدّ فعلًا لسه — المخازن اللي لسه صفر مش بتظهر في محضر الجرد لحد ما يبدأ عدّها"))); } catch(e){}
+    return;
+  }
+  var blocks = countedIds.map(function(id, ix, arr){
     var whP = pool.find(function(w){ return Number(w.id) === Number(id); }) || null;
-    if (!whP){ try { whP = sectorWarehousesS().find(function(w){ return Number(w.id) === Number(id); }) || null; } catch(e){ whP = null; } }
-    if (!whP && ix === 0){ try { whP = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0] || null; } catch(e){ whP = null; } }
     if (!whP) return "";
     var inner = cmMinutesHtmlS(whP, isDraft, style);
     return '<div' + (ix < arr.length - 1 ? ' style="break-after:page;page-break-after:always"' : '') + '>' + inner + '</div>';
