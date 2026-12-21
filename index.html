@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V148-home-eta-performance" />
+<meta name="inventory-version" content="V149-it-stack-rows-fix" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -315,6 +315,7 @@ input[type="checkbox"].big{width:24px;height:24px;flex:none;accent-color:var(--a
 /* بوب أب الإشعارات على جنب الشاشة */
 .popups{position:fixed;bottom:78px;inset-inline-end:12px;z-index:85;display:flex;flex-direction:column;gap:8px;width:min(92vw,370px)}
 .pop-stack{display:flex;flex-direction:column;gap:8px;max-height:min(62vh,560px);overflow-y:auto;padding:2px}
+.pop-stack>*{flex:none} /* V149: نفس منع الانكماش لقائمة العرض الكبيرة */
 .pop{ background:#fff;border:1px solid var(--border);border-inline-start:5px solid var(--accent);border-radius:14px;box-shadow:0 14px 34px rgba(60,30,0,.22);padding:10px 12px;font-size:14px;line-height:1.55}
 .pop.warn{border-inline-start-color:var(--warn)}
 .pop.danger{border-inline-start-color:var(--danger)}
@@ -1504,6 +1505,11 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
 .it-stack-head{font-weight:900;font-size:17px;line-height:1.7}
 .it-stack-sub{margin:2px 0 8px;font-size:13.5px;line-height:1.8}
 .it-stack-list{display:flex;flex-direction:column;gap:9px;max-height:min(62dvh,720px);overflow-y:auto;-webkit-overflow-scrolling:touch;padding-inline-end:2px}
+/* V149 (طلب محمود «ولسة الكلام مش باين»): القائمة Flex عمودية بارتفاع أقصى،
+   فالصفوف كانت بتنكمش (flex-shrink الافتراضي) عشان كلها تدخل في الارتفاع،
+   والمحتوى يفيض فوق الصف اللي بعده ويتداخل. منع الانكماش بيخلي كل صف
+   بطوله الطبيعي والقائمة هي اللي تعمل سكرول. */
+.it-stack-list>*{flex:none}
 /* V146 (طلب محمود «كنظر مش حلو عايز الكلام باين»): الصف بقى شبكة — الرقم على
    الجنب، واسم الصنف وبياناته واخدين العرض كله بخط واضح، وشيب الحالة تحت
    الاسم مش مزاحمه على نفس السطر. قبل كده الشيب العريض كان بيضغط الاسم في
@@ -6325,7 +6331,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V148-home-eta-performance";
+var APP_VERSION = "V149-it-stack-rows-fix";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
