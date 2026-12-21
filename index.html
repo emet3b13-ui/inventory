@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V131-progress-with-qty" />
+<meta name="inventory-version" content="V132-financial-admin-mr-ms" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -3592,6 +3592,7 @@ var EN = {
   "صافي المبيعات": "Net sales",
   "مشرف البرنامج": "Program supervisor",
   "📊 تقدم الجرد": "📊 Count progress",
+  "الإدارة المالية": "Financial Administration",
   "من إجمالي الأصناف": "Of all items",
   "فيه كمية": "with a quantity",
   "النسبة الكبيرة على الأصناف اللي فيها كمية ختامي بس — اللي ختاميها صفر برّه النسبة الأساسية، ونسبة الجرد من إجمالي الأصناف باينة على الهامش فوق.": "The large percentage covers only items with a closing quantity — zero-closing items are outside the main percentage, and progress over all items is shown smaller at the side above.",
@@ -6219,7 +6220,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V131-progress-with-qty";
+var APP_VERSION = "V132-financial-admin-mr-ms";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -6823,7 +6824,7 @@ function memberDivisionIds(m){
 function myDivisionScope(){
   if (!me) return null;
   var roles = memberRoles(me);
-  if (roles.indexOf("chairman") >= 0 || roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0 || roles.indexOf("manager") >= 0) return null;
+  if (roles.indexOf("chairman") >= 0 || roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0 || roles.indexOf("accountant") >= 0 || roles.indexOf("manager") >= 0) return null;
   var ids = memberDivisionIds(me);
   return ids.length ? ids : null;
 }
@@ -6832,7 +6833,7 @@ function myDivisionScope(){
    المالي/المشرف) أو عضو مش مربوط بقطاع بعينه — عضو القطاع التاني مش بيظهر لا باسمه ولا بعدّاته */
 function memberScopeOfS(m){
   var roles = memberRoles(m);
-  if (roles.indexOf("chairman") >= 0 || roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0 || roles.indexOf("manager") >= 0) return null;
+  if (roles.indexOf("chairman") >= 0 || roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0 || roles.indexOf("accountant") >= 0 || roles.indexOf("manager") >= 0) return null;
   var ids = memberDivisionIds(m);
   return ids.length ? ids : null;
 }
@@ -9560,11 +9561,55 @@ async function retryGateNamesS(){
   try { await gateLoadLightS(S.company); } catch(e){ gateNamesFailedS = true; }
   renderPicker();
 }
-/* ---------- قائمة «أنت مين؟» حسب القطاع (طلب محمود ٢٠٢٦-١٢-١٦): كل قطاع بعنوانه وأسماء أعضائه تحته،
-   والعضو اللي في أكتر من قطاع بيظهر مرة واحدة تحت أول قطاع في قائمته وبشيب صغير بباقي قطاعاته،
+/* ---------- قائمة «أنت مين؟» حسب التقسيمة (طلب محمود ٢٠٢٦-١٢-١٦ + ٢٠٢٦-١٢-٢١):
+   قطاع صناعي وقطاع هندسي (كل قطاع بعنوانه وأسماء أعضائه تحته)، وبعدهم «الإدارة المالية»
+   فيها المحاسب والمدير المالي ومدير القطاع المالي — ودول بيشوفوا القطاعين (نطاقهم عابر
+   للقطاعات في myDivisionScope/memberScopeOfS، وقطاعاتهم باينة شيبس على كروتهم).
+   العضو اللي في أكتر من قطاع بيظهر مرة واحدة تحت أول قطاع في قائمته وبشيب صغير بباقي قطاعاته،
    واللي من غير قطاع بيتجمّعوا تحت عنوان «من غير قطاع» في الآخر. لو مفيش غير مجموعة واحدة القائمة
    بتفضل مسطّحة زي ما هي. بيانات القطاع قبل الدخول بتيجي من login_members_sectors، وبعد الدخول
-   من S.divisions + members.division_ids */
+   من S.divisions + members.division_ids. وقبل أي اسم ظاهر في القائمة بيتحط Mr. للرجل وMs. للست
+   (honorificNameS — من الاسم الأول بقوائم أسماء مصرية/عربية وإنجليزية، والاسم غير المعروف
+   بيظهر زي ما هو من غير لقب بدل التخمين الغلط) */
+
+function honorificNormS(s){
+  return String(s == null ? "" : s).toLowerCase().replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[ً-ٰٟ]/g, "").replace(/[^a-z\u0600-\u06ff]/g, "");
+}
+var HONORIFIC_FEMALE_S = {};
+("mariam marian maryam maria mona menna nour nora sara sarah hoda heba rania rana dina dalia amira aya fatma fatima khadija aisha yasmin yasmine salma nada reem rasha shimaa shaimaa asmaa esraa marwa maha manal mervat naglaa nahla nesma passant radwa rehab samah shaden shahd soha somaya wafaa walaa zeinab zainab hend hala hana hanan iman eman enas inas ghada karima lamia layla leila lina lobna magda mai may maysa mirna nabila nadia nagwa nahed nancy nermin nesreen noha ola omnia rabab raghda randa rawan rola sahar salwa samar samia sanaa shadia shafika shahira shereen sherine shorouk shrouk soad souad tahani taghreed tamara tasneem warda wedad yosra zahra zakia zeina zena mary anna julia laura emma olivia sophia isabella mia evelyn harper camila gianna abigail luna ella elizabeth sofia avery mila aria scarlett grace chloe victoria riley " +
+"مريم ماريان منى منه منة نور نورا سارة ساره هدى هبه هبة رانيا رنا دينا داليا أميرة اميرة آية اية فاطمة فاطمه خديجة خديجه عائشة ياسمين سلمى ندى ريم رشا شيماء أسماء اسماء إسراء اسراء مروة مروه مها منال ميرفت نجلاء نهلة نسمة بسنت رضوى رحاب سماح شادن شهد سهى سمية وفاء ولاء زينب هند هالة هنا حنان إيمان ايمان إيناس ايناس غادة كريمة لمياء ليلى لينا لبنى ماجدة مي ميساء ميرنا نبيلة نادية نجوى ناهد نانسي نرمين نسرين نهى علا أمنية امنية رباب رغدة راندا روان رولا سحر سلوى سمر سامية سناء شادية شفيقة شهيرة شيرين شروق سعاد تهاني تغريد تمارا تسنيم وردة وداد يسرا زهرة زكية زينة حبيبة رقية رقيه صفية علياء أروى اروى بشرى ذكرى").split(" ").forEach(function(n){ HONORIFIC_FEMALE_S[honorificNormS(n)] = 1; });
+var HONORIFIC_MALE_S = {};
+("mahmoud mohamed mohammed muhammad ahmed ahmad maged magid wessam wesam sabry sabri hamada adel amr omar ali hassan hussein husain ibrahim ismail youssef yousef yusuf karim kareem tarek tarik khaled khalid walid waleed sherif sharif ashraf ayman emad imad essam isam hossam husam mostafa mustafa maher mahir medhat midhat nabil nader nadir osama usama ramy rami sameh samih samir sayed sayyid shady shadi tamer tamir wael yasser yaser yasir ziad ziyad abdel abdullah abdallah abdo adham akram alaa amgad amir anas andrew anthony antoine aziz bahaa bakr basel basil bassam belal bilal bishoy boulos boutros mina michael michel george girgis hany hani hanna islam john joseph karam kerolos kirollos magdy magdi mahfouz mamdouh mario mark martin marwan melad milad moataz motaz mohsen mohsin mokhtar monir mounir mourad murad nageh nagib naguib nasser naser nassif nazih niazi raafat rafat rafik rafiq ragab rageb ragheb raghib rahim ramadan ramzy ramzi raouf rauf reda rida refaat rifaat riad riyad robert romany romani saad sabet thabet saber sabir sadek sadiq safwat said saied salah saleh salem salim salman samer samuel samy sami saoud saud seif saif selim serag sirag shafik shafiq shahin shaheen shakir shaker shawky shawki shenouda shenoda shoukry shukri sobhy sobhi soliman suleiman sulaiman taha taher tahir takla talaat talat tawfik tawfiq teymour timur tharwat thomas victor wagdi wagdy wagih wahib wahid wafik wafiq wahba waseem wasim wassim william yacoub yaqoub yahia yahya yamen yamin yassin yasin yehia yehya younan younes younis yousry yusri yusry zaki zakaria zakariya zaky zidan zohair zuhair zohdy zohdi " +
+"محمود محمد أحمد احمد ماجد وسام صبري صبرى حمادة حماده عادل عمرو عمر علي حسن حسين إبراهيم ابراهيم إسماعيل اسماعيل يوسف كريم طارق خالد وليد شريف أشرف اشرف أيمن ايمن عماد عصام حسام مصطفى ماهر مدحت نبيل نادر أسامة اسامة رامي سامح سمير سيد شادي تامر وائل ياسر زياد عبد عبدالله أدهم ادهم أكرم اكرم علاء أمجد امجد أمير امير أنس انس أنطوان انطوان بهاء بكر باسل بسام بلال بيشوي بولس بطرس مينا مايكل ميشيل جورج جرجس هاني حنا إسلام اسلام جون جوزيف كرم كيرلس مجدي محفوظ ممدوح ماريو مارك مارتن مروان ميلاد معتز محسن مختار منير مراد ناجح نجيب ناصر نصيف نزيه رأفت رافت رفيق رجب راغب رحيم رمضان رمزي رؤوف رضا رفعت رياض روبرت روماني سعد ثابت صابر صادق صفوت سعيد صلاح صالح سالم سليم سلمان سامر سامي سيف سراج شفيق شاهين شاكر شوقي شنودة شنوده شكري صبحي سليمان طه طاهر تقلا طلعت توفيق تيمور ثروت توماس فيكتور وجدي وجيه وهيب وحيد وفيق وهبة وسيم يعقوب يحيى يحيي يامن ياسين يونان يونس يسري زكي زكريا زيدان زهير زهدي").split(" ").forEach(function(n){ HONORIFIC_MALE_S[honorificNormS(n)] = 1; });
+function honorificNameS(name){
+  var raw = String(name == null ? "" : name).trim();
+  if (!raw) return raw;
+  if (/^(mr|ms|mrs|miss|dr)\.?\s/i.test(raw)) return raw;
+  var parts = raw.split(/\s+/);
+  var first = honorificNormS(parts[0]);
+  var second = parts.length > 1 ? honorificNormS(parts[1]) : "";
+  /* ألقاب عربية في أول الاسم بتتحول لـ Mr./Ms. والاسم بيكمل من غيرها */
+  var femaleTitles = { "استاذه": 1, "مهندسه": 1, "دكتوره": 1, "حاجه": 1, "انسه": 1, "مدام": 1 };
+  var maleTitles = { "استاذ": 1, "مهندس": 1, "دكتور": 1, "حاج": 1 };
+  if (femaleTitles[first] && parts.length > 1) return "Ms. " + parts.slice(1).join(" ");
+  if (maleTitles[first] && parts.length > 1) return "Mr. " + parts.slice(1).join(" ");
+  if (first === "عبد" || first === "ابو" || first === "أبو") return "Mr. " + raw;
+  if (first === "ام" || first === "أم") return "Ms. " + raw;
+  if ((first === "نور" || first === "nour" || first === "nur") && (second === "الدين" || second === "eldin" || second === "el")) return "Mr. " + raw;
+  if (HONORIFIC_MALE_S[first]) return "Mr. " + raw;
+  if (HONORIFIC_FEMALE_S[first]) return "Ms. " + raw;
+  /* أسماء عربية بتنتهي بـ«ة» غالبًا ستات — بعد استبعاد أسماء الرجالة المعروفة فوق */
+  if (/ة$/.test(parts[0])) return "Ms. " + raw;
+  return raw;
+}
+function isFinanceAdminS(m){
+  var roles = [];
+  try { roles = memberRoles(m); } catch(e){}
+  if (roles.indexOf("accountant") >= 0 || roles.indexOf("cfo") >= 0 || roles.indexOf("finance_sector_manager") >= 0) return true;
+  /* قبل الدخول مفيش غير الدور بالعربي من login_members */
+  var label = String((m && m.roleLabel) || "");
+  return /(^|[\s(،])محاسب($|[\s)،])/.test(label) || label.indexOf("المدير المالي") >= 0 || label.indexOf("مدير القطاع المالي") >= 0;
+}
 function pickerSectorsOfS(m){
   var out = [];
   if (m && m.sectorNames && m.sectorNames.length){
@@ -9579,9 +9624,18 @@ function pickerSectorsOfS(m){
   return out;
 }
 function pickerGroupsS(members){
-  var groups = [], idx = {}, none = null;
-  (members || []).forEach(function(m){
+  var list = members || [];
+  var hasSectors = list.some(function(m){ return pickerSectorsOfS(m).length > 0; });
+  var groups = [], idx = {}, none = null, fin = null;
+  list.forEach(function(m){
     var secs = pickerSectorsOfS(m);
+    /* الإدارة المالية: المحاسب والمدير المالي ومدير القطاع المالي — بيشوفوا القطاعين،
+       فبيظهروا في مجموعتهم بعد القطاعات وقطاعاتهم شيبس على كروتهم */
+    if (hasSectors && isFinanceAdminS(m)){
+      if (!fin) fin = { id: "fin", name: "الإدارة المالية", items: [] };
+      fin.items.push({ m: m, extra: secs.map(function(x){ return x.name; }) });
+      return;
+    }
     if (!secs.length){
       if (!none) none = { id: 0, name: "", items: [] };
       none.items.push({ m: m, extra: [] });
@@ -9592,6 +9646,7 @@ function pickerGroupsS(members){
     idx[key].items.push({ m: m, extra: secs.slice(1).map(function(x){ return x.name; }) });
   });
   groups.sort(function(a, b){ return (a.id || 0) - (b.id || 0); });
+  if (fin) groups.push(fin);
   if (none) groups.push(none);
   return groups;
 }
@@ -9602,7 +9657,7 @@ function pickerMembersHtmlS(members, btnFn){
   var h = "";
   groups.forEach(function(g){
     h += '<div style="margin-top:12px">' +
-      '<div style="font-weight:800;font-size:14.5px;color:var(--accent-deep);margin:0 2px 6px">' + (g.id ? '🏢 ' + esc(g.name) : '👥 من غير ' + divisionWord()) + '</div>' +
+      '<div style="font-weight:800;font-size:14.5px;color:var(--accent-deep);margin:0 2px 6px">' + (g.id === "fin" ? '💼 ' + esc(g.name) : g.id ? '🏢 ' + esc(g.name) : '👥 من غير ' + divisionWord()) + '</div>' +
       grid(g.items) + '</div>';
   });
   return h;
@@ -9643,7 +9698,7 @@ function renderLightPicker(msg){
   if (approved.length){
     /* الأسماء بس — الأدوار وبيانات الفريق بتظهر بعد الدخول بالـ PIN بس */
     pickCard += pickerMembersHtmlS(approved, function(m, extra){
-      return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b>' + ((m.roleLabel || Number(m.temporary) === 1 || (extra && extra.length)) ? '<span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px">' + (m.roleLabel ? '<span class="chip" style="max-width:100%">' + esc(m.roleLabel) + '</span>' : "") + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + pickerExtraChipsS(extra) + '</span>' : "") + '</button>';
+      return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b dir="auto" style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(honorificNameS(m.name)) + '</b>' + ((m.roleLabel || Number(m.temporary) === 1 || (extra && extra.length)) ? '<span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px">' + (m.roleLabel ? '<span class="chip" style="max-width:100%">' + esc(m.roleLabel) + '</span>' : "") + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + pickerExtraChipsS(extra) + '</span>' : "") + '</button>';
     });
   } else {
     pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
@@ -9759,7 +9814,7 @@ function renderPicker(msg){
   var pickCard = '<div class="card"><h2>👤 أنت مين؟</h2>';
   if (approved.length){
     pickCard += pickerMembersHtmlS(approved, function(m, extra){
-      return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(m.name) + '</b><span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px"><span class="chip" style="max-width:100%">' + esc(rolesLabel(m)) + '</span>' + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + pickerExtraChipsS(extra) + '</span></button>';
+      return '<button type="button" class="ghost" style="justify-content:flex-start;padding:12px;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;row-gap:8px" onclick="pickUser(' + m.id + ')">' + avatarHtml(m, 38) + '<b dir="auto" style="flex:1 1 auto;min-width:0;line-height:1.4;overflow-wrap:anywhere;text-align:start">' + esc(honorificNameS(m.name)) + '</b><span style="flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px"><span class="chip" style="max-width:100%">' + esc(rolesLabel(m)) + '</span>' + (Number(m.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") + pickerExtraChipsS(extra) + '</span></button>';
     });
   } else {
     pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في الشركة — انضم من النموذج اللي تحت وبعدين ادخل واعتمد نفسك من تبويب «الفريق» (وضع الإعداد الأولي بيتيح كل الصلاحيات لحد ما يبقى فيه أول عضو معتمد).</p>';
