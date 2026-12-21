@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V144-session-stays" />
+<meta name="inventory-version" content="V145-prayer-pause-suggest" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -4012,6 +4012,8 @@ var EN = {
   "🔑 الدخول بكود الشركة": "🔑 Sign in with company code",
   "🏭 إضافة مخزن وجدولته": "🏭 Add & schedule a warehouse",
   "⏸️ إيقاف الجرد للصلاة": "⏸️ Pause counting for prayer",
+  "⏰ ذكرني لاحقًا": "⏰ Remind me later",
+  "لو ما وقّفتش الجرد، هنفكّرك تاني بعد ١٠ دقايق.": "If you do not pause counting, we will remind you again in 10 minutes.",
   " الإعدادات": "Settings",
   "وردية المساء · مفتوحة": "Evening shift · open",
   "📥 شراء واستلام بضاعة": "📥 Buy & receive goods",
@@ -6316,7 +6318,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V144-session-stays";
+var APP_VERSION = "V145-prayer-pause-suggest";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -18837,8 +18839,16 @@ async function autoPauseAtWorkEndS(){
   if (screenName !== "app" || S.paused) return;
   var w = workEndedTodayS();
   if (!w.ended) return;
-  var anyActive = (S.warehouses || []).some(function(x){ return x.status === "active"; });
+  /* V145: الإيقاف بيتنفّذ لو فيه مخزن جرده شغّال أو مخزن مجدول النهاردة ولسه
+     ماخلصش — قبل كده كان شرط «active» بس، فلو حالة المخزن ما اتعلّمتش شغّالة
+     وقت العمل بيخلص والجرد ما بيقفش */
+  var anyActive = (S.warehouses || []).some(function(x){ return x.status === "active" || (x.status !== "done" && String(x.planned_date || "").slice(0, 10) === w.date); });
   if (!anyActive) return;
+  /* V145: لو الإيقاف التلقائي اتنفّذ النهاردة أصلًا (إشعاره موجود) والمشرف
+     استأنف يدويًا لشغل إضافي، قراره بيتحترم على كل الأجهزة — قبل كده أي جهاز
+     تاني علامته المحلية فاضية كان بيرجع يوقف الجرد بعد الاستئناف على طول */
+  var alreadyTodayS = (S.notices || []).some(function(n){ return n && n.icon === "🕗" && String(n.text || "").indexOf("انتهاء وقت العمل الرسمي") >= 0 && workCairoNowS(Number(n.created_at) || 0).date === w.date; });
+  if (alreadyTodayS) { try { localStorage.setItem("inv-autopause-" + S.company.id, w.date); } catch(e){} return; }
   var key = "inv-autopause-" + S.company.id;
   var doneDay = ""; try { doneDay = localStorage.getItem(key) || ""; } catch(e){}
   if (doneDay === w.date) return;
@@ -18847,6 +18857,16 @@ async function autoPauseAtWorkEndS(){
   try {
     await sbInsert("campaign_state", [{ id: S.company.id, company_id: S.company.id, paused: 1, pause_reason: "انتهاء وقت العمل الرسمي", paused_at: Date.now() }], { upsert: true, onConflict: "id" });
     try { localStorage.setItem(key, w.date); } catch(e){}
+    /* V145: الفريق كله بيتنبّه بالإيقاف التلقائي (إشعار جوه التطبيق + دفع) زي
+       الإيقاف اليدوي بالظبط، والإشعار نفسه علامة إن إيقاف النهاردة اتنفّذ */
+    try {
+      var autoTxtS = "🕗 تم إيقاف الجرد تلقائيًا لانتهاء وقت العمل الرسمي (الساعة " + w.endTxt + ") — العدّ هيكمّل بعد ما المشرف يدوس «استئناف الجرد»";
+      var autoRowsS = ((S.members || []).filter(function(m){ return m && m.status === "approved" && m.name; })).map(function(m){
+        return { company_id: S.company.id, target_name: m.name, icon: "🕗", text: autoTxtS, tone: "warn", created_at: Date.now() };
+      });
+      if (autoRowsS.length) await sbInsert("notices", autoRowsS);
+      try { pushSendS({ title: "إيقاف الجرد لانتهاء وقت العمل", body: autoTxtS, url: "./?push=count" }); } catch(e2){}
+    } catch(e3){}
     await refresh(true);
     setMsg('<div class="warnmsg">🕗 تم إيقاف الجرد لانتهاء وقت العمل الرسمي (الساعة ' + w.endTxt + ') — العدّ هيكمّل بعد ما المشرف يدوس «استئناف الجرد».</div>');
     try { logAudit("إيقاف تلقائي للجرد", "انتهاء وقت العمل الرسمي الساعة " + w.endTxt); } catch(e){}
@@ -18857,8 +18877,109 @@ async function autoPauseAtWorkEndS(){
   autoPauseBusyS = false;
 }
 function autoPauseEnsureS(){
+  prayerSuggestEnsureS();
   if (autoPauseTimerS) return;
   autoPauseTimerS = setInterval(function(){ autoPauseAtWorkEndS().catch(function(){}); }, 30000);
+  setTimeout(function(){ autoPauseAtWorkEndS().catch(function(){}); }, 3000);
+}
+
+/* ---------- اقتراح إيقاف الجرد للصلاة (طلب محمود ٢٠٢٦-١٢-٢١) ----------
+   «لما يجي وقت الصلاة يديني اقتراح بإيقاف الجرد للصلاة ويبقى فيه خيار ذكرني
+   لاحقًا ويذكرني كل ١٠ دقايق لو مدوستش إيقاف»: أول ما ييجي وقت الصلاة
+   (مواقيت القاهرة من نفس مصدر شريط «الصلاة الجاية» — Aladhan، طريقة ٥)
+   والجرد شغّال فعلًا، بيظهر اقتراح واضح بزرين: «⏸️ إيقاف الجرد للصلاة»
+   و«⏰ ذكرني لاحقًا». التأجيل أو قفل الاقتراح من غير إيقاف بيكرّر التذكير
+   كل ١٠ دقايق لحد ما الجرد يقف فعلًا أو الصلاة اللي بعدها تيجي (وبحد أقصى
+   ساعتين من الأذان). الاقتراح ما بيقطعش كتابة ولا نافذة مفتوحة — بيستنى
+   لحظة هدوء وبيتفحص كل ٣٠ ثانية. الحالة محفوظة على الجهاز لكل شركة وصلاة
+   فالتحديث وإعادة الفتح ما بيصفّروش التذكير، ودوسة الإيقاف بتقفله لصلاة
+   النهاردة دي حتى لو الجرد استؤنف بعدها. */
+var PRAYER_SUGGEST_NAMES_S = [["Fajr", "الفجر"], ["Dhuhr", "الظهر"], ["Asr", "العصر"], ["Maghrib", "المغرب"], ["Isha", "العشاء"]];
+var prayerSuggestTimerS = null;
+var prayerTimingsCacheS = { day: "", timings: null };
+async function prayerTimingsS(){
+  var dayK = todayCairo();
+  if (prayerTimingsCacheS.day === dayK && prayerTimingsCacheS.timings) return prayerTimingsCacheS.timings;
+  try {
+    var cached = JSON.parse(localStorage.getItem("inv-live-prayer-" + dayK + "-Cairo") || "null");
+    if (cached && cached.timings) { prayerTimingsCacheS = { day: dayK, timings: cached.timings }; return cached.timings; }
+  } catch(e){}
+  try {
+    var p = dayK.split("-");
+    var r = await fetch("https://api.aladhan.com/v1/timingsByCity/" + p[2] + "-" + p[1] + "-" + p[0] + "?city=Cairo&country=Egypt&method=5");
+    var j = await r.json();
+    if (j && j.data && j.data.timings) {
+      prayerTimingsCacheS = { day: dayK, timings: j.data.timings };
+      try { localStorage.setItem("inv-live-prayer-" + dayK + "-Cairo", JSON.stringify({ timings: j.data.timings, hijri: j.data.date.hijri ? j.data.date.hijri.day + " " + j.data.date.hijri.month.ar + " " + j.data.date.hijri.year + "هـ" : "", hijriEn: j.data.date.hijri ? j.data.date.hijri.day + " " + (j.data.date.hijri.month.en || j.data.date.hijri.month.ar) + " " + j.data.date.hijri.year + " AH" : "" })); } catch(e2){}
+      return j.data.timings;
+    }
+  } catch(e){}
+  return null;
+}
+function prayerSuggestStateS(){
+  try { return JSON.parse(localStorage.getItem("inv-prayer-suggest-" + (S && S.company ? S.company.id : 0)) || "null") || {}; } catch(e){ return {}; }
+}
+function prayerSuggestSaveS(st){
+  try { localStorage.setItem("inv-prayer-suggest-" + S.company.id, JSON.stringify(st)); } catch(e){}
+}
+function prayerSuggestSnoozeS(){
+  var st = prayerSuggestStateS();
+  st.snoozedUntil = Date.now() + 10 * 60000;
+  prayerSuggestSaveS(st);
+  closeModal();
+}
+async function prayerSuggestPauseS(nameAr){
+  var st = prayerSuggestStateS();
+  st.done = 1;
+  prayerSuggestSaveS(st);
+  closeModal();
+  await setPaused(true, "استراحة صلاة " + nameAr);
+}
+async function prayerSuggestCheckS(){
+  if (!S || !me || LOCAL_DEMO || adminMode) return;
+  if (typeof planPreviewS !== "undefined" && planPreviewS) return;
+  if (screenName !== "app" || S.paused) return;
+  if (!(S.warehouses || []).some(function(w){ return w.status === "active"; })) return;
+  var timings = await prayerTimingsS();
+  if (!timings) return;
+  var now = workCairoNowS();
+  var cur = null, curMins = -1, nextMins = 24 * 60;
+  PRAYER_SUGGEST_NAMES_S.forEach(function(n){
+    var tt = String(timings[n[0]] || "").slice(0, 5).split(":");
+    if (tt.length < 2) return;
+    var mins = Number(tt[0]) * 60 + Number(tt[1]);
+    if (!isFinite(mins)) return;
+    if (mins <= now.mins && mins > curMins) { cur = n; curMins = mins; }
+    if (mins > now.mins && mins < nextMins) nextMins = mins;
+  });
+  if (!cur) return;
+  if (now.mins >= Math.min(nextMins, curMins + 120)) return;
+  var key = now.date + ":" + cur[0];
+  var st = prayerSuggestStateS();
+  if (st.key !== key) st = { key: key, lastShown: 0, snoozedUntil: 0, done: 0 };
+  if (st.done) return;
+  var nowMs = Date.now();
+  if (nowMs < (st.snoozedUntil || 0)) return;
+  if (st.lastShown && nowMs - st.lastShown < 10 * 60000) return;
+  if (document.hidden) return;
+  if (document.querySelector("#modal-root .modal")) return;
+  if (typeof autoBusyS === "function" && autoBusyS(true)) return;
+  st.lastShown = nowMs;
+  prayerSuggestSaveS(st);
+  try { if (navigator.vibrate) navigator.vibrate(200); } catch(e){}
+  var timeTxt = String(timings[cur[0]]).slice(0, 5);
+  openModal('<div style="text-align:center"><div style="font-size:40px" aria-hidden="true">🕌</div>' +
+    '<h3 style="margin:6px 0">حان وقت صلاة ' + cur[1] + '</h3>' +
+    '<p class="mut">أذان ' + cur[1] + ' الساعة <b dir="ltr">' + timeTxt + '</b> بتوقيت القاهرة. يُقترح إيقاف الجرد مؤقتًا حتى انتهاء الصلاة، ثم الاستئناف بضغطة واحدة.</p>' +
+    '<div class="rowflex" style="justify-content:center;margin-top:14px">' +
+    '<button type="button" class="btn" onclick="prayerSuggestPauseS(\'' + cur[1] + '\')">⏸️ إيقاف الجرد للصلاة</button>' +
+    '<button type="button" class="ghost" onclick="prayerSuggestSnoozeS()">⏰ ذكرني لاحقًا</button></div>' +
+    '<p class="small mut" style="margin-top:10px">لو ما وقّفتش الجرد، هنفكّرك تاني بعد ١٠ دقايق.</p></div>');
+}
+function prayerSuggestEnsureS(){
+  if (prayerSuggestTimerS) return;
+  prayerSuggestTimerS = setInterval(function(){ prayerSuggestCheckS().catch(function(){}); }, 30000);
+  setTimeout(function(){ prayerSuggestCheckS().catch(function(){}); }, 4000);
 }
 /* تعديل مواعيد العمل الرسمية والإجازات للمشرف بس: مشرف جرد (manager) أو مشرف البرنامج (supervisor) — غيرهم متابعة بس حتى لو معاهم تعديل أصناف أو إدارة صلاحيات */
 function canEditWorkHoursS(){ var r = myRoles(); return r.indexOf("manager") >= 0 || r.indexOf("supervisor") >= 0; }
@@ -46561,6 +46682,7 @@ function versionGuardBootS(){
     try { if (typeof hideNotifBarS !== "function" || typeof seenNotifS !== "function") missing.push("إخفاء شريط التنبيهات و«شوفتها»"); } catch(e){ missing.push("إخفاء شريط التنبيهات و«شوفتها»"); }
     try { if (typeof itemTypeStackHtmlS !== "function" || typeof backToItemTypeListS !== "function" || typeof goToNextItemSearchS !== "function" || typeof scheduleNextItemSearchS !== "function") missing.push("أصناف Item Type فوق بعض من غير تقليب تلقائي"); } catch(e){ missing.push("أصناف Item Type فوق بعض من غير تقليب تلقائي"); }
     try { if (typeof sessionTokenLoadForCode !== "function" || typeof sessionTokenSaveFor !== "function") missing.push("بقاء الجلسة من غير خروج"); } catch(e){ missing.push("بقاء الجلسة من غير خروج"); }
+    try { if (typeof prayerSuggestCheckS !== "function" || typeof prayerSuggestSnoozeS !== "function" || typeof autoPauseAtWorkEndS !== "function") missing.push("اقتراح إيقاف الصلاة وإيقاف نهاية العمل"); } catch(e){ missing.push("اقتراح إيقاف الصلاة وإيقاف نهاية العمل"); }
     if (missing.length) guardBannerS("⚠️ فحص السلامة لقى مزايا ناقصة في النسخة دي (" + missing.join("، ") + ") — حدّث التطبيق عشان ترجع كاملة.");
     setTimeout(function(){
       try { if (!document.getElementById("zoom-ctl")) guardBannerS("⚠️ فحص السلامة: كبسولة الزوم مش ظاهرة في النسخة دي — حدّث التطبيق عشان ترجع كاملة."); } catch(e){}
