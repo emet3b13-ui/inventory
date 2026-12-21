@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V132-shop-bar-six-pin-shop" />
+<meta name="inventory-version" content="V133-demo-lands-on-shop" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -6125,7 +6125,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V132-shop-bar-six-pin-shop";
+var APP_VERSION = "V133-demo-lands-on-shop";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -8366,8 +8366,17 @@ async function enterDemo(btype){
     playLoginChimeS();
     retryIntroSoundAfterLoginS();
     render();
-    /* (V132) تثبيت الدخول على «المحل» بعد أول رسم: أول رسم هو اللي بيحدد إن المنيو منيو محل */
-    if (navLayoutS() === "shop" && tab !== "shop" && TABS.filter(function(x){ return x[0] === "shop" && x[2]() && screenAllowedS("shop"); }).length){ tab = "shop"; render(); }
+    /* (V133) تثبيت الدخول على «المحل»: الرسم الأول بيحصل قبل ما طبقة الموديولات تخلص،
+       فبنثبّت مرة واحدة أول ما منيو المحل يبان (خلال ٣ ثواني بالكتير) */
+    (function pinShopEntryS(){
+      var n = 0, t = setInterval(function(){
+        n++;
+        if (!LOCAL_DEMO || n > 20) { clearInterval(t); return; }
+        if (navLayoutS() === "shop" && tab !== "shop" && TABS.filter(function(x){ return x[0] === "shop" && x[2]() && screenAllowedS("shop"); }).length){
+          clearInterval(t); tab = "shop"; if (typeof shopViewS !== "undefined") shopViewS = "home"; render();
+        }
+      }, 150);
+    })();
     setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا. ملحوظة: الديمو المحلي بيخفي تجربة النت والمزامنة بين أجهزة الفريق — دي بتشوفها في شركتك الحقيقية بعد التسجيل والتفعيل."));
     guestVisitPing();
   } catch(e){ LOCAL_DEMO = false; companyCode = ""; S = null; renderGate(errRetryMsg(e, "enterDemo()")); }
