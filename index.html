@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V178-customers-concept" />
+<meta name="inventory-version" content="V179-customers-fixes-and-demo-aging" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6399,7 +6399,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V178-customers-concept";
+var APP_VERSION = "V179-customers-fixes-and-demo-aging";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -8914,9 +8914,19 @@ async function seedDemoShopData(bt, cid, whId, items, now, h, today){
       { company_id: cid, kind: "customer", name: "سارة علي", phone: "01000000012", note: "عميلة ديمو — عليها آجل", created_at: h(49) },
       { company_id: cid, kind: "customer", name: "خالد حسن", phone: "01000000013", note: "عميل ديمو", created_at: h(48) },
       { company_id: cid, kind: "supplier", name: "شركة النور للتوريدات", phone: "01000000021", note: "مورد ديمو", created_at: h(50) },
-      { company_id: cid, kind: "supplier", name: "مؤسسة الأفق التجارية", phone: "01000000022", note: "مورد ديمو", created_at: h(49) }
+      { company_id: cid, kind: "supplier", name: "مؤسسة الأفق التجارية", phone: "01000000022", note: "مورد ديمو", created_at: h(49) },
+      /* (V179) ديمو: أرصدة موزعة على خانات التأخير التلاتة */
+      { company_id: cid, kind: "customer", name: "عم صابر · بقالة النور", phone: "01000000014", note: "عميل ديمو — متأخر", created_at: h(47) },
+      { company_id: cid, kind: "customer", name: "مطعم أبو طارق", phone: "01000000015", note: "عميل ديمو — متأخر", created_at: h(46) },
+      { company_id: cid, kind: "customer", name: "كافيه ورد", phone: "01000000016", note: "عميل ديمو", created_at: h(45) },
+      { company_id: cid, kind: "customer", name: "سوبر ماركت الرحمة", phone: "01000000017", note: "عميل ديمو", created_at: h(44) },
+      { company_id: cid, kind: "customer", name: "بقالة الأمانة", phone: "01000000018", note: "عميل ديمو", created_at: h(43) },
+      { company_id: cid, kind: "supplier", name: "شركة النيل للتوزيع", phone: "01000000023", note: "مورد ديمو", created_at: h(47) },
+      { company_id: cid, kind: "supplier", name: "مخازن الدلتا", phone: "01000000024", note: "مورد ديمو", created_at: h(46) }
     ]);
     var cust1 = parties[0], cust2 = parties[1], cust3 = parties[2], sup1 = parties[3];
+    var cust4 = parties[5], cust5 = parties[6], cust6 = parties[7], cust7 = parties[8], cust8 = parties[9];
+    var sup2 = parties[10], sup3 = parties[11];
     var shiftIns = await sbInsert("shop_shifts", [{
       company_id: cid, number: 1, opened_by: "منى خالد",
       opening_cash: bt === "gold" ? 5000 : 2000, opened_at: h(3),
@@ -9010,6 +9020,30 @@ async function seedDemoShopData(bt, cid, whId, items, now, h, today){
       await doc({ kind: "return", number: 1, party_id: cust3.id, payment_type: "cash",
         total: l4._total, paid_amount: l4._total, created_at: h(5), discount_total: 0, tax_total: 0 },
         [Object.assign({}, l4)].map(function(l){ delete l._total; delete l._cost; return l; }));
+      /* (V179) ديمو: فواتير آجلة ميعادها متوزع على الخانات التلاتة + موردين مستحق ومتأخر */
+      var dueRows = [
+        { p: cust4, it: items[3] || it0, qty: 1, due: addDaysStrS(today, 12), at: h(4) },
+        { p: cust5, it: items[4] || it1, qty: 2, due: addDaysStrS(today, -6), at: h(10) },
+        { p: cust6, it: items[5] || it0, qty: 1, due: addDaysStrS(today, -12), at: h(16) },
+        { p: cust7, it: items[6] || it1, qty: 1, due: addDaysStrS(today, -24), at: h(28) },
+        { p: cust8, it: items[7] || it0, qty: 2, due: addDaysStrS(today, -41), at: h(45) }
+      ];
+      for (var di = 0; di < dueRows.length; di++) {
+        var dr = dueRows[di], dl = line(dr.it, dr.qty);
+        await doc({ kind: "sale", number: 3 + di, party_id: dr.p.id, payment_type: "credit",
+          total: dl._total, paid_amount: 0, created_at: dr.at, discount_total: 0, tax_total: 0, due_date: dr.due },
+          [Object.assign({}, dl)].map(function(l){ delete l._total; delete l._cost; return l; }));
+      }
+      await doc({ kind: "purchase", number: 2, party_id: sup2.id, payment_type: "credit",
+        total: 4200, paid_amount: 0, created_at: h(8), discount_total: 0, tax_total: 0,
+        due_date: addDaysStrS(today, 6), supplier_invoice_no: "INV-DEMO-2" },
+        [{ item_id: it1.id, item_name: it1.name, sku: it1.sku || "", qty: 40, unit_price: 0, unit_cost: 105,
+           discount: 0, tax_rate: 0, tax_amount: 0, unit: it1.unit || "قطعة", qty_units: 40 }]);
+      await doc({ kind: "purchase", number: 3, party_id: sup3.id, payment_type: "credit",
+        total: 2350, paid_amount: 0, created_at: h(34), discount_total: 0, tax_total: 0,
+        due_date: addDaysStrS(today, -19), supplier_invoice_no: "INV-DEMO-3" },
+        [{ item_id: it2.id, item_name: it2.name, sku: it2.sku || "", qty: 25, unit_price: 0, unit_cost: 94,
+           discount: 0, tax_rate: 0, tax_amount: 0, unit: it2.unit || "قطعة", qty_units: 25 }]);
       await sbInsert("stock_moves", [
         { company_id: cid, warehouse_id: whId, item_id: it0.id, kind: "sale", qty: -2, unit_cost: l1._cost, ref_type: "shop_document", reason: "فاتورة بيع رقم 1 — ديمو", created_by: "منى خالد", created_at: h(2) },
         { company_id: cid, warehouse_id: whId, item_id: it0.id, kind: "purchase", qty: 20, unit_cost: buyCost, ref_type: "shop_document", reason: "فاتورة مشتريات رقم 1 — ديمو", created_by: "منى خالد", created_at: h(30) }
@@ -24809,6 +24843,7 @@ function shopMoneyS(){ return hasPerm("viewMoney"); }
 var shopViewS = "home";
 var shopLoadedS = false, shopLoadingS = false, shopForCompanyS = 0, shopLoadErrS = "";
 var shopPartiesS = [], shopDocsS = [], shopLinesS = [], shopPaymentsS = [], shopShiftsS = [], shopExpensesS = [];
+var shopNewPartyS = false; /* (V179) فورم إضافة عميل/مورد مخفي ورا «+ جديد» */
 var shopCartS = [], shopWhS = 0, shopPartySelS = 0, shopQueryS = "", shopNoteS = "", shopScanMsgS = "", shopScanCodeS = "";
 var shopCurItemS = 0, shopPayChoiceS = "cash", shopPaidS = "", shopPhotoDataS = "";
 var shopPartyKindS = "customer", shopPartyQueryS = "", shopEditPartyS = 0, shopDelArmS = 0, shopPayOpenS = 0;
@@ -26693,19 +26728,20 @@ function shopAccountsHtmlS(){
   var h = '<div class="rowflex" style="align-items:flex-start;margin-bottom:2px"><div style="flex:1">' +
     '<div style="font-size:19px;font-weight:800">العملاء والموردين</div>' +
     '<div class="small mut">' + num(custAll.length) + ' عميل · ' + num(supAll.length) + ' مورد</div></div>' +
-    (canOp ? '<button type="button" class="ghost" onclick="shopAddPartyS(\'' + kind + '\')">+ جديد</button>' : "") + '</div>';
+    (canOp ? '<button type="button" class="ghost" onclick="shopNewPartyS=!shopNewPartyS;render()">' + (shopNewPartyS ? "× إلغاء" : "+ جديد") + '</button>' : "") + '</div>';
   h += '<div style="display:flex;background:var(--accent-soft);border-radius:999px;padding:4px;margin:10px 0">' +
     [["customer", "العملاء", custAll.length], ["supplier", "الموردين", supAll.length]].map(function(t){
       var on = kind === t[0];
       return '<button type="button" onclick="shopPartyKindS=\'' + t[0] + '\';shopPayOpenS=0;shopEditPartyS=0;render()" style="flex:1;border:0;border-radius:999px;padding:9px;font-weight:800;font-size:12.5px;cursor:pointer;background:' + (on ? "var(--surface)" : "transparent") + ';color:' + (on ? "var(--text)" : "var(--dim)") + ';box-shadow:' + (on ? "0 1px 4px rgba(60,40,20,.10)" : "none") + '">' + t[1] + ' <b>' + num(t[2]) + '</b></button>';
     }).join("") + '</div>';
+  if (canOp && shopNewPartyS) h += '<div class="rowflex" style="margin-top:8px"><input id="shop-np-name-' + kind + '" class="inp" style="flex:1;min-width:140px" placeholder="' + (isCustomer ? "اسم عميل جديد" : "اسم مورد جديد") + '" aria-label="اسم الطرف الجديد" /><input id="shop-np-phone-' + kind + '" class="inp" style="width:140px" placeholder="الموبايل" aria-label="موبايل الطرف الجديد" /><input id="shop-np-note-' + kind + '" class="inp" style="flex:1;min-width:120px" placeholder="ملحوظة (اختياري)" aria-label="ملحوظة الطرف الجديد" /><button type="button" class="btn" onclick="shopAddPartyS(\'' + kind + '\',false)">＋ إضافة ' + (isCustomer ? "عميل" : "مورد") + '</button></div>';
   h += '<div class="acard">' +
     '<div class="acard-h">' + (isCustomer ? "مستحق عند العملاء" : "لازم تدفع للموردين") + '</div>' +
-    '<div class="acard-big">' + (showM ? money(cur.total) : "—") + ' <small>ج.م</small></div>' +
+    '<div class="acard-big">' + (showM ? money(cur.total) : "—") + ' <small>ج</small></div>' +
     (showM && cur.lateTotal > 0.005 ? '<div class="acard-late">ⓘ منهم متأخر ' + money(cur.lateTotal) + '</div>' : "") +
     (showM ? "" : '<div class="small mut" style="text-align:end">الأرصدة بتظهر للأدوار المالية بس</div>') +
     '<div class="abuckets">' +
-      '<div class="abuck"><span>' + (isCustomer ? "لسه ميعاده" : "مش مستحق") + '</span><b>' + (showM ? money(cur.notDue) : "—") + '</b></div>' +
+      '<div class="abuck"><span>لسه ميعاده</span><b>' + (showM ? money(cur.notDue) : "—") + '</b></div>' +
       '<div class="abuck"><span>متأخر لحد 15 يوم</span><b>' + (showM ? money(cur.late15) : "—") + '</b></div>' +
       '<div class="abuck"><span>متأخر أكثر من 15</span><b>' + (showM ? money(cur.more) : "—") + '</b></div>' +
     '</div></div>';
@@ -26731,7 +26767,6 @@ function shopAccountsHtmlS(){
   }
   h += '<div class="asec">كل الحسابات</div>';
   h += '<input class="inp" style="width:100%" placeholder="🔍 دور بالاسم أو رقم الموبايل…" value="' + esc(shopPartyQueryS) + '" oninput="shopPartyQueryS=this.value;render()" aria-label="بحث في الحسابات" />';
-  if (canOp) h += '<div class="rowflex" style="margin-top:8px"><input id="shop-np-name-' + kind + '" class="inp" style="flex:1;min-width:140px" placeholder="' + (isCustomer ? "اسم عميل جديد" : "اسم مورد جديد") + '" aria-label="اسم الطرف الجديد" /><input id="shop-np-phone-' + kind + '" class="inp" style="width:140px" placeholder="الموبايل" aria-label="موبايل الطرف الجديد" /><input id="shop-np-note-' + kind + '" class="inp" style="flex:1;min-width:120px" placeholder="ملحوظة (اختياري)" aria-label="ملحوظة الطرف الجديد" /><button type="button" class="btn" onclick="shopAddPartyS(\'' + kind + '\',false)">＋ إضافة ' + (isCustomer ? "عميل" : "مورد") + '</button></div>';
   if (shopReminderMsgS) h += '<p class="small" style="color:var(--ok,#1d9e75)">' + esc(shopReminderMsgS) + '</p>';
   var q = normSearch(shopPartyQueryS || "");
   var list = listAll.filter(function(p){ return !q || normSearch(p.name).indexOf(q) >= 0 || String(p.phone || "").indexOf(shopPartyQueryS.trim()) >= 0; });
