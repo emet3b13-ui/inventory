@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V181-numbers-fix-item-lookup" />
+<meta name="inventory-version" content="V182-numbers-year-and-category" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6423,7 +6423,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V181-numbers-fix-item-lookup";
+var APP_VERSION = "V182-numbers-year-and-category";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -26723,7 +26723,7 @@ function shopNumbersHtmlS(){
   var h = '<div class="rowflex" style="align-items:flex-start;margin-bottom:2px"><div style="flex:1">' +
     '<div style="font-size:19px;font-weight:800">حساب الشهر</div>' +
     '<div class="small mut">كل حاجة بعد المرتجعات والمصروفات</div></div>' +
-    '<span class="v96-chip">' + MN[mo] + ' ' + num(y) + '</span></div>';
+    '<span class="v96-chip">' + MN[mo] + ' ' + String(y) + '</span></div>';
   if (!showM) { h += '<p class="small mut" style="margin-top:12px">الأرقام بتظهر للأدوار المالية بس.</p>'; return h; }
 
   var profit = Number(cur.approxProfit || 0);
@@ -26787,7 +26787,7 @@ function shopNumbersHtmlS(){
   shopLinesS.forEach(function(l){
     if (!saleIds[l.document_id]) return;
     var it = (typeof itemById === "function") ? itemById(Number(l.item_id)) : null;
-    var cat = String((it && it.category) || "من غير قسم").trim() || "من غير قسم";
+    var cat = String((it && it.category) || "").trim() || String((it && it.name) || l.item_name || "من غير قسم");
     var m = (Number(l.unit_price || 0) - Number(l.unit_cost || 0)) * Number(l.qty || 0) - Number(l.vat_amount || 0);
     byCat[cat] = (byCat[cat] || 0) + m;
   });
