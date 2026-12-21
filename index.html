@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V130-laptop-four-layouts" />
+<meta name="inventory-version" content="V131-progress-with-qty" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -3592,6 +3592,9 @@ var EN = {
   "صافي المبيعات": "Net sales",
   "مشرف البرنامج": "Program supervisor",
   "📊 تقدم الجرد": "📊 Count progress",
+  "من إجمالي الأصناف": "Of all items",
+  "فيه كمية": "with a quantity",
+  "النسبة الكبيرة على الأصناف اللي فيها كمية ختامي بس — اللي ختاميها صفر برّه النسبة الأساسية، ونسبة الجرد من إجمالي الأصناف باينة على الهامش فوق.": "The large percentage covers only items with a closing quantity — zero-closing items are outside the main percentage, and progress over all items is shown smaller at the side above.",
   "إجمالي القيمة": "Total value",
   "دفتر الموردين": "Supplier ledger",
   "تقفيل الوردية": "Shift close-out",
@@ -6216,7 +6219,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V130-laptop-four-layouts";
+var APP_VERSION = "V131-progress-with-qty";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -12957,6 +12960,15 @@ function mvHomeTopS(){
   var nextGroupS = nextTypeS ? items.filter(function(i){ return itemTypeOfS(i) === nextTypeS; }) : [];
   var nextGroupCountedS = nextGroupS.filter(function(i){ return i.counted_qty != null; }).length;
   var pct = Math.round(counted.length / items.length * 100);
+  /* (V131 — طلب محمود 2026-12-21) النسبة الأساسية الواضحة على الأصناف اللي فيها
+     كمية ختامي (book_qty مش صفر) بس، ونسبة الجرد من إجمالي الأصناف زي ما كانت
+     باينة على الهامش أصغر. لو مفيش ولا صنف فيه كمية، بنرجع لعرض الإجمالي زي ما هو. */
+  var withQty = items.filter(function(i){ var bq = Number(i.book_qty); return isFinite(bq) && bq !== 0; });
+  var countedWithQty = withQty.filter(function(i){ return i.counted_qty != null; });
+  var pctWithQty = withQty.length ? Math.round(countedWithQty.length / withQty.length * 100) : pct;
+  var mainCounted = withQty.length ? countedWithQty.length : counted.length;
+  var mainTotal = withQty.length ? withQty.length : items.length;
+  var mainRemaining = Math.max(0, mainTotal - mainCounted);
   var showM = hasPerm("viewMoney");
   var lastAt = counted.reduce(function(m, i){ return Math.max(m, Number(i.counted_at || 0)); }, 0);
   var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
@@ -12987,9 +12999,12 @@ function mvHomeTopS(){
   h += '</div>';
   /* (٢) تقدم الجرد — أهدى من البطل */
   h += '<div class="card quiet" style="border-radius:20px">' +
-    '<div class="rowflex" style="align-items:flex-start"><span style="font-size:26px;font-weight:800;color:var(--text);line-height:1">' + num(pct) + '%</span><span class="spacer"></span><b style="font-size:17px">تقدم الجرد</b></div>' +
-    '<div class="rowflex" style="margin-top:12px;align-items:baseline"><span class="small mut">من ' + arCountS(num(items.length), "صنف") + '' + (remaining > 0 ? ' · باقي ' + num(remaining) : '') + '</span><span class="spacer"></span><b style="font-size:24px">' + num(counted.length) + '</b></div>' +
-    '<div class="bar" style="margin-top:10px;height:10px"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="rowflex" style="align-items:flex-start;flex-wrap:wrap;gap:6px"><span style="font-size:26px;font-weight:800;color:var(--text);line-height:1">' + num(pctWithQty) + '%</span>' +
+      (withQty.length && withQty.length < items.length ? '<span class="small mut" style="font-weight:700">من إجمالي الأصناف ' + num(pct) + '% (' + num(counted.length) + ' من ' + num(items.length) + ')</span>' : '') +
+      '<span class="spacer"></span><b style="font-size:17px">تقدم الجرد</b></div>' +
+    '<div class="rowflex" style="margin-top:12px;align-items:baseline;flex-wrap:wrap;gap:6px"><span class="small mut">من ' + arCountS(num(mainTotal), "صنف") + (withQty.length ? ' فيه كمية' : '') + (mainRemaining > 0 ? ' · باقي ' + num(mainRemaining) : '') + '</span><span class="spacer"></span><b style="font-size:24px">' + num(mainCounted) + '</b></div>' +
+    '<div class="bar" style="margin-top:10px;height:10px"><i style="width:' + pctWithQty + '%"></i></div>' +
+    (withQty.length && withQty.length < items.length ? '<p class="small mut" style="margin:8px 0 0;line-height:1.6">النسبة الكبيرة على الأصناف اللي فيها كمية ختامي بس — اللي ختاميها صفر برّه النسبة الأساسية، ونسبة الجرد من إجمالي الأصناف باينة على الهامش فوق.</p>' : '') +
     '<div class="rowflex" style="margin-top:12px;align-items:baseline;flex-wrap:wrap;gap:6px">' +
       (showM && (net || bookV) ? '<b style="color:' + (net > 0 ? '#15803d' : net < 0 ? 'var(--danger)' : 'var(--text)') + '">' + (net > 0 ? '+' : net < 0 ? '−' : '') + money(Math.abs(net)) + ' صافي</b>' : '') +
       '<span class="spacer"></span><span class="small mut">' + (eta ? 'المتوقع الانتهاء خلال ' + eta : (remaining > 0 ? 'محتاج عدّة كمان' : 'العدّ خلص')) + '</span></div>' +
