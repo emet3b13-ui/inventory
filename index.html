@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V140-security-speed" />
+<meta name="inventory-version" content="V141-count-side-fold" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -1449,6 +1449,46 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
   .gate-hero-zone .gate-hero h1{font-size:30px}
   .wrap.gate-wrap>div>h1{font-size:30px!important}
 }
+
+/* ===== V141: أعمدة العدّ الجانبية تنطوي على الجنب (طلب محمود) =====
+   على اللابتوب بس (1024 وطالع): عمود «أصناف العدّ» اللي على اليمين وعمود
+   «الملخص وآخر الأصناف» اللي على الشمال، كل واحد له زرار طيّ فوقه. لما ينطوي
+   بيبقى شريط رفيع على الجنب مكتوب عليه اسمه بالطول وزرار إظهار، وعمود تسجيل
+   العدّ اللي في النص بياخد المساحة اللي فضيت كلها. الاختيار بيتحفظ على الجهاز
+   (inv-cc-fold) وبيفضل زي ما هو بعد التحديث وإعادة الفتح. الموبايل زي ما هو
+   بالظبط — مفيش زرار ولا طيّ تحت 1024، والطباعة بتظهر كل حاجة. */
+.cc-fold-btn{display:none}
+@media(min-width:1024px){
+  .cc-fold-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:0 0 8px;padding:7px 10px;border:1px solid var(--border);background:var(--surface);color:var(--accent);border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;min-height:38px;font-family:inherit}
+  .cc-fold-btn:hover{background:var(--accent-soft)}
+  .count-cols.cc3.cc-fold-list{grid-template-columns:48px minmax(0,1fr) 330px}
+  .count-cols.cc3.cc-fold-side{grid-template-columns:320px minmax(0,1fr) 48px}
+  .count-cols.cc3.cc-fold-list.cc-fold-side{grid-template-columns:48px minmax(0,1fr) 48px}
+  .count-cols.cc2.cc-fold-side{grid-template-columns:minmax(0,1fr) 48px}
+  .ccol.ccol-folded{overflow:hidden}
+  .ccol.ccol-folded>.cc-sec{display:none}
+  .ccol.ccol-folded>.cc-fold-btn{writing-mode:vertical-rl;min-height:260px;padding:12px 4px;margin:0;border-radius:12px;font-size:14px;letter-spacing:.3px}
+}
+@media print{.cc-fold-btn{display:none!important}.ccol.ccol-folded>.cc-sec{display:block!important}}
+
+/* ===== V141 (طلب محمود): «عرض» في كروت العدّ المطوية يفتح قائمة منبثقة كبيرة
+   في النص فيها بيان الأصناف، وخلفها الشاشة نفسها باينة — بدل ما القايمة
+   تتفتح جوه الكارت وتطوّل الشاشة. وشريط التنبيهات له زرار إخفاء يخفيه
+   ساعتين ويرجع يفكّر بالإشعارات اللي لسه مشوفتهاش. ===== */
+.modal:has(.biglist){align-items:center;padding:12px;background:rgba(20,12,4,.45)}
+.modal .box:has(.biglist){width:min(920px,94vw);max-width:min(920px,94vw);max-height:92dvh;border-radius:20px;padding:0}
+.biglist{padding:16px 18px calc(16px + env(safe-area-inset-bottom))}
+.biglist-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;background:#fff;padding:2px 0 10px;border-bottom:1px solid var(--border);margin-bottom:6px}
+[data-theme="dark"] .biglist-head{background:var(--surface)}
+.biglist-head h3{margin:0;flex:1;min-width:0;font-size:19px}
+.biglist-x{flex:none;width:40px;height:40px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:17px;font-weight:900;cursor:pointer}
+.biglist-x:hover{background:var(--danger-soft);color:var(--danger)}
+.pop-pill-wrap{display:flex;align-items:stretch;gap:6px}
+.pop-pill-wrap .pop-pill{flex:1;min-width:0}
+.pop-hide{flex:none;width:42px;border-radius:14px;border:1px solid var(--border);background:#fff;color:var(--dim);font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 14px 34px rgba(60,30,0,.22)}
+.pop-hide:hover{background:var(--danger-soft);color:var(--danger)}
+[data-theme="dark"] .pop-hide{background:var(--surface)}
+.pop-seen{margin-top:8px}
 </style>
 </head>
 <body>
@@ -6251,7 +6291,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V140-security-speed";
+var APP_VERSION = "V141-count-side-fold";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -6563,6 +6603,32 @@ function toggleUncountedWhS(){ uncountedWhOpenS = !uncountedWhOpenS; render(); }
 var cdUncOpenS = {};
 function toggleCdUncS(k){ cdUncOpenS[k] = !cdUncOpenS[k]; render(); }
 var popsExpanded = false;
+/* (V141 — طلب محمود) شريط التنبيهات يقدر يتخفي ساعتين ويرجع يفكّر بالإشعارات
+   اللي لسه مشوفتهاش — الإخفاء بيتحفظ على الجهاز (inv-notif-bar-hidden-until)
+   فبيفضل مخفي حتى بعد قفل التطبيق وفتحه، ويرجع لوحده بعد ساعتين لو لسه فيه
+   إشعارات مشوفتهاش. إشعار جديد فعلًا بيكسر الإخفاء ويظهر على طول. */
+var NOTIF_BAR_HIDE_MS = 2 * 3600000;
+function notifBarHiddenUntilS(){ try { return Number(localStorage.getItem("inv-notif-bar-hidden-until") || 0) || 0; } catch(e){ return 0; } }
+function hideNotifBarS(){
+  try { localStorage.setItem("inv-notif-bar-hidden-until", String(Date.now() + NOTIF_BAR_HIDE_MS)); } catch(e){}
+  popsExpanded = false;
+  showPopups();
+}
+function clearNotifBarHideS(){ try { localStorage.removeItem("inv-notif-bar-hidden-until"); } catch(e){} }
+/* «شوفتها»: الإشعار يتعلم كمقروء ويختفي من الشريط والقايمة وميرجعش يظهر تاني */
+function seenNotifS(id){
+  markRead(id);
+  activeInfoPops = activeInfoPops.filter(function(p){ return p.id !== id; });
+  showPopups();
+  render();
+}
+function seenAllNotifsS(){
+  deriveNotifications().forEach(function(n){ readNotifs[n.id] = 1; });
+  try { localStorage.setItem("inv-read-notifs", JSON.stringify(readNotifs)); } catch(e){}
+  activeInfoPops = [];
+  showPopups();
+  render();
+}
 var readNotifs = {};
 var justReg = "";        /* كود شركة اتسجلت دلوقتي — عشان شاشة نجاح التسجيل بكودها وزر نسخه */
 /* العدّ من غير اتصال: قائمة محلية على الجهاز تُزامَن تلقائيًا عند عودة النت (نفس سلوك النسخة الأصلية) */
@@ -11254,6 +11320,7 @@ function showPopups(){
     var fresh = notifs.filter(function(n){ return !seenPops[n.id]; });
     fresh.forEach(function(n){ seenPops[n.id] = 1; });
     if (fresh.length){
+      clearNotifBarHideS();
       var now = Date.now();
       fresh.slice(0, 3).forEach(function(n){ activeInfoPops.push({ id: n.id, icon: n.icon, text: n.text, tone: n.tone, act: n.act || "", code: n.code || "", exp: now + 6500 }); });
       beep();
@@ -11271,7 +11338,17 @@ function showPopups(){
   /* العدّاد المعروض على الشريط = نفس عدّاد الجرس بالظبط (غير المقروء)، وإلا بعد «تعليم الكل كمقروء»
      الجرس يفضل فاضي والشريط يقول «2 تنبيه» — نفس التناقض اللي اتظبط في V52 بس في الاتجاه التاني */
   var unreadPops = notifs.filter(function(n){ return !readNotifs[n.id]; }).length;
-  if (!totalPops){ box.innerHTML = ""; try { document.body.style.paddingBottom = ""; } catch(e){} return; }
+  /* (V141) الشريط بيظهر بس لو فيه إشعارات مشوفتهاش أو قرارات مستنية — اللي
+     اتشاف ميرجعش يظهر تاني. ولو المستخدم خفاه، يفضل مخفي ساعتين وبعدين
+     يرجع يفكّره لو لسه فيه مشوفتهاش (الفحص بيحصل مع كل رسم + مؤقّت دقيقة) */
+  var decsPending = decs.length;
+  if (!unreadPops && !decsPending){ box.innerHTML = ""; try { document.body.style.paddingBottom = ""; } catch(e){} return; }
+  var hiddenUntil = notifBarHiddenUntilS();
+  if (hiddenUntil && Date.now() < hiddenUntil){
+    box.innerHTML = ""; try { document.body.style.paddingBottom = ""; } catch(e){}
+    return;
+  }
+  if (hiddenUntil) clearNotifBarHideS();
   if (!popsExpanded){
     /* مطويّة: عنصر واحد صغير بس (عدد + أحدث تنبيه) — مبيغطيش فورم العدّ أبدًا، والدوس عليه بيفتح الكروت */
     /* (V88) الحبة المطوية كانت بتقرا آخر كارت معلومات من غير ما تتأكد إن فيه كارت أصلاً — لو فيه
@@ -11280,7 +11357,7 @@ function showPopups(){
     var latestPop = decs.length ? { icon: decs[0].icon, text: decs[0].title }
       : (activeInfoPops.length ? { icon: activeInfoPops[activeInfoPops.length - 1].icon, text: activeInfoPops[activeInfoPops.length - 1].text }
       : (function(){ var n0 = notifs[notifs.length - 1] || {}; return { icon: n0.icon || "🔔", text: n0.text || n0.title || "فيه تنبيه جديد" }; })());
-    box.innerHTML = '<button type="button" class="pop-pill" onclick="expandPops()" aria-label="' + (langIsEn() ? "Open notifications" : "فتح التنبيهات") + '">🔔<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (unreadPops ? num(unreadPops) + ' تنبيه — ' : '') + latestPop.icon + ' ' + esc(latestPop.text) + '</span><span class="small" style="color:var(--accent)">فتح ▾</span></button>';
+    box.innerHTML = '<div class="pop-pill-wrap"><button type="button" class="pop-pill" onclick="expandPops()" aria-label="' + (langIsEn() ? "Open notifications" : "فتح التنبيهات") + '">🔔<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (unreadPops ? num(unreadPops) + ' تنبيه — ' : '') + latestPop.icon + ' ' + esc(latestPop.text) + '</span><span class="small" style="color:var(--accent)">فتح ▾</span></button><button type="button" class="pop-hide" onclick="hideNotifBarS()" aria-label="إخفاء شريط التنبيهات ساعتين — هيرجع يفكّرك بالإشعارات اللي مشوفتهاش" title="إخفاء ساعتين — هيرجع يفكّرك بالإشعارات اللي مشوفتهاش">✖</button></div>';
     translateDom(box);
     /* الشريط عايم فوق المحتوى — بنسيب مساحة تحته عشان مبيغطيش آخر زرار في أي شاشة */
     try { var ph = box.offsetHeight || 44; document.body.style.paddingBottom = (ph + 14) + "px"; } catch(e){}
@@ -11292,15 +11369,14 @@ function showPopups(){
      كروت القرارات بتفضل بأزرارها، وتوأمها العام (pm/cf/idn) مبيتكررش جنبها. */
   var decTwin = {};
   decs.forEach(function(d){ var m = /^dec-(pm|cf|idn)-(.+)$/.exec(d.id); if (m) decTwin[m[1] + "-" + m[2]] = 1; });
-  var allPops = notifs.filter(function(n){ return !decTwin[n.id]; });
-  var h = '<div class="pop-stack"><div class="pop" style="padding:6px 10px"><button type="button" class="ghost" style="width:100%;justify-content:center" onclick="collapsePops()">🔔 طيّ التنبيهات ▴</button></div>';
+  var allPops = notifs.filter(function(n){ return !decTwin[n.id] && !readNotifs[n.id]; });
+  var h = '<div class="pop-stack"><div class="pop" style="padding:6px 10px"><div class="rowflex"><button type="button" class="ghost" style="flex:1;justify-content:center" onclick="collapsePops()">🔔 طيّ التنبيهات ▴</button><button type="button" class="ghost" onclick="hideNotifBarS()" aria-label="إخفاء شريط التنبيهات ساعتين">✖ إخفاء ساعتين</button></div>' + (allPops.length ? '<button type="button" class="ghost" style="width:100%;justify-content:center;margin-top:6px" onclick="seenAllNotifsS()">✅ شوفت الكل — متظهرليش تاني</button>' : '') + '</div>';
   decs.slice(0, 3).forEach(function(d){
     h += '<div class="pop ' + d.tone + '" role="alert"><button type="button" class="x" aria-label="إخفاء" onclick="snoozePop(\'' + d.id + '\')">✖</button><b>' + d.icon + ' ' + esc(d.title) + '</b><div>' + esc(d.text) + '</div><div class="acts">' + d.acts.map(function(a){ return '<button type="button" class="' + (a.primary ? "btn" : "ghost") + '" onclick="popAct(\'' + jsq(a.act) + '\')">' + a.label + '</button>'; }).join("") + '</div></div>';
   });
   if (decs.length > 3) h += '<div class="pop"><b>🔔 +' + num(decs.length - 3) + ' قرارات تانية مستنية</b><div class="small mut">افتح الجرس 🔔 من فوق لمراجعتها كلها.</div></div>';
   allPops.forEach(function(n){
-    var isRead = !!readNotifs[n.id];
-    h += '<div class="pop ' + n.tone + '" role="status" onclick="notifClick(\'' + jsq(n.id) + '\',\'' + jsq(n.act || "") + '\')" style="cursor:pointer' + (isRead ? ';opacity:.65' : '') + '"><b>' + n.icon + '</b> ' + esc(n.text) + (n.act ? '<div class="small" style="color:var(--accent);font-weight:800;margin-top:4px">دوس عشان تدخل على طول ←</div>' : '') + (n.code ? '<div style="margin-top:6px"><button type="button" class="btn" onclick="event.stopPropagation();copyNoticeCode(\'' + n.code + '\')">📋 نسخ الكود</button></div>' : "") + '</div>';
+    h += '<div class="pop ' + n.tone + '" role="status" onclick="notifClick(\'' + jsq(n.id) + '\',\'' + jsq(n.act || "") + '\')" style="cursor:pointer"><b>' + n.icon + '</b> ' + esc(n.text) + (n.act ? '<div class="small" style="color:var(--accent);font-weight:800;margin-top:4px">دوس عشان تدخل على طول ←</div>' : '') + '<div class="rowflex pop-seen">' + (n.code ? '<button type="button" class="btn" onclick="event.stopPropagation();copyNoticeCode(\'' + n.code + '\')">📋 نسخ الكود</button>' : '') + '<button type="button" class="ghost" onclick="event.stopPropagation();seenNotifS(\'' + jsq(n.id) + '\')" aria-label="شوفت الإشعار ده — متظهرليش تاني">✅ شوفتها — متظهرليش تاني</button></div></div>';
   });
   if (!decs.length && !allPops.length) h += '<div class="pop"><b>✅ مفيش تنبيهات دلوقتي</b></div>';
   h += '</div>';
@@ -11309,6 +11385,14 @@ function showPopups(){
   if (activeInfoPops.length) setTimeout(function(){ showPopups(); }, 6800);
 }
 function expandPops(){ popsExpanded = true; showPopups(); }
+/* (V141) مؤقّت التذكير: كل دقيقة يبص لو إخفاء الشريط خلصت ساعتينه ولسه فيه
+   إشعارات مشوفتهاش — يرجّع الشريط يفكّر بيها من غير ما المستخدم يعمل حاجة */
+setInterval(function(){
+  try {
+    var until = notifBarHiddenUntilS();
+    if (until && Date.now() >= until){ clearNotifBarHideS(); if (S) showPopups(); }
+  } catch(e){}
+}, 60000);
 function collapsePops(){ popsExpanded = false; showPopups(); }
 function snoozePop(id){ snoozedPops[id] = 1; showPopups(); }
 function popInfoClick(id){
@@ -12333,6 +12417,11 @@ function pausePrompt(){
   openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="closeModal();setPaused(true,val(\'pause-reason\'))">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 function openModal(html){ modalSrcHtmlS = html; closeSupport(); var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = "hidden"; $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); arabizeFileInputs(); translateDom($("modal-root")); homeFabSyncS(); }
+/* (V141 — طلب محمود) قائمة منبثقة كبيرة في النص: بيان الأصناف كامل في نافذة
+   واسعة في وسط الشاشة وخلفها الشاشة نفسها باينة — الإغلاق من ✖ أو دوسة برّه */
+function openBigListModalS(title, bodyHtml){
+  openModal('<div class="biglist" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="biglist-head"><h3>' + esc(title) + '</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق القائمة">✖</button></div>' + bodyHtml + '</div>');
+}
 function closeModal(){ modalSrcHtmlS = ""; $("modal-root").innerHTML = ""; var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = ""; navSync(); homeFabSyncS(); try { maybeStartTour(); } catch(e){} }
 
 /* ---------- لوحة المتابعة (الرئيسية) ---------- */
@@ -18185,9 +18274,7 @@ function backToCountEntry(){
    في صفحة العدّ — أحدث عدّة لكل صنف في مخزن العدّ الحالي، الأحدث أولًا،
    والدوس على أي صنف بيفتحه في نموذج العدّ. «عدّاتي الأخيرة» المطوية تحت
    لسه موجودة للتعديل والمسح. */
-var recentCountedOpenS = false;
-function toggleRecentCountedS(){ recentCountedOpenS = !recentCountedOpenS; render(); }
-function recentCountedHtmlS(){
+function recentCountedRowsS(){
   var whId = scopeWhIdS();
   var wh = whId ? whById(whId) : null;
   var seen = {}, rows = [];
@@ -18200,31 +18287,45 @@ function recentCountedHtmlS(){
       seen[r.item_id] = 1; rows.push({ r: r, it: it });
     });
   rows = rows.slice(0, 10);
+  return { wh: wh, rows: rows };
+}
+function recentCountedHtmlS(){
+  var d = recentCountedRowsS(), wh = d.wh, rows = d.rows;
   var h = '<div class="card" id="recent-counted"><div class="rowflex"><h3 style="margin:0">🕘 آخر الأصناف اللي اتعدّت' + (wh ? ' — ' + esc(wh.name) : '') + (rows.length ? ' (' + num(rows.length) + ')' : '') + '</h3>' +
-    (rows.length ? '<span class="spacer"></span><button type="button" class="ghost" aria-expanded="' + (recentCountedOpenS ? "true" : "false") + '" onclick="toggleRecentCountedS()">' + (recentCountedOpenS ? "🔼 طيّ آخر الأصناف" : "🔽 عرض آخر الأصناف") + '</button>' : '') + '</div>';
+    (rows.length ? '<span class="spacer"></span><button type="button" class="ghost" aria-haspopup="dialog" onclick="openRecentCountedModalS()">🔽 عرض آخر الأصناف</button>' : '') + '</div>';
   if (!rows.length) return h + '<p class="mut small" style="margin:8px 0 0">لسه مفيش أصناف اتعدّت في المخزن ده — أول صنف تعدّه هيظهر هنا تحت الإدخال على طول.</p></div>';
-  if (!recentCountedOpenS) return h + '<p class="small mut" style="margin:8px 0 0">القايمة مطوية عشان الشاشة متطولش — دوس «🔽 عرض آخر الأصناف» فوق عشان تشوف آخر أصناف اتعدّت بالترتيب، الأحدث أولًا.</p></div>';
-  h += '<p class="small mut" style="margin:8px 0 0">دي عدّات محفوظة ومتزامنة على السيرفر — تقدر تضيف ملاحظة على أي صنف اتعدّ من زرار «📝 ملاحظة» من غير ما العدد يتغيّر، وصاحب العدّة أو المشرف يقدر يحذف أي عدّة منها بزرار «🗑 حذف العدّة»، والصنف بيتزامن من تسجيلاته الباقية على طول.</p>';
+  return h + '<p class="small mut" style="margin:8px 0 0">دوس «🔽 عرض آخر الأصناف» فوق عشان تطلعلك قائمة كبيرة في النص ببيان آخر أصناف اتعدّت بالترتيب، الأحدث أولًا.</p></div>';
+}
+function openRecentCountedModalS(){
+  var d = recentCountedRowsS(), wh = d.wh, rows = d.rows;
+  var h = '<p class="small mut" style="margin:8px 0 0">دي عدّات محفوظة ومتزامنة على السيرفر — تقدر تضيف ملاحظة على أي صنف اتعدّ من زرار «📝 ملاحظة» من غير ما العدد يتغيّر، وصاحب العدّة أو المشرف يقدر يحذف أي عدّة منها بزرار «🗑 حذف العدّة»، والصنف بيتزامن من تسجيلاته الباقية على طول.</p>';
   h += rows.map(function(x){
     var it = x.it, r = x.r;
     var d = Number(r.counted_qty) - Number(it.book_qty);
-    return '<div class="rowflex" style="border-top:1px solid var(--border);padding:8px 0"><div style="flex:1;min-width:150px"><button type="button" class="ghost" style="border:0;padding:0;min-height:0;font-weight:800;text-align:start" onclick="openCountItem(' + it.id + ')" aria-label="فتح عدّ ' + esc(it.name) + '">' + esc(it.name) + '</button>' +
+    return '<div class="rowflex" style="border-top:1px solid var(--border);padding:8px 0"><div style="flex:1;min-width:150px"><button type="button" class="ghost" style="border:0;padding:0;min-height:0;font-weight:800;text-align:start" onclick="closeModal();openCountItem(' + it.id + ')" aria-label="فتح عدّ ' + esc(it.name) + '">' + esc(it.name) + '</button>' +
       '<div class="small mut"><span dir="ltr">' + esc(it.sku || "—") + '</span> · عدّه ' + esc(r.counted_by || "—") + ' · ' + fmtDT(r.created_at) + '</div>' +
       (r.diff_reason ? '<div class="small" style="font-weight:700">📝 ' + esc(r.diff_reason) + '</div>' : "") + '</div>' +
       '<span class="chip ' + (d === 0 ? "ok" : "danger") + '">' + num(r.counted_qty) + ' ' + esc(it.unit) + (d !== 0 ? ' · فرق ' + (d > 0 ? "+" : "") + num(d) : ' · مطابق') + '</span>' +
       countedNoteBtnS(it) +
       (canDeleteSavedCountS(r.counted_by) ? '<button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + r.id + ')" aria-label="حذف عدّة ' + esc(it.name) + ' المحفوظة">🗑 حذف العدّة</button>' : '') + '</div>';
   }).join("");
-  return h + '</div>';
+  openBigListModalS("🕘 آخر الأصناف اللي اتعدّت" + (wh ? " — " + wh.name : "") + " (" + num(rows.length) + ")", h);
+}
+function myCountsRowsS(){
+  if (!me) return [];
+  return (S.countRecords || []).filter(function(r){ return r.counted_by === me.name && r.status !== "rejected"; }).slice().sort(function(a, b){ return Number(b.created_at) - Number(a.created_at) || b.id - a.id; });
 }
 function myCountsHtml(){
   if (!me) return "";
-  var mine = (S.countRecords || []).filter(function(r){ return r.counted_by === me.name && r.status !== "rejected"; }).slice().sort(function(a, b){ return Number(b.created_at) - Number(a.created_at) || b.id - a.id; });
-  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">🧮 عدّاتي الأخيرة' + (mine.length ? ' (' + num(mine.length) + ')' : '') + '</h3>' + (mine.length ? '<span class="spacer"></span><button type="button" class="ghost" aria-expanded="' + (myCountsListOpenS ? "true" : "false") + '" onclick="toggleMyCountsListS()">' + (myCountsListOpenS ? "🔼 طيّ العدّات" : "🔽 عرض العدّات") + '</button>' : "") + '</div>';
+  var mine = myCountsRowsS();
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">🧮 عدّاتي الأخيرة' + (mine.length ? ' (' + num(mine.length) + ')' : '') + '</h3>' + (mine.length ? '<span class="spacer"></span><button type="button" class="ghost" aria-haspopup="dialog" onclick="openMyCountsModalS()">🔽 عرض العدّات</button>' : "") + '</div>';
   if (!mine.length) return h + '<p class="mut small" style="margin:8px 0 0">لسه ماعملتش أي عدّ باسمك — أول عدّة تسجلها هتظهر هنا على طول.</p></div>';
-  if (!myCountsListOpenS) return h + '<p class="small mut" style="margin:8px 0 0">قايمة عدّاتك مطوية عشان الشاشة متطولش — دوس «🔽 عرض العدّات» فوق عشان تفتحها.</p></div>';
-  h += '<p class="small mut">دي عدّاتك أنت بس — تقدر تعدّل عدد أي واحدة أو تمسح تسجيلها أو تضيف ملاحظة عليها من غير ما العدد يتغيّر، والتعديل أو المسح بيحدّث إجماليات الصنف وفروقاته على طول.</p>';
-  h += (myCountsOpenS ? mine : mine.slice(0, 5)).map(function(r){
+  return h + '<p class="small mut" style="margin:8px 0 0">دوس «🔽 عرض العدّات» فوق عشان تطلعلك قائمة كبيرة في النص ببيان عدّاتك كلها.</p></div>';
+}
+function openMyCountsModalS(){
+  var mine = myCountsRowsS();
+  var h = '<p class="small mut">دي عدّاتك أنت بس (' + num(mine.length) + ') — تقدر تعدّل عدد أي واحدة أو تمسح تسجيلها أو تضيف ملاحظة عليها من غير ما العدد يتغيّر، والتعديل أو المسح بيحدّث إجماليات الصنف وفروقاته على طول.</p>';
+  h += mine.map(function(r){
     var it = itemById(r.item_id); if (!it) return "";
     var d = Number(r.counted_qty) - Number(it.book_qty);
     var wh = whById(it.warehouse_id);
@@ -18234,30 +18335,39 @@ function myCountsHtml(){
       '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + r.id + ')">✏️ تعديل العدد</button>' +
       '<button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + r.id + ')">🗑 مسح</button></div>';
   }).join("");
-  if (mine.length > 5) h += '<div style="margin-top:8px"><button type="button" class="ghost" aria-expanded="' + (myCountsOpenS ? "true" : "false") + '" onclick="toggleMyCountsS()">' + (myCountsOpenS ? "طيّ ▲" : "المزيد ▼ — عرض كل عدّاتي (" + num(mine.length) + ")") + '</button></div>';
-  return h + '</div>';
+  openBigListModalS("🧮 عدّاتي الأخيرة (" + num(mine.length) + ")", h);
 }
 /* اللي لسه ماتعدّش حسب المخزن (في صفحة العدّ): كارت مطوي افتراضيًا بيقول الأصناف اللي لسه متعدتش موجودة في أنهي مخازن — من نفس بركة أصناف شاشة العدّ (scopedItems) فاللي بيظهر هو اللي المستخدم يقدر يعدّه فعلًا، وبيشمل الأصناف اللي رصيدها الدفتري صفر (اللي ممكن تكون مخفية من قايمة العدّ نفسها باختيار إخفاء اللي بصفر) */
-function uncountedByWhHtml(items){
+var uncountedPoolS = [];
+function uncountedGroupsS(items){
   var unc = items.filter(function(i){ return i.counted_qty == null; });
-  if (!unc.length) return "";
   var byWh = {}, keys = [];
   unc.forEach(function(i){ var k = String(i.warehouse_id); if (!byWh[k]) { byWh[k] = []; keys.push(k); } byWh[k].push(i); });
   var order = sectorWarehousesS().map(function(w){ return String(w.id); });
   keys.sort(function(a, b){ var ia = order.indexOf(a), ib = order.indexOf(b); if (ia < 0) ia = 9999; if (ib < 0) ib = 9999; return ia - ib; });
-  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 اللي لسه ماتعدّش — فاضل ' + arCountS(num(unc.length), "صنف") + ' في ' + num(keys.length) + (keys.length === 1 ? ' مخزن' : ' مخازن') + '</h3><span class="spacer"></span><button type="button" class="ghost" aria-expanded="' + (uncountedWhOpenS ? "true" : "false") + '" onclick="toggleUncountedWhS()">' + (uncountedWhOpenS ? "🔼 طيّ اللي لسه ماتعدّتش" : "🔽 عرض اللي لسه ماتعدّتش") + '</button></div>';
-  if (!uncountedWhOpenS) return h + '<p class="small mut" style="margin:8px 0 0">القايمة مطوية عشان الشاشة متطولش — دوس «🔽 عرض اللي لسه ماتعدّتش» فوق عشان تشوف الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن.</p></div>';
+  return { unc: unc, byWh: byWh, keys: keys };
+}
+function uncountedByWhHtml(items){
+  uncountedPoolS = items;
+  var g = uncountedGroupsS(items), unc = g.unc, keys = g.keys;
+  if (!unc.length) return "";
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 اللي لسه ماتعدّش — فاضل ' + arCountS(num(unc.length), "صنف") + ' في ' + num(keys.length) + (keys.length === 1 ? ' مخزن' : ' مخازن') + '</h3><span class="spacer"></span><button type="button" class="ghost" aria-haspopup="dialog" onclick="openUncountedModalS()">🔽 عرض اللي لسه ماتعدّتش</button></div>';
+  return h + '<p class="small mut" style="margin:8px 0 0">دوس «🔽 عرض اللي لسه ماتعدّتش» فوق عشان تطلعلك قائمة كبيرة في النص ببيان الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن.</p></div>';
+}
+function openUncountedModalS(){
+  var g = uncountedGroupsS(uncountedPoolS), unc = g.unc, byWh = g.byWh, keys = g.keys;
+  var h = "";
   keys.forEach(function(k){
     var list = byWh[k];
     var wh = whById(list[0].warehouse_id);
     h += '<h4 style="margin:12px 0 4px">🏭 ' + esc(wh ? wh.name : "مخزن") + ' — فاضل ' + arCountS(num(list.length), "صنف") + ' ماتعدّش</h4>';
     h += list.slice(0, 200).map(function(i){
       return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : '') + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.assigned_to ? ' · مُسند إلى ' + esc(i.assigned_to) : '') + '</div></div>' +
-        (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
+        (canCountItem(i) ? '<button type="button" class="btn" onclick="closeModal();openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
     }).join("");
     if (list.length > 200) h += '<p class="small mut">بيتعرض أول ٢٠٠ صنف في المخزن ده — كمّل عدّهم والقايمة هتقصّر.</p>';
   });
-  return h + '</div>';
+  openBigListModalS("📋 اللي لسه ماتعدّش — فاضل " + arCountS(num(unc.length), "صنف") + " في " + num(keys.length) + (keys.length === 1 ? " مخزن" : " مخازن"), h || '<p class="mut">مفيش أصناف لسه ماتعدّتش — كله اتعدّ ✅</p>');
 }
 function editMyRecordPrompt(recId){
   var rec = (S.countRecords || []).find(function(r){ return r.id === recId; }); if (!rec) return;
@@ -19222,6 +19332,35 @@ function reasonChanged(){
    أعمدة (قائمة/بحث يمين — تسجيل العدّ في النص — ملخص وآخر الأصناف شمال) من 1280،
    وعمودين (تسجيل + ملخص) من 1024 والقائمة تفضل تحت بعرض المحتوى. تحت 1024
    الأقسام بترجع لترتيبها الأصلي حرفيًا — الموبايل زي ما هو. */
+/* (V141 — طلب محمود) طيّ أعمدة العدّ الجانبية على الجنب: عمود «أصناف العدّ»
+   وعمود «الملخص وآخر الأصناف» كل واحد ينطوي لشريط رفيع على الجنب بزر إظهار/
+   إخفاء، وعمود تسجيل العدّ اللي في النص ياخد المساحة اللي فضيت. الاختيار
+   بيتحفظ على الجهاز، والطيّ/الإظهار بيحصل في مكانه من غير إعادة رسم — البحث
+   والعدّة اللي بتتكتب والسكرول زي ما هما. على اللابتوب بس؛ الموبايل زي ما هو. */
+var ccFoldS = (function(){ try { var v = JSON.parse(localStorage.getItem("inv-cc-fold") || "{}"); return { list: !!v.list, side: !!v.side }; } catch(e){ return { list: false, side: false }; } })();
+function ccFoldNameS(name){ return name === "list" ? "أصناف العدّ" : "الملخص وآخر الأصناف"; }
+function applyCcFoldS(){
+  var cols = document.querySelector(".count-cols");
+  if (!cols) return;
+  ["list", "side"].forEach(function(n){
+    var folded = !!ccFoldS[n];
+    cols.classList.toggle("cc-fold-" + n, folded);
+    var col = cols.querySelector(".ccol-" + n);
+    if (!col) return;
+    col.classList.toggle("ccol-folded", folded);
+    var btn = col.querySelector(".cc-fold-btn");
+    if (!btn) return;
+    var chev = n === "list" ? (folded ? "«" : "»") : (folded ? "»" : "«");
+    btn.setAttribute("aria-expanded", folded ? "false" : "true");
+    btn.setAttribute("aria-label", folded ? ("إظهار " + ccFoldNameS(n)) : ("طيّ " + ccFoldNameS(n) + " على الجنب عشان عمود العدّ اللي في النص ياخد مساحة أوسع"));
+    btn.textContent = folded ? (chev + " " + (n === "list" ? "🧮 " : "📊 ") + ccFoldNameS(n) + " — إظهار") : ("طيّ " + ccFoldNameS(n) + " على الجنب " + chev);
+  });
+}
+function toggleCcFoldS(name){
+  ccFoldS[name] = !ccFoldS[name];
+  try { localStorage.setItem("inv-cc-fold", JSON.stringify(ccFoldS)); } catch(e){}
+  applyCcFoldS();
+}
 function countColsLayoutS(){
   try {
     var view = document.getElementById("view");
@@ -19259,6 +19398,17 @@ function countColsLayoutS(){
       var n = x.getAttribute("data-col");
       if (colEls[n]) colEls[n].appendChild(x);
     });
+    /* (V141) زرار الطيّ فوق كل عمود جانبي — العمود اللي في النص (main) مبيتطويش */
+    ["list", "side"].forEach(function(n){
+      if (!colEls[n]) return;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "cc-fold-btn";
+      b.setAttribute("data-cc-fold", n);
+      b.onclick = function(){ toggleCcFoldS(n); };
+      colEls[n].insertBefore(b, colEls[n].firstChild);
+    });
+    applyCcFoldS();
   } catch(e){}
 }
 var countColsResizeT = null;
@@ -46187,6 +46337,9 @@ function versionGuardBootS(){
     try { if (typeof honorificNameS !== "function" || honorificNameS("Mahmoud") !== "Mr. Mahmoud") missing.push("Mr./Ms."); } catch(e){ missing.push("Mr./Ms."); }
     try { if (typeof pickerGroupsS !== "function" || typeof isFinanceAdminS !== "function") missing.push("الإدارة المالية"); } catch(e){ missing.push("الإدارة المالية"); }
     try { if (typeof gateHeroHtml !== "function") missing.push("شاشة الدخول"); } catch(e){ missing.push("شاشة الدخول"); }
+    try { if (typeof toggleCcFoldS !== "function" || typeof applyCcFoldS !== "function") missing.push("طيّ أعمدة العدّ على الجنب"); } catch(e){ missing.push("طيّ أعمدة العدّ على الجنب"); }
+    try { if (typeof openBigListModalS !== "function" || typeof openRecentCountedModalS !== "function" || typeof openMyCountsModalS !== "function" || typeof openUncountedModalS !== "function") missing.push("قائمة العرض المنبثقة الكبيرة"); } catch(e){ missing.push("قائمة العرض المنبثقة الكبيرة"); }
+    try { if (typeof hideNotifBarS !== "function" || typeof seenNotifS !== "function") missing.push("إخفاء شريط التنبيهات و«شوفتها»"); } catch(e){ missing.push("إخفاء شريط التنبيهات و«شوفتها»"); }
     if (missing.length) guardBannerS("⚠️ فحص السلامة لقى مزايا ناقصة في النسخة دي (" + missing.join("، ") + ") — حدّث التطبيق عشان ترجع كاملة.");
     setTimeout(function(){
       try { if (!document.getElementById("zoom-ctl")) guardBannerS("⚠️ فحص السلامة: كبسولة الزوم مش ظاهرة في النسخة دي — حدّث التطبيق عشان ترجع كاملة."); } catch(e){}
