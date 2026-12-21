@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V154-summary-kpi-2up" />
+<meta name="inventory-version" content="V155-summary-reconcile" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6355,7 +6355,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V154-summary-kpi-2up";
+var APP_VERSION = "V155-summary-reconcile";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15187,7 +15187,7 @@ function mvAggS(items){
   items = items || scopedItems();
   var a = {
     n: 0, countedN: 0, shortN: 0, surpN: 0, matchN: 0, noCostN: 0,
-    bookV: 0, cntV: 0, shortV: 0, surpV: 0, netV: 0, shortQ: 0, surpQ: 0,
+    bookV: 0, bookCntV: 0, cntV: 0, shortV: 0, surpV: 0, netV: 0, shortQ: 0, surpQ: 0,
     whN: 0, byWh: {}, byReason: {}, top: [],
     dec: { reason: { n: 0, v: 0 }, photo: { n: 0, v: 0 }, dup: { n: 0, v: 0 }, permit: { n: 0, v: 0 } }
   };
@@ -15200,6 +15200,7 @@ function mvAggS(items){
     a.bookV += bq * u;
     if (i.counted_qty == null) return;
     a.countedN++;
+    a.bookCntV += bq * u;
     var cq = Number(i.counted_qty || 0);
     a.cntV += cq * u;
     var d = shopRound2S(cq - bq);
@@ -15222,7 +15223,7 @@ function mvAggS(items){
     var k = !rs ? "reason" : (!i.diff_photo_key ? "photo" : (itemHasConflict(i) ? "dup" : (Number(i.diff_pending) === 1 ? "permit" : "")));
     if (k) { a.dec[k].n++; a.dec[k].v = shopRound2S(a.dec[k].v + av); }
   });
-  a.bookV = shopRound2S(a.bookV); a.cntV = shopRound2S(a.cntV);
+  a.bookV = shopRound2S(a.bookV); a.bookCntV = shopRound2S(a.bookCntV); a.cntV = shopRound2S(a.cntV);
   a.netV = shopRound2S(a.surpV - a.shortV);
   a.top.sort(function(x, y){ return Math.abs(y.v) - Math.abs(x.v); });
   a.topN = a.top.length;
@@ -15267,9 +15268,11 @@ function mvSummaryCardS(){
   if (!a.countedN) return "";
   var varN = a.shortN + a.surpN;
   var accPct = a.countedN ? Math.round(a.matchN / a.countedN * 100) : 0;
-  var top3 = a.whList.slice(0, 3);
-  var top3V = shopRound2S(-top3.reduce(function(s, w){ return s + w.netV; }, 0));
-  var bars = top3.map(function(w){
+  var whVar = a.whList.filter(function(w){ return Math.abs(w.netV) >= 0.005; }).sort(function(x, y){ return Math.abs(y.netV) - Math.abs(x.netV); });
+  var shownWh = whVar.slice(0, 4);
+  var shownWhV = shopRound2S(shownWh.reduce(function(s, w){ return s + w.netV; }, 0));
+  var netLabel = a.netV > 0 ? "صافي الزيادة" : a.netV < 0 ? "صافي العجز" : "صافي الفروقات";
+  var bars = shownWh.map(function(w){
     var pc = mvPctS(w.shortV + w.surpV, a.shortV + a.surpV);
     return '<div class="rowflex" style="align-items:center;margin:5px 0"><span class="small" style="flex:1;min-width:100px">' + esc(whNameS(w.wh)) + '</span>' +
       '<span style="flex:2;min-width:80px;background:var(--accent-soft);border-radius:999px;height:12px;overflow:hidden"><span style="display:block;height:100%;width:' + Math.max(pc, 3) + '%;background:' + (w.netV < 0 ? "var(--danger)" : "var(--accent)") + '"></span></span>' +
@@ -15288,12 +15291,13 @@ function mvSummaryCardS(){
       '</div>' +
     '</div>' +
     '<div class="mv-kpis">' +
-      '<div class="kpi"><b dir="ltr">' + money(a.bookV) + '</b><span>قيمة الدفتري</span></div>' +
+      '<div class="kpi"><b dir="ltr">' + money(a.bookCntV) + '</b><span>قيمة الدفتري · للمعدود</span></div>' +
       '<div class="kpi"><b dir="ltr">' + money(a.cntV) + '</b><span>قيمة المعدود</span></div>' +
       '<div class="kpi"><b>' + num(varN) + '</b><span>أصناف فيها فرق من ' + num(a.countedN) + '</span></div>' +
       '<div class="kpi"><b>' + num(accPct) + '٪</b><span>دقة العدّ</span></div>' +
     '</div>' +
-    (top3.length ? '<div class="mv-bars"><div class="rowflex"><b class="small">أكبر 3 مخازن' + (moneyHereS() ? ' = ' + mvPctS(top3V, a.netV) + '٪ من صافي العجز' : '') + '</b><span class="spacer"></span><span class="small mut">قيمة الفرق لكل مخزن</span></div>' + bars + '</div>' : "") +
+    (a.countedN < a.n ? '<p class="small mut" style="margin:2px 0 8px">الرقمين اللي فوق للمعدود بس — ' + num(a.countedN) + ' من ' + num(a.n) + ' صنف · دفتري المخزن كله ' + money(a.bookV) + '</p>' : "") +
+    (shownWh.length ? '<div class="mv-bars"><div class="rowflex"><b class="small">' + (whVar.length > shownWh.length ? 'أكبر ' + num(shownWh.length) + ' من ' + num(whVar.length) + ' مخزن فيها فرق' : 'المخازن اللي فيها فرق · ' + num(whVar.length) + ' مخزن') + (moneyHereS() ? ' = ' + mvPctS(shownWhV, a.netV) + '٪ من ' + netLabel : '') + '</b><span class="spacer"></span><span class="small mut">قيمة الفرق لكل مخزن</span></div>' + bars + '</div>' : "") +
     '<button type="button" class="card mv-dec" style="width:100%;text-align:right;cursor:pointer;font-family:inherit" onclick="mvOpenDecisionsS()">' +
       '<div class="rowflex"><b>🧭 محتاج قرارك — ' + num(a.decN) + ' بند</b><span class="spacer"></span><b dir="ltr">' + money(a.decV) + '</b></div>' +
       '<div class="small mut">' + (a.decN ? (moneyHereS() ? 'يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز · ' : '') + 'دوس تشوف الأربع مجموعات وأكشن كل واحدة' : 'مفيش فروق معلّقة — كل الفروقات ليها سبب وصورة') + '</div></button>' +
