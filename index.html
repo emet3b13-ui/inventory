@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V128-shop-bar-gates-more" />
+<meta name="inventory-version" content="V129-zoom-drag-desktop" />
 <meta name="description" content="Inventory — تطبيق جرد المخازن والأصول السنوي: عدّ يدوي وبالوزن، توزيع على الفريق، تقارير ومحضر جرد Excel." />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1315,17 +1315,52 @@ button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="ra
   body[data-scr="home"] nav.tabs button,body[data-scr="analytics"] nav.tabs button{padding:2px 8px!important;font-size:11px!important;line-height:1.1!important;min-height:0!important;display:flex;flex-direction:column;align-items:center;gap:1px}
 }
 
+/* ===== V129: واجهة لابتوب مفروشة زي ويبسايت (طلب محمود) =====
+   الموبايل زي ما هو بالظبط (كل اللي جاي من 1000 بكسل وطالع بس). على اللابتوب
+   كل الشاشات — مش الرئيسية والتحليل بس زي V87/V88 — بتتفرش لعرض ويبسايت 1240،
+   الهيدر وشريط التنبيهات بعرض الشاشة كلها، التبويبات كبسولات مضغوطة باينة كلها
+   من غير تمرير أفقي، والمحتوى متقسم عمودين والكروت اللي فيها جداول أو رسائل
+   واخدة العرض الكامل. شاشة العدّ والكاشير والمحل بيضلوا عمود واحد عريض عشان
+   سير الشغل فيهم متسلسل، والنوافذ المنبثقة بحجم مقروء. */
+@media(min-width:1000px){
+  body[data-scr]{--app-max:1240px}
+  .wrap{padding:16px 22px 96px}
+  header.top,.ticker{max-width:none;margin-inline:0}
+  body[data-scr] .support-fab,body[data-scr] .home-fab,body[data-scr] .support-panel,body[data-scr] .drawer-panel{inset-inline-start:max(14px,calc(50% - 620px + 14px))}
+  body[data-scr] .popups,body[data-scr] #push-prompt{inset-inline-end:max(14px,calc(50% - 620px + 12px))}
+  .modal .box{max-width:640px}
+  body[data-scr] nav.tabs{flex-wrap:wrap;overflow:visible;justify-content:flex-start;gap:6px;margin:10px 0}
+  body[data-scr] nav.tabs button{flex:none;white-space:nowrap;display:inline-flex;flex-direction:row;align-items:center;gap:5px;padding:7px 13px!important;font-size:13.5px!important;line-height:1.3!important;min-height:38px!important}
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .card{margin-bottom:0}
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > *:only-child,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .card:has(.tblwrap),
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .warnmsg,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .err,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .okmsg,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .home-strip,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .shop2-mode,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .an-kpis,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .goldly,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > h2,
+  body[data-scr]:not([data-scr="count"]):not([data-scr="pos"]):not([data-scr="shop"]) #view > .secttl{grid-column:1/-1}
+  /* شاشة العدّ على اللابتوب: عمود واحد عريض في النص — البحث والإدخال والقوائم ورا بعض زي الموبايل بس مفروشة */
+  body[data-scr="count"] #view{max-width:920px;margin-inline:auto}
+}
 /* ===== (V82) شريط التنبيهات: سطر واحد ثابت الارتفاع ومش بيركب على المحتوى ===== */
 .ticker{position:relative;z-index:1;height:34px;display:flex;align-items:center;overflow:hidden}
 .ticker .track{padding:0;align-items:center;height:34px}
 .ticker span{line-height:34px;font-size:13.5px;white-space:nowrap}
 /* كبسولة زوم الشاشة (V113): تكبير/تصغير بحدود ٧٠٪–١٥٠٪، وحجمها ثابت مهما كان الزوم */
 /* (V122) الزوم نزل تحت خالص فوق شريط التنقل على طول وبقى أصغر — كان واخد مساحة من الشاشة (طلب محمود) */
-#zoom-ctl{position:fixed;inset-inline-end:14px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:68;display:flex;align-items:stretch;gap:2px;background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:999px;padding:3px;box-shadow:0 8px 24px rgba(29,39,51,.20);direction:rtl}
-#zoom-ctl button{min-width:34px;min-height:34px;border:0;border-radius:999px;background:transparent;color:var(--text);font-size:17px;font-weight:800;line-height:1;padding:0 6px}
+#zoom-ctl{position:fixed;inset-inline-end:14px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:68;display:flex;align-items:stretch;gap:2px;background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:999px;padding:3px;box-shadow:0 8px 24px rgba(29,39,51,.20);direction:rtl;opacity:1;transition:opacity .35s ease;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#zoom-ctl button{min-width:34px;min-height:34px;border:0;border-radius:999px;background:transparent;color:var(--text);font-size:17px;font-weight:800;line-height:1;padding:0 6px;cursor:inherit}
 #zoom-ctl button:active{background:var(--accent-soft)}
 #zoom-ctl button:disabled{opacity:.32}
 #zoom-ctl .zoom-pct{min-width:46px;font-size:13px;color:var(--accent)}
+/* (V129 — طلب محمود) الكبسولة بتتسحب بالإصبع لأي مكان، ولما متبقاش مستخدمة بتبقى شفافة شوية وترجع واضحة أول ما تلمسها */
+#zoom-ctl.zoom-idle{opacity:.4}
+#zoom-ctl.zoom-dragging{opacity:1;cursor:grabbing;transition:none;box-shadow:0 12px 32px rgba(29,39,51,.32)}
 @media print{#zoom-ctl{display:none!important}html{zoom:1!important}}
 </style>
 </head>
@@ -6125,7 +6160,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V128-shop-bar-gates-more";
+var APP_VERSION = "V129-zoom-drag-desktop";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -46699,20 +46734,52 @@ document.addEventListener("DOMContentLoaded",sync);sync();
 /* زوم الشاشة (V113 — طلب محمود): تكبير وتصغير الشاشة كلها بحدود واضحة:
    أقل حاجة ٧٠٪ وأكتر حاجة ١٥٠٪، وكل دوسة ١٠٪، ودوسة على النسبة بترجع ١٠٠٪.
    الاختيار بيتحفظ على الجهاز، وكبسولة التحكم نفسها حجمها ثابت مهما كان الزوم
-   عشان الأزرار تفضل سهلة الدوس، وفي الطباعة الزوم بيرجع ١٠٠٪ لوحده. */
+   عشان الأزرار تفضل سهلة الدوس، وفي الطباعة الزوم بيرجع ١٠٠٪ لوحده.
+   (V129 — طلب محمود) الكبسولة بتتسحب بالإصبع لأي مكان على الشاشة ومكانها
+   بيتحفظ، ولما متبقاش مستخدمة بتبقى شفافة شوية وترجع واضحة أول ما تلمسها. */
 (function(){
-  var MIN = 0.7, MAX = 1.5, STEP = 0.1, KEY = "inventory-ui-zoom";
+  var MIN = 0.7, MAX = 1.5, STEP = 0.1, KEY = "inventory-ui-zoom", POS_KEY = "inventory-ui-zoom-pos";
   function clamp(z){ z = Math.round(z * 10) / 10; return Math.min(MAX, Math.max(MIN, z)); }
   function load(){ try { var z = parseFloat(localStorage.getItem(KEY) || "1"); return clamp(isFinite(z) ? z : 1); } catch(e){ return 1; } }
   var zoom = load();
   var ctl = document.createElement("div");
   ctl.id = "zoom-ctl";
   ctl.setAttribute("role", "group");
-  ctl.setAttribute("aria-label", "حجم الشاشة — تكبير وتصغير");
+  ctl.setAttribute("aria-label", "حجم الشاشة — تكبير وتصغير، اسحب الكبسولة لتحريكها");
+  ctl.title = "اسحب الكبسولة لتحريكها";
   ctl.innerHTML =
     '<button type="button" id="zoom-out" aria-label="تصغير الشاشة" title="تصغير الشاشة (الحد الأدنى 70%)">−</button>' +
     '<button type="button" id="zoom-pct" class="zoom-pct" dir="ltr" aria-label="حجم الشاشة الحالي — دوس للرجوع إلى 100%" title="دوس للرجوع إلى 100%">100%</button>' +
     '<button type="button" id="zoom-in" aria-label="تكبير الشاشة" title="تكبير الشاشة (الحد الأقصى 150%)">+</button>';
+  /* (V129) موضع السحب: إزاحة بصرية من المكان الافتراضي تحت، بتتحفظ على الجهاز
+     وبتتظبط جوه حدود الشاشة دايمًا عشان الكبسولة عمرها ما تطلع برّه */
+  var pos = { dx: 0, dy: 0 };
+  try {
+    var saved = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+    if (saved && isFinite(saved.dx) && isFinite(saved.dy)) pos = { dx: saved.dx, dy: saved.dy };
+  } catch(e){}
+  function savePos(){ try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch(e){} }
+  var painted = { dx: 0, dy: 0 };
+  function clampPos(){
+    var r = ctl.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    /* القياس على آخر موضع مرسوم فعلًا — pos الجديد لسه ما اترسمش */
+    var baseLeft = r.left - painted.dx, baseTop = r.top - painted.dy;
+    pos.dx = Math.min(window.innerWidth - 4 - r.width - baseLeft, Math.max(4 - baseLeft, pos.dx));
+    pos.dy = Math.min(window.innerHeight - 4 - r.height - baseTop, Math.max(4 - baseTop, pos.dy));
+  }
+  function paintPos(){
+    painted = { dx: pos.dx, dy: pos.dy };
+    ctl.style.transform = "translate(" + pos.dx + "px," + pos.dy + "px)";
+  }
+  /* (V129) البهتان عند عدم الاستخدام: بعد ثواني من غير لمس تبقى شفافة شوية،
+     وأي لمسة أو دوسة أو مرور عليها بترجعها واضحة على طول */
+  var idleTimer = null;
+  function wake(){
+    ctl.classList.remove("zoom-idle");
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(function(){ ctl.classList.add("zoom-idle"); }, 2600);
+  }
   function apply(save){
     zoom = clamp(zoom);
     document.documentElement.style.zoom = zoom === 1 ? "" : String(zoom);
@@ -46720,20 +46787,62 @@ document.addEventListener("DOMContentLoaded",sync);sync();
     pct.textContent = Math.round(zoom * 100) + "%";
     ctl.querySelector("#zoom-in").disabled = zoom >= MAX;
     ctl.querySelector("#zoom-out").disabled = zoom <= MIN;
-    /* الكبسولة حجمها ومكانها ثابتين على الشاشة مهما كان زوم الصفحة */
+    /* الكبسولة حجمها ثابت على الشاشة مهما كان زوم الصفحة، ومكانها الافتراضي تحت */
     ctl.style.zoom = String(1 / zoom);
     var baseBottom = window.innerWidth <= 700 ? 72 : 14;
     ctl.style.bottom = "calc(" + (baseBottom / zoom) + "px + env(safe-area-inset-bottom))";
     ctl.style.insetInlineEnd = (14 / zoom) + "px";
+    clampPos();
+    paintPos();
     if (save) { try { localStorage.setItem(KEY, String(zoom)); } catch(e){} }
   }
-  ctl.querySelector("#zoom-in").addEventListener("click", function(){ zoom = clamp(zoom + STEP); apply(true); });
-  ctl.querySelector("#zoom-out").addEventListener("click", function(){ zoom = clamp(zoom - STEP); apply(true); });
-  ctl.querySelector("#zoom-pct").addEventListener("click", function(){ zoom = 1; apply(true); });
+  ctl.querySelector("#zoom-in").addEventListener("click", function(){ zoom = clamp(zoom + STEP); apply(true); wake(); });
+  ctl.querySelector("#zoom-out").addEventListener("click", function(){ zoom = clamp(zoom - STEP); apply(true); wake(); });
+  ctl.querySelector("#zoom-pct").addEventListener("click", function(){ zoom = 1; apply(true); wake(); });
+  /* (V129) السحب: حركة أكتر من ٧ بكسل تبقى سحب مش دوسة، والدوسة اللي بعد السحب
+     بتتلغي عشان الزوم ميتغيرش بالغلط وانت بتحرك الكبسولة */
+  var drag = null, suppressClick = false;
+  ctl.addEventListener("pointerdown", function(e){
+    wake();
+    drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, dx: pos.dx, dy: pos.dy, moved: false };
+  });
+  window.addEventListener("pointermove", function(e){
+    if (!drag || e.pointerId !== drag.id) return;
+    var mx = e.clientX - drag.startX, my = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(mx, my) < 7) return;
+    drag.moved = true;
+    ctl.classList.add("zoom-dragging");
+    pos.dx = drag.dx + mx;
+    pos.dy = drag.dy + my;
+    clampPos();
+    paintPos();
+    wake();
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  function endDrag(e){
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) { suppressClick = true; savePos(); }
+    drag = null;
+    ctl.classList.remove("zoom-dragging");
+    wake();
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  ctl.addEventListener("click", function(e){
+    if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
+    wake();
+  }, true);
+  ctl.addEventListener("pointerenter", wake);
+  ctl.addEventListener("focusin", wake);
   window.addEventListener("resize", function(){ apply(false); });
-  function mount(){ if (!document.body) return; document.body.appendChild(ctl); apply(false); }
+  function mount(){ if (!document.body) return; document.body.appendChild(ctl); apply(false); wake(); }
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
-  window.InventoryZoom = { get: function(){ return zoom; }, set: function(z){ zoom = clamp(z); apply(true); return zoom; }, min: MIN, max: MAX };
+  window.InventoryZoom = {
+    get: function(){ return zoom; },
+    set: function(z){ zoom = clamp(z); apply(true); wake(); return zoom; },
+    resetPos: function(){ pos = { dx: 0, dy: 0 }; savePos(); apply(false); wake(); },
+    min: MIN, max: MAX
+  };
 })();
 </script>
 <!-- INVENTORY-ZOOM-V113:END -->
