@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V175-compact-pinbar-and-demo-margins" />
+<meta name="inventory-version" content="V176-compact-pinbar-safe-classes" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -1090,15 +1090,15 @@ body.portal-on .support-fab,body.portal-on .support-panel,body.portal-on #sup-ba
 .v96-mini{display:flex;justify-content:center;gap:12px;font-size:10.5px;color:var(--accent-deep);font-weight:800;margin-top:9px;flex-wrap:wrap}
 /* (V171) لوحة الدفع مثبتة تحت — «المطلوب» و«تم البيع» مايغيبوش وانت بتنزل في سلة طويلة */
 .v96-pinbar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--bg);padding:8px 12px 10px;border-radius:18px 18px 0 0;box-shadow:0 -10px 22px rgba(60,40,20,.12)}
-.v96-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-.v96-bar-t{display:flex;flex-direction:column;line-height:1.25}
-.v96-bar-t span{font-size:10.5px;color:var(--dim)}
-.v96-bar-t b{font-size:19px;color:var(--accent)}
-.v96-bar-p{display:flex;flex-direction:column;align-items:flex-end;background:#e8f5ec;color:#166534;border-radius:12px;padding:5px 10px;line-height:1.3}
-.v96-bar-p span{font-size:10px}
-.v96-bar-p b{font-size:14px}
-.v96-bar-p i{font-style:normal;background:#fff;border-radius:999px;padding:1px 7px;font-size:11px;margin-inline-start:4px}
-.v96-bar-p.neg{background:#fdeaea;color:#b91c1c}
+.spb-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.spb-tot{display:flex;flex-direction:column;line-height:1.25}
+.spb-tot span{font-size:10.5px;color:var(--dim)}
+.spb-tot b{font-size:19px;color:var(--accent)}
+.spb-profit{display:flex;flex-direction:column;align-items:flex-end;background:#e8f5ec;color:#166534;border-radius:12px;padding:5px 10px;line-height:1.3}
+.spb-profit span{font-size:10px}
+.spb-profit b{font-size:14px}
+.spb-profit i{font-style:normal;background:#fff;border-radius:999px;padding:1px 7px;font-size:11px;margin-inline-start:4px}
+.spb-profit.neg{background:#fdeaea;color:#b91c1c}
 .v96-mini span{cursor:pointer}
 .v96-cam{position:relative;margin-top:8px;height:214px;border-radius:20px;background:radial-gradient(circle at 50% 45%,#3b2a1d,#1c130c);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;border:0;width:100%}
 .v96-cam .tx{color:#f7ede2;font-size:12.5px;font-weight:800}
@@ -6379,7 +6379,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V175-compact-pinbar-and-demo-margins";
+var APP_VERSION = "V176-compact-pinbar-safe-classes";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -47421,9 +47421,9 @@ function shopRenderSaleCartS(box){
     }
 
     /* (V175) الشريط المثبت: سطر واحد للمطلوب والربح، و«تقديري» انتقل لتفاصيل السلة */
-    var foot = '<div class="v96-bar">';
+    var foot = '<div class="spb-row">';
     if (showM) {
-      foot += '<div class="v96-bar-t"><span>' + (isReturn ? "إجمالي المرتجع" : "المطلوب") + '</span><b>' + money(calc.total) + '</b></div>';
+      foot += '<div class="spb-tot"><span>' + (isReturn ? "إجمالي المرتجع" : "المطلوب") + '</span><b>' + money(calc.total) + '</b></div>';
       if (!isReturn) {
         var costSum = 0, anyCost = false, noCost = 0, usedAvg = false;
         calc.lines.forEach(function(x){
@@ -47436,12 +47436,12 @@ function shopRenderSaleCartS(box){
         if (anyCost) {
           var profitNow = shopRound2S(calc.subtotal - calc.discountTotal - costSum);
           var profitPct = calc.subtotal > 0 ? Math.round(profitNow / calc.subtotal * 100) : 0;
-          foot += '<div class="v96-bar-p' + (profitNow < 0 ? " neg" : "") + '"><span>ربح الفاتورة</span><b>' + money(profitNow) + ' <i>' + num(profitPct) + '٪</i></b></div>';
+          foot += '<div class="spb-profit' + (profitNow < 0 ? " neg" : "") + '"><span>ربح الفاتورة</span><b>' + money(profitNow) + ' <i>' + num(profitPct) + '٪</i></b></div>';
           h += '<div class="v96-profit-note">تقديري — الربح محسوب على ' + (usedAvg ? "متوسط التكلفة المتحرك" : "آخر سعر شراء") + ' لكل صنف' + (noCost > 0 ? " · " + num(noCost) + ' صنف من غير تكلفة مسجّلة' : "") + '</div>';
         }
       }
     } else {
-      foot += '<div class="v96-bar-t"><span>الأصناف</span><b>' + num(shopCartS.length) + '</b></div>';
+      foot += '<div class="spb-tot"><span>الأصناف</span><b>' + num(shopCartS.length) + '</b></div>';
     }
     foot += '</div>';
     if (canOp) {
