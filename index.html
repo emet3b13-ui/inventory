@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V192-a4-summary-redesign" />
+<meta name="inventory-version" content="V193-uncounted-zero-filter" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6435,7 +6435,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V192-a4-summary-redesign";
+var APP_VERSION = "V193-uncounted-zero-filter";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -19730,24 +19730,49 @@ function uncountedByWhHtml(items){
   uncountedPoolS = items;
   var g = uncountedGroupsS(items), unc = g.unc, keys = g.keys;
   if (!unc.length) return "";
-  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 اللي لسه ماتعدّش — فاضل ' + arCountS(num(unc.length), "صنف") + ' في ' + num(keys.length) + (keys.length === 1 ? ' مخزن' : ' مخازن') + '</h3><span class="spacer"></span><button type="button" class="ghost" aria-haspopup="dialog" onclick="openUncountedModalS()">🔽 عرض اللي لسه ماتعدّتش</button></div>';
-  return h + '<p class="small mut" style="margin:8px 0 0">دوس «🔽 عرض اللي لسه ماتعدّتش» فوق عشان تطلعلك قائمة كبيرة في النص ببيان الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن.</p></div>';
+  var zeroN = unc.filter(uncIsZeroBookS).length;
+  var h = '<div class="card"><div class="rowflex"><h3 style="margin:0">📋 اللي لسه ماتعدّش — فاضل ' + arCountS(num(unc.length), "صنف") + ' في ' + num(keys.length) + (keys.length === 1 ? ' مخزن' : ' مخازن') + (zeroN ? ' · منها ' + num(zeroN) + ' رصيدها الدفتري صفر' : '') + '</h3><span class="spacer"></span><button type="button" class="ghost" aria-haspopup="dialog" onclick="openUncountedModalS()">🔽 عرض اللي لسه ماتعدّتش</button></div>';
+  return h + '<p class="small mut" style="margin:8px 0 0">دوس «🔽 عرض اللي لسه ماتعدّتش» فوق عشان تطلعلك قائمة كبيرة في النص ببيان الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن — وفيها فلتر بين اللي رصيده الدفتري صفر واللي ليه كمية دفترية.</p></div>';
 }
-function openUncountedModalS(){
-  var g = uncountedGroupsS(uncountedPoolS), unc = g.unc, byWh = g.byWh, keys = g.keys;
-  var h = "";
-  keys.forEach(function(k){
-    var list = byWh[k];
+var uncModalFilterS = "all"; /* فلتر قائمة «اللي لسه ماتعدّش»: all | zero | book */
+function uncIsZeroBookS(i){ return Number((i && i.book_qty) || 0) === 0; }
+function openUncountedModalS(){ uncModalFilterS = "all"; uncModalRenderS(); }
+function uncModalFilterSetS(k){ uncModalFilterS = (k === "zero" || k === "book") ? k : "all"; uncModalRenderS(); }
+function uncModalRenderS(){
+  var g = uncountedGroupsS(uncountedPoolS), unc = g.unc;
+  var zeroN = unc.filter(uncIsZeroBookS).length, bookN = unc.length - zeroN;
+  var shown = uncModalFilterS === "zero" ? unc.filter(uncIsZeroBookS)
+            : uncModalFilterS === "book" ? unc.filter(function(i){ return !uncIsZeroBookS(i); })
+            : unc;
+  var gs = uncountedGroupsS(shown);
+  var title = "📋 اللي لسه ماتعدّش — فاضل " + arCountS(num(unc.length), "صنف") + " في " + num(g.keys.length) + (g.keys.length === 1 ? " مخزن" : " مخازن");
+  var h = '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin:0 0 8px">' +
+    [["all", "الكل", unc.length], ["zero", "رصيد دفتري صفر", zeroN], ["book", "بكمية دفترية", bookN]].map(function(x){
+      var on = uncModalFilterS === x[0];
+      return '<button type="button" class="' + (on ? "btn" : "ghost") + '" aria-pressed="' + (on ? "true" : "false") + '" onclick="uncModalFilterSetS(\'' + x[0] + '\')">' + esc(x[1]) + ' (' + num(x[2]) + ')</button>';
+    }).join("") + '</div>' +
+    '<p class="small mut" style="margin:0 0 10px">اللي رصيده الدفتري صفر: لو ظهر على الرف فهو زيادة تستاهل تتسجل، ولو مش موجود فمفيش كميّة تتعّد.</p>';
+  if (!shown.length) {
+    h += '<p class="mut" style="margin:10px 0">' + (unc.length ? "مفيش أصناف في الفلتر ده — جرّب «الكل»." : "مفيش أصناف لسه ماتعدّتش — كله اتعدّ ✅") + '</p>';
+    openBigListModalS(title, h);
+    return;
+  }
+  gs.keys.forEach(function(k){
+    var list = gs.byWh[k];
     var wh = whById(list[0].warehouse_id);
     h += '<h4 style="margin:12px 0 4px">🏭 ' + esc(wh ? wh.name : "مخزن") + ' — فاضل ' + arCountS(num(list.length), "صنف") + ' ماتعدّش</h4>';
     h += list.slice(0, 200).map(function(i){
-      return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : '') + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.assigned_to ? ' · مُسند إلى ' + esc(i.assigned_to) : '') + '</div></div>' +
+      var zero = uncIsZeroBookS(i);
+      return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' +
+        ' <span class="chip ' + (zero ? "danger" : "grey") + '">' + (zero ? "رصيد صفر" : "دفتري " + num(i.book_qty) + " " + esc(i.unit)) + '</span>' +
+        '<div class="small mut">' + [i.zone ? 'منطقة ' + esc(i.zone) : '', i.assigned_to ? 'مُسند إلى ' + esc(i.assigned_to) : ''].filter(function(x){ return !!x; }).join(' · ') + '</div></div>' +
         (canCountItem(i) ? '<button type="button" class="btn" onclick="closeModal();openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
     }).join("");
     if (list.length > 200) h += '<p class="small mut">بيتعرض أول ٢٠٠ صنف في المخزن ده — كمّل عدّهم والقايمة هتقصّر.</p>';
   });
-  openBigListModalS("📋 اللي لسه ماتعدّش — فاضل " + arCountS(num(unc.length), "صنف") + " في " + num(keys.length) + (keys.length === 1 ? " مخزن" : " مخازن"), h || '<p class="mut">مفيش أصناف لسه ماتعدّتش — كله اتعدّ ✅</p>');
+  openBigListModalS(title, h);
 }
+
 function editMyRecordPrompt(recId){
   var rec = (S.countRecords || []).find(function(r){ return r.id === recId; }); if (!rec) return;
   if (!me || rec.counted_by !== me.name) { setMsg(errMsg(new Error("تقدر تعدّل عدّاتك بس — التسجيل ده بتاع «" + rec.counted_by + "»"))); return; }
