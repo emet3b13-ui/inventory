@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V210-single-approval" />
+<meta name="inventory-version" content="V211-approval-columns" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V210-single-approval";
+var APP_VERSION = "V211-approval-columns";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -24054,7 +24054,7 @@ function signaturesHtml(){
   var sigOkS = function(sg){ return (sg && cmNameInWhSectorS(sg.signer_name, whSig)) ? sg : null; };
   var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير (اختيارية)</h3>' +
     '<p class="small mut" style="margin:0 0 10px;line-height:1.6">الإمضاء الأساسي <b>حي على المحضر المطبوع</b> بعد انتهاء الجرد — التوقيع الإلكتروني هنا اختياري للي يحب يوقّع من التطبيق، ومش شرط لطباعة المحضر ولا لاعتماده.</p>' +
-    '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 اعتماد المحضر بالترتيب:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = sigOkS(S.signatures.find(function(s){ return s.role === r; })); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : " — اختياري") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
+    '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 توقيعات إلكترونية اختيارية — مش شرط للاعتماد ولا للطباعة:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = sigOkS(S.signatures.find(function(s){ return s.role === r; })); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : " — اختياري") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
   cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + (sr0.name ? " — " + sr0.name : "")];
     var sig = sigOkS(S.signatures.find(function(s){ return s.role === sr[0]; }));
     var mine = me && seatHasS(me, sr[0]);
