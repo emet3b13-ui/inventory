@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V216-approve-prominent" />
+<meta name="inventory-version" content="V217-resume-visible" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V216-approve-prominent";
+var APP_VERSION = "V217-resume-visible";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -12310,7 +12310,7 @@ function render(){
     var pnS = (S.notices || []).filter(function(n){ return String(n.text || "").indexOf("⏸️ الجرد اتوقف") === 0; })[0];
     if (pnS){ var partsS = String(pnS.text).split("· أوقفه "); if (partsS[1]) pauseWhoS = partsS[1]; }
   } catch(e){}
-  if (S.paused) h += '<div class="warnmsg">⏸️ الجرد متوقف مؤقتًا' + (S.pauseReason ? " — " + esc(S.pauseReason) : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + (pauseWhoS ? " · أوقفه <b>" + esc(pauseWhoS) + "</b>" : "") + (hasPerm("pause") ? ' <button type="button" class="ghost" onclick="setPaused(false)">▶️ استئناف الجرد</button>' : "") + '</div>';
+  if (S.paused) h += '<div class="warnmsg">⏸️ الجرد متوقف مؤقتًا' + (S.pauseReason ? " — " + esc(S.pauseReason) : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + (pauseWhoS ? " · أوقفه <b>" + esc(pauseWhoS) + "</b>" : "") + (hasPerm("pause") ? ' <button type="button" class="btn" style="min-height:44px;font-size:15px;font-weight:800;padding:6px 18px" onclick="setPaused(false)">▶️ استئناف الجرد</button>' : "") + '</div>';
   if (info.trialExpired) h += '<div class="err">🎁 انتهت التجربة المجانية لشركة «' + esc(c.name) + '» — تواصلوا مع صاحب التطبيق (Mahmoud Elalfy) لتفعيل باقة مدفوعة، وستُحدد الأسعار قريباً.</div>';
   else if (info.plan === "trial") h += '<div class="warnmsg">🎁 الباقة: تجربة مجانية — باقي ' + info.trialDaysLeft + ' يوم (حدودها: ' + arCountS(info.def.warehouses, "مخزن") + ' · ' + arCountS(info.def.members, "عضو") + ' · ' + arCountS(num(info.def.items), "صنف") + ')</div>';
   h += '<div class="card usercard" style="padding:10px 14px"><div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? (adminMode ? '<b>' + esc(me.name) + '</b>' : '<button type="button" title="إعدادات ملفي الشخصي" aria-label="إعدادات ملفي الشخصي" onclick="openMyProfile()" style="background:none;border:none;padding:0;min-height:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">' + esc(me.name) + '</button>') + '<span class="chip">' + (adminMode ? (adminRole ? '🚪 ' + esc(goldRoleLabel(adminRole)) : '🛡️ أدمن') : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
