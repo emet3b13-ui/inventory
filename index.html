@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V203-compare-warehouse-review" />
+<meta name="inventory-version" content="V204-compare-warehouse-picks" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V203-compare-warehouse-review";
+var APP_VERSION = "V204-compare-warehouse-picks";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -22400,7 +22400,17 @@ function blPickWhS(i, v){
   blPlanS.sheets[i].pick = v || "";
   var box = $("bl-preview"); if (box) box.innerHTML = blPlanHtmlS();
 }
+function blSyncPicksS(){
+  if (!blPlanS) return;
+  var sels = document.querySelectorAll("#bl-preview select"), k = 0;
+  blPlanS.sheets.forEach(function(sh){
+    if (!sh.rows.length) return;
+    var el = sels[k++];
+    if (el && el.value) sh.pick = el.value;
+  });
+}
 function blReviewS(){
+  blSyncPicksS();
   var plan = blPlanS; if (!plan) return;
   if (plan.sheets.some(function(sh){ return sh.rows.length && !sh.pick; })){ setMsg(errMsg(new Error("اختار مخزن لكل شيت فيه صفوف الأول"))); return; }
   var rows = blPlanRowsS(plan);
