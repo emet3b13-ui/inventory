@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V191-pdf-zoom-fix" />
+<meta name="inventory-version" content="V192-a4-summary-redesign" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6435,7 +6435,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V190-minutes-counted-only";
+var APP_VERSION = "V192-a4-summary-redesign";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15510,63 +15510,87 @@ function mvReasonSplitS(a){
   return o;
 }
 function mvLtrS(h){ return '<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">' + h + '</span>'; }
+function mvBigMoneyS(v){ if (!moneyHereS()) return MONEY_HIDDEN; return num(v) + ' <small>' + (langIsEn() ? "EGP" : "ج") + '</small>'; }
 function mvNetWordS(v){ return v > 0 ? "زيادة" : v < 0 ? "عجز" : "متطابق"; }
 function mvA4TodayLabelS(){ try { return todayCairo(); } catch(e){ return ""; } }
 
 function mvA4CssS(){
   return '<style id="mva4-css">' +
-  '.mva4-page{width:794px;height:1123px;background:#fff;position:relative;overflow:hidden;font-size:11px;color:#1d2733;direction:rtl;box-sizing:border-box;text-align:right}' +
+  '.mva4-page{width:794px;height:1123px;background:#fffdf7;position:relative;overflow:hidden;font-size:11px;color:#2a1c13;direction:rtl;box-sizing:border-box;text-align:right;display:flex;flex-direction:column}' +
   '.mva4-page *{box-sizing:border-box}' +
-  '.mva4-band{height:104px;background:linear-gradient(120deg,#2a1c13,#452a18 70%,#5a3419);color:#fdf3e6;padding:18px 34px 0;display:flex;justify-content:space-between;align-items:flex-start}' +
-  '.mva4-bl{display:flex;align-items:center;gap:11px}' +
-  '.mva4-bl img{width:38px;height:38px;border-radius:11px;object-fit:contain;background:#fff}' +
-  '.mva4-bl b{display:block;font-size:15px;font-weight:700;line-height:1.2}' +
-  '.mva4-bl span{display:block;font-size:9.5px;color:#c2a98f;margin-top:2px}' +
-  '.mva4-bt{text-align:left}' +
-  '.mva4-bt h1{margin:0;font-size:17px;font-weight:700}' +
-  '.mva4-bt p{margin:3px 0 0;font-size:9.5px;color:#c2a98f}' +
-  '.mva4-body{padding:16px 34px 0}' +
-  '.mva4-meta{display:flex;border:1px solid #ead9c4;border-radius:11px;overflow:hidden;background:#fffdf7;margin-top:-30px;position:relative;z-index:2}' +
-  '.mva4-meta div{flex:1;padding:7px 10px;border-left:1px solid #f2e8d9}' +
-  '.mva4-meta div:last-child{border-left:0}' +
-  '.mva4-meta span{display:block;font-size:8.5px;color:#a3948a}' +
-  '.mva4-meta b{display:block;font-size:10.5px;font-weight:600;margin-top:1px}' +
-  '.mva4-hero{display:flex;gap:10px;margin-top:14px}' +
-  '.mva4-net{flex:1 1 46%;background:linear-gradient(150deg,#2a1c13,#432818);color:#fdf3e6;border-radius:13px;padding:12px 14px}' +
-  '.mva4-net>span{display:block;font-size:9.5px;color:#e6d2b8}' +
-  '.mva4-net>b{display:block;font-size:25px;font-weight:800;margin:3px 0 2px;letter-spacing:-.4px;white-space:nowrap}' +
+  '.mva4-top{display:flex;align-items:center;justify-content:space-between;padding:26px 34px 14px;border-bottom:2px solid #c2410c;flex:none}' +
+  '.mva4-brand{display:flex;align-items:center;gap:13px;min-width:0}' +
+  '.mva4-brand img{width:46px;height:46px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid #ead9c4}' +
+  '.mva4-brand b{display:block;font-size:19px;font-weight:800;line-height:1.25}' +
+  '.mva4-brand span{display:block;font-size:10px;color:#8a7a68;margin-top:3px}' +
+  '.mva4-doc{text-align:left;flex:none;padding-right:16px}' +
+  '.mva4-doc b{display:block;font-size:10px;color:#8a7a68;font-weight:600}' +
+  '.mva4-doc span{display:block;font-size:12px;font-weight:700;margin-top:3px}' +
+  '.mva4-title{padding:22px 34px 0;flex:none}' +
+  '.mva4-title h1{font-size:32px;font-weight:800;margin:0;line-height:1.22}' +
+  '.mva4-title p{font-size:12px;color:#7b6a58;margin:8px 0 0;line-height:1.7}' +
+  '.mva4-title p b{color:#2a1c13;font-weight:700}' +
+  '.mva4-body{padding:16px 34px 0;flex:1;display:flex;flex-direction:column;min-height:0}' +
+  '.mva4-strip{margin-top:22px}' +
+  '.mva4-sec{flex:none;margin-top:30px}' +
+  '.mva4-hero{display:flex;gap:14px;align-items:stretch;flex:none}' +
+  '.mva4-net{flex:1 1 58%;background:linear-gradient(150deg,#2a1c13,#4a2c17);color:#fdf3e6;border-radius:18px;padding:22px 26px 20px;display:flex;flex-direction:column;justify-content:center}' +
+  '.mva4-net>span{display:block;font-size:12px;color:#e6d2b8}' +
+  '.mva4-net>b{display:block;font-size:50px;font-weight:800;margin:6px 0 4px;white-space:nowrap;line-height:1.1}' +
+  '.mva4-net>b small{font-size:24px;font-weight:700}' +
   '.mva4-net>b.grn{color:#8ee0a8}.mva4-net>b.red{color:#ffb3a1}' +
-  '.mva4-split{flex:1 1 54%;display:flex;gap:8px}' +
-  '.mva4-split>div{flex:1;border:1px solid #ead9c4;border-radius:12px;padding:10px;background:#fff}' +
-  '.mva4-split span{display:block;font-size:9px;color:#8a7a68}' +
-  '.mva4-split b{display:block;font-size:15px;font-weight:800;margin-top:3px;white-space:nowrap}' +
-  '.mva4-split i{display:block;font-style:normal;font-size:9px;color:#8a7a68;margin-top:2px}' +
-  '.mva4-kpis{display:flex;gap:8px;margin-top:10px}' +
-  '.mva4-kpi{flex:1;border:1px solid #ead9c4;border-radius:11px;padding:8px 10px;background:#fff}' +
-  '.mva4-kpi span{display:block;font-size:8.5px;color:#8a7a68}' +
-  '.mva4-kpi b{display:block;font-size:13px;font-weight:700;margin-top:2px;letter-spacing:-.3px}' +
-  '.mva4-note{font-size:9px;color:#7b6a58;margin:7px 0 0;line-height:1.6}' +
-  '.mva4-page h2{font-size:11.5px;font-weight:700;margin:14px 0 6px;display:flex;align-items:center;gap:6px}' +
-  '.mva4-page h2:before{content:"";width:3px;height:12px;background:#c2410c;border-radius:2px;display:inline-block}' +
-  '.mva4-page table{width:100%;border-collapse:collapse;font-size:9.8px}' +
-  '.mva4-page th{font-size:8.5px;font-weight:600;color:#8a7a68;text-align:right;padding:5px 6px;border-bottom:1px solid #ead9c4;background:#fffdf7;white-space:nowrap}' +
-  '.mva4-page td{padding:4.5px 6px;border-bottom:1px solid #f6eee2;vertical-align:middle}' +
+  '.mva4-net .mva4-meta{display:block;font-size:11.5px;color:#e6d2b8;line-height:1.6}' +
+  '.mva4-split{flex:1 1 42%;display:flex;flex-direction:column;gap:12px}' +
+  '.mva4-split>div{flex:1;border:1px solid #e6d4bd;border-radius:16px;padding:16px 20px;background:#fff;display:flex;flex-direction:column;justify-content:center}' +
+  '.mva4-split span{display:block;font-size:11.5px;color:#8a7a68}' +
+  '.mva4-split b{display:block;font-size:27px;font-weight:800;margin-top:3px;white-space:nowrap}' +
+  '.mva4-split b small{font-size:14px;font-weight:700}' +
+  '.mva4-split i{display:block;font-style:normal;font-size:10.5px;color:#8a7a68;margin-top:2px}' +
+  '.mva4-strip{display:flex;border-top:1px solid #ead9c4;border-bottom:1px solid #ead9c4}' +
+  '.mva4-strip>div{flex:1;padding:15px 6px 14px;text-align:center;border-left:1px solid #f0e3d1}' +
+  '.mva4-strip>div:last-child{border-left:0}' +
+  '.mva4-strip span{display:block;font-size:10.5px;color:#8a7a68}' +
+  '.mva4-strip b{display:block;font-size:19px;font-weight:800;margin-top:5px;white-space:nowrap}' +
+  '.mva4-strip b small{font-size:12px;font-weight:600;color:#8a7a68}' +
+  '.mva4-page h2{font-size:16px;font-weight:800;margin:0 0 10px;display:flex;align-items:center;gap:9px;flex:none}' +
+  '.mva4-page h2:before{content:"";width:4px;height:17px;background:#c2410c;border-radius:3px;display:inline-block;flex:none}' +
+  '.mva4-page h2 em{font-style:normal;font-size:11px;color:#8a7a68;font-weight:600}' +
+  '.mva4-page table{width:100%;border-collapse:collapse;font-size:12px}' +
+  '.mva4-page th{font-size:10px;font-weight:700;color:#8a7a68;text-align:right;padding:9px 10px;border-bottom:1.5px solid #e6d4bd;white-space:nowrap}' +
+  '.mva4-page td{padding:13px 10px;border-bottom:1px solid #f2e7d8;vertical-align:middle}' +
   '.mva4-page td.n,.mva4-page th.n{text-align:left}' +
-  '.mva4-page tr.tot td{font-weight:700;background:#fdf7ef;border-top:1px solid #ead9c4;border-bottom:0}' +
+  '.mva4-page tr.tot td{font-weight:800;background:#fdf3e6;border-top:1.5px solid #e6d4bd;border-bottom:0}' +
   '.mva4-page .red{color:#b91c1c;font-weight:600}.mva4-page .grn{color:#15803d;font-weight:600}' +
   '.mva4-bullets{margin:0;padding:0;list-style:none}' +
-  '.mva4-bullets li{position:relative;padding-right:14px;margin-bottom:6px;font-size:9.8px;line-height:1.8;color:#33424f}' +
-  '.mva4-bullets li:before{content:"";position:absolute;right:0;top:6px;width:5px;height:5px;border-radius:99px;background:#c2410c}' +
+  '.mva4-bullets li{position:relative;padding-right:18px;margin-bottom:12px;font-size:13px;line-height:1.95;color:#3b2c21}' +
+  '.mva4-bullets li:last-child{margin-bottom:0}' +
+  '.mva4-bullets li:before{content:"";position:absolute;right:0;top:10px;width:6px;height:6px;border-radius:99px;background:#c2410c}' +
+  '.mva4-bullets b{font-weight:800}' +
   '.mva4-dec{display:flex;gap:8px}' +
-  '.mva4-dec>div{flex:1;border:1px solid #ead9c4;border-radius:11px;padding:8px 9px;background:#fffdf7}' +
+  '.mva4-dec>div{flex:1;border:1px solid #ead9c4;border-radius:11px;padding:8px 9px;background:#fff}' +
   '.mva4-dec span{display:block;font-size:8.5px;color:#8a7a68;line-height:1.5}' +
   '.mva4-dec b{display:block;font-size:12px;font-weight:800;margin-top:3px}' +
   '.mva4-dec i{display:block;font-style:normal;font-size:8.5px;color:#8a7a68;margin-top:1px}' +
   '.mva4-decfoot{margin-top:8px;border-top:1px solid #ead9c4;padding-top:7px;font-size:9.5px;font-weight:700;display:flex;justify-content:space-between}' +
+  '.mva4-note{font-size:9px;color:#7b6a58;margin:7px 0 0;line-height:1.6}' +
   '.mva4-method{margin-top:12px;font-size:8.5px;color:#7b6a58;line-height:1.8;border-top:1px dashed #e6d6c0;padding-top:8px}' +
-  '.mva4-foot{margin-top:10px;font-size:8.5px;color:#8a7a68;display:flex;justify-content:space-between;border-top:1px solid #ead9c4;padding-top:7px}' +
-  '.mva4-pg{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:8.5px;color:#a3948a}' +
-  '.mva4-brandline{position:absolute;bottom:14px;right:34px;font-size:8.5px;color:#c0ab93}' +
+  '.mva4-foot{margin-top:auto;font-size:10px;color:#8a7a68;display:flex;justify-content:space-between;border-top:1px solid #ead9c4;padding:10px 0 20px;flex:none}' +
+  '.mva4-page.mva4-dense h2{font-size:14px;margin:18px 0 8px}' +
+  '.mva4-page.mva4-dense table{font-size:10.5px}' +
+  '.mva4-page.mva4-dense th{font-size:9px;padding:6px 8px}' +
+  '.mva4-page.mva4-dense td{padding:6px 8px}' +
+  '.mva4-tight .mva4-title h1{font-size:28px}' +
+  '.mva4-tight .mva4-net{padding:16px 24px 14px}' +
+  '.mva4-tight .mva4-net>b{font-size:44px}' +
+  '.mva4-tight .mva4-net>b small{font-size:21px}' +
+  '.mva4-tight .mva4-split>div{padding:11px 18px}' +
+  '.mva4-tight .mva4-split b{font-size:24px}' +
+  '.mva4-tight .mva4-strip>div{padding:11px 6px 10px}' +
+  '.mva4-tight .mva4-strip b{font-size:17px}' +
+  '.mva4-tight .mva4-sec{margin-top:20px}' +
+  '.mva4-tight td{padding:9px 10px;font-size:11px}' +
+  '.mva4-tight th{font-size:9.5px;padding:7px 10px}' +
+  '.mva4-tight .mva4-bullets li{font-size:12px;line-height:1.85;margin-bottom:8px}' +
   '.mva4-prev{background:#f4efe7;padding:14px;border-radius:14px;overflow:hidden}' +
   '.mva4-prev .mva4-page{border-radius:6px;box-shadow:0 6px 20px rgba(42,28,19,.18);transform-origin:top right}' +
   '</style>';
@@ -15587,25 +15611,34 @@ function mvA4DataS(){
 function mvA4HeadS(title, sub){
   var brand = invBrandS();
   var logo = brand.logoUrl ? esc(brand.logoUrl) : "icon-192.png";
-  return '<div class="mva4-band"><div class="mva4-bl"><img src="' + logo + '" alt="" /><div><b>' +
-    esc((S && S.company && S.company.name) || "") + '</b><span>' + esc(sub) + '</span></div></div>' +
-    '<div class="mva4-bt"><h1>' + esc(title) + '</h1><p>' + mvLtrS(esc(mvA4TodayLabelS())) + '</p></div></div>';
+  return '<div class="mva4-top">' +
+      '<div class="mva4-brand"><img src="' + logo + '" alt="" /><div><b>' + esc((S && S.company && S.company.name) || "") +
+        '</b><span>تقرير جرد المخازن · Inventory</span></div></div>' +
+      '<div class="mva4-doc"><b>تاريخ الإصدار</b><span>' + mvLtrS(esc(dateArS(mvA4TodayLabelS()))) + '</span></div>' +
+    '</div>' +
+    '<div class="mva4-title"><h1>' + esc(title) + '</h1><p>' + (sub || "") + '</p></div>';
 }
-function mvA4FootS(page){
-  return '<div class="mva4-pg">صفحة ' + page + ' من 2</div><div class="mva4-brandline">Inventory · inventory-eg.pages.dev</div>';
+function mvA4FootS(page, left){
+  return '<div class="mva4-foot"><span>ملخص تحليلي — المحضر الرسمي هو المستند المعتمد</span><span>' +
+    (left ? left + ' · ' : '') + 'صفحة ' + page + ' من 2</span></div>';
 }
 function mvA4Page1S(D){
   var a = D.a, sp = D.sp;
   var accPct = a.countedN ? Math.round(a.matchN / a.countedN * 100) : 0;
   var varN = a.shortN + a.surpN;
   var netLabel = a.netV > 0 ? "صافي الزيادة" : a.netV < 0 ? "صافي العجز" : "صافي الفروقات";
-  var whRows = D.whVar.slice(0, 6).map(function(w){
-    var pc = mvPctS(w.shortV + w.surpV, a.shortV + a.surpV);
-    return '<tr><td>' + esc(whNameS(w.wh)) + '</td><td class="n">' + num(w.n) + '</td><td class="n">' + num(w.shortN) +
-      '</td><td class="n">' + num(w.surpN) + '</td><td class="n ' + (w.netV < 0 ? "red" : w.netV > 0 ? "grn" : "") + '">' +
-      mvLtrS(money(w.netV)) + '</td><td class="n">' + num(pc) + '٪</td></tr>';
+  var shown = D.whVar.slice(0, 4);
+  var truncated = D.whVar.length > shown.length;
+  var shownItems = shown.reduce(function(s, w){ return s + (Number(w.n) || 0); }, 0);
+  var shownShort = shopRound2S(shown.reduce(function(s, w){ return s + w.shortV; }, 0));
+  var shownSurp = shopRound2S(shown.reduce(function(s, w){ return s + w.surpV; }, 0));
+  var shownNet = shopRound2S(shown.reduce(function(s, w){ return s + w.netV; }, 0));
+  var whRows = shown.map(function(w){
+    return '<tr><td>' + esc(whNameS(w.wh)) + '</td><td class="n">' + num(w.n) +
+      '</td><td class="n red">' + mvLtrS(money(w.shortV)) +
+      '</td><td class="n grn">' + mvLtrS(money(w.surpV)) +
+      '</td><td class="n ' + (w.netV < 0 ? "red" : w.netV > 0 ? "grn" : "") + '">' + mvLtrS(money(w.netV)) + '</td></tr>';
   }).join("");
-  var whTotal = D.whVar.reduce(function(s, w){ return shopRound2S(s + w.netV); }, 0);
   var bullets = [];
   if (a.shortV > 0.005) {
     var parts = [];
@@ -15626,54 +15659,39 @@ function mvA4Page1S(D){
     var w0 = D.whVar[0];
     bullets.push('<b>يتركّز أكبر أثر في ' + esc(whNameS(w0.wh)) + ' وحده بمقدار ' + money(w0.netV) + '</b>، أي ' + mvPctS(w0.netV, shopRound2S(a.shortV + a.surpV)) + '٪ من إجمالي قيمة الفروق.');
   }
-  bullets.push('<b>التغطية:</b> جرى عدّ ' + num(a.countedN) + ' من ' + num(a.n) + ' صنفًا (' + mvPctS(a.countedN, a.n) + '٪)، منها ' + num(a.matchN) + ' صنفًا مطابقًا. وبلغت دقة العدّ ' + num(accPct) + '٪.');
   var uncountedV = shopRound2S(a.bookV - a.bookCntV);
   if (uncountedV > 0.005) bullets.push('<b>يوجد ' + money(uncountedV) + ' دفتري في أصناف لم تُعدّ بعد</b>؛ والأرقام المالية أعلاه للمعدود فقط، أما الدفتري الكامل فهو ' + money(a.bookV) + '.');
   if (a.noCostN) bullets.push('هناك ' + num(a.noCostN) + ' صنفًا بلا تكلفة مسجّلة، فقُيّمت بسعر البيع، وهو ما توضحه طريقة الحساب في الصفحة الثانية.');
-  var h = '<div class="mva4-page">' + mvA4HeadS("ملخص العجز والزيادة", "تقرير جرد المخازن") +
+  if (!bullets.length) bullets.push('<b>مفيش فروق مسجّلة</b> — كل الأصناف المعدودة مطابقة للدفتري.');
+  var tight = (shown.length >= 3 || bullets.length >= 5);
+  var sub = 'نطاق الجرد: <b>' + esc(mvScopeChipS()) + '</b> · عُدّ <b>' + num(a.countedN) + ' من ' + num(a.n) + '</b> صنفًا · أعدّه <b>' + esc((me && me.name) || "—") + '</b>';
+  var h = '<div class="mva4-page mva4-p1' + (tight ? ' mva4-tight' : '') + '">' + mvA4HeadS("ملخص العجز والزيادة", sub) +
     '<div class="mva4-body">' +
-      '<div class="mva4-meta">' +
-        '<div><span>النطاق</span><b>' + esc(mvScopeChipS()) + '</b></div>' +
-        '<div><span>الأصناف</span><b>' + num(a.n) + ' · اتعدّ ' + num(a.countedN) + '</b></div>' +
-        '<div><span>أعدّه</span><b>' + esc((me && me.name) || "—") + '</b></div>' +
-        '<div><span>تاريخ الطباعة</span><b>' + esc(mvA4TodayLabelS()) + '</b></div>' +
-      '</div>' +
       '<div class="mva4-hero">' +
         '<div class="mva4-net"><span>' + netLabel + '</span><b class="' + (a.netV > 0 ? "grn" : a.netV < 0 ? "red" : "") + '">' +
-          mvLtrS(money(a.netV)) + '</b><span>' + mvNetWordS(a.netV) + (moneyHereS() ? ' · ' + pctFmtS(a.netV, a.bookV) + '٪ من قيمة المخزن كلها ' + money(a.bookV) : '') + '</span></div>' +
+          mvBigMoneyS(a.netV) + '</b><span class="mva4-meta">' + mvNetWordS(a.netV) +
+          (moneyHereS() ? ' · ' + pctFmtS(a.netV, a.bookV) + '٪ من قيمة المخزن ' + money(a.bookV) : '') + '</span></div>' +
         '<div class="mva4-split">' +
-          '<div><span>قيمة العجز</span><b class="red">' + mvLtrS(money(a.shortV)) + '</b><i>' + num(a.shortN) + ' صنف</i></div>' +
-          '<div><span>قيمة الزيادة</span><b class="grn">' + mvLtrS(money(a.surpV)) + '</b><i>' + num(a.surpN) + ' صنف</i></div>' +
+          '<div><span>قيمة العجز</span><b class="red">' + mvBigMoneyS(a.shortV) + '</b><i>' + num(a.shortN) + ' صنف</i></div>' +
+          '<div><span>قيمة الزيادة</span><b class="grn">' + mvBigMoneyS(a.surpV) + '</b><i>' + num(a.surpN) + ' صنف</i></div>' +
         '</div>' +
       '</div>' +
-      '<div class="mva4-kpis">' +
-        '<div class="mva4-kpi"><span>قيمة الدفتري · للمعدود</span><b>' + mvLtrS(money(a.bookCntV)) + '</b></div>' +
-        '<div class="mva4-kpi"><span>قيمة المعدود</span><b>' + mvLtrS(money(a.cntV)) + '</b></div>' +
-        '<div class="mva4-kpi"><span>أصناف فيها فرق</span><b>' + num(varN) + ' من ' + num(a.countedN) + '</b></div>' +
-        '<div class="mva4-kpi"><span>دقة العدّ</span><b>' + num(accPct) + '٪</b></div>' +
+      '<div class="mva4-strip">' +
+        '<div><span>قيمة الدفتري · للمعدود</span><b>' + mvLtrS(money(a.bookCntV)) + '</b></div>' +
+        '<div><span>قيمة المعدود</span><b>' + mvLtrS(money(a.cntV)) + '</b></div>' +
+        '<div><span>أصناف فيها فرق</span><b>' + num(varN) + ' <small>من ' + num(a.countedN) + '</small></b></div>' +
+        '<div><span>دقة العدّ</span><b>' + num(accPct) + '٪</b></div>' +
       '</div>' +
-      (a.countedN < a.n ? '<p class="mva4-note">الرقمان الماليان أعلاه للمعدود فقط — ' + num(a.countedN) + ' من ' + num(a.n) + ' صنفًا · دفتري المخزن كله ' + money(a.bookV) + '</p>' : '') +
-      (D.whVar.length ? '<h2>المخازن اللي فيها فرق · ' + num(D.whVar.length) + ' مخزن</h2><table><thead><tr><th>المخزن</th><th class="n">بنود</th><th class="n">عجز</th><th class="n">زيادة</th><th class="n">صافي الفرق</th><th class="n">٪ من الفروق</th></tr></thead><tbody>' +
-        whRows + '<tr class="tot"><td>الإجمالي</td><td class="n">' + num(a.countedN) + '</td><td class="n">' + num(a.shortN) + '</td><td class="n">' + num(a.surpN) + '</td><td class="n">' + mvLtrS(money(whTotal)) + '</td><td class="n">100٪</td></tr></tbody></table>' : '') +
-      '<h2>التحليل</h2><ul class="mva4-bullets">' + bullets.map(function(b){ return '<li>' + b + '</li>'; }).join("") + '</ul>' +
-      '<h2>توزيع الفروق على نوع السبب</h2><table><thead><tr><th>نوع السبب</th><th class="n">بنود</th><th class="n">قيمة العجز</th><th class="n">قيمة الزيادة</th><th class="n">٪ من العجز</th></tr></thead><tbody>' +
-      [["loss", "فاقد وتلف وسرقة"], ["admin", "أخطاء دفاتر بتتصحح بقيد"], ["other", "سبب مكتوب مش من قائمة الأسباب"], ["none", "من غير سبب مسجّل"]].map(function(x){
-        var g = sp[x[0]];
-        if (!g.n) return "";
-        return '<tr><td>' + esc(x[1]) + '</td><td class="n">' + num(g.n) + '</td><td class="n red">' + mvLtrS(money(g.shortV)) +
-          '</td><td class="n grn">' + mvLtrS(money(g.surpV)) + '</td><td class="n">' + (a.shortV > 0.005 ? num(mvPctS(g.shortV, a.shortV)) + '٪' : '—') + '</td></tr>';
-      }).join("") +
-      '<tr class="tot"><td>الإجمالي</td><td class="n">' + num(a.shortN + a.surpN) + '</td><td class="n">' + mvLtrS(money(a.shortV)) + '</td><td class="n">' + mvLtrS(money(a.surpV)) + '</td><td class="n">100٪</td></tr></tbody></table>' +
-      (D.top.length ? '<h2>أكبر ' + num(Math.min(5, D.top.length)) + ' فروق بالقيمة</h2><table><thead><tr><th class="n">#</th><th>الصنف</th><th>المخزن</th><th class="n">الفرق</th><th class="n">القيمة</th><th>السبب المسجّل</th></tr></thead><tbody>' +
-        D.top.slice(0, 5).map(function(t, ix){
-          var i = t.i;
-          return '<tr><td class="n">' + num(ix + 1) + '</td><td>' + esc(i.name) + '</td><td>' + esc(whNameS(i.warehouse_id)) +
-            '</td><td class="n">' + num(t.d) + ' ' + esc(i.unit || "") + '</td><td class="n ' + (t.v < 0 ? "red" : t.v > 0 ? "grn" : "") + '">' + mvLtrS(money(t.v)) +
-            '</td><td>' + esc(String(i.diff_reason || "من غير سبب مسجّل").slice(0, 46)) + '</td></tr>';
-        }).join("") + '</tbody></table>' +
-        (D.top.length > 5 ? '<p class="mva4-note">باقي ' + num(D.top.length - 5) + ' فرق بتفصيلهم الكامل في الصفحة التانية.</p>' : '') : "") +
-      '<div class="mva4-foot"><span>ملخص تحليلي — المحضر الرسمي هو المستند المعتمد</span><span>' + mvLtrS(esc(mvA4TodayLabelS())) + '</span></div>' +
-    '</div>' + mvA4FootS(1) + '</div>';
+      (shown.length ? '<div class="mva4-sec"><h2>المخازن اللي فيها فرق<em>' + num(D.whVar.length) + ' مخزن' +
+        (truncated ? ' · أكبر ' + num(shown.length) + ' بالقيمة' : '') + '</em></h2>' +
+        '<table><thead><tr><th>المخزن</th><th class="n">بنود</th><th class="n">عجز</th><th class="n">زيادة</th><th class="n">صافي الفرق</th></tr></thead><tbody>' +
+        whRows +
+        '<tr class="tot"><td>' + (truncated ? 'إجمالي المعروض' : 'الإجمالي') + '</td><td class="n">' + num(shownItems) +
+          '</td><td class="n">' + mvLtrS(money(shownShort)) + '</td><td class="n">' + mvLtrS(money(shownSurp)) +
+          '</td><td class="n">' + mvLtrS(money(shownNet)) + '</td></tr></tbody></table></div>' : '') +
+      '<div class="mva4-sec"><h2>التحليل</h2><ul class="mva4-bullets">' + bullets.map(function(b){ return '<li>' + b + '</li>'; }).join("") + '</ul></div>' +
+      mvA4FootS(1) +
+    '</div></div>';
   return h;
 }
 
@@ -15695,7 +15713,7 @@ function mvA4Page2S(D){
     var g = a.dec[k], m = MV_DEC_META[k];
     return '<div><span>' + esc(m.t) + '</span><b>' + mvLtrS(money(g.v)) + '</b><i>' + num(g.n) + ' بند</i></div>';
   }).join("");
-  return '<div class="mva4-page">' + mvA4HeadS("أكبر الفروق والقرارات", "ملحق ملخص العجز والزيادة") +
+  return '<div class="mva4-page mva4-dense">' + mvA4HeadS("أكبر الفروق والقرارات", "ملحق ملخص العجز والزيادة") +
     '<div class="mva4-body">' +
       '<h2>أكبر ' + num(D.top.length) + ' فرق بالقيمة</h2>' +
       '<table><thead><tr><th class="n">#</th><th>الصنف</th><th>المخزن</th><th class="n">الفرق</th><th class="n">تكلفة الوحدة</th><th class="n">قيمة الفرق</th><th>السبب المسجّل</th></tr></thead><tbody>' +
@@ -15720,8 +15738,8 @@ function mvA4Page2S(D){
         'ولا تُحتسب الأصناف المطابقة (' + num(a.matchN) + ' صنفًا) في قيمة التقرير.' +
         (a.noCostN ? ' ' + num(a.noCostN) + ' صنف مفيش له تكلفة مسجّلة فاتقيم بسعر البيع.' : '') +
         ' المصدر: عدّ التطبيق الحالي — النطاق: ' + (mvIsPermScopedS() ? "نطاقك" : "كل المخازن") + ' (' + num(a.whN) + ' مخزن) · ' + mvLtrS(esc(mvA4TodayLabelS())) + '.</div>' +
-      '<div class="mva4-foot"><span>ملخص تحليلي — المحضر الرسمي هو المستند المعتمد</span><span>' + esc((me && me.name) || "") + '</span></div>' +
-    '</div>' + mvA4FootS(2) + '</div>';
+      mvA4FootS(2, esc((me && me.name) || "")) +
+    '</div></div>';
 }
 function mvA4SheetHtmlS(){ mvA4EnsureCssS(); var D = mvA4DataS(); return mvA4Page1S(D) + mvA4Page2S(D); }
 
