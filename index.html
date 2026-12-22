@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V201-compare-verdict-sort-lists" />
+<meta name="inventory-version" content="V202-compare-verdict-wording" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V201-compare-verdict-sort-lists";
+var APP_VERSION = "V202-compare-verdict-wording";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -22220,7 +22220,7 @@ function cmpVerdictHtmlS(d){
   if (st.missing.length) p1 += '، و' + num(st.missing.length) + ' من أصناف السنة اللي فاتت مش موجودين في المخزن خالص';
   p1 += '.';
   if (st.counted.length){
-    p1 += ' من المعدود، ' + arCountS(num(st.short.length), "صنف") + ' عاجز بإجمالي ' + num(st.shortQty) + ' وحدة' + (st.shortVal ? ' (بقيمة ' + money(st.shortVal) + ')' : '') + '، و' + arCountS(num(st.surf.length), "صنف") + ' زايد بإجمالي ' + num(st.surfQty) + ' وحدة' + (st.surfVal ? ' (بقيمة ' + money(st.surfVal) + ')' : '') + '.';
+    p1 += ' من المعدود، العجز في ' + arCountS(num(st.short.length), "صنف") + ' بإجمالي ' + num(st.shortQty) + ' وحدة' + (st.shortVal ? ' (بقيمة ' + money(st.shortVal) + ')' : '') + '، والزيادة في ' + arCountS(num(st.surf.length), "صنف") + ' بإجمالي ' + num(st.surfQty) + ' وحدة' + (st.surfVal ? ' (بقيمة ' + money(st.surfVal) + ')' : '') + '.';
     if (st.bookVal) p1 += ' صافي الموقف ' + (st.net < 0 ? 'عجز ' + money(-st.net) : st.net > 0 ? 'زيادة ' + money(st.net) : 'متعادل') + '، والعجز ' + num(st.shortPct) + '٪ من القيمة الدفترية للمعدود (' + money(st.bookVal) + ').';
     else p1 += ' صافي الموقف ' + (st.net < 0 ? 'عجز ' + money(-st.net) : st.net > 0 ? 'زيادة ' + money(st.net) : 'متعادل') + ' — الأسعار مش مسجلة على كل الأصناف، فالحكم بالكمية أدق هنا.';
     p1 += ' دقة العدّ ' + num(st.accPct) + '٪ (' + num(st.matched) + ' من ' + num(st.counted.length) + ' مطابق للدفتري).';
@@ -22246,8 +22246,8 @@ function cmpVerdictHtmlS(d){
     var topRec = d.rec.slice().sort(function(a, b){ return b.val - a.val || b.curShort - a.curShort; })[0];
     recs.push('ابدأ بـ«' + esc(topRec.name) + '» لأنه عاجز سنتين ورا بعض');
   }
-  if (st.missing.length) recs.push('فيه ' + arCountS(num(st.missing.length), "صنف") + ' من السنة اللي فاتت مش موجود في المخزن — اسأل عنهم قبل ما تقفل الجرد');
-  if (st.unc.length) recs.push('كمّل عدّ ' + arCountS(num(st.unc.length), "صنف") + ' لسه مااتعدّوش عشان المقارنة تبقى كاملة');
+  if (st.missing.length) recs.push('فيه أصناف من السنة اللي فاتت مش موجودة في المخزن (' + num(st.missing.length) + ') — اسأل عنها قبل ما تقفل الجرد');
+  if (st.unc.length) recs.push('كمّل عدّ اللي لسه مااتعدّوش (' + arCountS(num(st.unc.length), "صنف") + ') عشان المقارنة تبقى كاملة');
   if (st.counted.length && st.accPct < 90) recs.push('دقة العدّ ' + num(st.accPct) + '٪ (أقل من 90٪) — راجع فروق العدّ قبل الاعتماد');
   if (st.shortPct > 2) recs.push('العجز ' + num(st.shortPct) + '٪ من قيمة المعدود (فوق 2٪) — راجع حركة الصرف والاستلام من آخر جرد');
   if (st.surf.length && st.surfQty > st.shortQty) recs.push('الزيادة أكبر من العجز — شوف أصناف ظهرت مش مسجلة وسجّلها بدل ما تفضل زيادة في العدّ');
