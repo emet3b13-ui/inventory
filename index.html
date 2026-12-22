@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V211-approval-columns" />
+<meta name="inventory-version" content="V212-approve-always-answers" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V211-approval-columns";
+var APP_VERSION = "V212-approve-always-answers";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -14057,8 +14057,18 @@ function whFinishAskS(id){
       '<div class="rowflex" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" onclick="closeModal()">رجوع</button><span class="spacer"></span><button type="button" class="btn" onclick="whZeroBulkAndCloseS(' + id + ')">سجّلهم صفر واعتمد</button></div></div>');
     return;
   }
-  /* أي نقص حقيقي: نفس الرفض القديم بالحرف */
-  setWhStatus(id, "done");
+  /* أي نقص حقيقي: رسالة تشرح السبب بالأرقام + روابط للقوايم المفلترة — ومفيش أي كتابة */
+  var realMiss = g.missing - g.zeroMissing;
+  var lines = [];
+  if (realMiss > 0) lines.push('<li><b>' + num(realMiss) + ' صنف مش معدود ورصيده الدفتري أكبر من صفر</b> — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'uncounted\');return false">افتح القائمة</a>. الأصناف دي <b>ماينفعش تتسجل صفر</b> — صفر لصنف ليه رصيد = عجز ملفّق، ومش هيتسجل من هنا أبدًا.</li>');
+  if (g.zeroMissing > 0) lines.push('<li><b>' + num(g.zeroMissing) + ' صنف رصيده الدفتري صفر</b> — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'uncounted\');return false">افتح القائمة</a>.</li>');
+  if (g.conflicts > 0) lines.push('<li><b>' + num(g.conflicts) + ' تعارض عدّ</b> (عدّادين برقمين مختلفين) — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'conflict\');return false">افتح القائمة</a>.</li>');
+  if (g.pending > 0) lines.push('<li><b>' + num(g.pending) + ' فرق معلّق</b> على إذن أو حركة مخزن — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'pending\');return false">افتح القائمة</a>.</li>');
+  if (!lines.length) lines.push('<li>البوابة رفضت بس مفيش تفاصيل — حدّث الصفحة وجرب تاني.</li>');
+  openModal('<div class="biglist" role="dialog" aria-modal="true"><div class="biglist-head"><h3>المخزن مش جاهز للاعتماد</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div>' +
+    '<p style="margin:6px 0 0">مفيش أي حاجة اتسجلت — المخزن ما اتقفلش.</p>' +
+    '<ul style="margin:10px 0 0;padding-inline-start:18px;line-height:1.9">' + lines.join("") + '</ul>' +
+    '<div class="rowflex" style="margin-top:14px"><span class="spacer"></span><button type="button" class="ghost" onclick="closeModal()">تمام</button></div></div>');
 }
 async function whZeroBulkAndCloseS(id){
   try {
@@ -14741,7 +14751,7 @@ function countSummaryHtmlS(whId){
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:6px"><b>' + (useSection ? 'التقدم بالأقسام' : 'التقدم بالمناطق') + '</b>' + gRows + '</div>' +
     (topVars.length ? '<p class="small" style="margin-top:10px">أكبر فروقات: ' + topVars.map(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); return esc(i.name) + ' <b style="color:' + (d > 0 ? '#15803d' : '#b91c1c') + '">' + (d > 0 ? 'زيادة ' + num(d) : 'عجز ' + num(-d)) + '</b>'; }).join('، ') + '</p>' : '') +
     '<p class="small mut" style="margin-top:8px">⚠️ المخزن بيتقفل بالاعتماد لوحده — المحضر بيتطبع وتتوقّع عليه بالقلم بعده، والتوقيع الإلكتروني اختياري ومش شرط للاعتماد.</p>' +
-    '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + ((remaining === 0 || whCloseGateS(wh.id).okWithZero) && wh.status === "active" && canApproveWhS() ? '<button type="button" class="ghost" onclick="whFinishAskS(' + wh.id + ')">✅ اعتماد المخزن</button>' : '') + '</div>' +
+    '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + (wh.status === "active" && canApproveWhS() ? '<button type="button" class="ghost" onclick="whFinishAskS(' + wh.id + ')">✅ اعتماد المخزن</button>' : '') + '</div>' +
     (remaining > 0 && !whCloseGateS(wh.id).okWithZero ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف — كمّل العدّ الأول وبعدين المحضر بيفتح.</p>' : (whCloseGateS(wh.id).okWithZero ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف رصيده الدفتري صفر — تقدر تسجّلهم صفر وتعتتمد من زرار الاعتماد.</p>' : '')) +
     (snapLine ? '<p class="small mut" style="margin:6px 0 0;color:var(--dim)">' + snapLine + '</p>' : '') +
     '</details>';
