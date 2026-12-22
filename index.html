@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V225-bulk-zero-approve-fix" />
+<meta name="inventory-version" content="V226-minutes-after-approve-fix" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -5754,7 +5754,7 @@ function friendlyErrText(e){
   if (/صلاحية مرفوضة من قاعدة البيانات/.test(m)) return "العملية دي مش مسموحة من جلستك الحالية — حدّث الصفحة وادخل من جديد، ولو اتكررت بلّغ صاحب التطبيق.";
   if (/غير موجودة — اتأكد إن ملف/.test(m)) return "جزء من بيانات الخادم مش متاح دلوقتي — بلّغ صاحب التطبيق.";
   if (/jwt|PGRST301|token.*(expired|invalid)/i.test(m)) return "جلستك انتهت — حدّث الصفحة وادخل من جديد.";
-  var opAnyS = (e && e.sbOp) || sbOpLabelS || "";
+  var opAnyS = (e && e.sbOp) || sbOpLabelFreshS();
   if (/[؀-ۿ]/.test(m)) { if (/^(تعذّر|🔒|⛔)/.test(m) || (opAnyS && m.indexOf(opAnyS) === 0)) return m; return (opAnyS ? "تعذّر " + opAnyS + " — " : "") + m; }
   if (/is not defined|is not a function|Cannot read propert|Cannot set propert|undefined is not an object|null is not an object/i.test(m)) {
     /* خطأ برمجي من التطبيق نفسه (مش رفض خادم): بنقوله بصراحة وبيتحفظ نصه الخام في سياق الدعم عشان يتصلّح من أول بلاغ */
@@ -5762,7 +5762,7 @@ function friendlyErrText(e){
     return "حصل خطأ في التطبيق نفسه — حدّث التطبيق وجرّب تاني، ولو اتكرر بلّغ صاحب التطبيق.";
   }
   if (e && (e.sbStatus || /Supabase \(\d{3}\)/.test(raw))) {
-    var opS = (e && e.sbOp) || sbOpLabelS || "";
+    var opS = (e && e.sbOp) || sbOpLabelFreshS();
     var stS = String((e && e.sbStatus) || ((raw.match(/Supabase \((\d{3})\)/) || [])[1] || "")).slice(0, 4);
     var reasonS = String(m || "").replace(/\s+/g, " ").trim();
     if (reasonS.length > 140) reasonS = reasonS.slice(0, 140) + "…";
@@ -5932,10 +5932,14 @@ function qs(params){
 /* V222: أي رفض من الخادم لازم يقول للمستخدم العملية اللي فشلت + سبب الخادم نفسه باختصار،
    والنص الخام بيتحفظ في lastAppErrorS عشان يتشخّص من أول بلاغ */
 var sbOpLabelS = "";
+var sbOpAtS = 0;
+/* (V226) اسم العملية صالح لدقيقتين بس من لحظة بدايتها — بعدها بيعتبر قديم
+   ومش بيتلزق في رسائل أخطاء عمليات تانية */
+function sbOpLabelFreshS(){ return (sbOpLabelS && Date.now() - sbOpAtS < 120000) ? sbOpLabelS : ""; }
 var SB_TABLE_AR_S = { items: "الأصناف", warehouses: "المخازن", count_records: "سجلات العدّ", members: "الأعضاء", companies: "الشركات", baselines: "الأرصدة الافتتاحية", count_scopes: "نطاقات العدّ", audit_log: "سجل التدقيق", notifications: "التنبيهات", divisions: "القطاعات", item_types: "أنواع الأصناف", zones: "المناطق" };
 var SB_VERB_AR_S = { select: "قراءة", insert: "إضافة", update: "تحديث", delete: "حذف", rpc: "تنفيذ" };
 function sbOpLabel(verb, table){ return (SB_VERB_AR_S[verb] || verb) + " " + (SB_TABLE_AR_S[table] || table); }
-function sbSetOpS(label){ sbOpLabelS = label || ""; return sbOpLabelS; }
+function sbSetOpS(label){ sbOpLabelS = label || ""; sbOpAtS = Date.now(); return sbOpLabelS; }
 async function apiErr(res, verb, table){
   var t = ""; try { t = await res.text(); } catch(e){}
   var msg = t;
@@ -5943,7 +5947,7 @@ async function apiErr(res, verb, table){
   if (res.status === 401 || res.status === 403) msg = "صلاحية مرفوضة من قاعدة البيانات — اتأكد إن ملف SQL اتنفذ كامل في Supabase وإن كود الشركة صح.";
   if (res.status === 404) msg = "الجدول أو الدالة غير موجودة — اتأكد إن ملف supabase-schema.sql اتنفذ كامل في SQL Editor.";
   var eS = new Error("خطأ من Supabase (" + res.status + "): " + msg);
-  eS.sbStatus = res.status; eS.sbMsg = msg; eS.sbOp = sbOpLabelS || (verb ? sbOpLabel(verb, table) : "");
+  eS.sbStatus = res.status; eS.sbMsg = msg; eS.sbOp = sbOpLabelFreshS() || (verb ? sbOpLabel(verb, table) : "");
   try { lastAppErrorS = (eS.sbOp ? eS.sbOp + " — " : "") + String(msg).slice(0, 200); } catch(e2){}
   return eS;
 }
@@ -6530,7 +6534,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V225-bulk-zero-approve-fix";
+var APP_VERSION = "V226-minutes-after-approve-fix";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -13744,8 +13748,18 @@ function mvGoMinutesS(){
 }
 /* ===== شاشة محضر الجرد (موك أب): ملخص 3 أرقام + توقيعات 2×2 + ملاحظات اللجنة ===== */
 function recordScreenS(){
-  var wh = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
-  if (!wh) return "";
+  /* (V226 — بلاغ محمود بعد اعتماد محولات) شاشة المحضر بتفضل على مخزن اتعدّ فعلًا:
+     النشط المعدود، وإلا أحدث مخزن معتمد — مش المخزن النشط اللي بعده ولسه صفر
+     (خردوات) اللي زر طباعته كان بيترفض برسالة «مفيش مخزن اتعدّ» رغم إن محولات
+     معدود ومعتمد. اللي لسه صفر مش بيظهر في المحضر لحد ما يبدأ عدّه (V190). */
+  var wh = null;
+  try { wh = minutesPickWhS(sectorWarehousesS()); } catch(e){ wh = null; }
+  if (!wh){
+    cmReportWhIdS = 0;
+    if (!sectorWarehousesS().length) return "";
+    return '<div class="card quiet" style="border-radius:20px"><b style="font-size:18px">محضر الجرد</b>' +
+      '<p class="small mut" style="margin:8px 0 0;line-height:1.8">مفيش مخزن اتعدّ فعلًا في القطاع المفتوح لسه — المخازن اللي لسه صفر مش بتظهر في محضر الجرد، وأول ما يبدأ عدّ مخزن هيظهر محضره هنا على طول.</p></div>';
+  }
   /* سلسلة التوقيعات بتتقرأ من لقطة المخزن اللي المحضر بيطبعه، مش من المخزن المفتوح دلوقتي */
   cmReportWhIdS = wh.id;
   var chainR = rebuildChainS(wh.id);
@@ -14192,6 +14206,10 @@ async function setWhStatus(id, status){
     if (status === "done") { try { devText = await planOnWarehouseDoneS(id); } catch(e){} }
     logAudit("تغيير حالة مخزن", "المخزن #" + id + " بقى " + status); await refresh(true); setMsg(okMsg((status === "active" ? "▶️ بدأ جرد المخزن" : status === "done" ? "اتقفل المخزن واتسجّل مكتمل" : "اتحدثت حالة المخزن") + (devText ? " " + devText : "")));
   } catch(e){ setMsg(errMsg(e)); }
+  /* (V226) اسم العملية بيتمسح أول ما تخلص — كان بيفضل لازق وبيتلزق في أول
+     رسالة خطأ بعدها حتى لو من شاشة تانية («تعذّر اعتماد المخزن — مفيش مخزن
+     اتعدّ» بعد ما الاعتماد نفسه نجح) */
+  try { sbSetOpS(""); } catch(e9){}
 }
 /* ---------- بوابة إقفال المخزن وقفل الكتابة وقت الجرد ----------
    بوابة الإقفال: المخزن مبيتقفلش «done» إلا لو كل أصنافه (بعد خصم المستبعدة «لم تُضَف للسيستم»
@@ -22892,18 +22910,30 @@ function reportsHtml(){
   if (reportMode === "final") h += signaturesHtml() + officialMinutesCardHtml();
   return h;
 }
+/* (V226) اختيار مخزن المحضر من اللي اتعدّت فعلًا بس: النشط المعدود الأول
+   (الجرد الجاري)، وإلا أحدث مخزن معتمد (اللي لسه معتمد دلوقتي زي محولات)،
+   وإلا صاحب أحدث عدّ. اللي لسه صفر عمره ما بيبقى مخزن المحضر. */
+function minutesPickWhS(pool){
+  pool = pool || sectorWarehousesS();
+  var counted = minutesCountedPoolS(pool);
+  if (!counted.length) return null;
+  var act = counted.find(function(w){ return w.status === "active"; });
+  if (act) return act;
+  var byApproved = counted.slice().sort(function(a, b){ return Number(b.approved_at || 0) - Number(a.approved_at || 0); });
+  if (byApproved[0] && Number(byApproved[0].approved_at || 0) > 0) return byApproved[0];
+  var lastAt = {};
+  ((S && S.items) || []).forEach(function(i){
+    if (i.counted_qty != null) lastAt[i.warehouse_id] = Math.max(lastAt[i.warehouse_id] || 0, Number(i.counted_at || 0));
+  });
+  return counted.slice().sort(function(a, b){ return (lastAt[b.id] || 0) - (lastAt[a.id] || 0); })[0] || counted[0];
+}
 /* مخزن المحضر اللي بيتطبع دلوقتي (نفس اختيار printOfficialMinutes القديم) */
 function cmMinutesWhIdS(){
-  /* (V190 — طلب محمود) مخزن المحضر الافتراضي من اللي اتعدّت فعلًا بس:
-     النشط اللي اتعدّ، وإلا أول مخزن اتعدّ — اللي لسه صفر ما بيجيش.
-     الرجوع للنشط/الأول بس لو مفيش أي مخزن اتعدّ (لحالة التوقيعات)،
-     والطباعة نفسها بتقف برسالة واضحة في الحالة دي */
+  /* (V190 — طلب محمود) مخزن المحضر الافتراضي من اللي اتعدّت فعلًا بس.
+     (V226) مفيش رجوع لمخزن صفر أبدًا: لو مفيش معدود في القطاع المفتوح
+     بيرجع ٠ والطباعة بتقف برسالة صادقة بدل ما تطلب مخزن لسه صفر. */
   var whP = null;
-  try {
-    var countedPool = minutesCountedPoolS(sectorWarehousesS());
-    whP = countedPool.find(function(w){ return w.status === "active"; }) || countedPool[0]
-      || sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
-  } catch(e){ whP = null; }
+  try { whP = minutesPickWhS(sectorWarehousesS()); } catch(e){ whP = null; }
   return whP ? Number(whP.id) : 0;
 }
 /* حالة سلسلة الاعتماد للمخزن اللي المحضر بيطبعه — مصدر واحد للبطاقة وللزرار وللطباعة،
@@ -23108,7 +23138,13 @@ function cmPrintMinutesListS(ids, isDraft, style){
   var pool = minutesCountedPoolS();
   var countedIds = (ids || []).filter(function(id){ return pool.some(function(w){ return Number(w.id) === Number(id); }); });
   if (!countedIds.length){
-    try { setMsg(errMsg(new Error("مفيش مخزن اتعدّ فعلًا لسه — المخازن اللي لسه صفر مش بتظهر في محضر الجرد لحد ما يبدأ عدّها"))); } catch(e){}
+    /* (V226) الرسالة صادقة: لو المطلوب مخزن بعينه لسه صفر بنسمّيه، ولو فيه
+       مخازن معدودة أصلًا ما بنقولش «مفيش مخزن اتعدّ» وهي موجودة */
+    var reqWh = (ids || []).map(function(id){ return whById(Number(id)); }).filter(function(w){ return !!w; })[0] || null;
+    var msg226 = reqWh
+      ? "مخزن «" + reqWh.name + "» لسه ما بدأش عدّه — المخازن اللي لسه صفر مش بتظهر في محضر الجرد لحد ما يبدأ عدّها" + (pool.length ? ". اختار مخزن اتعدّ فعلًا من جدول محضر الجرد" : "")
+      : "مفيش مخزن اتعدّ فعلًا لسه — المخازن اللي لسه صفر مش بتظهر في محضر الجرد لحد ما يبدأ عدّها";
+    try { setMsg(errMsg(new Error(msg226))); } catch(e){}
     return;
   }
   var blocks = countedIds.map(function(id, ix, arr){
