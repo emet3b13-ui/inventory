@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V197-uncounted-list-stays-put" />
+<meta name="inventory-version" content="V198-next-item-book-qty-first" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6462,7 +6462,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V197-uncounted-list-stays-put";
+var APP_VERSION = "V198-next-item-book-qty-first";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -13438,10 +13438,21 @@ function mvWhItemsS(wh){ return wh ? scopedItems().filter(function(i){ return i.
    برّه الحساب — المعدل القديم كان بيقسم على ساعات الحائط فبيطلع وهمي).
    والإنهاء المتوقع بيتحط على تقويم العمل الرسمي: اللي فاضل من النهاردة،
    وبعده أيام العمل الجاية بس، فبيبان هيخلص النهاردة ولا هيزحف لليوم اللي بعده. */
+/* (V198 — طلب محمود) «اللي بعده» والوقت المتوقع الاتنين على نفس البركة: الأصناف اللي ليها
+   رصيد دفتري الأول. اللي رصيده صفر مش بيدخل في الفاضي ولا المعدل ولا ميعاد الإنهاء —
+   بيتعرض كرقم منفصل، وبنرجعله بالكامل بس لو مفيش ولا صنف ليه رصيد دفتري. */
+function itemHasBookQtyS(i){ var b = Number(i && i.book_qty); return isFinite(b) && b !== 0; }
+function etaPoolS(items){
+  var withBook = items.filter(itemHasBookQtyS);
+  var zeroLeft = items.filter(function(i){ return i.counted_qty == null && !itemHasBookQtyS(i); }).length;
+  if (withBook.length) return { pool: withBook, zeroLeft: zeroLeft, fallback: false };
+  return { pool: items, zeroLeft: zeroLeft, fallback: true };
+}
 function etaPerfS(wh, items){
-  var counted = items.filter(function(i){ return i.counted_qty != null; });
-  var remaining = items.length - counted.length;
-  if (!items.length || remaining <= 0) return null;
+  var pi = etaPoolS(items);
+  var counted = pi.pool.filter(function(i){ return i.counted_qty != null; });
+  var remaining = pi.pool.length - counted.length;
+  if (!pi.pool.length || remaining <= 0) return null;
   var sch = workScheduleS();
   var now = workCairoNowS();
   var nowMs = Date.now();
@@ -13496,6 +13507,7 @@ function etaPerfS(wh, items){
   if (!finishDate) return null;
   return {
     rate: rate, basis: basis, remaining: remaining, countedToday: countedToday.length,
+    zeroLeft: pi.zeroLeft, poolTotal: pi.pool.length, usedFallback: pi.fallback,
     needMin: needMin, finishDate: finishDate, finishMin: Math.round(finishMin),
     spill: finishDate !== now.date, today: now.date, endMin: sch.endMin,
     leftTodayMin: leftTodayMin,
@@ -13504,8 +13516,9 @@ function etaPerfS(wh, items){
 }
 function homeEtaHtmlS(wh, items){
   if (!wh || wh.status === "done") return "";
-  var remaining = items.filter(function(i){ return i.counted_qty == null; }).length;
-  if (!items.length || remaining <= 0) return "";
+  var piH = etaPoolS(items);
+  var remaining = piH.pool.filter(function(i){ return i.counted_qty == null; }).length;
+  if (!piH.pool.length || remaining <= 0) return "";
   var e = etaPerfS(wh, items);
   if (!e) return '<div class="card quiet" style="border-radius:20px"><b style="font-size:16px">⏱️ الوقت المتوقع للإنهاء</b><p class="small mut" style="margin:6px 0 0;line-height:1.7">هيظهر هنا بعد أول عدّات كفاية (٣ أصناف على الأقل في وقت عمل فعلي) عشان المعدل يبقى مبني على أداء حقيقي مش تخمين.</p></div>';
   var dowName = WORK_DAY_NAMES_S[new Date(e.finishDate + "T12:00:00Z").getUTCDay()];
@@ -13525,6 +13538,7 @@ function homeEtaHtmlS(wh, items){
       '<div class="kpi" style="flex:1 1 100px;min-width:0"><b style="font-size:17px">' + num(e.remaining) + '</b><span>صنف فاضل · ' + needTxt + '</span></div>' +
       '<div class="kpi" style="flex:1 1 140px;min-width:0"><b style="font-size:16px">' + finishTxt + '</b><span>المتوقع نخلص</span></div>' +
     '</div>' +
+    (e.zeroLeft ? '<p class="small mut" style="margin:8px 0 0;line-height:1.7">+ ' + num(e.zeroLeft) + ' صنف رصيده الدفتري صفر لسه ماتعدّش — برّه الحساب ده، بيتعرض في «اللي بعده» بعد ما تخلّص اللي ليه رصيد.</p>' : '') +
     '<p class="small" style="margin:10px 0 0;line-height:1.8">' + verdict + '</p>' +
     '<p class="small mut" style="margin:6px 0 0;line-height:1.6">الحساب على ' + basisTxt + '، والإنهاء محطوط على مواعيد العمل الرسمية (الليل والإجازات مش محسوبين شغل).</p></div>';
 }
@@ -13548,7 +13562,13 @@ function mvHomeTopS(){
      الواحد ورا بعض بترتيبهم، والمجموعة تخلص كلها قبل الانتقال لغيرها */
   var lastCountedS = null;
   counted.forEach(function(i){ if (i.counted_at && (!lastCountedS || Number(i.counted_at) > Number(lastCountedS.counted_at))) lastCountedS = i; });
-  var next = pickNextByItemTypeS(sortByItemTypeS(items), lastCountedS, function(i){ return i.counted_qty == null; });
+  /* (V198 — طلب محمود) «اللي بعده» بيشتغل على الأصناف اللي ليها رصيد دفتري الأول؛
+     اللي رصيده صفر بييجي بس لما ميفضلش ولا صنف ليه رصيد — وبنقولها على الكارت. */
+  var nextUncS = items.filter(function(i){ return i.counted_qty == null; });
+  var nextBookS = nextUncS.filter(itemHasBookQtyS);
+  var nextZeroOnlyS = !nextBookS.length && nextUncS.length > 0;
+  var nextPoolS = nextBookS.length ? nextBookS : nextUncS;
+  var next = pickNextByItemTypeS(sortByItemTypeS(nextPoolS), lastCountedS, function(i){ return i.counted_qty == null; });
   var nextTypeS = next ? itemTypeOfS(next) : "";
   var nextGroupS = nextTypeS ? items.filter(function(i){ return itemTypeOfS(i) === nextTypeS; }) : [];
   var nextGroupCountedS = nextGroupS.filter(function(i){ return i.counted_qty != null; }).length;
@@ -13582,6 +13602,7 @@ function mvHomeTopS(){
         (next.zone ? '<span class="chip grey">منطقة ' + esc(next.zone) + '</span>' : '') +
         '<span class="small mut">دفتري ' + num(next.book_qty) + ' ' + esc(next.unit || "") + '</span></div>' +
       (nextTypeS ? '<p class="small" style="text-align:center;margin:8px 0 0;font-weight:700">بنكمّل مجموعة «' + esc(nextTypeS) + '» — اتعدّ ' + num(nextGroupCountedS) + ' من ' + num(nextGroupS.length) + ' فيها، وهنخلّصها كلها ورا بعض قبل ما ننتقل لمجموعة تانية.</p>' : '') +
+      (nextZeroOnlyS ? '<p class="small" style="text-align:center;margin:10px 0 0;font-weight:800;line-height:1.7;color:var(--warn,#b45309)">⚠️ مفيش أصناف فيها رصيد دفتري لسه ماتعدّتش — اللي بعده ده رصيده الدفتري صفر، وباقي ' + arCountS(num(nextUncS.length), "صنف") + ' كلهم رصيدهم صفر كمان.</p>' : '') +
       (canCountS() ? '<button type="button" class="btn" style="width:100%;justify-content:center;min-height:60px;font-size:19px;font-weight:800;margin-top:14px;border-radius:16px" onclick="openCountItem(' + next.id + ')">عدّ هذا الصنف ‹</button>'
         : '<p class="small mut" style="text-align:center;margin:12px 0 0">دورك بيشوف بس — تسجيل العدّ محتاج صلاحية «العدّ» — الصلاحية دي بيحددها المدير من «إدارة اللجنة».</p>');
   } else {
