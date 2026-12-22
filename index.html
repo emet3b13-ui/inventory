@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V214-approve-role-check" />
+<meta name="inventory-version" content="V215-approve-in-ctrls" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V214-approve-role-check";
+var APP_VERSION = "V215-approve-in-ctrls";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -16508,8 +16508,9 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
     if (w.status === "active" && canCountS()) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>';
     var prints = hasPerm("print") ? '<button type="button" class="ghost" onclick="printLabels(' + w.id + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + w.id + ')">🧾 كشوف العدّ الورقية</button><button type="button" class="ghost" onclick="openBarcodePrint(' + w.id + ')">🏷️ طباعة باركود</button><button type="button" class="ghost" onclick="openWarehouseLabel(' + w.id + ')">🏷️ اطبع باركود المخزن</button>' : "";
     if (hasPerm("manageWarehouses")){
-      /* (V213) اتشال زرار «إنهاء واعتماد المخزن» القديم من صف الأزرار — الاعتماد بقى زرار واحد بس (✅ اعتماد المخزن)
-         اللي بيسأل ويشرح ويسجّل صفر للأصناف اللي رصيدها صفر. مفيش زرار معطّل بيبلع الدوسة. */
+      /* (V215) الاعتماد زرار واحد بس في التطبيق: بيسأل ويشرح ويسجّل صفر للأصناف اللي رصيدها صفر.
+         مفيش زرار معطّل بيبلع الدوسة، ومفيش زرار تاني بنفس الوظيفة. */
+      if (w.status === "active" && canApproveWhS()){ ctrls += '<button type="button" class="ghost" onclick="whFinishAskS(' + w.id + ')">✅ اعتماد المخزن</button>'; }
       if (w.status === "done") ctrls += '<button type="button" class="ghost" onclick="setWhStatus(' + w.id + ',\'active\')">↩️ إعادة فتح</button>';
       ctrls += '<button type="button" class="ghost" onclick="setWhWorkMode(' + w.id + ',\'' + (w.work_mode === "together" ? "split" : "together") + '\')">' + (w.work_mode === "together" ? "✂️ تحويل لتقسيم الشغل" : "🤝 تحويل لعدّ مع بعض") + '</button>';
       ctrls += '<button type="button" class="ghost" onclick="setWhTrialS(' + w.id + ',' + (Number(w.trial_mode) === 1 ? 0 : 1) + ')">' + (Number(w.trial_mode) === 1 ? "🧪 إيقاف البروفة" : "🧪 وضع البروفة") + '</button>';
