@@ -3,8 +3,8 @@
    هو اللي بيستقبل الـ push وبيعرض الإشعار (عنوان ونص وأيقونة) والضغط عليه بيفتح التطبيق.
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
-var CACHE = "inventory-v78";
-var CORE = ["./", "./index.html", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
+var CACHE = "inventory-v79";
+var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function (c) {
@@ -30,15 +30,25 @@ self.addEventListener("fetch", function (e) {
   if (e.request.mode === "navigate") {
     e.respondWith(new Promise(function (resolve) {
       var done = false;
+      function fromCache() {
+        return caches.match("./").then(function (hit) { return hit || caches.match("./index.html"); }).then(function (hit) { return hit || caches.match(e.request); });
+      }
+      /* V225: لو مفيش نسخة محفوظة، عمر الصفحة ما تفضل فاضية — بنرجّع للشبكة مرة تانية
+         وبنمرّر ردها زي ما هو (حتى لو 404) بدل ما نرد null اللي بيطلع شاشة بيضا */
       function fallback() {
         if (done) return; done = true;
-        caches.match("./index.html").then(function (hit) { resolve(hit || caches.match(e.request)); }).catch(function () { resolve(caches.match(e.request)); });
+        fromCache().then(function (hit) {
+          if (hit) { resolve(hit); return; }
+          fetch(e.request, { cache: "no-store" }).then(function (res) { resolve(res); }).catch(function () { resolve(Response.error()); });
+        }).catch(function () {
+          fetch(e.request, { cache: "no-store" }).then(function (res) { resolve(res); }).catch(function () { resolve(Response.error()); });
+        });
       }
       var timer = setTimeout(fallback, 900);
       fetch(e.request, { cache: "no-store" }).then(function (res) {
         if (res && res.ok) {
           var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put("./index.html", copy); }).catch(function () {});
+          caches.open(CACHE).then(function (c) { c.put("./", copy); }).catch(function () {});
           if (!done) { done = true; clearTimeout(timer); resolve(res); }
         } else { clearTimeout(timer); fallback(); }
       }).catch(function () { clearTimeout(timer); fallback(); });
