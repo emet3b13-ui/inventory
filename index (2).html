@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V209-zero-book-bulk-close" />
+<meta name="inventory-version" content="V218-warehouse-cards-collapsed" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,8 +6496,18 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V209-zero-book-bulk-close";
+var APP_VERSION = "V218-warehouse-cards-collapsed";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
+/* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
+var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
+function canApproveWhS(){
+  try { if (hasPerm("manageWarehouses")) return true; } catch(e0){}
+  try {
+    var r = (typeof me !== "undefined" && me) ? memberRoles(me) : [];
+    for (var i = 0; i < r.length; i++){ if (WH_APPROVER_ROLES.indexOf(r[i]) >= 0) return true; }
+  } catch(e1){}
+  return false;
+}
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
   trial: { label: "تجربة مجانية (٣٠ يوم)", priceMonthly: 0, warehouses: 2, members: 5, items: 500 },
@@ -12300,7 +12310,7 @@ function render(){
     var pnS = (S.notices || []).filter(function(n){ return String(n.text || "").indexOf("⏸️ الجرد اتوقف") === 0; })[0];
     if (pnS){ var partsS = String(pnS.text).split("· أوقفه "); if (partsS[1]) pauseWhoS = partsS[1]; }
   } catch(e){}
-  if (S.paused) h += '<div class="warnmsg">⏸️ الجرد متوقف مؤقتًا' + (S.pauseReason ? " — " + esc(S.pauseReason) : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + (pauseWhoS ? " · أوقفه <b>" + esc(pauseWhoS) + "</b>" : "") + (hasPerm("pause") ? ' <button type="button" class="ghost" onclick="setPaused(false)">▶️ استئناف الجرد</button>' : "") + '</div>';
+  if (S.paused) h += '<div class="warnmsg">⏸️ الجرد متوقف مؤقتًا' + (S.pauseReason ? " — " + esc(S.pauseReason) : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + (pauseWhoS ? " · أوقفه <b>" + esc(pauseWhoS) + "</b>" : "") + (hasPerm("pause") ? ' <button type="button" class="btn" style="min-height:44px;font-size:15px;font-weight:800;padding:6px 18px" onclick="setPaused(false)">▶️ استئناف الجرد</button>' : "") + '</div>';
   if (info.trialExpired) h += '<div class="err">🎁 انتهت التجربة المجانية لشركة «' + esc(c.name) + '» — تواصلوا مع صاحب التطبيق (Mahmoud Elalfy) لتفعيل باقة مدفوعة، وستُحدد الأسعار قريباً.</div>';
   else if (info.plan === "trial") h += '<div class="warnmsg">🎁 الباقة: تجربة مجانية — باقي ' + info.trialDaysLeft + ' يوم (حدودها: ' + arCountS(info.def.warehouses, "مخزن") + ' · ' + arCountS(info.def.members, "عضو") + ' · ' + arCountS(num(info.def.items), "صنف") + ')</div>';
   h += '<div class="card usercard" style="padding:10px 14px"><div class="rowflex">' + (me ? avatarHtml(me, 30) : '<span>👤</span>') + (me ? (adminMode ? '<b>' + esc(me.name) + '</b>' : '<button type="button" title="إعدادات ملفي الشخصي" aria-label="إعدادات ملفي الشخصي" onclick="openMyProfile()" style="background:none;border:none;padding:0;min-height:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">' + esc(me.name) + '</button>') + '<span class="chip">' + (adminMode ? (adminRole ? '🚪 ' + esc(goldRoleLabel(adminRole)) : '🛡️ أدمن') : esc(rolesLabel(me))) + '</span>' + (Number(me.temporary) === 1 ? '<span class="chip warn">🧑‍🔧 مساعد مؤقت</span>' : "") : '<b>وضع الإعداد الأولي</b><span class="chip warn">كل الصلاحيات متاحة لحد اعتماد أول عضو</span>') +
@@ -13748,7 +13758,7 @@ function recordScreenS(){
     '<p class="small mut" style="margin:6px 0 0;line-height:1.6">«معلّقة» = فرق عليه إذن أو حركة مخزن لسه مفتوحة · «مستني تأكيد» = صنف عدّاه عدّادين برقمين مختلفين ومستني اعتماد واحد منهم.</p>' +
     '</div>';
   /* التوقيعات 2×2 */
-  h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex"><span class="small mut">' + num(doneN) + ' من ' + num(APPROVAL_CHAIN_S.length) + '</span><span class="spacer"></span><b style="font-size:18px">' + icS("sign", 18) + ' التوقيعات الإلكترونية (اختيارية)</b></div>' +
+  h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex"><span class="small mut">' + 'اختياري — مش شرط للاعتماد' + '</span><span class="spacer"></span><b style="font-size:18px">' + icS("sign", 18) + ' التوقيعات الإلكترونية (اختيارية)</b></div>' +
     '<p class="small mut" style="margin:6px 0 0;line-height:1.6">الإمضاء الأساسي حي على المحضر المطبوع — الإلكتروني اختياري للي يحب يوقّع من التطبيق.</p>' +
     '<div class="grid g2" style="margin-top:10px;gap:8px">' +
       APPROVAL_CHAIN_S.map(function(r){
@@ -14044,6 +14054,21 @@ async function startCount(id){
 }
 /* V209: لو الحاجة الوحيدة الناقصة أصناف رصيدها الدفتري صفر — بيسأله صراحة ويسجّلهم صفر مع علامة «تسجيل جماعي»
    وبعدها يقفل. أي نقص حقيقي (صنف رصيده > 0 · تعارض · فرق معلّق) بيرجع للرفض القديم زي ما هو. */
+/* V218: كارت المخزن مطوي — الملخص بره، وكل الأوامر جوه مودال */
+function whOpenMoreS(id){
+  var el = document.getElementById("wh-more-" + id);
+  if (!el){ setMsg(errMsg(new Error("تفاصيل المخزن مش محمّلة — حدّث الصفحة"))); return; }
+  var w = whById(id) || {};
+  openModal('<div class="biglist" role="dialog" aria-modal="true" aria-label="أوامر المخزن"><div class="biglist-head"><h3>🏭 ' + esc(w.name || "") + '</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div><div style="padding:2px 2px 6px">' + el.innerHTML + '</div></div>');
+}
+function whAllModalS(){
+  var rows = whPoolS.map(function(w, i){
+    var s2 = whStats(w.id); var denom = s2.total; var pct = denom ? Math.round(s2.counted / denom * 100) : 0;
+    var chip = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 شغال</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">⏳ لسه ماابتداش</span>';
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;flex-wrap:wrap;gap:6px"><b>' + (i + 1) + '. ' + esc(w.name) + '</b>' + chip + '<span class="spacer"></span><span class="small mut">اتعدّ ' + num(s2.counted) + ' من ' + num(denom) + ' (' + pct + '٪)</span><button type="button" class="ghost" style="min-height:34px" onclick="closeModal();whOpenMoreS(' + w.id + ')">افتح</button></div>';
+  }).join("");
+  openModal('<div class="biglist" role="dialog" aria-modal="true" aria-label="كل المخازن"><div class="biglist-head"><h3>🏭 كل المخازن (' + num(whPoolS.length) + ')</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div>' + (rows || '<p class="mut">مفيش مخازن في القطاع الحالي.</p>') + '</div>');
+}
 function whFinishAskS(id){
   var g = whCloseGateS(id);
   if (g.ok){ setWhStatus(id, "done"); return; }
@@ -14054,8 +14079,18 @@ function whFinishAskS(id){
       '<div class="rowflex" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" onclick="closeModal()">رجوع</button><span class="spacer"></span><button type="button" class="btn" onclick="whZeroBulkAndCloseS(' + id + ')">سجّلهم صفر واعتمد</button></div></div>');
     return;
   }
-  /* أي نقص حقيقي: نفس الرفض القديم بالحرف */
-  setWhStatus(id, "done");
+  /* أي نقص حقيقي: رسالة تشرح السبب بالأرقام + روابط للقوايم المفلترة — ومفيش أي كتابة */
+  var realMiss = g.missing - g.zeroMissing;
+  var lines = [];
+  if (realMiss > 0) lines.push('<li><b>' + num(realMiss) + ' صنف مش معدود ورصيده الدفتري أكبر من صفر</b> — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'uncounted\');return false">افتح القائمة</a>. الأصناف دي <b>ماينفعش تتسجل صفر</b> — صفر لصنف ليه رصيد = عجز ملفّق، ومش هيتسجل من هنا أبدًا.</li>');
+  if (g.zeroMissing > 0) lines.push('<li><b>' + num(g.zeroMissing) + ' صنف رصيده الدفتري صفر</b> — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'uncounted\');return false">افتح القائمة</a>.</li>');
+  if (g.conflicts > 0) lines.push('<li><b>' + num(g.conflicts) + ' تعارض عدّ</b> (عدّادين برقمين مختلفين) — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'conflict\');return false">افتح القائمة</a>.</li>');
+  if (g.pending > 0) lines.push('<li><b>' + num(g.pending) + ' فرق معلّق</b> على إذن أو حركة مخزن — <a href="#" onclick="closeModal();gateGoListS(' + id + ',\'pending\');return false">افتح القائمة</a>.</li>');
+  if (!lines.length) lines.push('<li>البوابة رفضت بس مفيش تفاصيل — حدّث الصفحة وجرب تاني.</li>');
+  openModal('<div class="biglist" role="dialog" aria-modal="true"><div class="biglist-head"><h3>المخزن مش جاهز للاعتماد</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div>' +
+    '<p style="margin:6px 0 0">مفيش أي حاجة اتسجلت — المخزن ما اتقفلش.</p>' +
+    '<ul style="margin:10px 0 0;padding-inline-start:18px;line-height:1.9">' + lines.join("") + '</ul>' +
+    '<div class="rowflex" style="margin-top:14px"><span class="spacer"></span><button type="button" class="ghost" onclick="closeModal()">تمام</button></div></div>');
 }
 async function whZeroBulkAndCloseS(id){
   try {
@@ -14090,6 +14125,13 @@ async function setWhStatus(id, status){
     var patch = { status: status };
     if (status === "active") patch.started_at = Date.now();
     await sbUpdate("warehouses", { id: "eq." + id, company_id: "eq." + S.company.id }, patch);
+    if (status === "done"){
+      var meN = (typeof me !== "undefined" && me && me.name) ? me.name : "";
+      var atN = Date.now();
+      try { await sbUpdate("warehouses", { id: "eq." + id, company_id: "eq." + S.company.id }, { approved_by: meN, approved_at: atN }); }
+      catch(eA){ try { logAudit("اعتماد المخزن", "المخزن #" + id + " — اعتمد: " + meN + " (تعذّر تسجيل أعمدة الاعتماد: " + (eA && eA.message ? eA.message : eA) + ")"); } catch(eB){} }
+      try { logAudit("اعتماد المخزن", "المخزن #" + id + " — اعتمد: " + meN + " — " + new Date(atN).toISOString()); } catch(eC){}
+    }
     var devText = "";
     if (status === "done") { try { devText = await planOnWarehouseDoneS(id); } catch(e){} }
     logAudit("تغيير حالة مخزن", "المخزن #" + id + " بقى " + status); await refresh(true); setMsg(okMsg((status === "active" ? "▶️ بدأ جرد المخزن" : status === "done" ? "اتقفل المخزن واتسجّل مكتمل" : "اتحدثت حالة المخزن") + (devText ? " " + devText : "")));
@@ -14731,7 +14773,7 @@ function countSummaryHtmlS(whId){
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:6px"><b>' + (useSection ? 'التقدم بالأقسام' : 'التقدم بالمناطق') + '</b>' + gRows + '</div>' +
     (topVars.length ? '<p class="small" style="margin-top:10px">أكبر فروقات: ' + topVars.map(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); return esc(i.name) + ' <b style="color:' + (d > 0 ? '#15803d' : '#b91c1c') + '">' + (d > 0 ? 'زيادة ' + num(d) : 'عجز ' + num(-d)) + '</b>'; }).join('، ') + '</p>' : '') +
     '<p class="small mut" style="margin-top:8px">⚠️ المخزن بيتقفل بالاعتماد لوحده — المحضر بيتطبع وتتوقّع عليه بالقلم بعده، والتوقيع الإلكتروني اختياري ومش شرط للاعتماد.</p>' +
-    '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + ((remaining === 0 || whCloseGateS(wh.id).okWithZero) && wh.status === "active" && hasPerm("manageWarehouses") ? '<button type="button" class="ghost" onclick="whFinishAskS(' + wh.id + ')">🏁 إنهاء واعتماد المخزن</button>' : '') + '</div>' +
+    '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + (wh.status === "active" && canApproveWhS() ? '<button type="button" class="ghost" onclick="whFinishAskS(' + wh.id + ')">✅ اعتماد المخزن</button>' : '') + '</div>' +
     (remaining > 0 && !whCloseGateS(wh.id).okWithZero ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف — كمّل العدّ الأول وبعدين المحضر بيفتح.</p>' : (whCloseGateS(wh.id).okWithZero ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف رصيده الدفتري صفر — تقدر تسجّلهم صفر وتعتتمد من زرار الاعتماد.</p>' : '')) +
     (snapLine ? '<p class="small mut" style="margin:6px 0 0;color:var(--dim)">' + snapLine + '</p>' : '') +
     '</details>';
@@ -16463,7 +16505,7 @@ function warehousesHtml(){
     '<div class="grid g4"><div class="kpi"><b>' + num(kpiWhN) + '</b><span>' + (kpiWhN === 1 ? 'مخزن' : 'مخازن') + '</span></div><div class="kpi"><b>' + num(kpiItems.length) + '</b><span>أصناف</span></div><div class="kpi"><b style="color:#15803d">' + num(kpiItems.filter(function(i){ return i.counted_qty != null; }).length) + '</b><span>اتعدّت</span></div><div class="kpi"><b style="color:var(--accent)">' + num(kpiItems.filter(function(i){ return i.counted_qty == null; }).length) + '</b><span>باقي</span></div></div>' +
     '<p class="small mut" style="margin:6px 0 0">' + (kpiWhS ? 'أرقام المخزن المختار بس — دوس «القطاع» ترجع لأرقام القطاع كله.' : 'أرقام ' + esc(divisionWordPl()) + ' كلها مع بعض — دوس «المخزن المختار» تقصّرها على مخزن واحد.') + '</p>' +
     '<p class="small mut" style="margin:4px 0 0">جارٍ الجرد ' + num(whPoolS.filter(function(w){ return w.status === "active"; }).length) + ' · خلص ' + num(whPoolS.filter(function(w){ return w.status === "done"; }).length) + ' · جرد ' + String(new Date().getFullYear()) + '</p></div>';
-h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
+h += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">🏭 المخازن وترتيب جردها</h3><span class="spacer"></span><button type="button" class="ghost" style="min-height:38px" onclick="whAllModalS()">📋 عرض كل المخازن</button></div>';
   if (!whPoolS.length) h += '<p class="mut">' + (S.warehouses.length ? 'مفيش مخازن مضافة في الـ' + divisionWord() + ' الحالي لسه — بدّله من القائمة أو اختار «الكل».' : 'لسه مفيش مخازن.') + '</p>';
   h += whPoolS.map(function(w, idx){
     var s2 = whStats(w.id);
@@ -16471,6 +16513,10 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
     /* (V88) المقام = التزام العدّ الفعلي (s2.total من whStats) — الرقم المخطط بيتقال كملحوظة، مش مقام تاني */
     var denom = s2.total;
     var dpct = denom ? Math.round(s2.counted / denom * 100) : 0;
+    /* (V216) زرار الاعتماد البارز تحت خط التقدم على طول — أول حاجة العين تشوفها لما المخزن جاهز */
+    var _gA = whCloseGateS(w.id);
+    var _canClose = (w.status === "active" && canApproveWhS() && (_gA.ok || _gA.okWithZero));
+    var apprBig = _canClose ? ('<button type="button" class="btn" style="width:100%;justify-content:center;min-height:52px;font-size:17px;margin:8px 0 2px" onclick="whFinishAskS(' + w.id + ')">' + (_gA.ok ? '✅ اعتماد المخزن' : '✅ سجّل الصفر واعتمد') + '</button>') : '';
     var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول</span>';
     var hint = w.status === "scheduled" ? "الخطوة الجاية: دوس «ابدأ العدّ» — المخزن هيتفعّل ويفتح تبويب العدّ على أصنافه على طول." :
       w.status === "paused" ? "المخزن متوقف مؤقتًا — دوس «ابدأ العدّ» للاستئناف والمتابعة من تبويب العدّ." :
@@ -16481,7 +16527,9 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
     if (w.status === "active" && canCountS()) ctrls += '<button type="button" class="btn" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>';
     var prints = hasPerm("print") ? '<button type="button" class="ghost" onclick="printLabels(' + w.id + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" onclick="printSheets(' + w.id + ')">🧾 كشوف العدّ الورقية</button><button type="button" class="ghost" onclick="openBarcodePrint(' + w.id + ')">🏷️ طباعة باركود</button><button type="button" class="ghost" onclick="openWarehouseLabel(' + w.id + ')">🏷️ اطبع باركود المخزن</button>' : "";
     if (hasPerm("manageWarehouses")){
-      if (w.status === "active"){ var gateW = whCloseGateS(w.id); ctrls += '<button type="button" class="ghost" onclick="setWhStatus(' + w.id + ',\'done\')"' + (gateW.ok ? "" : " disabled") + '>🏁 إنهاء واعتماد المخزن</button>'; }
+      /* (V215) الاعتماد زرار واحد بس في التطبيق: بيسأل ويشرح ويسجّل صفر للأصناف اللي رصيدها صفر.
+         مفيش زرار معطّل بيبلع الدوسة، ومفيش زرار تاني بنفس الوظيفة. */
+      if (w.status === "active" && canApproveWhS()){ ctrls += '<button type="button" class="ghost" onclick="whFinishAskS(' + w.id + ')">✅ اعتماد المخزن</button>'; }
       if (w.status === "done") ctrls += '<button type="button" class="ghost" onclick="setWhStatus(' + w.id + ',\'active\')">↩️ إعادة فتح</button>';
       ctrls += '<button type="button" class="ghost" onclick="setWhWorkMode(' + w.id + ',\'' + (w.work_mode === "together" ? "split" : "together") + '\')">' + (w.work_mode === "together" ? "✂️ تحويل لتقسيم الشغل" : "🤝 تحويل لعدّ مع بعض") + '</button>';
       ctrls += '<button type="button" class="ghost" onclick="setWhTrialS(' + w.id + ',' + (Number(w.trial_mode) === 1 ? 0 : 1) + ')">' + (Number(w.trial_mode) === 1 ? "🧪 إيقاف البروفة" : "🧪 وضع البروفة") + '</button>';
@@ -16490,11 +16538,14 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
     }
     if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
     return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المخطط: ' + num(Number(w.planned_items)) : "") + (Number(s2.skipped || 0) ? ' · ' + num(s2.skipped) + ' وُجدوا ومش مضافين (برّه الالتزام)' : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
-      '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' +
+      '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' + apprBig +
+      (function(){ var pb = ""; if ((w.status === "scheduled" || w.status === "paused") && (hasPerm("manageWarehouses") || canCountS())) pb = '<button type="button" class="btn" style="min-height:46px;font-size:15px;padding:8px 20px" onclick="startCount(' + w.id + ')">▶ ابدأ العدّ</button>'; else if (w.status === "active" && canCountS()) pb = '<button type="button" class="btn" style="min-height:46px;font-size:15px;padding:8px 20px" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>'; return pb ? ('<div class="rowflex" style="margin-top:8px">' + pb + '</div>') : ""; })() +
+      '<div class="rowflex" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button type="button" class="ghost" style="min-height:40px" onclick="whOpenMoreS(' + w.id + ')">⚙️ كل الأوامر والتفاصيل</button></div>' +
+      '<div id="wh-more-' + w.id + '" style="display:none">' +
       '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(dateArS(w.planned_date) || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
       '<p class="small" style="margin:4px 0;color:var(--accent);font-weight:600">➡️ ' + hint + '</p>' + (w.status !== "done" ? whSkuDupeBannerHtmlS(w) : "") +
       (hasPerm("manageWarehouses") ? '<div class="rowflex" style="margin-top:6px"><label class="small" for="wh-double-' + w.id + '">🔂 حد العدّ بعدّادين (جنيه)</label><input id="wh-double-' + w.id + '" type="number" class="inp" style="max-width:150px" min="0" value="' + (Number(w.double_threshold) > 0 ? Number(w.double_threshold) : 10000) + '" /><button type="button" class="ghost" onclick="saveWhDouble(' + w.id + ')">حفظ الحدّ</button><span class="small mut">الصنف اللي قيمته (السعر × الدفتري) توصل للحدّ ده في المخزن ده بيبقى عدّ مزدوج — الافتراضي حسب القطاع (هندسي ١٬٠٠٠٬٠٠٠ — صناعي ٥٠٬٠٠٠ — غيره ١٠٬٠٠٠).</span></div>' : "") +
-      (ctrls ? '<div class="rowflex">' + ctrls + '</div>' : "") + (w.status === "active" && hasPerm("manageWarehouses") ? whFinishBlockHtmlS(w) : "") + (prints ? '<div class="rowflex" style="margin-top:6px">' + prints + '</div>' : "") + '</div>';
+      (ctrls ? '<div class="rowflex">' + ctrls + '</div>' : "") + (w.status === "active" && hasPerm("manageWarehouses") ? whFinishBlockHtmlS(w) : "") + (prints ? '<div class="rowflex" style="margin-top:6px">' + prints + '</div>' : "") + '</div></div>';
   }).join("");
   h += '</div>';
   /* خطة الجرد من شيت Excel: تحليل شيت «مدة الجرد المتوقعة» واقتراح جدول وتوصيات + إنشاء حسابات لجنة الجرد */
@@ -23086,7 +23137,8 @@ function cmMinutesHtmlS(whP, isDraft, style){
       '<td ' + tdC + '>' + (isCounted ? esc(i.counted_by || "—") : "—") + '</td>' +
       '<td ' + tdC + ' dir="ltr">' + (isCounted && atMs ? fmtDT(atMs) : "—") + '</td></tr>';
   }).join("");
-  var footerLine = 'محضر رسمي مُولّد من تطبيق <b dir="ltr">Inventory</b> — إعداد وتطوير: Mahmoud Elalfy · ' + esc(scopeLine) + ' · تاريخ الطباعة: ' + printAt;
+  var apprLine = (whP && whP.approved_by) ? ('اعتمد: <b>' + esc(whP.approved_by) + '</b> — ' + esc(fmtDT(whP.approved_at)) + ' · ') : '';
+  var footerLine = apprLine + 'محضر رسمي مُولّد من تطبيق <b dir="ltr">Inventory</b> — إعداد وتطوير: Mahmoud Elalfy · ' + esc(scopeLine) + ' · تاريخ الطباعة: ' + printAt;
   var itemsHtml = items.length ?
     '<table class="minutes-items-s" style="width:100%;border-collapse:collapse;font-size:11px">' +
     '<thead>' +
@@ -24043,7 +24095,7 @@ function signaturesHtml(){
   var sigOkS = function(sg){ return (sg && cmNameInWhSectorS(sg.signer_name, whSig)) ? sg : null; };
   var h = '<div class="card"><h3>✍️ التوقيعات الإلكترونية على التقرير (اختيارية)</h3>' +
     '<p class="small mut" style="margin:0 0 10px;line-height:1.6">الإمضاء الأساسي <b>حي على المحضر المطبوع</b> بعد انتهاء الجرد — التوقيع الإلكتروني هنا اختياري للي يحب يوقّع من التطبيق، ومش شرط لطباعة المحضر ولا لاعتماده.</p>' +
-    '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 اعتماد المحضر بالترتيب:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = sigOkS(S.signatures.find(function(s){ return s.role === r; })); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : miss ? " 🔒" : " — اختياري") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
+    '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px"><b>🔗 توقيعات إلكترونية اختيارية — مش شرط للاعتماد ولا للطباعة:</b> ' + APPROVAL_CHAIN_S.map(function(r, ix){ var sg = sigOkS(S.signatures.find(function(s){ return s.role === r; })); var miss = chainPrevMissingS(r); return '<span class="chip ' + (sg ? "ok" : miss ? "grey" : "warn") + '">' + (ix + 1) + ". " + CHAIN_LABEL_S[r] + (sg ? " ✓ " + fmtDT(sg.created_at) : " — اختياري") + '</span>'; }).join(" ← ") + (chainDoneS() ? '<div class="small" style="margin-top:6px;color:var(--ok,#15803d);font-weight:700">✅ اكتملت السلسلة — المحضر الرسمي جاهز للطباعة PDF من البطاقة اللي تحت التوقيعات.</div>' : "") + '</div><div class="grid g3">';
   cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + (sr0.name ? " — " + sr0.name : "")];
     var sig = sigOkS(S.signatures.find(function(s){ return s.role === sr[0]; }));
     var mine = me && seatHasS(me, sr[0]);
