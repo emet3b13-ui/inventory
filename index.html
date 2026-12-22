@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V193-uncounted-zero-filter" />
+<meta name="inventory-version" content="V194-uncounted-filter-row" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6435,7 +6435,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V193-uncounted-zero-filter";
+var APP_VERSION = "V194-uncounted-filter-row";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -19746,10 +19746,10 @@ function uncModalRenderS(){
             : unc;
   var gs = uncountedGroupsS(shown);
   var title = "📋 اللي لسه ماتعدّش — فاضل " + arCountS(num(unc.length), "صنف") + " في " + num(g.keys.length) + (g.keys.length === 1 ? " مخزن" : " مخازن");
-  var h = '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin:0 0 8px">' +
+  var h = '<div data-uncfilters style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch;margin:0 0 10px">' +
     [["all", "الكل", unc.length], ["zero", "رصيد دفتري صفر", zeroN], ["book", "بكمية دفترية", bookN]].map(function(x){
       var on = uncModalFilterS === x[0];
-      return '<button type="button" class="' + (on ? "btn" : "ghost") + '" aria-pressed="' + (on ? "true" : "false") + '" onclick="uncModalFilterSetS(\'' + x[0] + '\')">' + esc(x[1]) + ' (' + num(x[2]) + ')</button>';
+      return '<button type="button" class="' + (on ? "btn" : "ghost") + '" aria-pressed="' + (on ? "true" : "false") + '" onclick="uncModalFilterSetS(\'' + x[0] + '\')" style="min-width:0;width:100%;height:100%;white-space:nowrap;padding:9px 1px;font-size:11px;line-height:1.25;text-align:center">' + esc(x[1]) + ' (' + num(x[2]) + ')</button>';
     }).join("") + '</div>' +
     '<p class="small mut" style="margin:0 0 10px">اللي رصيده الدفتري صفر: لو ظهر على الرف فهو زيادة تستاهل تتسجل، ولو مش موجود فمفيش كميّة تتعّد.</p>';
   if (!shown.length) {
@@ -19771,6 +19771,23 @@ function uncModalRenderS(){
     if (list.length > 200) h += '<p class="small mut">بيتعرض أول ٢٠٠ صنف في المخزن ده — كمّل عدّهم والقايمة هتقصّر.</p>';
   });
   openBigListModalS(title, h);
+  uncFitFilterRowS();
+}
+/* الفلتر لازم يفضل صف واحد حتى لو الأرقام كبرت (مثلاً ١٢٣٤ صنف): بنقيس عرض كل زر ونصغّر
+   الخط نص درجة كل لفة لحد ما الكلام يدخل جوه الزر بدل ما الصف يلتف أو النص يتقص. */
+function uncFitFilterRowS(){
+  var row = document.querySelector('.biglist [data-uncfilters]');
+  if (!row) return;
+  var btns = row.querySelectorAll("button");
+  for (var pass = 0; pass < 8; pass++) {
+    var over = false, i;
+    for (i = 0; i < btns.length; i++) { if (btns[i].scrollWidth > btns[i].clientWidth + 1) { over = true; break; } }
+    if (!over) return;
+    for (i = 0; i < btns.length; i++) {
+      var fs = parseFloat(getComputedStyle(btns[i]).fontSize) || 11;
+      if (fs > 8.5) btns[i].style.fontSize = (fs - 0.5) + "px";
+    }
+  }
 }
 
 function editMyRecordPrompt(recId){
