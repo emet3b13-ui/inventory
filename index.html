@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V200-compare-import-all-sheets" />
+<meta name="inventory-version" content="V201-compare-verdict-sort-lists" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V200-compare-import-all-sheets";
+var APP_VERSION = "V201-compare-verdict-sort-lists";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -22105,6 +22105,159 @@ async function deleteAsset(id){
   try { await sbDelete("assets", { id: "eq." + id, company_id: "eq." + S.company.id }); await refresh(true); setMsg(okMsg("اتحذف الأصل")); } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- المقارنة مع السنة الماضية ---------- */
+/* ===== V201: المقارنة — ترتيب بالقيمة + قوايم مطوية + بوب أب «إظهار كل» + حكم محسوب من أرقام المقارنة نفسها ===== */
+var cmpSortS = { rec: "val", all: "val" };
+var cmpOpenS = { rec: false, all: false };
+var cmpModalS = null;
+function cmpValS(q, cur){ var p = cur ? Number(cur.price || 0) : 0; return Math.abs(Number(q) || 0) * p; }
+function cmpSortListS(list, key){
+  var arr = list.slice();
+  if (key === "name") arr.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), "ar"); });
+  else if (key === "qty") arr.sort(function(a, b){ return (Math.abs(b.qty) - Math.abs(a.qty)) || (b.val - a.val); });
+  else arr.sort(function(a, b){ return (b.val - a.val) || (Math.abs(b.qty) - Math.abs(a.qty)); });
+  return arr;
+}
+function cmpSortBarS(which, key){
+  function b(k, label){ return '<button type="button" class="' + (key === k ? "btn" : "ghost") + '" style="padding:5px 10px;border-radius:10px" onclick="cmpSetSortS(\'' + which + '\',\'' + k + '\')">' + label + '</button>'; }
+  return '<div class="rowflex" style="gap:6px;flex-wrap:wrap;margin:8px 0 0"><span class="small mut">الترتيب:</span>' + b("val", "بالقيمة ⬇") + b("qty", "بالكمية ⬇") + b("name", "أبجدي") + '<span class="small mut">' + (key === "val" ? "الأكبر قيمة فوق" : key === "qty" ? "الأكبر كمية فوق" : "أ – ي") + '</span></div>';
+}
+function cmpSetSortS(which, key){
+  cmpSortS[which] = key;
+  var body = document.getElementById("cmp-modal-body");
+  if (body && cmpModalS === which){ body.innerHTML = cmpModalBodyS(which); return; }
+  cmpOpenS[which] = true;
+  render();
+}
+function cmpToggleS(which, open){ cmpOpenS[which] = !!open; }
+function cmpDataS(){
+  var rows = S.baselines.map(function(b){
+    var cur = S.items.find(function(i){ return (b.sku && i.sku === b.sku) || normAr(i.name) === normAr(b.name); });
+    return { b: b, cur: cur };
+  });
+  var rec = [];
+  rows.forEach(function(r){
+    if (!(Number(r.b.qty) < Number(r.b.book_qty) && r.cur && r.cur.counted_qty != null && Number(r.cur.counted_qty) < Number(r.cur.book_qty))) return;
+    var lastShort = Number(r.b.book_qty) - Number(r.b.qty);
+    var curShort = Number(r.cur.book_qty) - Number(r.cur.counted_qty);
+    rec.push({ name: r.cur.name, sku: r.cur.sku, lastShort: lastShort, curShort: curShort, lastPct: Number(r.b.book_qty) > 0 ? Math.round(lastShort / Number(r.b.book_qty) * 100) : 0, curPct: Number(r.cur.book_qty) > 0 ? Math.round(curShort / Number(r.cur.book_qty) * 100) : 0, val: cmpValS(curShort, r.cur), qty: curShort });
+  });
+  var all = rows.map(function(r){
+    var change = (r.cur && r.cur.counted_qty != null) ? Number(r.cur.counted_qty) - Number(r.b.qty) : null;
+    return { name: r.b.name, sku: r.b.sku, b: r.b, cur: r.cur, change: change, qty: change == null ? 0 : change, val: change == null ? 0 : cmpValS(change, r.cur) };
+  });
+  return { rows: rows, rec: rec, all: all };
+}
+function cmpStatsS(d){
+  var st = { total: d.rows.length, counted: [], short: [], surf: [], missing: [], unc: [], shortQty: 0, surfQty: 0, shortVal: 0, surfVal: 0, bookVal: 0, matched: 0, accPct: 0, shortPct: 0, net: 0, rec: d.rec.length };
+  d.rows.forEach(function(r){
+    var cur = r.cur;
+    if (!cur){ st.missing.push(r); return; }
+    if (cur.counted_qty == null){ st.unc.push(r); return; }
+    st.counted.push(r);
+    var book = Number(cur.book_qty || 0), cnt = Number(cur.counted_qty || 0), price = Number(cur.price || 0);
+    st.bookVal += book * price;
+    var diff = cnt - book;
+    if (diff === 0) st.matched++;
+    else if (diff < 0){ st.short.push({ name: cur.name, qty: -diff, val: -diff * price }); st.shortQty += -diff; st.shortVal += -diff * price; }
+    else { st.surf.push({ name: cur.name, qty: diff, val: diff * price }); st.surfQty += diff; st.surfVal += diff * price; }
+  });
+  st.accPct = st.counted.length ? Math.round(st.matched / st.counted.length * 100) : 0;
+  st.shortPct = st.bookVal ? Math.round(st.shortVal / st.bookVal * 1000) / 10 : 0;
+  st.net = st.surfVal - st.shortVal;
+  return st;
+}
+function cmpRecTableS(list, full){
+  var rows = full ? list : list.slice(0, 5);
+  if (!rows.length) return '<p class="mut small">مفيش صنف عجزه اتكرر في الجردين — كويس 👍</p>';
+  return '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>عجز السنة اللي فاتت</th><th>عجز السنة دي</th><th>القيمة</th></tr></thead><tbody>' + rows.map(function(r){
+    return '<tr><td><b>' + esc(r.name) + '</b> <span class="mut" dir="ltr">' + esc(r.sku || "") + '</span></td><td><span class="chip danger">عجز ' + num(r.lastShort) + ' (' + r.lastPct + '٪)</span></td><td><span class="chip danger">عجز ' + num(r.curShort) + ' (' + r.curPct + '٪)</span></td><td>' + (r.val ? money(r.val) : '<span class="mut">—</span>') + '</td></tr>';
+  }).join("") + '</tbody></table></div>';
+}
+function cmpAllTableS(list, full){
+  var rows = full ? list : list.slice(0, 5);
+  return '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>السنة اللي فاتت (دفتري ← معدود)</th><th>السنة دي (دفتري ← معدود)</th><th>التغير</th><th>القيمة</th></tr></thead><tbody>' + rows.map(function(r){
+    var change = r.change;
+    return '<tr><td><b>' + esc(r.name) + '</b> <span class="mut" dir="ltr">' + esc(r.sku || "") + '</span></td><td>' + num(r.b.book_qty) + ' ← ' + num(r.b.qty) + '</td><td>' + (r.cur ? num(r.cur.book_qty) + ' ← ' + (r.cur.counted_qty != null ? num(r.cur.counted_qty) : "لسه") : '<span class="mut">مش موجود السنة دي</span>') + '</td><td>' + (change == null ? "—" : (change > 0 ? "📈 +" : change < 0 ? "📉 " : "") + (change !== 0 ? num(change) : "ثابت")) + '</td><td>' + (r.val ? money(r.val) : '<span class="mut">—</span>') + '</td></tr>';
+  }).join("") + '</tbody></table></div>';
+}
+function cmpListCardS(which, title, list){
+  var key = cmpSortS[which] || "val";
+  var sorted = cmpSortListS(list, key);
+  var open = cmpOpenS[which];
+  var body = (which === "rec" ? cmpRecTableS(sorted, false) : cmpAllTableS(sorted, false));
+  var more = sorted.length > 5 ? '<p class="small mut" style="margin:8px 0 0">بتبان أول 5 صفوف من ' + num(sorted.length) + ' — الباقي (' + num(sorted.length - 5) + ') في «إظهار كل».</p>' : '';
+  return '<details class="card"' + (open ? ' open' : '') + ' ontoggle="cmpToggleS(\'' + which + '\',this.open)">' +
+    '<summary style="cursor:pointer"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><b style="font-size:16px">' + title + ' (' + num(sorted.length) + ')</b><span class="spacer"></span><span class="chip">' + (key === "val" ? "مرتب بالقيمة ⬇" : key === "qty" ? "مرتب بالكمية ⬇" : "مرتب أبجديًا") + '</span></div></summary>' +
+    cmpSortBarS(which, key) + body + more +
+    '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="cmpShowAllS(\'' + which + '\')">إظهار كل ' + num(sorted.length) + '</button></div>' +
+    '</details>';
+}
+function cmpModalBodyS(which){
+  var d = cmpDataS();
+  var list = which === "rec" ? d.rec : d.all;
+  var key = cmpSortS[which] || "val";
+  var sorted = cmpSortListS(list, key);
+  var title = which === "rec" ? "العجز المتكرر بين الجردات" : "المقارنة الكاملة";
+  return '<h3 style="margin:0 0 4px">' + title + ' — ' + num(sorted.length) + ' صف</h3>' +
+    '<p class="small mut" style="margin:0">كل الصفوف كاملة — مفيش قص ولا حد أقصى.</p>' +
+    cmpSortBarS(which, key) + (which === "rec" ? cmpRecTableS(sorted, true) : cmpAllTableS(sorted, true));
+}
+function cmpShowAllS(which){
+  cmpModalS = which;
+  cmpOpenS[which] = true;
+  openModal('<div id="cmp-modal-body">' + cmpModalBodyS(which) + '</div>');
+}
+function cmpVerdictHtmlS(d){
+  var st = cmpStatsS(d);
+  var pos, posTone = "";
+  if (!st.counted.length){ pos = "لسه محتاج عدّ"; }
+  else if (st.net < 0){ pos = "عجز صافي"; posTone = "danger"; }
+  else if (st.net > 0){ pos = "زيادة صافية"; posTone = "ok"; }
+  else pos = "متعادل";
+  var paras = [];
+  var p1 = 'المقارنة فيها ' + num(st.total) + ' صنف. منهم ' + num(st.counted.length) + ' اتعدّوا السنة دي';
+  if (st.unc.length) p1 += '، و' + num(st.unc.length) + ' لسه مااتعدّوش';
+  if (st.missing.length) p1 += '، و' + num(st.missing.length) + ' من أصناف السنة اللي فاتت مش موجودين في المخزن خالص';
+  p1 += '.';
+  if (st.counted.length){
+    p1 += ' من المعدود، ' + arCountS(num(st.short.length), "صنف") + ' عاجز بإجمالي ' + num(st.shortQty) + ' وحدة' + (st.shortVal ? ' (بقيمة ' + money(st.shortVal) + ')' : '') + '، و' + arCountS(num(st.surf.length), "صنف") + ' زايد بإجمالي ' + num(st.surfQty) + ' وحدة' + (st.surfVal ? ' (بقيمة ' + money(st.surfVal) + ')' : '') + '.';
+    if (st.bookVal) p1 += ' صافي الموقف ' + (st.net < 0 ? 'عجز ' + money(-st.net) : st.net > 0 ? 'زيادة ' + money(st.net) : 'متعادل') + '، والعجز ' + num(st.shortPct) + '٪ من القيمة الدفترية للمعدود (' + money(st.bookVal) + ').';
+    else p1 += ' صافي الموقف ' + (st.net < 0 ? 'عجز ' + money(-st.net) : st.net > 0 ? 'زيادة ' + money(st.net) : 'متعادل') + ' — الأسعار مش مسجلة على كل الأصناف، فالحكم بالكمية أدق هنا.';
+    p1 += ' دقة العدّ ' + num(st.accPct) + '٪ (' + num(st.matched) + ' من ' + num(st.counted.length) + ' مطابق للدفتري).';
+  } else {
+    p1 += ' لسه مفيش أصناف معدودة السنة دي، فمفيش حكم على الفروقات قبل ما العدّ يبدأ.';
+  }
+  paras.push(p1);
+  var movers = st.counted.map(function(r){
+    var cur = r.cur, diff = Number(cur.counted_qty) - Number(cur.book_qty);
+    return { name: cur.name, diff: diff, val: Math.abs(diff) * Number(cur.price || 0) };
+  }).filter(function(x){ return x.diff !== 0; }).sort(function(a, b){ return (b.val - a.val) || (Math.abs(b.diff) - Math.abs(a.diff)); }).slice(0, 3);
+  if (movers.length){
+    paras.push('أكبر الحركات: ' + movers.map(function(m, i){ return (i ? '' : '') + '<b>' + esc(m.name) + '</b> ' + (m.diff > 0 ? 'زيادة ' + num(m.diff) : 'عجز ' + num(-m.diff)) + (m.val ? ' بقيمة ' + money(m.val) : ''); }).join(' · ') + '.');
+  }
+  if (d.rec.length){
+    var seenN = {}; var names = d.rec.slice().sort(function(a, b){ return b.val - a.val || b.curShort - a.curShort; }).filter(function(x){ var k = normAr(x.name); if (seenN[k]) return false; seenN[k] = 1; return true; }).slice(0, 3).map(function(x){ return esc(x.name); }).join('، ');
+    paras.push('العجز المتكرر ' + arCountS(num(d.rec.length), "صنف") + ': ' + names + '. الصنف اللي عجزه بيتكرر سنتين ورا بعض مش مشكلة عدّ — دي حاجة في الشغل نفسه (استلام أو صرف أو تخزين) ومحتاجة إجراء مش مراجعة أرقام.');
+  } else {
+    paras.push('مفيش صنف عجزه اتكرر من السنة اللي فاتت — وده أحسن مؤشر في الصفحة.');
+  }
+  var recs = [];
+  if (d.rec.length){
+    var topRec = d.rec.slice().sort(function(a, b){ return b.val - a.val || b.curShort - a.curShort; })[0];
+    recs.push('ابدأ بـ«' + esc(topRec.name) + '» لأنه عاجز سنتين ورا بعض');
+  }
+  if (st.missing.length) recs.push('فيه ' + arCountS(num(st.missing.length), "صنف") + ' من السنة اللي فاتت مش موجود في المخزن — اسأل عنهم قبل ما تقفل الجرد');
+  if (st.unc.length) recs.push('كمّل عدّ ' + arCountS(num(st.unc.length), "صنف") + ' لسه مااتعدّوش عشان المقارنة تبقى كاملة');
+  if (st.counted.length && st.accPct < 90) recs.push('دقة العدّ ' + num(st.accPct) + '٪ (أقل من 90٪) — راجع فروق العدّ قبل الاعتماد');
+  if (st.shortPct > 2) recs.push('العجز ' + num(st.shortPct) + '٪ من قيمة المعدود (فوق 2٪) — راجع حركة الصرف والاستلام من آخر جرد');
+  if (st.surf.length && st.surfQty > st.shortQty) recs.push('الزيادة أكبر من العجز — شوف أصناف ظهرت مش مسجلة وسجّلها بدل ما تفضل زيادة في العدّ');
+  if (!recs.length) recs.push('مفيش حاجة مستعجلة — الأرقام مستقرة، كمّل بنفس الطريقة');
+  paras.push('التوصيات: ' + recs.join(' · ') + '.');
+  return '<div class="card" id="cmp-verdict" style="border-radius:20px">' +
+    '<div class="rowflex" style="flex-wrap:wrap;gap:8px"><b style="font-size:18px">🧭 الحكم على المقارنة</b><span class="spacer"></span><span class="chip ' + posTone + '">' + pos + '</span></div>' +
+    paras.map(function(x){ return '<p style="margin:10px 0 0;line-height:1.9">' + x + '</p>'; }).join("") +
+    '<p class="small mut" style="margin:12px 0 0">كل الأرقام دي محسوبة من صفوف المقارنة اللي فوق — لو الأرقام اتغيرت الحكم بيتغير معاها.</p></div>';
+}
 function compareHtml(){
   var h = '<div class="card"><h3>📊 أرصدة السنة الماضية (خط الأساس للمقارنة)</h3>';
   if (hasPerm("import") || hasPerm("manageItems")){
@@ -22114,25 +22267,16 @@ function compareHtml(){
   }
   h += S.baselines.length ? '<p class="small mut" style="margin-top:8px">' + arCountS(S.baselines.length, "صنف") + ' محفوظ من جرد ' + (S.baselines[0] ? S.baselines[0].year : "") + '</p>' : '<p class="mut small" style="margin-top:8px">مفيش أرصدة محفوظة — ضيفها يدويًا أو بشيت عشان المقارنة والعجز المتكرر يشتغلوا.</p>';
   h += '</div>';
-  /* المقارنة صنف بصنف */
+  /* المقارنة صنف بصنف — قوايم مطوية، مرتبة بالقيمة، وبوب أب لكل الصفوف */
   if (S.baselines.length){
-    var rows = S.baselines.map(function(b){
-      var cur = S.items.find(function(i){ return (b.sku && i.sku === b.sku) || normAr(i.name) === normAr(b.name); });
-      return { b: b, cur: cur };
-    });
-    var recurring = rows.filter(function(r){ return Number(r.b.qty) < Number(r.b.book_qty) && r.cur && r.cur.counted_qty != null && Number(r.cur.counted_qty) < Number(r.cur.book_qty); });
-    h += '<div class="card"><h3>🔁 العجز المتكرر بين الجردات (' + recurring.length + ')</h3>' + (recurring.length ? '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>عجز السنة اللي فاتت</th><th>عجز السنة دي</th></tr></thead><tbody>' + recurring.map(function(r){
-      var lastShort = Number(r.b.book_qty) - Number(r.b.qty); var lastPct = Number(r.b.book_qty) > 0 ? Math.round(lastShort / Number(r.b.book_qty) * 100) : 0;
-      var curShort = Number(r.cur.book_qty) - Number(r.cur.counted_qty); var curPct = Number(r.cur.book_qty) > 0 ? Math.round(curShort / Number(r.cur.book_qty) * 100) : 0;
-      return '<tr><td><b>' + esc(r.cur.name) + '</b> <span class="mut" dir="ltr">' + esc(r.cur.sku) + '</span></td><td><span class="chip danger">عجز ' + num(lastShort) + ' (' + lastPct + '٪)</span></td><td><span class="chip danger">عجز ' + num(curShort) + ' (' + curPct + '٪)</span></td></tr>';
-    }).join("") + '</tbody></table></div>' : '<p class="mut small">مفيش صنف عجزه اتكرر في الجردين — كويس 👍</p>') + '</div>';
-    h += '<div class="card"><h3>📈 المقارنة الكاملة</h3><div class="tblwrap"><table><thead><tr><th>الصنف</th><th>السنة اللي فاتت (دفتري ← معدود)</th><th>السنة دي (دفتري ← معدود)</th><th>التغير</th></tr></thead><tbody>' + rows.slice(0, 200).map(function(r){
-      var change = r.cur && r.cur.counted_qty != null ? Number(r.cur.counted_qty) - Number(r.b.qty) : null;
-      return '<tr><td><b>' + esc(r.b.name) + '</b> <span class="mut" dir="ltr">' + esc(r.b.sku) + '</span></td><td>' + num(r.b.book_qty) + ' ← ' + num(r.b.qty) + '</td><td>' + (r.cur ? num(r.cur.book_qty) + ' ← ' + (r.cur.counted_qty != null ? num(r.cur.counted_qty) : "لسه") : '<span class="mut">مش موجود السنة دي</span>') + '</td><td>' + (change == null ? "—" : (change > 0 ? "📈 +" : change < 0 ? "📉 " : "") + (change !== 0 ? num(change) : "ثابت")) + '</td></tr>';
-    }).join("") + '</tbody></table></div></div>';
+    var d = cmpDataS();
+    h += cmpListCardS("rec", "🔁 العجز المتكرر بين الجردات", d.rec);
+    h += cmpListCardS("all", "📈 المقارنة الكاملة", d.all);
+    h += cmpVerdictHtmlS(d);
   }
   return h;
 }
+
 async function addBaseline(){
   var name = val("bl-name").trim();
   if (!name) { setMsg(errMsg(new Error("اكتب اسم الصنف"))); return; }
