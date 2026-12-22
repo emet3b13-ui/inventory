@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V215-approve-in-ctrls" />
+<meta name="inventory-version" content="V216-approve-prominent" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V215-approve-in-ctrls";
+var APP_VERSION = "V216-approve-prominent";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -16498,6 +16498,10 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
     /* (V88) المقام = التزام العدّ الفعلي (s2.total من whStats) — الرقم المخطط بيتقال كملحوظة، مش مقام تاني */
     var denom = s2.total;
     var dpct = denom ? Math.round(s2.counted / denom * 100) : 0;
+    /* (V216) زرار الاعتماد البارز تحت خط التقدم على طول — أول حاجة العين تشوفها لما المخزن جاهز */
+    var _gA = whCloseGateS(w.id);
+    var _canClose = (w.status === "active" && canApproveWhS() && (_gA.ok || _gA.okWithZero));
+    var apprBig = _canClose ? ('<button type="button" class="btn" style="width:100%;justify-content:center;min-height:52px;font-size:17px;margin:8px 0 2px" onclick="whFinishAskS(' + w.id + ')">' + (_gA.ok ? '✅ اعتماد المخزن' : '✅ سجّل الصفر واعتمد') + '</button>') : '';
     var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول</span>';
     var hint = w.status === "scheduled" ? "الخطوة الجاية: دوس «ابدأ العدّ» — المخزن هيتفعّل ويفتح تبويب العدّ على أصنافه على طول." :
       w.status === "paused" ? "المخزن متوقف مؤقتًا — دوس «ابدأ العدّ» للاستئناف والمتابعة من تبويب العدّ." :
@@ -16519,7 +16523,7 @@ h += '<div class="card"><h3>🏭 المخازن وترتيب جردها</h3>';
     }
     if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
     return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المخطط: ' + num(Number(w.planned_items)) : "") + (Number(s2.skipped || 0) ? ' · ' + num(s2.skipped) + ' وُجدوا ومش مضافين (برّه الالتزام)' : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
-      '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' +
+      '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' + apprBig +
       '<p class="small mut" style="margin:4px 0">📅 تاريخ الجرد: ' + esc(dateArS(w.planned_date) || "—") + ' ' + esc(w.planned_time || "") + (w.location ? ' · 📍 المكان: ' + esc(w.location) : "") + (w.started_at ? ' · بدأ ' + fmtDT(w.started_at) : "") + '</p>' +
       '<p class="small" style="margin:4px 0;color:var(--accent);font-weight:600">➡️ ' + hint + '</p>' + (w.status !== "done" ? whSkuDupeBannerHtmlS(w) : "") +
       (hasPerm("manageWarehouses") ? '<div class="rowflex" style="margin-top:6px"><label class="small" for="wh-double-' + w.id + '">🔂 حد العدّ بعدّادين (جنيه)</label><input id="wh-double-' + w.id + '" type="number" class="inp" style="max-width:150px" min="0" value="' + (Number(w.double_threshold) > 0 ? Number(w.double_threshold) : 10000) + '" /><button type="button" class="ghost" onclick="saveWhDouble(' + w.id + ')">حفظ الحدّ</button><span class="small mut">الصنف اللي قيمته (السعر × الدفتري) توصل للحدّ ده في المخزن ده بيبقى عدّ مزدوج — الافتراضي حسب القطاع (هندسي ١٬٠٠٠٬٠٠٠ — صناعي ٥٠٬٠٠٠ — غيره ١٠٬٠٠٠).</span></div>' : "") +
