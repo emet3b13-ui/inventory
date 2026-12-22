@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V199-home-desktop-grid" />
+<meta name="inventory-version" content="V200-compare-import-all-sheets" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V199-home-desktop-grid";
+var APP_VERSION = "V200-compare-import-all-sheets";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -22109,7 +22109,8 @@ function compareHtml(){
   var h = '<div class="card"><h3>📊 أرصدة السنة الماضية (خط الأساس للمقارنة)</h3>';
   if (hasPerm("import") || hasPerm("manageItems")){
     h += '<div class="rowflex"><input id="bl-name" class="inp" style="flex:2;min-width:140px" placeholder="اسم الصنف" maxlength="160" /><input id="bl-sku" class="inp" style="flex:1;min-width:100px" placeholder="الكود" dir="ltr" maxlength="60" /><input id="bl-book" type="number" class="inp" style="max-width:120px" placeholder="دفتري السنة اللي فاتت" /><input id="bl-qty" type="number" class="inp" style="max-width:120px" placeholder="معدود السنة اللي فاتت" /><input id="bl-wh" class="inp" style="flex:1;min-width:110px" placeholder="اسم المخزن" maxlength="80" /><button type="button" class="btn" onclick="addBaseline()">إضافة</button></div>' +
-      '<div class="rowflex" style="margin-top:8px"><span class="small mut">أو ارفع شيت أرصدة السنة اللي فاتت (أعمدة: كود، اسم، دفتري، معدود، مخزن):</span><input type="file" id="bl-file" accept=".xlsx,.xls,.csv" class="inp" style="max-width:280px" /></div>';
+      '<div class="rowflex" style="margin-top:8px"><span class="small mut">أو ارفع شيت أرصدة السنة اللي فاتت (أعمدة: كود، اسم، دفتري، معدود، مخزن) — لو الملف فيه أكتر من شيت بيتقرأوا كلهم:</span><input type="file" id="bl-file" accept=".xlsx,.xls,.csv" class="inp" style="max-width:280px" /></div>' +
+      '<div id="bl-preview"></div>';
   }
   h += S.baselines.length ? '<p class="small mut" style="margin-top:8px">' + arCountS(S.baselines.length, "صنف") + ' محفوظ من جرد ' + (S.baselines[0] ? S.baselines[0].year : "") + '</p>' : '<p class="mut small" style="margin-top:8px">مفيش أرصدة محفوظة — ضيفها يدويًا أو بشيت عشان المقارنة والعجز المتكرر يشتغلوا.</p>';
   h += '</div>';
@@ -22140,27 +22141,77 @@ async function addBaseline(){
     await refresh(true); setMsg(okMsg("📊 اتضاف رصيد السنة اللي فاتت"));
   } catch(e){ setMsg(errMsg(e)); }
 }
+/* V200: استيراد المقارنة بيقرأ كل شيتات الملف — مش أول شيت بس.
+   شيت واحد: نفس السلوك القديم بالحرف (استيراد فوري من غير أي خطوة زيادة).
+   أكتر من شيت: بنعرض اسم كل شيت وعدد الصفوف اللي هتتستورد الأول، والشيت الفاضي أو اللي مفيش فيه صف عناوين بيتسمى ومش بيتشال في السكوت. */
+var blPendingS = null;
+function baselineSheetRowsS(rows){
+  var hi = -1;
+  for (var r = 0; r < Math.min(20, rows.length); r++){ var row = (rows[r] || []).map(function(c){ return normAr(c); }); if (row.some(function(c){ return c.indexOf("اسم") >= 0; })) { hi = r; break; } }
+  if (hi < 0) return { ok: false, reason: "no-header", rows: [] };
+  var H = rows[hi];
+  var cName = findCol(H, function(c){ return c.indexOf("اسم") >= 0; });
+  var cSku = findCol(H, function(c){ return c.indexOf("كود") >= 0; });
+  var cBook = findCol(H, function(c){ return c.indexOf("دفتري") >= 0 || c.indexOf("ختام") >= 0; });
+  var cQty = findCol(H, function(c){ return c.indexOf("معدود") >= 0 || c.indexOf("جرد") >= 0 || c.indexOf("كميه") >= 0; });
+  var cWh = findCol(H, function(c){ return c.indexOf("مخزن") >= 0; });
+  var out = [];
+  for (var r2 = hi + 1; r2 < rows.length; r2++){
+    var rw = rows[r2] || [];
+    var name = String(rw[cName] == null ? "" : rw[cName]).trim();
+    if (!name || normAr(name).indexOf("اجمال") >= 0) continue;
+    out.push({ company_id: S.company.id, sku: cSku >= 0 ? skuText(rw[cSku]) : "", name: name, warehouse_name: cWh >= 0 ? String(rw[cWh]).trim() : "", qty: Math.round(cQty >= 0 ? numCell(rw[cQty]) : 0), book_qty: Math.round(cBook >= 0 ? numCell(rw[cBook]) : 0), year: new Date().getFullYear() - 1, created_at: Date.now() });
+  }
+  return { ok: true, reason: "", rows: out };
+}
+async function baselineInsertRowsS(out){
+  for (var s = 0; s < out.length; s += 200) await sbInsert("baselines", out.slice(s, s + 200));
+  await refresh(true); setMsg(okMsg("📊 اتستورد " + out.length + " رصيد من السنة اللي فاتت"));
+}
+function baselineSheetsHtmlS(sheets){
+  var total = 0; sheets.forEach(function(sh){ total += sh.rows.length; });
+  var used = sheets.filter(function(sh){ return sh.rows.length; }).length;
+  return '<div class="card quiet" style="margin-top:10px">' +
+    '<b style="font-size:15px">🗂️ الملف فيه ' + num(sheets.length) + ' شيت — هيتقرأوا كلهم:</b>' +
+    sheets.map(function(sh){
+      var chip = sh.rows.length
+        ? '<span class="chip ok">' + arCountS(num(sh.rows.length), "صف") + ' هيتستورد</span>'
+        : (sh.ok ? '<span class="chip warn">فاضي — مفيش صفوف فيها بيانات</span>' : '<span class="chip danger">مفيش صف عناوين فيه عمود «اسم» — مش هيتقرأ</span>');
+      return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><b>' + esc(sh.name) + '</b><span class="spacer"></span>' + chip + '</div>';
+    }).join("") +
+    '<div class="rowflex" style="margin-top:10px"><span class="small mut">إجمالي ' + arCountS(num(total), "صف") + ' من ' + num(used) + ' شيت</span><span class="spacer"></span>' +
+    (total ? '<button type="button" class="btn" id="bl-go" onclick="baselineApplyPendingS()">استورد ' + num(total) + ' صف</button>' : '') + '</div></div>';
+}
+async function baselineApplyPendingS(){
+  var sheets = blPendingS || [];
+  var out = []; sheets.forEach(function(sh){ out = out.concat(sh.rows || []); });
+  if (!out.length){ setMsg(errMsg(new Error("مفيش صفوف مفهومة في أي شيت — لازم صف عناوين فيه عمود «اسم»"))); return; }
+  try { blPendingS = null; await baselineInsertRowsS(out); } catch(e){ setMsg(errMsg(e)); }
+}
 async function onBaselineFile(file){
+  var box = $("bl-preview");
+  if (!file) return;
+  blPendingS = null;
   try {
-    var rows = await readSheet(file);
-    var hi = -1;
-    for (var r = 0; r < Math.min(20, rows.length); r++){ var row = rows[r].map(function(c){ return normAr(c); }); if (row.some(function(c){ return c.indexOf("اسم") >= 0; })) { hi = r; break; } }
-    if (hi < 0) throw new Error("مالقتش صف العناوين في الشيت");
-    var H = rows[hi];
-    var cName = findCol(H, function(c){ return c.indexOf("اسم") >= 0; });
-    var cSku = findCol(H, function(c){ return c.indexOf("كود") >= 0; });
-    var cBook = findCol(H, function(c){ return c.indexOf("دفتري") >= 0 || c.indexOf("ختام") >= 0; });
-    var cQty = findCol(H, function(c){ return c.indexOf("معدود") >= 0 || c.indexOf("جرد") >= 0 || c.indexOf("كميه") >= 0; });
-    var cWh = findCol(H, function(c){ return c.indexOf("مخزن") >= 0; });
-    var out = [];
-    for (var r2 = hi + 1; r2 < rows.length; r2++){
-      var name = String(rows[r2][cName] == null ? "" : rows[r2][cName]).trim();
-      if (!name || normAr(name).indexOf("اجمال") >= 0) continue;
-      out.push({ company_id: S.company.id, sku: cSku >= 0 ? skuText(rows[r2][cSku]) : "", name: name, warehouse_name: cWh >= 0 ? String(rows[r2][cWh]).trim() : "", qty: Math.round(cQty >= 0 ? numCell(rows[r2][cQty]) : 0), book_qty: Math.round(cBook >= 0 ? numCell(rows[r2][cBook]) : 0), year: new Date().getFullYear() - 1, created_at: Date.now() });
+    if (box) box.innerHTML = '<p class="mut small">جارٍ قراءة الملف…</p>';
+    var wb = await readWorkbook(file);
+    var names = (wb.SheetNames || []).slice();
+    if (!names.length) throw new Error("الملف مفيهوش أي شيت");
+    var sheets = names.map(function(nm){
+      var rows = [];
+      try { rows = wb.Sheets[nm] ? XLSX.utils.sheet_to_json(wb.Sheets[nm], { header: 1, raw: true, defval: "" }) : []; } catch(e){ rows = []; }
+      var pp = baselineSheetRowsS(rows);
+      return { name: nm, ok: pp.ok, reason: pp.reason, rows: pp.rows };
+    });
+    if (sheets.length === 1){
+      if (!sheets[0].ok) throw new Error("مالقتش صف العناوين في الشيت");
+      if (box) box.innerHTML = "";
+      await baselineInsertRowsS(sheets[0].rows);
+      return;
     }
-    for (var s = 0; s < out.length; s += 200) await sbInsert("baselines", out.slice(s, s + 200));
-    await refresh(true); setMsg(okMsg("📊 اتستورد " + out.length + " رصيد من السنة اللي فاتت"));
-  } catch(e){ setMsg(errMsg(e)); }
+    blPendingS = sheets;
+    if (box) box.innerHTML = baselineSheetsHtmlS(sheets);
+  } catch(e){ if (box) box.innerHTML = ""; setMsg(errMsg(e)); }
 }
 
 /* ---------- التقارير ---------- */
