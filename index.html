@@ -5755,7 +5755,7 @@ function friendlyErrText(e){
   if (/غير موجودة — اتأكد إن ملف/.test(m)) return "جزء من بيانات الخادم مش متاح دلوقتي — بلّغ صاحب التطبيق.";
   if (/jwt|PGRST301|token.*(expired|invalid)/i.test(m)) return "جلستك انتهت — حدّث الصفحة وادخل من جديد.";
   var opAnyS = (e && e.sbOp) || sbOpLabelS || "";
-  if (/[؀-ۿ]/.test(m)) return (opAnyS ? "تعذّر " + opAnyS + " — " : "") + m;
+  if (/[؀-ۿ]/.test(m)) { if (/^(تعذّر|🔒|⛔)/.test(m) || (opAnyS && m.indexOf(opAnyS) === 0)) return m; return (opAnyS ? "تعذّر " + opAnyS + " — " : "") + m; }
   if (/is not defined|is not a function|Cannot read propert|Cannot set propert|undefined is not an object|null is not an object/i.test(m)) {
     /* خطأ برمجي من التطبيق نفسه (مش رفض خادم): بنقوله بصراحة وبيتحفظ نصه الخام في سياق الدعم عشان يتصلّح من أول بلاغ */
     try { lastAppErrorS = raw.slice(0, 200); } catch(e2){}
@@ -6530,7 +6530,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V222-error-text-op";
+var APP_VERSION = "V223-import-lock-recorded-count";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -14208,6 +14208,25 @@ function whFinishBlockHtmlS(w){
   return '<p class="err" style="margin-top:8px">ناقص: <a href="#" onclick="gateGoListS(' + w.id + ',\'uncounted\');return false">' + num(g.missing) + ' صنف مش معدود</a> · <a href="#" onclick="gateGoListS(' + w.id + ',\'conflict\');return false">' + num(g.conflicts) + ' تعارض</a> · <a href="#" onclick="gateGoListS(' + w.id + ',\'pending\');return false">' + num(g.pending) + ' فرق معلّق</a></p>';
 }
 function whCountingLockS(whId){ var w = whById(whId); return !!w && w.status === "active"; }
+/* V223: قفل رفع الشيت بقى على العدّ المسجّل فعلًا، مش على حالة المخزن لوحدها.
+   المخزن «شغّال» ومفيش فيه ولا صنف معدود ولا سجل عدّ = الرفع مسموح (ده حالته:
+   عايز يرفع خردوات ومحضرها لسه مفتوح ومحدش عدّ فيه). أول ما يبقى فيه عدّ مسجّل
+   القفل يرجع، لأن رفع الشيت بيصفّر الأرصدة الدفتريّة تحته. */
+function whRecordedCountsS(whId, freshItems){
+  var items = freshItems || (S.items || []).filter(function(x){ return String(x.warehouse_id) === String(whId); });
+  var ids = {}, counted = 0, records = 0;
+  items.forEach(function(x){ ids[x.id] = 1; if (x.counted_qty != null && x.counted_qty !== "") counted++; });
+  try { (S.count_records || []).forEach(function(r){ if (ids[r.item_id]) records++; }); } catch(e){}
+  return { counted: counted, records: records, total: counted + records };
+}
+function whImportLockMsgS(whId, freshItems){
+  var w = whById(whId); if (!w) return "";
+  var rc = whRecordedCountsS(whId, freshItems);
+  if (rc.total <= 0) return "";
+  return "🔒 رفع الشيت على مخزن «" + (w.name || "") + "» مقفول: فيه عدّ مسجّل بالفعل (" +
+    arFmtS(rc.counted, "صنف") + " معدود" + (rc.records ? " و" + arFmtS(rc.records, "سجل") : "") +
+    ") — ورفع الشيت بيصفّر الأرصدة الدفتريّة تحته. اقفل المخزن أو راجع العدّ الأول، ومفيش أي كتابة اتعملت.";
+}
 function whLockErrS(what){
   var e = new Error("🔒 مقفول لحد ما الجرد يخلص — " + what + " مقفول على المخزن ده طول ما الجرد شغّال");
   e.status = 409; e.code = 409;
@@ -15832,6 +15851,7 @@ var AR_FORMS_S = {
   "صنف": ["صنف", "صنفين", "أصناف", "صنفًا"],
   "بند": ["بند", "بندين", "بنود", "بندًا"],
   "تعارض": ["تعارض", "تعارضين", "تعارضات", "تعارضًا"],
+  "سجل": ["سجل", "سجلين", "سجلات", "سجلًا"],
   "صف": ["صف", "صفين", "صفوف", "صفًا"],
   "وحدة": ["وحدة", "وحدتين", "وحدات", "وحدة"],
   "جرد": ["جرد", "جردين", "جردات", "جردًا"],
@@ -18758,7 +18778,7 @@ async function confirmImport(){
   if (!importData) return;
   importData.targetWh = whSel; /* التأكيد بيروح للمخزن المختار حاليًا مهما حصل — مش للمخزن اللي كان مختار لحظة قراءة الملف */
   if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
-  if (whCountingLockS(importData.targetWh)) { setMsg(errMsg(whLockErrS("رفع الشيت"))); return; }
+  /* V223: مفيش قفل على حالة المخزن لوحده — القرار بعد القراءة الحديثة تحت */
   var targetWhC = importData.targetWh;
   var whNameC = (whById(targetWhC) || {}).name || "";
   try { sbSetOpS("رفع الشيت على مخزن «" + whNameC + "»"); } catch(e0){}
@@ -18767,6 +18787,8 @@ async function confirmImport(){
      (أ) قراءة حديثة لأصناف المخزن المستهدف من السيرفر لحظة التأكيد، مش من ذاكرة المتصفح */
   var freshItems = await fetchWarehouseItemsS(targetWhC);
   var beforeCount = freshItems.length;
+  var lockMsgC = whImportLockMsgS(targetWhC, freshItems);
+  if (lockMsgC) { setMsg(errMsg(new Error(lockMsgC))); return; }
   /* (ب) تصنيف كل صفوف الشيت على القراءة الحديثة: جديد / نفس الكود / نفس الاسم بكود مختلف */
   var clsC = classifyImportRowsS(importData.rows, freshItems);
   var skuDupes = clsC.filter(function(c){ return c.kind === "same_code"; });
@@ -18829,7 +18851,8 @@ async function confirmSyncSheet(){
   if (!importData) return;
   importData.targetWh = whSel; /* نفس ضمان التأكيد: المخزن المختار حاليًا هو الهدف */
   if (!sheetTargetOkS(importData.targetWh)) { setMsg(errMsg(new Error(SHEET_TARGET_ERR_S))); return; }
-  if (whCountingLockS(importData.targetWh)) { setMsg(errMsg(whLockErrS("تحديث المخزن من الشيت"))); return; }
+  var lockMsgU = whImportLockMsgS(importData.targetWh);
+  if (lockMsgU) { setMsg(errMsg(new Error(lockMsgU))); return; }
   var wh = importData.targetWh;
   var bySku = {};
   /* مطابقة الكود بتاخد النسخة الأصلية (أصغر id) لو الكود متكرر في نفس المخزن: حصل قبل كده على الإنتاج إن استيراد كرّر أكواد مخزن «مستلزمات تركيب» (١٦٢ كود بنسختين)، والنسخة الأحدث كانت بتكسب الخريطة فتحديث الشيت يروح لها، والنسخة الأصلية — اللي عليها إسناد العدّاد وبيشوفها في شاشة العدّ — تفضل بصفر التصفير مهما الشيت اترفع. أصغر id هو الصنف الأصلي صاحب الإسناد والعدّ، فهو اللي يتحدّث من الشيت، وأي نسخة تانية بنفس الكود مبتتحدّثش */
