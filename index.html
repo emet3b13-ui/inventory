@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V196-reports-hub-desktop" />
+<meta name="inventory-version" content="V197-uncounted-list-stays-put" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6462,7 +6462,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V196-reports-hub-desktop";
+var APP_VERSION = "V197-uncounted-list-stays-put";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -19227,6 +19227,7 @@ function focusQtyEntrySoonS(){ focusQtyEntryS(); setTimeout(focusQtyEntryS, 250)
    ووقته؛ الجلسة الموقوفة يدويًا بتفضل موقوفة لحد ما تستأنفها بنفسك). الصنف المعدود أو
    المتعارض بيفتح على نموذج إعادة العدّ/الحسم في الكلاسيكية وينزل عليه على طول. */
 function openCountItem(id, keepSeq){
+  uncReturnS = false;
   /* (V147) اختيار صنف من برّه قائمة المجموعة (بحث/تنبيه/قائمة تانية) بيوقف
      تسلسل المجموعة — التسلسل بيكمل بس لما الاختيار جاي من القائمة نفسها
      أو من التقدّم التلقائي للي بعده بالترتيب */
@@ -19763,9 +19764,25 @@ function uncountedByWhHtml(items){
   return h + '<p class="small mut" style="margin:8px 0 0">دوس «🔽 عرض اللي لسه ماتعدّتش» فوق عشان تطلعلك قائمة كبيرة في النص ببيان الأصناف اللي لسه متعدتش وموجودة في أنهي مخازن — وفيها فلتر بين اللي رصيده الدفتري صفر واللي ليه كمية دفترية.</p></div>';
 }
 var uncModalFilterS = "all"; /* فلتر قائمة «اللي لسه ماتعدّش»: all | zero | book */
+/* (V197) القايمة بتفضل مفتوحة بعد التسجيل: بنفتكر إن العدّ جاي منها، والفلاتر المختارة،
+   وآخر صنف اتسجل — عشان نرجع نفتحها على نفس الشيب مع صنف أقل بدل ما تتقفل. */
+var uncReturnS = false, uncReturnFilterS = "all", uncSavedMsgS = "", uncScrollS = 0, uncPoolIdsS = null;
 function uncIsZeroBookS(i){ return Number((i && i.book_qty) || 0) === 0; }
-function openUncountedModalS(){ uncModalFilterS = "all"; uncModalRenderS(); }
-function uncModalFilterSetS(k){ uncModalFilterS = (k === "zero" || k === "book") ? k : "all"; uncModalRenderS(); }
+function openUncountedModalS(){ uncModalFilterS = "all"; uncSavedMsgS = ""; uncReturnS = false; uncModalRenderS(); }
+function uncModalFilterSetS(k){ uncModalFilterS = (k === "zero" || k === "book") ? k : "all"; uncSavedMsgS = ""; uncModalRenderS(); }
+function uncGoCountS(id){
+  var keep = uncModalFilterS;
+  /* (V197) بنفتكر مكانه في القايمة: بعد التسجيل بترجع القايمة على نفس الشيب ونفس
+     الاسكرول، والصنف اللي اتسجل بيختفي فيطلع الصنف اللي بعده مكانه تحت إيده. */
+  var bx = document.querySelector(".modal .box");
+  uncScrollS = bx ? bx.scrollTop : 0;
+  /* بنفتكر بركة الأصناف اللي القايمة اتبنت منها (بنفس نطاق شاشة العدّ) عشان بعد التسجيل
+     نعيد بناءها من نفس الأصناف: اللي اتسجل بيختفي، والباقي زي ما هو. */
+  uncPoolIdsS = uncountedPoolS.map(function(i){ return i.id; });
+  closeModal();
+  openCountItem(id);
+  uncReturnS = true; uncReturnFilterS = keep;
+}
 function uncModalRenderS(){
   var g = uncountedGroupsS(uncountedPoolS), unc = g.unc;
   var zeroN = unc.filter(uncIsZeroBookS).length, bookN = unc.length - zeroN;
@@ -19794,7 +19811,7 @@ function uncModalRenderS(){
       return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' +
         ' <span class="chip ' + (zero ? "danger" : "grey") + '">' + (zero ? "رصيد صفر" : "دفتري " + num(i.book_qty) + " " + esc(i.unit)) + '</span>' +
         '<div class="small mut">' + [i.zone ? 'منطقة ' + esc(i.zone) : '', i.assigned_to ? 'مُسند إلى ' + esc(i.assigned_to) : ''].filter(function(x){ return !!x; }).join(' · ') + '</div></div>' +
-        (canCountItem(i) ? '<button type="button" class="btn" onclick="closeModal();openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
+        (canCountItem(i) ? '<button type="button" class="btn" onclick="uncGoCountS(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
     }).join("");
     if (list.length > 200) h += '<p class="small mut">بيتعرض أول ٢٠٠ صنف في المخزن ده — كمّل عدّهم والقايمة هتقصّر.</p>';
   });
@@ -21144,6 +21161,27 @@ async function saveCount(force){
     else if (outcome === "unified") setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + " (اتوحّد مع تسجيلات متفقة)"));
     else setMsg(okMsg("✅ تم التسجيل بنجاح — «" + it.name + "»: " + num(q) + " " + it.unit + (note ? " — 📝 الملاحظة اتحفظت مع العدّة" : "") + (Number(it.diff_pending) === 1 ? " — ⏳ الفرق ده مستني إقفال إذنه، والصنف مش هيتحسب نهائيًا غير بعد ما يتقفل" : "") + (shortageNoPhoto ? " — 📷 تنبيه: العجز اتسجل من غير صورة توثيقية وهيتسجل في محضر الجرد إنه «بدون صورة»" : "") + (surplusNoPhoto ? " — 📷 تنبيه: الزيادة اتسجلت من غير صورة توثيقية وهتتسجل في محضر الجرد إنها «بدون صورة»" : "")));
     diffScannedBarcode = "";
+    /* (V197) لو العدّ بدأ من قائمة «اللي لسه ماتعدّش» نرجّع القايمة مفتوحة على نفس الشيب:
+       الصنف اللي اتسجل بيختفي منها، والأرقام على الشيبس بتتحدّث من نفس المصدر. */
+    if (uncReturnS){
+      uncReturnS = false;
+      uncModalFilterS = uncReturnFilterS || "all";
+      setTimeout(function(){
+        try {
+          if (uncPoolIdsS) {
+            var pool = [];
+            for (var pi = 0; pi < uncPoolIdsS.length; pi++) {
+              var pit = itemById(uncPoolIdsS[pi]);
+              if (pit && pit.counted_qty == null) pool.push(pit);
+            }
+            uncountedPoolS = pool;
+          }
+          uncModalRenderS();
+          var bx = document.querySelector(".modal .box");
+          if (bx) bx.scrollTop = uncScrollS || 0;
+        } catch(e){}
+      }, 150);
+    }
     logAudit("تسجيل عدّ", "«" + it.name + "»: " + q + " " + it.unit + " بواسطة " + (recorder || "وضع الإعداد"));
     /* أول عدّ للعضو = وقت سؤال الإشعارات، مش أول فتح للتطبيق */
     setTimeout(function(){ try { maybeInitPushS(); } catch(e){} }, 900);
