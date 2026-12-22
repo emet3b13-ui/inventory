@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V220-top-chrome-tight" />
+<meta name="inventory-version" content="V225-bulk-zero-approve-fix" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6530,7 +6530,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V224-plural-unify-and-free-import-target";
+var APP_VERSION = "V225-bulk-zero-approve-fix";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -14134,6 +14134,11 @@ function whFinishAskS(id){
     '<ul style="margin:10px 0 0;padding-inline-start:18px;line-height:1.9">' + lines.join("") + '</ul>' +
     '<div class="rowflex" style="margin-top:14px"><span class="spacer"></span><button type="button" class="ghost" onclick="closeModal()">تمام</button></div></div>');
 }
+/* (V225) قيد items_method_check بيقبل manual/weight بس، وbulk_zero مقبولة في
+   count_records بس — فأي طريقة عدّ بتتنسخ على الصنف لازم تتطبّع الأول، وإلا
+   اعتماد المخزن بيقع بخطأ 400 بعد ما سجل العدّ اتكتب. علامة التسجيل الجماعي
+   بتفضل في سجل العدّ (bulk_zero) وفي ملحوظة الصنف. */
+function normItemMethodS(m){ return m === "weight" ? "weight" : (m === "manual" || m === "bulk_zero") ? "manual" : null; }
 async function whZeroBulkAndCloseS(id){
   try {
     closeModal();
@@ -14141,11 +14146,19 @@ async function whZeroBulkAndCloseS(id){
     var fresh = await sbSelectAll("items", { select: "*", company_id: "eq." + S.company.id, warehouse_id: "eq." + id });
     var zeros = fresh.filter(function(i){ return i.counted_qty == null && Number(i.book_qty || 0) === 0 && i.origin !== "found_skip"; });
     if (!zeros.length){ setMsg(errMsg(new Error("مفيش أصناف رصيدها صفر محتاجة تسجيل"))); return; }
+    /* إعادة المحاولة بعد فشل سابق: الصنف اللي ليه سجل عدّ نشط بصفر أصلًا
+       ما يتكتبش له سجل تاني — بنكمّل تحديث الصنف بس */
+    var alreadyZero = {};
+    for (var c0 = 0; c0 < zeros.length; c0 += 100){
+      var chunkIds = zeros.slice(c0, c0 + 100).map(function(z){ return z.id; });
+      var priorRecs = await sbSelectAll("count_records", { select: "item_id,counted_qty,status", company_id: "eq." + S.company.id, item_id: "in.(" + chunkIds.join(",") + ")", status: "neq.rejected" });
+      priorRecs.forEach(function(r){ if (Number(r.counted_qty) === 0) alreadyZero[r.item_id] = true; });
+    }
     var now = Date.now();
     for (var k = 0; k < zeros.length; k++){
       var it = zeros[k];
-      await sbInsert("count_records", [{ company_id: S.company.id, item_id: it.id, counted_qty: 0, counted_by: meN, method: "bulk_zero", weight_note: "تسجيل جماعي — رصيد دفتري صفر", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, status: "active", created_at: now }]);
-      await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, { counted_qty: 0, counted_by: meN, counted_at: now, method: "bulk_zero", weight_note: "تسجيل جماعي — رصيد دفتري صفر" });
+      if (!alreadyZero[it.id]) await sbInsert("count_records", [{ company_id: S.company.id, item_id: it.id, counted_qty: 0, counted_by: meN, method: "bulk_zero", weight_note: "تسجيل جماعي — رصيد دفتري صفر", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, status: "active", created_at: now }]);
+      await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, { counted_qty: 0, counted_by: meN, counted_at: now, method: "manual", weight_note: "تسجيل جماعي — رصيد دفتري صفر" });
     }
     try { logAudit("تسجيل جماعي بصفر", "المخزن #" + id + " — " + zeros.length + " صنف رصيده الدفتري صفر اتسجل بصفر بعلامة تسجيل جماعي ثم الاعتماد"); } catch(e){}
     setMsg(okMsg("📝 اتسجل " + arFmtS(zeros.length, "صنف") + " بصفر (تسجيل جماعي) — جارٍ اعتماد المخزن"));
@@ -21388,7 +21401,7 @@ async function syncItemFromRecords(itemId){
     var latest = recs[recs.length - 1];
     var recorders = []; recs.forEach(function(r){ if (r.counted_by && recorders.indexOf(r.counted_by) < 0) recorders.push(r.counted_by); });
     var photo = null; for (var i = recs.length - 1; i >= 0; i--) if (recs[i].diff_photo_key) { photo = recs[i].diff_photo_key; break; }
-    patch = { counted_qty: Number(recs[0].counted_qty), counted_by: recorders.join(" + "), method: latest.method, weight_note: latest.weight_note, diff_reason: latest.diff_reason, diff_counterpart_id: latest.diff_counterpart_id, diff_permit_no: latest.diff_permit_no, diff_pending: latest.diff_pending, diff_photo_key: photo, counted_at: latest.created_at };
+    patch = { counted_qty: Number(recs[0].counted_qty), counted_by: recorders.join(" + "), method: normItemMethodS(latest.method), weight_note: latest.weight_note, diff_reason: latest.diff_reason, diff_counterpart_id: latest.diff_counterpart_id, diff_permit_no: latest.diff_permit_no, diff_pending: latest.diff_pending, diff_photo_key: photo, counted_at: latest.created_at };
     var bcL = null; for (var bi2 = recs.length - 1; bi2 >= 0; bi2--) if (recs[bi2].diff_barcode) { bcL = recs[bi2].diff_barcode; break; }
     if (bcL) patch.diff_barcode = bcL;
     outcome = recs.length > 1 ? "unified" : "single";
@@ -21551,7 +21564,7 @@ async function resolveConflict(itemId, recordId){
   try {
     await sbUpdate("count_records", { company_id: "eq." + S.company.id, item_id: "eq." + itemId, id: "neq." + recordId, status: "neq.rejected" }, { status: "rejected" });
     await sbUpdate("count_records", { id: "eq." + recordId }, { status: "approved" });
-    await sbUpdate("items", { id: "eq." + itemId, company_id: "eq." + S.company.id }, { counted_qty: Number(chosen.counted_qty), counted_by: chosen.counted_by, method: chosen.method, weight_note: chosen.weight_note, diff_reason: chosen.diff_reason, diff_counterpart_id: chosen.diff_counterpart_id, diff_permit_no: chosen.diff_permit_no, diff_pending: chosen.diff_pending, diff_photo_key: chosen.diff_photo_key, counted_at: chosen.created_at });
+    await sbUpdate("items", { id: "eq." + itemId, company_id: "eq." + S.company.id }, { counted_qty: Number(chosen.counted_qty), counted_by: chosen.counted_by, method: normItemMethodS(chosen.method), weight_note: chosen.weight_note, diff_reason: chosen.diff_reason, diff_counterpart_id: chosen.diff_counterpart_id, diff_permit_no: chosen.diff_permit_no, diff_pending: chosen.diff_pending, diff_photo_key: chosen.diff_photo_key, counted_at: chosen.created_at });
     await notifyMember(chosen.counted_by, "✅", "تم اعتماد تسجيلك على صنف «" + it.name + "» (" + chosen.counted_qty + " " + it.unit + ") كعدّ رسمي — اعتمده " + (me ? me.name : "") + ".", "ok");
     for (var i = 0; i < recs.length; i++){ var r = recs[i]; if (r.id !== recordId && r.counted_by !== chosen.counted_by) await notifyMember(r.counted_by, "⚖️", "على صنف «" + it.name + "» اعتمد " + (me ? me.name : "") + " تسجيل «" + chosen.counted_by + "» (" + chosen.counted_qty + " " + it.unit + ") كعدّ رسمي بدل تسجيلك (" + r.counted_qty + " " + it.unit + ").", "warn"); }
     logAudit("اعتماد تسجيل عند تعارض", "صنف «" + it.name + "» — اعتمد " + (me ? me.name : "") + " تسجيل " + chosen.counted_by); await refresh(true); setMsg(okMsg("⚖️ اتعتمد التسجيل الصح وبقى هو العدّ الرسمي"));
