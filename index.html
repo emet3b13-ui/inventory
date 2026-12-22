@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V202-compare-verdict-wording" />
+<meta name="inventory-version" content="V203-compare-warehouse-review" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V202-compare-verdict-wording";
+var APP_VERSION = "V203-compare-warehouse-review";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -22236,8 +22236,10 @@ function cmpVerdictHtmlS(d){
     paras.push('أكبر الحركات: ' + movers.map(function(m, i){ return (i ? '' : '') + '<b>' + esc(m.name) + '</b> ' + (m.diff > 0 ? 'زيادة ' + num(m.diff) : 'عجز ' + num(-m.diff)) + (m.val ? ' بقيمة ' + money(m.val) : ''); }).join(' · ') + '.');
   }
   if (d.rec.length){
-    var seenN = {}; var names = d.rec.slice().sort(function(a, b){ return b.val - a.val || b.curShort - a.curShort; }).filter(function(x){ var k = normAr(x.name); if (seenN[k]) return false; seenN[k] = 1; return true; }).slice(0, 3).map(function(x){ return esc(x.name); }).join('، ');
-    paras.push('العجز المتكرر ' + arCountS(num(d.rec.length), "صنف") + ': ' + names + '. الصنف اللي عجزه بيتكرر سنتين ورا بعض مش مشكلة عدّ — دي حاجة في الشغل نفسه (استلام أو صرف أو تخزين) ومحتاجة إجراء مش مراجعة أرقام.');
+    var seenN = {}; var uniqNames = d.rec.slice().sort(function(a, b){ return b.val - a.val || b.curShort - a.curShort; }).filter(function(x){ var k = normAr(x.name); if (seenN[k]) return false; seenN[k] = 1; return true; }).map(function(x){ return esc(x.name); });
+    var shown = uniqNames.slice(0, 3).join('، ');
+    var restN = d.rec.length - Math.min(uniqNames.length, 3);
+    paras.push('العجز المتكرر ' + arCountS(num(d.rec.length), "صنف") + '، منهم ' + shown + (restN > 0 ? ' وغيرهم ' + num(restN) : '') + '. الصنف اللي عجزه بيتكرر سنتين ورا بعض مش مشكلة عدّ — دي حاجة في الشغل نفسه (استلام أو صرف أو تخزين) ومحتاجة إجراء مش مراجعة أرقام.');
   } else {
     paras.push('مفيش صنف عجزه اتكرر من السنة اللي فاتت — وده أحسن مؤشر في الصفحة.');
   }
@@ -22292,7 +22294,7 @@ var blPendingS = null;
 function baselineSheetRowsS(rows){
   var hi = -1;
   for (var r = 0; r < Math.min(20, rows.length); r++){ var row = (rows[r] || []).map(function(c){ return normAr(c); }); if (row.some(function(c){ return c.indexOf("اسم") >= 0; })) { hi = r; break; } }
-  if (hi < 0) return { ok: false, reason: "no-header", rows: [] };
+  if (hi < 0) return { ok: false, reason: "no-header", rows: [], hasWh: false };
   var H = rows[hi];
   var cName = findCol(H, function(c){ return c.indexOf("اسم") >= 0; });
   var cSku = findCol(H, function(c){ return c.indexOf("كود") >= 0; });
@@ -22306,7 +22308,7 @@ function baselineSheetRowsS(rows){
     if (!name || normAr(name).indexOf("اجمال") >= 0) continue;
     out.push({ company_id: S.company.id, sku: cSku >= 0 ? skuText(rw[cSku]) : "", name: name, warehouse_name: cWh >= 0 ? String(rw[cWh]).trim() : "", qty: Math.round(cQty >= 0 ? numCell(rw[cQty]) : 0), book_qty: Math.round(cBook >= 0 ? numCell(rw[cBook]) : 0), year: new Date().getFullYear() - 1, created_at: Date.now() });
   }
-  return { ok: true, reason: "", rows: out };
+  return { ok: true, reason: "", rows: out, hasWh: cWh >= 0 };
 }
 async function baselineInsertRowsS(out){
   for (var s = 0; s < out.length; s += 200) await sbInsert("baselines", out.slice(s, s + 200));
@@ -22332,6 +22334,104 @@ async function baselineApplyPendingS(){
   if (!out.length){ setMsg(errMsg(new Error("مفيش صفوف مفهومة في أي شيت — لازم صف عناوين فيه عمود «اسم»"))); return; }
   try { blPendingS = null; await baselineInsertRowsS(out); } catch(e){ setMsg(errMsg(e)); }
 }
+/* V203: اختيار المخزن لكل شيت قبل الاستيراد + مراجعة الداتا المستوردة قبل أي كتابة */
+var blPlanS = null;
+function blWhListS(){ return (S.warehouses || []).slice(); }
+function blWhByNameS(txt){
+  var t = normAr(String(txt || "").trim()); if (!t) return null;
+  var list = blWhListS(), exact = null, part = null;
+  list.forEach(function(w){ var n = normAr(String(w.name || "").trim()); if (!n) return; if (n === t) exact = w; else if (!part && (n.indexOf(t) >= 0 || t.indexOf(n) >= 0)) part = w; });
+  return exact || part;
+}
+function blBuildPlanS(sheets){
+  var plan = { sheets: [], step: "pick" };
+  sheets.forEach(function(sh){
+    var byName = {}, resolved = {}, unresolved = 0;
+    (sh.rows || []).forEach(function(r){
+      var w = blWhByNameS(r.warehouse_name);
+      if (r.warehouse_name && w){ byName[w.id] = (byName[w.id] || 0) + 1; resolved[w.id] = w; }
+      else if (r.warehouse_name) unresolved++;
+    });
+    var ids = Object.keys(byName);
+    var single = (ids.length === 1 && !unresolved) ? resolved[ids[0]] : null;
+    plan.sheets.push({ name: sh.name, ok: sh.ok, rows: sh.rows || [], hasWh: !!sh.hasWh, resolvedMap: resolved, counts: byName, unresolved: unresolved, pick: single ? single.id : "" });
+  });
+  var picks = {};
+  plan.sheets.forEach(function(sh){ if (sh.rows.length){ if (!sh.pick) picks.x = 1; else picks[sh.pick] = 1; } });
+  plan.step = (Object.keys(picks).length === 1 && Object.keys(picks)[0] !== "x") ? "ready" : "pick";
+  return plan;
+}
+function blPlanRowsS(plan){
+  var out = [];
+  plan.sheets.forEach(function(sh){
+    if (!sh.pick) return;
+    var w = blWhListS().filter(function(x){ return x.id === sh.pick; })[0] || null;
+    var wname = w ? w.name : "";
+    sh.rows.forEach(function(r){ var o = {}; for (var k in r) o[k] = r[k]; o.warehouse_name = wname; out.push(o); });
+  });
+  return out;
+}
+function blPlanHtmlS(){
+  var plan = blPlanS; if (!plan) return "";
+  var total = 0; plan.sheets.forEach(function(sh){ total += sh.rows.length; });
+  var needPick = plan.sheets.some(function(sh){ return sh.rows.length && !sh.pick; });
+  var html = '<div class="card quiet" style="margin-top:10px"><b style="font-size:15px">🗂️ الملف فيه ' + num(plan.sheets.length) + ' شيت — اختار مخزن كل شيت قبل الاستيراد:</b>';
+  plan.sheets.forEach(function(sh, i){
+    var chip;
+    if (!sh.rows.length){ chip = sh.ok ? '<span class="chip warn">فاضي — مفيش صفوف</span>' : '<span class="chip danger">مفيش صف عناوين فيه عمود «اسم»</span>'; }
+    else if (sh.pick){
+      var w = blWhListS().filter(function(x){ return x.id === sh.pick; })[0];
+      chip = '<span class="chip ok">المخزن: ' + esc(w ? w.name : "") + (sh.hasWh && !sh.unresolved ? ' (من عمود المخزن)' : '') + '</span>';
+    } else {
+      chip = '<span class="chip warn">' + (sh.hasWh ? 'عمود المخزن مش واضح' : 'الشيت مفيهوش عمود مخزن') + '</span>';
+    }
+    var sel = '';
+    if (sh.rows.length){
+      sel = '<select class="inp" style="max-width:260px;min-height:38px" onchange="blPickWhS(' + i + ',this.value)"><option value="">— اختار المخزن —</option>' + blWhListS().map(function(w){ return '<option value="' + esc(w.id) + '"' + (sh.pick === w.id ? ' selected' : '') + '>' + esc(w.name) + '</option>'; }).join("") + '</select>';
+    }
+    html += '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;flex-wrap:wrap;gap:8px"><b>' + esc(sh.name) + '</b> <span class="small mut">' + arCountS(num(sh.rows.length), "صف") + '</span><span class="spacer"></span>' + chip + sel + '</div>';
+  });
+  html += '<div class="rowflex" style="margin-top:10px;flex-wrap:wrap;gap:8px"><span class="small mut">إجمالي ' + arCountS(num(total), "صف") + '</span><span class="spacer"></span>' +
+    (needPick ? '<button type="button" class="btn" onclick="blReviewS()">راجع الداتا الأول</button>' : '<button type="button" class="btn" onclick="blReviewS()">راجع الداتا (' + num(total) + ' صف)</button>') + '</div></div>';
+  return html;
+}
+function blPickWhS(i, v){
+  if (!blPlanS || !blPlanS.sheets[i]) return;
+  blPlanS.sheets[i].pick = v || "";
+  var box = $("bl-preview"); if (box) box.innerHTML = blPlanHtmlS();
+}
+function blReviewS(){
+  var plan = blPlanS; if (!plan) return;
+  if (plan.sheets.some(function(sh){ return sh.rows.length && !sh.pick; })){ setMsg(errMsg(new Error("اختار مخزن لكل شيت فيه صفوف الأول"))); return; }
+  var rows = blPlanRowsS(plan);
+  if (!rows.length){ setMsg(errMsg(new Error("مفيش صفوف مفهومة في أي شيت"))); return; }
+  var byWh = {}, unmatched = [], match = 0;
+  rows.forEach(function(r){
+    byWh[r.warehouse_name] = (byWh[r.warehouse_name] || 0) + 1;
+    var cur = S.items.find(function(it){ return (r.sku && it.sku === r.sku) || normAr(it.name) === normAr(r.name); });
+    if (cur) match++; else unmatched.push(r);
+  });
+  var box = $("bl-preview");
+  var h = '<div class="card quiet" style="margin-top:10px"><b style="font-size:15px">👀 مراجعة الداتا قبل الاستيراد — ' + arCountS(num(rows.length), "صف") + '</b>';
+  h += '<div class="rowflex" style="margin-top:8px;flex-wrap:wrap;gap:8px">' + Object.keys(byWh).map(function(k){ return '<span class="chip ok">' + esc(k || "بدون مخزن") + ': ' + num(byWh[k]) + ' صف</span>'; }).join("") + '<span class="chip ' + (unmatched.length ? "warn" : "ok") + '">' + (unmatched.length ? num(unmatched.length) + ' صف مفيش له صنف مطابق' : 'كل الصفوف ليها أصناف مطابقة') + '</span></div>';
+  h += '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>الصنف</th><th>كود</th><th>دفتري</th><th>معدود</th><th>المخزن</th></tr></thead><tbody>' + rows.slice(0, 12).map(function(r){
+    return '<tr><td>' + esc(r.name) + '</td><td dir="ltr">' + esc(r.sku || "") + '</td><td>' + num(r.book_qty) + '</td><td>' + num(r.qty) + '</td><td>' + esc(r.warehouse_name || "—") + '</td></tr>';
+  }).join("") + '</tbody></table></div>';
+  if (rows.length > 12) h += '<p class="small mut" style="margin:6px 0 0">بتبان أول 12 صف من ' + num(rows.length) + ' — كلهم هيتستوردوا.</p>';
+  if (unmatched.length){
+    h += '<p class="small" style="margin:10px 0 0"><b>صفوف مفيش لها صنف مطابق في المخزن (' + num(unmatched.length) + '):</b> ' + unmatched.slice(0, 15).map(function(r){ return esc(r.name) + (r.sku ? ' <span class="mut" dir="ltr">' + esc(r.sku) + '</span>' : ''); }).join(' · ') + (unmatched.length > 15 ? ' · وغيرهم ' + num(unmatched.length - 15) : '') + '</p>';
+    h += '<p class="small mut" style="margin:4px 0 0">دي هتتحفظ كأرصدة مقارنة بالاسم/الكود زي ما هي — مش هتتشال، بس مش هتتقارن بصنف موجود.</p>';
+  }
+  h += '<div class="rowflex" style="margin-top:12px;flex-wrap:wrap;gap:8px"><button type="button" class="ghost" onclick="blBackS()">رجوع</button><span class="spacer"></span><button type="button" class="btn" onclick="blCommitS()">استورد ' + num(rows.length) + ' صف</button></div></div>';
+  if (box) box.innerHTML = h;
+}
+function blBackS(){ var box = $("bl-preview"); if (box) box.innerHTML = blPlanHtmlS(); }
+async function blCommitS(){
+  var plan = blPlanS; if (!plan) return;
+  var rows = blPlanRowsS(plan);
+  if (!rows.length){ setMsg(errMsg(new Error("مفيش صفوف للاستيراد"))); return; }
+  try { blPlanS = null; var box = $("bl-preview"); if (box) box.innerHTML = ""; await baselineInsertRowsS(rows); } catch(e){ setMsg(errMsg(e)); }
+}
 async function onBaselineFile(file){
   var box = $("bl-preview");
   if (!file) return;
@@ -22353,8 +22453,8 @@ async function onBaselineFile(file){
       await baselineInsertRowsS(sheets[0].rows);
       return;
     }
-    blPendingS = sheets;
-    if (box) box.innerHTML = baselineSheetsHtmlS(sheets);
+    blPlanS = blBuildPlanS(sheets);
+    if (box) box.innerHTML = blPlanHtmlS();
   } catch(e){ if (box) box.innerHTML = ""; setMsg(errMsg(e)); }
 }
 
