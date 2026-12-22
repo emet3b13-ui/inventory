@@ -5754,11 +5754,20 @@ function friendlyErrText(e){
   if (/صلاحية مرفوضة من قاعدة البيانات/.test(m)) return "العملية دي مش مسموحة من جلستك الحالية — حدّث الصفحة وادخل من جديد، ولو اتكررت بلّغ صاحب التطبيق.";
   if (/غير موجودة — اتأكد إن ملف/.test(m)) return "جزء من بيانات الخادم مش متاح دلوقتي — بلّغ صاحب التطبيق.";
   if (/jwt|PGRST301|token.*(expired|invalid)/i.test(m)) return "جلستك انتهت — حدّث الصفحة وادخل من جديد.";
-  if (/[؀-ۿ]/.test(m)) return m;
+  var opAnyS = (e && e.sbOp) || sbOpLabelS || "";
+  if (/[؀-ۿ]/.test(m)) return (opAnyS ? "تعذّر " + opAnyS + " — " : "") + m;
   if (/is not defined|is not a function|Cannot read propert|Cannot set propert|undefined is not an object|null is not an object/i.test(m)) {
     /* خطأ برمجي من التطبيق نفسه (مش رفض خادم): بنقوله بصراحة وبيتحفظ نصه الخام في سياق الدعم عشان يتصلّح من أول بلاغ */
     try { lastAppErrorS = raw.slice(0, 200); } catch(e2){}
     return "حصل خطأ في التطبيق نفسه — حدّث التطبيق وجرّب تاني، ولو اتكرر بلّغ صاحب التطبيق.";
+  }
+  if (e && (e.sbStatus || /Supabase \(\d{3}\)/.test(raw))) {
+    var opS = (e && e.sbOp) || sbOpLabelS || "";
+    var stS = String((e && e.sbStatus) || ((raw.match(/Supabase \((\d{3})\)/) || [])[1] || "")).slice(0, 4);
+    var reasonS = String(m || "").replace(/\s+/g, " ").trim();
+    if (reasonS.length > 140) reasonS = reasonS.slice(0, 140) + "…";
+    try { lastAppErrorS = (opS ? opS + " — " : "") + String(raw).slice(0, 200); } catch(e3){}
+    return (opS ? "تعذّر " + opS + " — " : "") + "الخادم رفض الطلب" + (stS ? " (خطأ " + stS + ")" : "") + (reasonS ? ": " + reasonS : "") + " — لو اتكرر ابعت الرسالة دي لصاحب التطبيق";
   }
   if (m.length > 24 && !/[؀-ۿ]/.test(m)) {
     /* النص الخام بيتحفظ في سياق الدعم (lastAppErrorS) عشان المشكلة تتشخّص من أول بلاغ، ورقم حالة الخادم بيظهر في الرسالة نفسها لنفس السبب */
@@ -5920,18 +5929,28 @@ function qs(params){
   for (var k in params) { var v = params[k]; if (v !== undefined && v !== null) parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(v)); }
   return parts.length ? "?" + parts.join("&") : "";
 }
-async function apiErr(res){
+/* V222: أي رفض من الخادم لازم يقول للمستخدم العملية اللي فشلت + سبب الخادم نفسه باختصار،
+   والنص الخام بيتحفظ في lastAppErrorS عشان يتشخّص من أول بلاغ */
+var sbOpLabelS = "";
+var SB_TABLE_AR_S = { items: "الأصناف", warehouses: "المخازن", count_records: "سجلات العدّ", members: "الأعضاء", companies: "الشركات", baselines: "الأرصدة الافتتاحية", count_scopes: "نطاقات العدّ", audit_log: "سجل التدقيق", notifications: "التنبيهات", divisions: "القطاعات", item_types: "أنواع الأصناف", zones: "المناطق" };
+var SB_VERB_AR_S = { select: "قراءة", insert: "إضافة", update: "تحديث", delete: "حذف", rpc: "تنفيذ" };
+function sbOpLabel(verb, table){ return (SB_VERB_AR_S[verb] || verb) + " " + (SB_TABLE_AR_S[table] || table); }
+function sbSetOpS(label){ sbOpLabelS = label || ""; return sbOpLabelS; }
+async function apiErr(res, verb, table){
   var t = ""; try { t = await res.text(); } catch(e){}
   var msg = t;
   try { var j = JSON.parse(t); msg = j.message || j.hint || j.details || t; } catch(e){}
   if (res.status === 401 || res.status === 403) msg = "صلاحية مرفوضة من قاعدة البيانات — اتأكد إن ملف SQL اتنفذ كامل في Supabase وإن كود الشركة صح.";
   if (res.status === 404) msg = "الجدول أو الدالة غير موجودة — اتأكد إن ملف supabase-schema.sql اتنفذ كامل في SQL Editor.";
-  return new Error("خطأ من Supabase (" + res.status + "): " + msg);
+  var eS = new Error("خطأ من Supabase (" + res.status + "): " + msg);
+  eS.sbStatus = res.status; eS.sbMsg = msg; eS.sbOp = sbOpLabelS || (verb ? sbOpLabel(verb, table) : "");
+  try { lastAppErrorS = (eS.sbOp ? eS.sbOp + " — " : "") + String(msg).slice(0, 200); } catch(e2){}
+  return eS;
 }
 async function sbSelect(table, params){
   if (LOCAL_DEMO && LDB_TABLES[table]) return ldbSelect(table, params || {});
   var res = await fetch(REST + "/" + table + qs(params || { select: "*" }), { headers: baseHeaders() });
-  if (!res.ok) throw await apiErr(res);
+  if (!res.ok) throw await apiErr(res, "select", table);
   return res.json();
 }
 /* جلب كل الصفوف بصفحات ١٠٠٠ (حد PostgREST الأقصى للطلب الواحد) للجداول الكبيرة */
@@ -5959,27 +5978,27 @@ async function sbInsert(table, rows, opts){
   var h = baseHeaders({ "Prefer": (noReturn ? "return=minimal" : "return=representation") + (opts.upsert ? ",resolution=merge-duplicates" : "") });
   var u = REST + "/" + table + (opts.upsert && opts.onConflict ? "?on_conflict=" + encodeURIComponent(opts.onConflict) : "");
   var res = await fetch(u, { method: "POST", headers: h, body: JSON.stringify(rows) });
-  if (!res.ok) throw await apiErr(res);
+  if (!res.ok) throw await apiErr(res, "insert", table);
   guestWallNoteSave(table);
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
 async function sbUpdate(table, params, patch){
   if (LOCAL_DEMO && LDB_TABLES[table]) return ldbUpdate(table, params, patch);
   var res = await fetch(REST + "/" + table + qs(params), { method: "PATCH", headers: baseHeaders({ "Prefer": table === "members" ? "return=minimal" : "return=representation" }), body: JSON.stringify(patch) });
-  if (!res.ok) throw await apiErr(res);
+  if (!res.ok) throw await apiErr(res, "update", table);
   var t = await res.text(); return t ? JSON.parse(t) : [];
 }
 async function sbDelete(table, params){
   if (LOCAL_DEMO && LDB_TABLES[table]) return ldbDelete(table, params);
   var res = await fetch(REST + "/" + table + qs(params), { method: "DELETE", headers: baseHeaders() });
-  if (!res.ok) throw await apiErr(res);
+  if (!res.ok) throw await apiErr(res, "delete", table);
   return true;
 }
 /* دوال RPC من جهة الخادم (SECURITY DEFINER): التحقق من الـ PIN وكلمة سر صاحب التطبيق بيتم في قاعدة البيانات وبيرجع boolean بس — البصمات المخزّنة لا تصل للمتصفح أبدًا */
 async function sbRpc(name, args){
   if (LOCAL_DEMO) return ldbRpc(name, args || {});
   var res = await fetch(REST + "/rpc/" + name, { method: "POST", headers: baseHeaders(), body: JSON.stringify(args || {}) });
-  if (!res.ok) throw await apiErr(res);
+  if (!res.ok) throw await apiErr(res, "rpc", name);
   var t = await res.text(); return t ? JSON.parse(t) : null;
 }
 /* استدعاء RPC «اختياري» لدوال ترحيل قفل الدخول (login_company_info / login_members /
@@ -6511,7 +6530,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V221-ar-plural-pass";
+var APP_VERSION = "V222-error-text-op";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -14127,6 +14146,7 @@ async function whZeroBulkAndCloseS(id){
 }
 async function setWhStatus(id, status){
   try {
+    try { sbSetOpS("اعتماد المخزن «" + (((whById(id) || {}).name) || id) + "»"); } catch(e0){}
     if (status === "done"){
       /* بوابة الإقفال على السيرفر: نفس شرط الواجهة بس على قراءة حديثة من قاعدة البيانات لحظة
          الحفظ — مش على حالة المتصفح اللي ممكن تكون قديمة أو متلاعب فيها */
@@ -18741,6 +18761,7 @@ async function confirmImport(){
   if (whCountingLockS(importData.targetWh)) { setMsg(errMsg(whLockErrS("رفع الشيت"))); return; }
   var targetWhC = importData.targetWh;
   var whNameC = (whById(targetWhC) || {}).name || "";
+  try { sbSetOpS("رفع الشيت على مخزن «" + whNameC + "»"); } catch(e0){}
   var allowSame = !!impAllowSameName;
   /* حراسة الاستيراد بالترتيب — مفيش خطوة بتتقفر:
      (أ) قراءة حديثة لأصناف المخزن المستهدف من السيرفر لحظة التأكيد، مش من ذاكرة المتصفح */
