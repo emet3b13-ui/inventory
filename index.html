@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V208-report-order-and-close-wording" />
+<meta name="inventory-version" content="V209-zero-book-bulk-close" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V208-report-order-and-close-wording";
+var APP_VERSION = "V209-zero-book-bulk-close";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -14042,6 +14042,39 @@ async function startCount(id){
   alog("count_start", (w ? "بدأ العدّ في مخزن «" + w.name + "»" : "بدأ العدّ"));
   if (w) setMsg(okMsg("🧮 بدأ العدّ في «" + w.name + "» — اختار صنفًا من القائمة وسجّل عدّه"));
 }
+/* V209: لو الحاجة الوحيدة الناقصة أصناف رصيدها الدفتري صفر — بيسأله صراحة ويسجّلهم صفر مع علامة «تسجيل جماعي»
+   وبعدها يقفل. أي نقص حقيقي (صنف رصيده > 0 · تعارض · فرق معلّق) بيرجع للرفض القديم زي ما هو. */
+function whFinishAskS(id){
+  var g = whCloseGateS(id);
+  if (g.ok){ setWhStatus(id, "done"); return; }
+  if (g.okWithZero && g.zeroMissing > 0){
+    openModal('<div class="biglist" role="dialog" aria-modal="true"><div class="biglist-head"><h3>اعتماد المخزن</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div>' +
+      '<p style="margin:6px 0 0;line-height:1.9">فيه <b>' + num(g.zeroMissing) + ' صنف رصيده الدفتري صفر وماتعدّش</b>، ومفيش أي نقص تاني في المخزن ده.</p>' +
+      '<p class="small mut" style="margin:6px 0 0;line-height:1.8">لو دوسّت «سجّلهم صفر واعتمد» هيتكتب لهم عدّ بصفر بعلامة <b>«تسجيل جماعي — رصيد دفتري صفر»</b> باسمك ووقت الاعتماد، عشان أي مراجع يفرّق بينهم وبين عدّ فعلي على الرف.</p>' +
+      '<div class="rowflex" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" onclick="closeModal()">رجوع</button><span class="spacer"></span><button type="button" class="btn" onclick="whZeroBulkAndCloseS(' + id + ')">سجّلهم صفر واعتمد</button></div></div>');
+    return;
+  }
+  /* أي نقص حقيقي: نفس الرفض القديم بالحرف */
+  setWhStatus(id, "done");
+}
+async function whZeroBulkAndCloseS(id){
+  try {
+    closeModal();
+    var meN = (me && me.name) ? me.name : "";
+    var fresh = await sbSelectAll("items", { select: "*", company_id: "eq." + S.company.id, warehouse_id: "eq." + id });
+    var zeros = fresh.filter(function(i){ return i.counted_qty == null && Number(i.book_qty || 0) === 0 && i.origin !== "found_skip"; });
+    if (!zeros.length){ setMsg(errMsg(new Error("مفيش أصناف رصيدها صفر محتاجة تسجيل"))); return; }
+    var now = Date.now();
+    for (var k = 0; k < zeros.length; k++){
+      var it = zeros[k];
+      await sbInsert("count_records", [{ company_id: S.company.id, item_id: it.id, counted_qty: 0, counted_by: meN, method: "bulk_zero", weight_note: "تسجيل جماعي — رصيد دفتري صفر", diff_reason: "", diff_counterpart_id: null, diff_permit_no: "", diff_pending: 0, diff_photo_key: null, status: "active", created_at: now }]);
+      await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, { counted_qty: 0, counted_by: meN, counted_at: now, method: "bulk_zero", weight_note: "تسجيل جماعي — رصيد دفتري صفر" });
+    }
+    try { logAudit("تسجيل جماعي بصفر", "المخزن #" + id + " — " + zeros.length + " صنف رصيده الدفتري صفر اتسجل بصفر بعلامة تسجيل جماعي ثم الاعتماد"); } catch(e){}
+    setMsg(okMsg("📝 اتسجل " + num(zeros.length) + " صنف بصفر (تسجيل جماعي) — جارٍ اعتماد المخزن"));
+    await setWhStatus(id, "done");
+  } catch(e){ setMsg(errMsg(e)); }
+}
 async function setWhStatus(id, status){
   try {
     if (status === "done"){
@@ -14071,14 +14104,18 @@ async function setWhStatus(id, status){
    الأسعار مقفولة بخطأ حالته 409 — والدمج مستثنى للمشرف بس وبشرط مفيش أي عدّ متسجل. */
 function whGateFromS(items, records, whId){
   var pool = (items || []).filter(function(i){ return i.warehouse_id === whId && i.origin !== "found_skip"; });
-  var missing = 0, conflicts = 0, pending = 0;
+  var missing = 0, conflicts = 0, pending = 0, zeroMissing = 0;
   pool.forEach(function(i){
-    if (i.counted_qty == null) missing++;
+    if (i.counted_qty == null){ missing++; if (Number(i.book_qty || 0) === 0) zeroMissing++; }
     var rs = (records || []).filter(function(r){ return r.item_id === i.id && r.status !== "rejected"; });
     if (rs.length > 1 && !rs.every(function(r){ return Number(r.counted_qty) === Number(rs[0].counted_qty); })) conflicts++;
     if (Number(i.diff_pending) === 1) pending++;
   });
-  return { total: pool.length, missing: missing, conflicts: conflicts, pending: pending, empty: pool.length === 0, ok: pool.length > 0 && missing === 0 && conflicts === 0 && pending === 0 };
+  var blocking = missing - zeroMissing;
+  return { total: pool.length, missing: missing, zeroMissing: zeroMissing, blocking: blocking, conflicts: conflicts, pending: pending, empty: pool.length === 0,
+    ok: pool.length > 0 && missing === 0 && conflicts === 0 && pending === 0,
+    /* نفس البوابة بالحرف، بس لو الحاجة الوحيدة الناقصة أصناف رصيدها الدفتري صفر — ينفع يتسجلوا صفر بالاعتماد الصريح */
+    okWithZero: pool.length > 0 && blocking === 0 && zeroMissing > 0 && conflicts === 0 && pending === 0 };
 }
 function whCloseGateS(whId){ return whGateFromS(S.items, S.countRecords, whId); }
 function gateGoListS(whId, kind){
@@ -14694,8 +14731,8 @@ function countSummaryHtmlS(whId){
     '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:6px"><b>' + (useSection ? 'التقدم بالأقسام' : 'التقدم بالمناطق') + '</b>' + gRows + '</div>' +
     (topVars.length ? '<p class="small" style="margin-top:10px">أكبر فروقات: ' + topVars.map(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); return esc(i.name) + ' <b style="color:' + (d > 0 ? '#15803d' : '#b91c1c') + '">' + (d > 0 ? 'زيادة ' + num(d) : 'عجز ' + num(-d)) + '</b>'; }).join('، ') + '</p>' : '') +
     '<p class="small mut" style="margin-top:8px">⚠️ المخزن بيتقفل بالاعتماد لوحده — المحضر بيتطبع وتتوقّع عليه بالقلم بعده، والتوقيع الإلكتروني اختياري ومش شرط للاعتماد.</p>' +
-    '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + (remaining === 0 && wh.status === "active" && hasPerm("manageWarehouses") ? '<button type="button" class="ghost" onclick="setWhStatus(' + wh.id + ',\'done\')">🏁 إنهاء واعتماد المخزن</button>' : '') + '</div>' +
-    (remaining > 0 ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف — كمّل العدّ الأول وبعدين المحضر بيفتح.</p>' : '') +
+    '<div class="rowflex"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:52px" onclick="goReport()"' + (remaining > 0 ? ' disabled' : '') + '>روح للمحضر</button>' + ((remaining === 0 || whCloseGateS(wh.id).okWithZero) && wh.status === "active" && hasPerm("manageWarehouses") ? '<button type="button" class="ghost" onclick="whFinishAskS(' + wh.id + ')">🏁 إنهاء واعتماد المخزن</button>' : '') + '</div>' +
+    (remaining > 0 && !whCloseGateS(wh.id).okWithZero ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف — كمّل العدّ الأول وبعدين المحضر بيفتح.</p>' : (whCloseGateS(wh.id).okWithZero ? '<p class="small mut" style="margin:4px 0 0">باقي ' + num(remaining) + ' صنف رصيده الدفتري صفر — تقدر تسجّلهم صفر وتعتتمد من زرار الاعتماد.</p>' : '')) +
     (snapLine ? '<p class="small mut" style="margin:6px 0 0;color:var(--dim)">' + snapLine + '</p>' : '') +
     '</details>';
 }
