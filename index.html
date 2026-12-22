@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V206-compare-warehouse-id-match" />
+<meta name="inventory-version" content="V207-report-problems-recommendations" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6496,7 +6496,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V206-compare-warehouse-id-match";
+var APP_VERSION = "V207-report-problems-recommendations";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -15676,7 +15676,15 @@ function mvA4CssS(){
   '.mva4-tight .mva4-bullets li{font-size:12px;line-height:1.85;margin-bottom:8px}' +
   '.mva4-prev{background:#f4efe7;padding:14px;border-radius:14px;overflow:hidden}' +
   '.mva4-prev .mva4-page{border-radius:6px;box-shadow:0 6px 20px rgba(42,28,19,.18);transform-origin:top right}' +
-  '</style>';
+  '.mva4-issues,.mva4-recs{margin:6px 0 0;padding:0;list-style:none}' +
+  '.mva4-issues li{padding:5px 0;border-bottom:1px dashed #ead9c4;font-size:10.5px;line-height:1.55}' +
+  '.mva4-issues li:last-child{border-bottom:0}' +
+  '.mva4-prob-money{font-size:12px;font-weight:800;margin-inline-end:6px;white-space:nowrap}' +
+  '.mva4-recs{counter-reset:mvrec}' +
+  '.mva4-recs li{counter-increment:mvrec;position:relative;padding:4px 22px 4px 0;font-size:10.5px;line-height:1.5}' +
+  '.mva4-recs li:before{content:counter(mvrec);position:absolute;right:0;top:4px;width:15px;height:15px;border-radius:50%;background:#c2410c;color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center}' +
+  '.mva4-empty{font-size:10.5px;color:#6b4a33;margin:6px 0 0}' +
+'</style>';
 }
 function mvA4EnsureCssS(){
   if (document.getElementById("mva4-css")) return;
@@ -15704,6 +15712,124 @@ function mvA4HeadS(title, sub){
 function mvA4FootS(page, left){
   return '<div class="mva4-foot"><span>ملخص تحليلي — المحضر الرسمي هو المستند المعتمد</span><span>' +
     (left ? left + ' · ' : '') + 'صفحة ' + page + ' من 2</span></div>';
+}
+/* ===== V207: المشاكل والتوصيات في صفحة A4 — مشاكل محسوبة من أرقام التقرير، وتوصيات مرقّمة مربوطة بكل مشكلة ===== */
+var AR_FORMS_S = {
+  "صنف": ["صنف", "صنفين", "أصناف", "صنفًا"],
+  "صف": ["صف", "صفين", "صفوف", "صفًا"],
+  "وحدة": ["وحدة", "وحدتين", "وحدات", "وحدة"],
+  "جرد": ["جرد", "جردين", "جردات", "جردًا"],
+  "فرق": ["فرق", "فرقين", "فروق", "فرقًا"],
+  "مخزن": ["مخزن", "مخزن", "مخازن", "مخزن"],
+  "سبب": ["سبب", "سببين", "أسباب", "سببًا"],
+  "مشكلة": ["مشكلة", "مشكلتين", "مشاكل", "مشكلة"],
+  "خطوة": ["خطوة", "خطوتين", "خطوات", "خطوة"]
+};
+function arFmtS(n, kind){
+  var f = AR_FORMS_S[kind] || [kind, kind, kind, kind];
+  var v = Math.abs(Number(n) || 0);
+  if (v === 0) return "0 " + f[2];
+  if (v === 1) return "1 " + f[0];
+  if (v === 2) return "2 " + f[1];
+  if (v <= 10) return num(v) + " " + f[2];
+  return num(v) + " " + f[3];
+}
+function mvA4IssuesS(D){
+  var a = D.a, sp = D.sp;
+  var items = (typeof scopedItems === "function") ? scopedItems() : [];
+  var probs = [];
+  var totalVarV = shopRound2S(Number(a.shortV || 0) + Number(a.surpV || 0));
+  /* أكبر فرق فردي */
+  var vr = [];
+  try { vr = varianceRows(items); } catch(e){ vr = []; }
+  if (vr.length && vr[0].val > 0.005){
+    var b0 = vr[0];
+    probs.push({ key: "big", money: b0.val, html: '<b class="mva4-prob-money red">' + mvLtrS(money(b0.val)) + '</b> — أكبر فرق فردي: «' + esc(b0.i.name) + '» ' + (b0.d < 0 ? 'عجز ' : 'زيادة ') + arFmtS(Math.abs(b0.d), "وحدة") + '.' });
+  }
+  /* فروق من غير سبب */
+  var noReasonV = shopRound2S(Number(sp.none.shortV || 0) + Number(sp.none.surpV || 0));
+  if (noReasonV > 0.005){
+    probs.push({ key: "noreason", money: noReasonV, html: '<b class="mva4-prob-money red">' + mvLtrS(money(noReasonV)) + '</b> — ' + arFmtS(sp.none.n || 0, "فرق") + ' لسه من غير سبب مسجّل، ومش هتتقبل في المحضر قبل ما تتسبب.' });
+  }
+  /* سبب واحد مسيطر */
+  var domKey = "", domV = 0;
+  ["admin", "loss", "other", "none"].forEach(function(k){
+    var v = Number(sp[k].shortV || 0) + Number(sp[k].surpV || 0);
+    if (v > domV){ domV = v; domKey = k; }
+  });
+  if (totalVarV > 0.005 && domV > 0.005){
+    var share = Math.round(domV / totalVarV * 100);
+    if (share >= 85){
+      var domName = domKey === "admin" ? "أخطاء دفاتر" : domKey === "loss" ? "فاقد وتلف وسرقة" : domKey === "other" ? "سبب مكتوب" : "من غير سبب";
+      probs.push({ key: "dominant", money: domV, html: '<b class="mva4-prob-money red">' + num(share) + '٪</b> — سبب واحد واخد ' + num(share) + '٪ من قيمة الفروق («' + esc(domName) + '»)، يعني الأسباب بتتكتب شكلًا مش اختيار حقيقي.' });
+    }
+  }
+  /* مخزن لسه مااتعدّش */
+  var byWh = {};
+  items.forEach(function(i){
+    var k = i.warehouse_id;
+    if (!byWh[k]) byWh[k] = { n: 0, cnt: 0, missV: 0 };
+    byWh[k].n++;
+    if (i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null) byWh[k].cnt++;
+    else byWh[k].missV += Number(i.book_qty || 0) * Number(i.price || 0);
+  });
+  var worstWh = null;
+  Object.keys(byWh).forEach(function(k){
+    var w = byWh[k];
+    if (w.cnt < w.n && (!worstWh || w.missV > worstWh.missV)) worstWh = { id: k, n: w.n - w.cnt, missV: shopRound2S(w.missV) };
+  });
+  if (worstWh){
+    var wname = "بدون مخزن";
+    try { var _w = whById(worstWh.id) || (S.warehouses || []).filter(function(x){ return String(x.id) === String(worstWh.id); })[0]; if (_w && _w.name) wname = _w.name; } catch(e){}
+    probs.push({ key: "uncounted", money: worstWh.missV, html: '<b class="mva4-prob-money red">' + mvLtrS(money(worstWh.missV)) + '</b> — مخزن «' + esc(wname) + '» فيه ' + arFmtS(worstWh.n, "صنف") + ' لسه مااتعدّوش، وأرقامه مش داخلة في التقرير.' });
+  }
+  /* أصناف من غير تكلفة */
+  if (Number(a.noCostN || 0) > 0){
+    probs.push({ key: "nocost", money: 0, html: '<b class="mva4-prob-money">' + arFmtS(a.noCostN, "صنف") + '</b> — تكلفتها مش مسجلة، فاتقيّمت بسعر البيع وقيمة فروقها مبالغ فيها.' });
+  }
+  probs.sort(function(x, y){ return (y.money - x.money); });
+  probs.forEach(function(pr, i){ pr.no = i + 1; });
+  var out = '<div class="mva4-sec"><h2>المشاكل<em>' + (probs.length ? arFmtS(probs.length, "مشكلة") : "") + '</em></h2>';
+  if (!probs.length){
+    out += '<p class="mva4-empty">مفيش مشاكل في الأرقام دي — كل فرق له سبب مسجّل، وكل المخازن متعدّدة، والتكلفة مسجلة على الأصناف.</p>';
+  } else {
+    out += '<ol class="mva4-issues">' + probs.map(function(pr){ return '<li>' + pr.html + '</li>'; }).join("") + '</ol>';
+  }
+  out += '</div>';
+  return { html: out, probs: probs };
+}
+function mvA4RecsS(D, probs){
+  var a = D.a, sp = D.sp;
+  var items = (typeof scopedItems === "function") ? scopedItems() : [];
+  function noOf(key){ var f = probs.filter(function(p){ return p.key === key; })[0]; return f ? f.no : 0; }
+  var recs = [];
+  var byWh = {};
+  items.forEach(function(i){
+    var k = i.warehouse_id;
+    if (!byWh[k]) byWh[k] = { n: 0, cnt: 0, missV: 0 };
+    byWh[k].n++;
+    if (i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null) byWh[k].cnt++;
+    else byWh[k].missV += Number(i.book_qty || 0) * Number(i.price || 0);
+  });
+  var worstWh = null;
+  Object.keys(byWh).forEach(function(k){ var w = byWh[k]; if (w.cnt < w.n && (!worstWh || w.missV > worstWh.missV)) worstWh = { id: k, n: w.n - w.cnt }; });
+  if (worstWh && noOf("uncounted")){
+    var wname = "بدون مخزن"; try { var _w2 = whById(worstWh.id) || (S.warehouses || []).filter(function(x){ return String(x.id) === String(worstWh.id); })[0]; if (_w2 && _w2.name) wname = _w2.name; } catch(e){}
+    recs.push('للمشكلة ' + noOf("uncounted") + ': كمّل عدّ مخزن «' + esc(wname) + '» (' + arFmtS(worstWh.n, "صنف") + ') — أي رقم في التقرير قبل كده ناقص.');
+  }
+  if (noOf("noreason")) recs.push('للمشكلة ' + noOf("noreason") + ': سجّل سبب لكل فرق من غير سبب قبل الاعتماد — الفرق من غير سبب مش هيتقبل في المحضر.');
+  if (noOf("dominant")) recs.push('للمشكلة ' + noOf("dominant") + ': اختار سبب حقيقي لكل فرق بدل السبب الافتراضي — السبب الشكلي بيضيّع المسؤولية.');
+  if (noOf("nocost")) recs.push('للمشكلة ' + noOf("nocost") + ': أدخل تكلفة الأصناف اللي من غير تكلفة عشان قيمة الفروق تبقى حقيقية مش مبالغة بسعر البيع.');
+  if (noOf("big")) recs.push('للمشكلة ' + noOf("big") + ': راجع الصنف صاحب أكبر فرق بالذات وحدّد سببه — هو لوحده أكبر بند في التقرير.');
+  recs.push('بعد ما الأصناف كلها تتعدّ وكل فرق يبقى له سبب وتكلفة، اطبع المحضر واعتمده بالتوقيع — ده اللي يخلي التقرير موثوق للمحاسب والـCFO.');
+  var out = '<div class="mva4-sec"><h2>التوصيات<em>' + arFmtS(recs.length, "خطوة") + '</em></h2>';
+  if (!recs.length){
+    out += '<p class="mva4-empty">مفيش توصيات مطلوبة — الأرقام كاملة وكل فرق موثّق.</p>';
+  } else {
+    out += '<ol class="mva4-recs">' + recs.map(function(r){ return '<li>' + r + '</li>'; }).join("") + '</ol>';
+  }
+  out += '</div>';
+  return out;
 }
 function mvA4Page1S(D){
   var a = D.a, sp = D.sp;
@@ -15772,7 +15898,7 @@ function mvA4Page1S(D){
         '<tr class="tot"><td>' + (truncated ? 'إجمالي المعروض' : 'الإجمالي') + '</td><td class="n">' + num(shownItems) +
           '</td><td class="n">' + mvLtrS(money(shownShort)) + '</td><td class="n">' + mvLtrS(money(shownSurp)) +
           '</td><td class="n">' + mvLtrS(money(shownNet)) + '</td></tr></tbody></table></div>' : '') +
-      '<div class="mva4-sec"><h2>التحليل</h2><ul class="mva4-bullets">' + bullets.map(function(b){ return '<li>' + b + '</li>'; }).join("") + '</ul></div>' +
+      (function(){ var iss = mvA4IssuesS(D); return iss.html + mvA4RecsS(D, iss.probs); })() +
       mvA4FootS(1) +
     '</div></div>';
   return h;
