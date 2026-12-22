@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V194-uncounted-filter-row" />
+<meta name="inventory-version" content="V195-home-summary-tile" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6435,7 +6435,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V194-uncounted-filter-row";
+var APP_VERSION = "V195-home-summary-tile";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
 var PLANS = {
@@ -13786,6 +13786,7 @@ function homeHtml(){
       '<div><b style="font-size:19px">' + esc(S.company.name) + '</b><div class="small mut">جرد ' + yrNow + ' · ' + esc(curWh.name) + '</div>' +
       '<div class="small"><span style="color:#16a34a">●</span> آخر تحديث ' + cairoTimeOfMs(curLastUpdate) + ' · كل الأرقام للمخزن المفتوح حاليًا</div></div></div></div>';
     /* (٢) الرئيسية الجديدة: «اللي بعده» + تقدم الجرد + ملاحظات اللجنة */
+    h += mvHomeTileHtmlS();
     h += mvHomeTopS();
       var curScope = pickScopeS(curWh.id);
       if (curScope) {
@@ -27865,6 +27866,50 @@ function tileHtmlS(icon, label, onclick, badge){
     (badge ? '<span class="shop2-badge">' + num(badge) + "</span>" : "") +
     '<span class="shop2-ic" aria-hidden="true">' + icon + "</span><b>" + esc(label) + "</b></button>";
 }
+
+/* ===== (V195) تاب الرئيسية: ملخص العجز والزيادة =====
+   اختصار للإدارة المالية يوصل لنفس شاشة الملخص اللي في التقارير (hub preview «mv-a4»)،
+   مش نسخة تانية منه. ظهوره محكوم بقاعدة التطبيق نفسها: canSeeMoney — اللي مش شايف
+   القيم المالية في التطبيق مش هيشوف التاب أصلًا. */
+function mvHomeOpenS(){
+  goTab("reports-hub");
+  hubPreviewS = "mv-a4";
+  render();
+  var el = $("hub-preview-mv-a4");
+  if (el) { try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch(e){} }
+}
+function mvHomeTileHtmlS(){
+  if (!S || !S.company) return "";
+  if (typeof canSeeMoney === "function" && !canSeeMoney()) return "";
+  var a = null;
+  try { a = mvAggS(scopedItems()); } catch(e){ return ""; }
+  var has = !!(a && a.countedN);
+  var word = has ? mvNetWordS(a.netV) : "لسه مفيش عدّ";
+  var tone = has ? (a.netV > 0 ? "pos" : a.netV < 0 ? "neg" : "") : "";
+  var val = has ? '<b dir="ltr">' + mvLtrS(money(a.netV)) + '</b><i class="' + tone + '">' + word + '</i>' : '<i>لسه مفيش عدّ</i>';
+  return '<style>' +
+    '.mv-ht{display:flex;align-items:center;gap:12px;width:100%;min-height:96px;padding:14px 16px;margin:0 0 12px;' +
+      'background:linear-gradient(120deg,#fffdf7 0%,#fdf3e6 100%);border:1px solid #ead9c4;border-right:4px solid var(--accent);' +
+      'border-radius:18px;cursor:pointer;font:inherit;color:var(--text);text-align:right;position:relative}' +
+    '.mv-ht:active{border-color:var(--accent);background:#fdf3e6}' +
+    '.mv-ht-ic{flex:none;width:44px;height:44px;border-radius:14px;background:rgba(194,65,12,.12);display:flex;align-items:center;justify-content:center;font-size:22px}' +
+    '.mv-ht-tx{flex:1;min-width:0}' +
+    '.mv-ht-tx b{display:block;font-size:16px;font-weight:800;line-height:1.35}' +
+    '.mv-ht-tx span{display:block;font-size:11.5px;color:var(--dim);margin-top:2px}' +
+    '.mv-ht-vl{flex:none;text-align:left;min-width:86px}' +
+    '.mv-ht-vl b{display:block;font-size:19px;font-weight:800;line-height:1.2;color:#9a3412}' +
+    '.mv-ht-vl i{display:block;font-style:normal;font-size:11px;font-weight:700;color:var(--dim);margin-top:2px}' +
+    '.mv-ht-vl i.pos{color:#15803d}.mv-ht-vl i.neg{color:#b91c1c}' +
+    '.mv-ht-go{flex:none;font-size:20px;color:#c2410c;font-weight:800;line-height:1}' +
+    '</style>' +
+    '<button type="button" class="mv-ht" onclick="mvHomeOpenS()" aria-label="ملخص العجز والزيادة — تقرير الإدارة المالية">' +
+      '<span class="mv-ht-ic" aria-hidden="true">⚖️</span>' +
+      '<span class="mv-ht-tx"><b>ملخص العجز والزيادة</b><span>تقرير الإدارة المالية</span></span>' +
+      '<span class="mv-ht-vl">' + val + '</span>' +
+      '<span class="mv-ht-go" aria-hidden="true">‹</span>' +
+    '</button>';
+}
+
 function shopTilesHtmlS(){
   var low = settingS("minQtyAlert") ? lowStockItemsS().length + outStockItemsS().length : 0;
   var overdue = shopLoadedS ? shopPartiesS.filter(function(p){ return p.kind === "customer" && plusIsOverdueS(p); }).length : 0;
@@ -27902,6 +27947,7 @@ function companyTilesHtmlS(){
 function simpleHomeHtmlS(){
   ensurePlusDataS();
   var h = homeModeToggleHtmlS() + plusMigMsgHtmlS() + setupCardHtmlS();
+  h += mvHomeTileHtmlS();
   h += isShopBizS() ? shopTilesHtmlS() : companyTilesHtmlS();
   if (!isShopBizS()) h += homeEtaCardS();
   return h;
@@ -31625,6 +31671,7 @@ function shopHomeHtmlS(){
   '</div>';
 
   /* كارت واحد بثلاث خانات: مبيعات · ربح · فواتير */
+  h += mvHomeTileHtmlS();
   h += '<div class="v96-card" style="padding:14px 6px"><div style="display:flex;align-items:stretch;text-align:center">' +
     '<div style="flex:1;min-width:0;padding:0 4px"><div class="small mut">مبيعات النهاردة' + (dayReturns > 0 ? ' <span style="font-size:11px">(صافي)</span>' : '') + '</div><div style="font-size:19px;font-weight:800;margin-top:3px">' + (showM ? money(day.salesTotal) : "—") + '</div>' + (showM && dayReturns > 0 ? '<div class="small mut" style="font-size:11px;margin-top:1px">بعد مرتجع ' + money(dayReturns) + '</div>' : '') + '</div>' +
     '<div style="width:1px;background:var(--border)"></div>' +
