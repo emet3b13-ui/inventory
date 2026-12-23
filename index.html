@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V230-warehouse-order-plan-chip" />
+<meta name="inventory-version" content="V231-top-variances-split-sections" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6620,7 +6620,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V230-warehouse-order-plan-chip";
+var APP_VERSION = "V231-top-variances-split-sections";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -16390,14 +16390,27 @@ function mvA4Page1S(D){
 
 function mvA4Page2S(D){
   var a = D.a;
-  var rows = D.top.map(function(t, ix){
-    var i = t.i, cost = Number(itemCostS(i).cost) || 0;
-    return '<tr><td class="n">' + num(ix + 1) + '</td><td>' + esc(i.name) + '</td><td>' + esc(whNameS(i.warehouse_id)) +
-      '</td><td class="n">' + num(t.d) + ' ' + esc(i.unit || "") + '</td><td class="n">' + mvLtrS(money(cost)) +
-      '</td><td class="n ' + (t.v < 0 ? "red" : t.v > 0 ? "grn" : "") + '">' + mvLtrS(money(t.v)) + '</td><td>' +
-      esc(String(i.diff_reason || "من غير سبب مسجّل").slice(0, 60)) + '</td></tr>';
-  }).join("");
-  var topV = D.top.reduce(function(s, t){ return shopRound2S(s + t.v); }, 0);
+  /* V231 (طلب محمود): أكبر بنود الفرق قسمين منفصلين — العجز لوحده والزيادة لوحدها،
+     كل قسم من الأكبر للأصغر، وأكبر بند في كل قسم عليه 🔥 ونسبته من إجمالي قسمه */
+  var topShort = D.top.filter(function(t){ return t.v < 0; });
+  var topSurp = D.top.filter(function(t){ return t.v > 0; });
+  function topSecRowsS(list, totalV, kindWord){
+    return list.map(function(t, ix){
+      var i = t.i, cost = Number(itemCostS(i).cost) || 0;
+      var share = totalV > 0.005 ? '<div style="font-size:8.5px;color:#8a7a68">' + num(mvPctS(Math.abs(t.v), totalV)) + '٪ من إجمالي ' + kindWord + '</div>' : "";
+      return '<tr><td class="n">' + (ix === 0 ? "🔥 " : "") + num(ix + 1) + '</td><td>' + esc(i.name) + '</td><td>' + esc(whNameS(i.warehouse_id)) +
+        '</td><td class="n">' + num(t.d) + ' ' + esc(i.unit || "") + '</td><td class="n">' + mvLtrS(money(cost)) +
+        '</td><td class="n ' + (t.v < 0 ? "red" : "grn") + '">' + mvLtrS(money(t.v)) + share + '</td><td>' +
+        esc(String(i.diff_reason || "من غير سبب مسجّل").slice(0, 60)) + '</td></tr>';
+    }).join("");
+  }
+  function topSecTableS(list, totalV, kindWord, emptyWord, totWord){
+    var secV = list.reduce(function(s2, t){ return shopRound2S(s2 + t.v); }, 0);
+    return '<table><thead><tr><th class="n">#</th><th>الصنف</th><th>المخزن</th><th class="n">الفرق</th><th class="n">تكلفة الوحدة</th><th class="n">قيمة الفرق</th><th>السبب المسجّل</th></tr></thead><tbody>' +
+      (list.length ? topSecRowsS(list, totalV, kindWord) : '<tr><td colspan="7">' + emptyWord + '</td></tr>') +
+      (list.length ? '<tr class="tot"><td></td><td>' + totWord + '</td><td></td><td></td><td></td><td class="n">' + mvLtrS(money(secV)) + '</td><td></td></tr>' : "") +
+      '</tbody></table>';
+  }
   var rRows = (a.reasonList || []).slice(0, 8).map(function(R){
     return '<tr><td>' + esc(R.reason || "من غير سبب مسجّل") + '</td><td class="n">' + num(R.n) + '</td><td class="n red">' + mvLtrS(money(R.shortV)) +
       '</td><td class="n grn">' + mvLtrS(money(R.surpV)) + '</td><td class="n">' + mvLtrS(money(R.netV)) + '</td></tr>';
@@ -16408,11 +16421,11 @@ function mvA4Page2S(D){
   }).join("");
   return '<div class="mva4-page mva4-dense">' + mvA4HeadS("أكبر الفروق والقرارات", "ملحق ملخص العجز والزيادة") +
     '<div class="mva4-body">' +
-      '<h2>أكبر ' + num(D.top.length) + ' فرق بالقيمة</h2>' +
-      '<table><thead><tr><th class="n">#</th><th>الصنف</th><th>المخزن</th><th class="n">الفرق</th><th class="n">تكلفة الوحدة</th><th class="n">قيمة الفرق</th><th>السبب المسجّل</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="7">مفيش فروق مسجّلة.</td></tr>') +
-      (D.top.length ? '<tr class="tot"><td></td><td>إجمالي اللي فوق</td><td></td><td></td><td></td><td class="n">' + mvLtrS(money(topV)) + '</td><td></td></tr>' : "") +
-      '</tbody></table>' +
+      '<h2>أكبر ' + num(D.top.length) + ' فرق بالقيمة — قسمين: العجز والزيادة</h2>' +
+      '<h2 style="color:#b91c1c">🔴 العجز لوحده<em>' + arFmtS(topShort.length, "بند") + ' · من الأكبر للأصغر</em></h2>' +
+      topSecTableS(topShort, a.shortV, "العجز", "مفيش عجز في أكبر الفروق.", "إجمالي عجز اللي فوق") +
+      '<h2 style="color:#15803d">🟢 الزيادة لوحدها<em>' + arFmtS(topSurp.length, "بند") + ' · من الأكبر للأصغر</em></h2>' +
+      topSecTableS(topSurp, a.surpV, "الزيادة", "مفيش زيادة في أكبر الفروق.", "إجمالي زيادة اللي فوق") +
       '<h2>أسباب الفرق</h2>' +
       '<table><thead><tr><th>السبب</th><th class="n">بنود</th><th class="n">قيمة العجز</th><th class="n">قيمة الزيادة</th><th class="n">صافي الفرق</th></tr></thead><tbody>' +
       (rRows || '<tr><td colspan="5">مفيش فروق.</td></tr>') +
@@ -16515,9 +16528,16 @@ function mvA4ExcelS(btn){
       ];
       var whRows = D.whVar.map(function(w){ return [whNameS(w.wh), w.n, mv(w.shortV), mv(w.surpV), mv(w.netV)]; });
       var rsRows = (a.reasonList || []).map(function(R){ return [R.reason || "من غير سبب مسجّل", R.n, mv(R.shortV), mv(R.surpV), mv(R.netV)]; });
-      var topRows = D.top.map(function(t, ix){
-        var i = t.i, cost = Number(itemCostS(i).cost) || 0;
-        return [ix + 1, i.name, i.sku || "", whNameS(i.warehouse_id), Number(i.book_qty || 0), (i.counted_qty == null ? "" : Number(i.counted_qty)), t.d, mv(cost), mv(t.v), i.diff_reason || ""];
+      /* V231: شيت أكبر الفروق بنفس تقسيمة الصفحة — العجز لوحده والزيادة لوحدها */
+      var topRows = [];
+      [["العجز", D.top.filter(function(t){ return t.v < 0; })], ["الزيادة", D.top.filter(function(t){ return t.v > 0; })]].forEach(function(sec){
+        var secV = 0;
+        sec[1].forEach(function(t, ix){
+          var i = t.i, cost = Number(itemCostS(i).cost) || 0;
+          secV = shopRound2S(secV + t.v);
+          topRows.push([sec[0], ix + 1, i.name, i.sku || "", whNameS(i.warehouse_id), Number(i.book_qty || 0), (i.counted_qty == null ? "" : Number(i.counted_qty)), t.d, mv(cost), mv(t.v), i.diff_reason || ""]);
+        });
+        if (sec[1].length) topRows.push([sec[0], "", "إجمالي " + (sec[0] === "العجز" ? "عجز" : "زيادة") + " اللي فوق", "", "", "", "", "", "", mv(secV), ""]);
       });
       var decRows = MV_DEC_ORDER.map(function(k){ return [MV_DEC_META[k].t, a.dec[k].n, mv(a.dec[k].v)]; });
       decRows.push(["الإجمالي المعلّق", a.decN, mv(a.decV)]);
@@ -16525,7 +16545,7 @@ function mvA4ExcelS(btn){
         { name: "الملخص", headers: ["المؤشر", "القيمة"], widths: [34, 20], rows: sumRows },
         { name: "المخازن", headers: ["المخزن", "بنود", "قيمة العجز", "قيمة الزيادة", "صافي الفرق"], widths: [28, 8, 16, 16, 16], rows: whRows },
         { name: "أسباب الفرق", headers: ["السبب", "بنود", "قيمة العجز", "قيمة الزيادة", "صافي الفرق"], widths: [34, 8, 16, 16, 16], rows: rsRows },
-        { name: "أكبر الفروق", headers: ["#", "الصنف", "الكود", "المخزن", "الدفتري", "المعدود", "الفرق", "تكلفة الوحدة", "قيمة الفرق", "السبب"], widths: [4, 30, 14, 20, 10, 10, 10, 12, 14, 30], rows: topRows },
+        { name: "أكبر الفروق", headers: ["القسم", "#", "الصنف", "الكود", "المخزن", "الدفتري", "المعدود", "الفرق", "تكلفة الوحدة", "قيمة الفرق", "السبب"], widths: [10, 4, 30, 14, 20, 10, 10, 10, 12, 14, 30], rows: topRows },
         { name: "القرارات", headers: ["المجموعة", "بنود", "القيمة"], widths: [32, 8, 16], rows: decRows }
       ], xlSafeNameS("ملخص العجز والزيادة") + "-" + todayCairo() + ".xlsx");
       hubSetMsgS("mv-a4", "✅ اتصدّر Excel — خمس شيتات بنفس أرقام الصفحة", "ok");
