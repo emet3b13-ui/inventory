@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V246-search-dropdown-open-close" />
+<meta name="inventory-version" content="V247-found-item-card-higher" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -4521,7 +4521,7 @@ var EN = {
 "➕ تسجيل الصنف الموجود": "➕ Register the found item",
 "هيتسجل على مخزن:": "Will be registered in warehouse:",
 "اختار مخزن الأول من فوق عشان تسجل الصنف الموجود عليه.": "Choose a warehouse above first so the found item is registered in it.",
-"لو الصنف موجود فعليًا ومش متسجل على السيستم، سجّله من الكارت اللي تحت البحث على طول:": "If the item is physically here but not registered on the system, register it from the card right under the search:",
+"لو الصنف موجود فعليًا ومش متسجل على السيستم، سجّله من الكارت اللي فوق البحث على طول:": "If the item is physically here but not registered on the system, register it from the card right under the search:",
 "➕ سجّل صنف مش متسجل على السيستم": "➕ Register an item not on the system",
 "➕ إضافة صنف مش متسجل على السيستم": "➕ Add an item not registered on the system",
 "🎯 توزيع الأصناف على الفريق — مخزن": "🎯 Distribute items to the team — warehouse",
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V246-search-dropdown-open-close";
+var APP_VERSION = "V247-found-item-card-higher";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -20619,7 +20619,7 @@ var keepScroll = oldList ? oldList.scrollTop : 0;
 countSuggestItems = computeCountSuggestions();
 if (inp) inp.setAttribute("aria-expanded", "true");
 if (!countSuggestItems.length){
-box.innerHTML = '<ul class="cs-list" id="count-suggest-list" role="listbox" aria-label="قائمة الأصناف"><li class="cs-none">لا توجد أصناف مطابقة — جرّب جزءًا آخر من الاسم أو الكود.<div style="margin-top:8px;font-weight:700">لو الصنف موجود فعليًا ومش متسجل على السيستم، سجّله من الكارت اللي تحت البحث على طول:</div><button type="button" class="btn" style="margin-top:8px" onclick="foundFromSearchS(true)">➕ سجّل صنف مش متسجل على السيستم</button></li></ul>';
+box.innerHTML = '<ul class="cs-list" id="count-suggest-list" role="listbox" aria-label="قائمة الأصناف"><li class="cs-none">لا توجد أصناف مطابقة — جرّب جزءًا آخر من الاسم أو الكود.<div style="margin-top:8px;font-weight:700">لو الصنف موجود فعليًا ومش متسجل على السيستم، سجّله من الكارت اللي فوق البحث على طول:</div><button type="button" class="btn" style="margin-top:8px" onclick="foundFromSearchS(true)">➕ سجّل صنف مش متسجل على السيستم</button></li></ul>';
 return;
 }
 var searching = !!normSearch(countSearch.q);
@@ -21504,12 +21504,12 @@ if (cfListC.length) h += '<div class="cc-sec" data-col="side">' + conflictsHtml(
 /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
 h += '<div class="cc-sec" data-col="side">' + savedCountHtml() + '</div>';
 /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
-if (focusModeS && canCountS() && !isGoldCompany()) { h += '<div class="cc-sec" data-col="list">' + itemTypeFilterHtmlS() + '</div>'; h += '<div class="cc-sec" data-col="main">' + focusHtmlS(abc) + foundItemCardHtmlS() + '</div>'; h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>'; } else { h += '<div class="cc-sec" data-col="main">'; if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
+if (focusModeS && canCountS() && !isGoldCompany()) { h += '<div class="cc-sec" data-col="list">' + itemTypeFilterHtmlS() + '</div>'; /* (V247 — طلب محمود: «عايز دي فوق شوية عشان منزلش كتير لما اعوز اسجل صنف مش موجود») بين الأصناف (بحث الصنف اللي بعده) كارت الصنف الموجود فوق كارت البحث على طول من غير نزول، ووانت بتعدّ صنف مفتوح بيرجع تحت كارت العدّ عشان ما يزقش التسجيل لتحت */ var foundUpS = manualPickS && !selItemId; h += '<div class="cc-sec" data-col="main">' + (foundUpS ? foundItemCardHtmlS() + focusHtmlS(abc) : focusHtmlS(abc) + foundItemCardHtmlS()) + '</div>'; h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>'; } else { h += '<div class="cc-sec" data-col="main">'; if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
 /* (V142) مع فلتر Item Type قائمة الأصناف فوق بعض طويلة — الشريط مبيبقاش لاصق عشان ميغطيش نموذج العدّ */
+/* (V247 — طلب محمود) كارت الصنف الموجود ومش متسجل فوق البحث على طول عشان ما ينزلش كتير لما يعوز يسجل صنف مش موجود */
+h += foundItemCardHtmlS();
 h += '<div style="' + ((countFilter.itemType || items.some(function(i){ return !!itemTypeOfS(i); })) ? "position:static" : "position:sticky;top:var(--topbar-h,41px)") + ';z-index:25;background:var(--bg);padding:4px 0">' + countSearchHtml() + '<div class="rowflex" style="margin-top:4px"><button type="button" class="btn" style="flex:1" onclick="openScanner(\'count\')">📷 مسح باركود</button><button type="button" class="ghost" onclick="countMoreMenuS()" aria-label="المزيد من أدوات شاشة العدّ">⋯ المزيد</button></div></div>';
 /* نموذج العدّ */
-/* (V242) كارت الصنف الموجود ومش متسجل — واضح وثابت تحت البحث وقبل نموذج العدّ */
-h += foundItemCardHtmlS();
 h += '<div id="count-form">' + countFormHtml(abc) + '</div></div>';
 /* آخر الأصناف اللي اتعدّت — تحت إدخال الصنف على طول (طلب محمود V110) */
 h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>';
@@ -22505,7 +22505,7 @@ var whId = foundItemWhIdS();
 var wh = whId ? whById(whId) : null;
 var h = '<div class="card" id="found-item-card" style="border:2px dashed var(--accent);background:var(--accent-soft)">' +
 '<b style="font-size:19px;color:var(--accent-deep)">➕ صنف موجود فعليًا ومش متسجل على السيستم؟</b>' +
-'<p class="small" style="margin:6px 0;font-weight:700;line-height:1.8">مش هتلاقيه في البحث فوق — سجّله من هنا على طول من غير ما تختار صنف تاني الأول. هيظهر في محضر الجرد في قسم «إضافة جديدة» أو «لم تُضَف للسيستم».</p>';
+'<p class="small" style="margin:6px 0;font-weight:700;line-height:1.8">مش هتلاقيه في البحث — سجّله من هنا على طول من غير ما تختار صنف تاني الأول. هيظهر في محضر الجرد في قسم «إضافة جديدة» أو «لم تُضَف للسيستم».</p>';
 if (!wh) return h + '<p class="small" style="margin:6px 0;font-weight:800">اختار مخزن الأول من فوق عشان تسجل الصنف الموجود عليه.</p></div>';
 h += '<p class="small" style="margin:0 0 8px;font-weight:800">هيتسجل على مخزن: <span class="chip" style="font-weight:800">' + esc(wh.name) + '</span></p>' +
 '<div class="rowflex" style="align-items:flex-end">' +
