@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V241-count-search-name-code-scroll-list" />
+<meta name="inventory-version" content="V242-found-item-clear-card" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -4513,6 +4513,17 @@ var EN = {
 " خصم مسموح على الفاتورة": "Invoice discount allowed",
 " مقاس الإيصال الافتراضي": "Default receipt size",
 "➕ صنف وُجد فعليًا ومش على السيستم؟": "➕ Item actually found but not on the system?",
+"➕ صنف موجود فعليًا ومش متسجل على السيستم؟": "➕ Item physically here but not registered on the system?",
+"مش هتلاقيه في البحث فوق — سجّله من هنا على طول من غير ما تختار صنف تاني الأول. هيظهر في محضر الجرد في قسم «إضافة جديدة» أو «لم تُضَف للسيستم».": "You won't find it in the search above — register it right here without picking another item first. It appears in the count minutes under “new addition” or “not added”.",
+"اسم الصنف الموجود فعليًا": "Name of the item actually found",
+"الكمية اللي لقيتها": "Quantity found",
+"يتسجل إزاي؟": "How should it be recorded?",
+"➕ تسجيل الصنف الموجود": "➕ Register the found item",
+"هيتسجل على مخزن:": "Will be registered in warehouse:",
+"اختار مخزن الأول من فوق عشان تسجل الصنف الموجود عليه.": "Choose a warehouse above first so the found item is registered in it.",
+"لو الصنف موجود فعليًا ومش متسجل على السيستم، سجّله من الكارت اللي تحت البحث على طول:": "If the item is physically here but not registered on the system, register it from the card right under the search:",
+"➕ سجّل صنف مش متسجل على السيستم": "➕ Register an item not on the system",
+"➕ إضافة صنف مش متسجل على السيستم": "➕ Add an item not registered on the system",
 "🎯 توزيع الأصناف على الفريق — مخزن": "🎯 Distribute items to the team — warehouse",
 " دفتري السنة اللي فاتت": "Last year's book",
 " معدود السنة اللي فاتت": "Last year's counted",
@@ -6641,7 +6652,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V241-count-search-name-code-scroll-list";
+var APP_VERSION = "V242-found-item-clear-card";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -19872,6 +19883,7 @@ function countMoreMenuS(){
   if (hasPerm("import")) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();goImportFromCount()">📥 استيراد أصناف من ملف</button>';
   if (hasPerm("print") && printWh) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();printLabels(' + printWh + ')">🏷️ ملصقات الرفوف</button><button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();printSheets(' + printWh + ')">🧾 كشوف العدّ</button>';
   rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();openBcLaterS()">🖨 قائمة طباعة الباركود بعد الجرد (' + num(bcLaterLoadS().length) + ')</button>';
+  if (!isGoldCounter()) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px;font-weight:800" onclick="closeModal();foundFromSearchS()">➕ إضافة صنف مش متسجل على السيستم</button>';
   if (me) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();helpPrompt()">🆘 محتاج مساعدة</button>';
   rows += '<div style="margin-top:10px">' + zeroToggleHtml("closeModal();render()") + '</div>';
   if (queue.length && onlineNow) rows += '<button type="button" class="ghost" style="width:100%;text-align:start;margin-top:6px" onclick="closeModal();flushQueue()">🔄 مزامنة العدّات المحفوظة الآن (' + num(queue.length) + ')</button>';
@@ -20535,7 +20547,7 @@ function renderCountSuggest(){
   countSuggestItems = computeCountSuggestions();
   if (inp) inp.setAttribute("aria-expanded", "true");
   if (!countSuggestItems.length){
-    box.innerHTML = '<ul class="cs-list" id="count-suggest-list" role="listbox" aria-label="قائمة الأصناف"><li class="cs-none">لا توجد أصناف مطابقة — جرّب جزءًا آخر من الاسم أو الكود.</li></ul>';
+    box.innerHTML = '<ul class="cs-list" id="count-suggest-list" role="listbox" aria-label="قائمة الأصناف"><li class="cs-none">لا توجد أصناف مطابقة — جرّب جزءًا آخر من الاسم أو الكود.<div style="margin-top:8px;font-weight:700">لو الصنف موجود فعليًا ومش متسجل على السيستم، سجّله من الكارت اللي تحت البحث على طول:</div><button type="button" class="btn" style="margin-top:8px" onclick="foundFromSearchS(true)">➕ سجّل صنف مش متسجل على السيستم</button></li></ul>';
     return;
   }
   var searching = !!normSearch(countSearch.q);
@@ -21420,10 +21432,12 @@ function countHtml(){
   /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
   h += '<div class="cc-sec" data-col="side">' + savedCountHtml() + '</div>';
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
-  if (focusModeS && canCountS() && !isGoldCompany()) { h += '<div class="cc-sec" data-col="list">' + itemTypeFilterHtmlS() + '</div>'; h += '<div class="cc-sec" data-col="main">' + focusHtmlS(abc) + '</div>'; h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>'; } else { h += '<div class="cc-sec" data-col="main">'; if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
+  if (focusModeS && canCountS() && !isGoldCompany()) { h += '<div class="cc-sec" data-col="list">' + itemTypeFilterHtmlS() + '</div>'; h += '<div class="cc-sec" data-col="main">' + focusHtmlS(abc) + foundItemCardHtmlS() + '</div>'; h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>'; } else { h += '<div class="cc-sec" data-col="main">'; if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
 /* (V142) مع فلتر Item Type قائمة الأصناف فوق بعض طويلة — الشريط مبيبقاش لاصق عشان ميغطيش نموذج العدّ */
 h += '<div style="' + ((countFilter.itemType || items.some(function(i){ return !!itemTypeOfS(i); })) ? "position:static" : "position:sticky;top:var(--topbar-h,41px)") + ';z-index:25;background:var(--bg);padding:4px 0">' + countSearchHtml() + '<div class="rowflex" style="margin-top:4px"><button type="button" class="btn" style="flex:1" onclick="openScanner(\'count\')">📷 مسح باركود</button><button type="button" class="ghost" onclick="countMoreMenuS()" aria-label="المزيد من أدوات شاشة العدّ">⋯ المزيد</button></div></div>';
   /* نموذج العدّ */
+  /* (V242) كارت الصنف الموجود ومش متسجل — واضح وثابت تحت البحث وقبل نموذج العدّ */
+  h += foundItemCardHtmlS();
   h += '<div id="count-form">' + countFormHtml(abc) + '</div></div>';
   /* آخر الأصناف اللي اتعدّت — تحت إدخال الصنف على طول (طلب محمود V110) */
   h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>';
@@ -21870,7 +21884,7 @@ function countFormHtml(abc){
     '<input id="c-note" class="inp" maxlength="300" placeholder="مثال: كراتين مفتوحة، مكانه اتغيّر، محتاج مراجعة… (إلزامية مع سبب «سبب آخر»)" oninput="countSaveGateS()" />' +
     '<p class="small mut" style="margin:4px 0 0">الملاحظة بتتحفظ مع العدّة دي باسمك ووقتها — حتى لو العدد مطابق للدفتري — وبتظهر في «آخر الأصناف اللي اتعدّت» والتقارير.</p></div>';
   h += '<div class="rowflex" style="margin-top:14px"><button type="button" class="btn" style="flex:1;justify-content:center;font-size:17px;padding:13px" id="c-save" onclick="saveCount(false)">💾 احفظ والصنف اللي بعده</button>' + (it.counted_qty != null || recs.length ? '<button type="button" class="ghost" onclick="saveCount(true)">↩️ إعادة عدّ (استبدال الكل)</button>' : "") + ((myRoles().indexOf("manager") >= 0 || myRoles().indexOf("accountant") >= 0) && it.counted_qty != null ? '<button type="button" class="danger-btn" onclick="resetCountItem(' + it.id + ')">تصفير العدّ</button>' : "") + '</div>';
-  if (!isGoldCounter()) h += '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:10px"><b>➕ صنف وُجد فعليًا ومش على السيستم؟</b><div class="rowflex" style="margin-top:8px"><input id="f-name" class="inp" style="flex:2;min-width:150px" placeholder="اسم الصنف الموجود" maxlength="160" /><input id="f-qty" type="number" step="any" min="0" class="inp" style="max-width:110px" placeholder="الكمية" />' + unitPickHtmlS("f-unit", "max-width:140px") + '<select id="f-kind" class="inp" style="max-width:170px"><option value="found_new">إضافة جديدة (تتضاف للسيستم)</option><option value="found_skip">لم تُضَف للسيستم</option></select><button type="button" class="ghost" onclick="addFoundItem(' + it.warehouse_id + ')">تسجيل الموجود</button></div></div>';
+  /* (V242) نموذج الصنف الموجود اتنقل لكارت واضح ثابت تحت البحث (foundItemCardHtmlS) بدل ما كان مستخبي هنا تحت زرار الحفظ */
   h += '</div>';
   return h;
 }
@@ -22401,6 +22415,45 @@ function unitPickValS(id){
   if (!sel) return "";
   if (sel.value === "__custom"){ var c = $(id + "-custom"); return c ? c.value.trim() : ""; }
   return String(sel.value || "").trim();
+}
+/* (V242 — طلب محمود: «فين اضافة صنف مش متسجل سيستم. خليها واضحة»)
+   نموذج الصنف الموجود كان مستخبي تحت زرار الحفظ جوه نموذج عدّ صنف مختار،
+   فلو مفيش صنف مفتوح مفيش أي أثر له في الشاشة أصلًا. دلوقتي كارت واضح
+   ثابت في شاشة العدّ تحت البحث وقبل نموذج العدّ على طول — ظاهر دايمًا
+   من غير ما تختار صنف تاني الأول، ومكتوب عليه هيتسجل على مخزن إيه. */
+function foundItemWhIdS(){
+  var it = selItemId ? itemById(selItemId) : null;
+  if (it && it.warehouse_id) return Number(it.warehouse_id);
+  var eff = null; try { eff = countWhEffectiveS(); } catch(e){}
+  return eff ? Number(eff.id) : 0;
+}
+function foundItemCardHtmlS(){
+  if (isGoldCounter()) return "";
+  var whId = foundItemWhIdS();
+  var wh = whId ? whById(whId) : null;
+  var h = '<div class="card" id="found-item-card" style="border:2px dashed var(--accent);background:var(--accent-soft)">' +
+    '<b style="font-size:19px;color:var(--accent-deep)">➕ صنف موجود فعليًا ومش متسجل على السيستم؟</b>' +
+    '<p class="small" style="margin:6px 0;font-weight:700;line-height:1.8">مش هتلاقيه في البحث فوق — سجّله من هنا على طول من غير ما تختار صنف تاني الأول. هيظهر في محضر الجرد في قسم «إضافة جديدة» أو «لم تُضَف للسيستم».</p>';
+  if (!wh) return h + '<p class="small" style="margin:6px 0;font-weight:800">اختار مخزن الأول من فوق عشان تسجل الصنف الموجود عليه.</p></div>';
+  h += '<p class="small" style="margin:0 0 8px;font-weight:800">هيتسجل على مخزن: <span class="chip" style="font-weight:800">' + esc(wh.name) + '</span></p>' +
+    '<div class="rowflex" style="align-items:flex-end">' +
+    '<div style="flex:2;min-width:170px"><label class="lbl" for="f-name" style="margin-top:0">اسم الصنف الموجود فعليًا</label><input id="f-name" class="inp" placeholder="اسم الصنف الموجود" maxlength="160" /></div>' +
+    '<div style="max-width:130px"><label class="lbl" for="f-qty" style="margin-top:0">الكمية اللي لقيتها</label><input id="f-qty" type="number" step="any" min="0" class="inp" placeholder="الكمية" /></div>' +
+    '<div><label class="lbl" for="f-unit" style="margin-top:0">وحدة القياس</label>' + unitPickHtmlS("f-unit", "max-width:150px") + '</div>' +
+    '<div><label class="lbl" for="f-kind" style="margin-top:0">يتسجل إزاي؟</label><select id="f-kind" class="inp" style="max-width:220px"><option value="found_new">إضافة جديدة (تتضاف للسيستم)</option><option value="found_skip">لم تُضَف للسيستم</option></select></div>' +
+    '</div>' +
+    '<button type="button" class="btn" style="width:100%;justify-content:center;font-size:17px;padding:13px;margin-top:12px" onclick="addFoundItem(' + whId + ')">➕ تسجيل الصنف الموجود</button></div>';
+  return h;
+}
+/* زرار «سجّل صنف مش متسجل» في نتيجة البحث الفاضية وقائمة المزيد: بينزّل
+   للكارت على طول، ولو جاي من بحث فاضي بيملأ الاسم من اللي كتبه في البحث */
+function foundFromSearchS(prefill){
+  var card = document.getElementById("found-item-card");
+  if (!card) return;
+  var nameInp = $("f-name");
+  if (prefill && nameInp && !nameInp.value.trim() && countSearch.q && countSearch.q.trim()) nameInp.value = countSearch.q.trim();
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(function(){ var tg = nameInp && nameInp.value.trim() ? $("f-qty") : nameInp; if (tg) tg.focus(); }, 350);
 }
 async function addFoundItem(warehouseId){
   var name = val("f-name").trim();
