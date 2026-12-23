@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V228-review-fixes-idle-pause" />
+<meta name="inventory-version" content="V229-review13-warehouses-order" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -315,6 +315,9 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
    بيختفوا، وزر الحفظ ثابت تحت فوق منطقة الأمان */
 body.count-focused #zoom-ctl,body.count-focused .support-fab,body.count-focused .home-fab{display:none!important}
 body.count-focused #c-save{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;box-shadow:0 10px 26px rgba(60,30,0,.30)}
+/* (V229) وضع عدّ ملء الشاشة: الهيدر والتنقل بيختفوا والعدّ بياخد الشاشة كلها */
+body.count-full header.top,body.count-full nav.tabs,body.count-full .sector-bar{display:none!important}
+.count-bottom-bar{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:35;display:flex;gap:8px;margin-top:12px;background:var(--surface);border:1.5px solid var(--accent);border-radius:16px;padding:8px;box-shadow:0 10px 26px rgba(60,30,0,.22)}
 @media (prefers-reduced-motion:reduce){.home-fab{transition:none}}
 .support-panel{position:fixed;bottom:76px;inset-inline-start:14px;z-index:70;width:min(92vw,370px);height:min(70vh,540px);background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 20px 50px rgba(60,30,0,.25);display:flex;flex-direction:column;overflow:hidden}
 .support-panel .msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
@@ -6002,8 +6005,9 @@ async function apiErr(res, verb, table){
   var t = ""; try { t = await res.text(); } catch(e){}
   var msg = t;
   try { var j = JSON.parse(t); msg = j.message || j.hint || j.details || t; } catch(e){}
-  if (res.status === 401 || res.status === 403) msg = "صلاحية مرفوضة من قاعدة البيانات — اتأكد إن ملف SQL اتنفذ كامل في Supabase وإن كود الشركة صح.";
-  if (res.status === 404) msg = "الجدول أو الدالة غير موجودة — اتأكد إن ملف supabase-schema.sql اتنفذ كامل في SQL Editor.";
+  /* (V229) تشخيص صادق: 401/403 صلاحية/جلسة — مش معناها إعادة تشغيل SQL على الإنتاج */
+  if (res.status === 401 || res.status === 403) msg = "الخادم رفض الصلاحية للحساب ده — غالبًا الجلسة انتهت أو الدور مش مسموح له بالعملية دي. اقفل وافتح وسجّل دخولك تاني، ولو اتكررت صوّر الرسالة وابعتها لصاحب التطبيق. ما تعيدش تشغيل أي ملف SQL.";
+  if (res.status === 404) msg = "الجدول أو الدالة دي مش موجودة على الخادم — دي حاجة صاحب التطبيق يراجعها، صوّر الرسالة وابعتها له.";
   var eS = new Error("خطأ من Supabase (" + res.status + "): " + msg);
   eS.sbStatus = res.status; eS.sbMsg = msg; eS.sbOp = sbOpLabelFreshS() || (verb ? sbOpLabel(verb, table) : "");
   try { lastAppErrorS = (eS.sbOp ? eS.sbOp + " — " : "") + String(msg).slice(0, 200); } catch(e2){}
@@ -6429,6 +6433,12 @@ function ldbLoad(){
   try { var raw = localStorage.getItem(LDB_KEY); if (raw) { var p = JSON.parse(raw); if (p && p.v === 1 && p.tables && p.blobs) LDB = p; } } catch(e){}
   if (!LDB) LDB = ldbEmpty();
   for (var t in LDB_TABLES) { if (!Array.isArray(LDB.tables[t])) LDB.tables[t] = []; if (!LDB.seq[t]) LDB.seq[t] = 1; }
+  /* صفوف إيقاف مكررة من قبل إصلاح الـupsert: آخر صف لكل شركة هو الحقيقة */
+  if (LDB.tables.campaign_state.length > 1) {
+    var lastByCo = {};
+    LDB.tables.campaign_state.forEach(function(r){ lastByCo[String(r.company_id)] = r; });
+    LDB.tables.campaign_state = Object.keys(lastByCo).map(function(k){ return lastByCo[k]; });
+  }
   return LDB;
 }
 function ldbSave(){ try { localStorage.setItem(LDB_KEY, JSON.stringify(LDB)); } catch(e){ /* مساحة ممتلئة — النسخة في الذاكرة تفضل شغّالة لآخر الجلسة */ } }
@@ -6481,6 +6491,14 @@ function ldbInsert(table, rows, opts){
   var list = Array.isArray(rows) ? rows : [rows];
   for (var i = 0; i < list.length; i++) {
     var r = ldbClone(list[i]);
+    /* (V229 — مراجعة ١٣ نقطة) upsert عام بمفاتيح onConflict: صف campaign_state
+       كان بيتضاف بدل ما يتحدّث فالاستئناف في الديمو ما بيرجّعش العدّ */
+    if (opts.upsert && opts.onConflict && table !== "role_permissions" && table !== "gold_rates" && table !== "company_settings") {
+      var confCols = String(opts.onConflict).split(",").map(function(x){ return x.trim(); }).filter(Boolean);
+      var exC = null;
+      for (var jc = 0; jc < d.tables[table].length; jc++) { var candC = d.tables[table][jc]; if (confCols.every(function(c){ return String(candC[c]) === String(r[c]); })) { exC = candC; break; } }
+      if (exC) { var oldC = ldbClone(exC); for (var kc in r) exC[kc] = r[kc]; invActDemoMutation(table,oldC,exC); out.push(ldbClone(exC)); continue; }
+    }
     if (opts.upsert && (table === "role_permissions" || table === "gold_rates" || table === "company_settings")) {
       var ex = null;
       for (var j = 0; j < d.tables[table].length; j++) { var cand = d.tables[table][j]; if (cand.company_id === r.company_id && (table === "gold_rates" ? cand.day === r.day : cand.role === r.role)) { ex = cand; break; } }
@@ -6602,7 +6620,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V228-review-fixes-idle-pause";
+var APP_VERSION = "V229-review13-warehouses-order";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -7238,6 +7256,17 @@ function conflictsScreenS(){
   return h;
 }
 function itemRecords(itemId){ return (S ? S.countRecords : []).filter(function(r){ return r.item_id === itemId && r.status !== "rejected"; }); }
+/* (V229) الصنف «اتعدّ» لأغراض التقدم لو ليه عدّ رسمي أو تسجيل عدّ نشط (عدّة أولى
+   في العدّ المزدوج) أو عدّة محفوظة على الجهاز لسه ما اتزامنتش — قبل كده الصنف
+   الغالي والأوفلاين كانوا بيبانوا «مش معدود» والتقدم واقف رغم إن الشغل اتعمل.
+   بوابة الاعتماد نفسها لسه صارمة زي ما هي (whGateFromS). */
+function itemCountedForProgressS(i){
+  if (!i) return false;
+  if (i.counted_qty != null) return true;
+  if (itemRecords(i.id).length) return true;
+  try { if (typeof queue !== "undefined" && queue && queue.some(function(c){ return c.itemId === i.id && !c.deleted; })) return true; } catch(e){}
+  return false;
+}
 function itemHasConflict(it){ var rs = itemRecords(it.id); return rs.length > 1 && !rs.every(function(r){ return Number(r.counted_qty) === Number(rs[0].counted_qty); }); }
 function whById(id){ return S ? S.warehouses.find(function(w){ return w.id === id; }) : null; }
 function itemById(id){ return S ? S.items.find(function(i){ return i.id === id; }) : null; }
@@ -7560,7 +7589,24 @@ function loadQueue(){
   try { var raw = localStorage.getItem(queueKey()); var parsed = raw ? JSON.parse(raw) : []; queue = Array.isArray(parsed) ? parsed : []; }
   catch(e){ queue = []; }
 }
-function saveQueue(){ try { localStorage.setItem(queueKey(), JSON.stringify(queue)); } catch(e){ /* مساحة التخزين ممتلئة — القائمة تفضل في الذاكرة */ } }
+var queueQuotaWarnedS = false;
+function saveQueue(){
+  try { localStorage.setItem(queueKey(), JSON.stringify(queue)); return true; }
+  catch(e){
+    /* (V229) الطابور امتلا (صور base64): نشيل الصور ونحتفظ بالعدّات نفسها،
+       ونحذّر بصوت عالي — العدّ ما يضيعش في صمت مع الريفريش */
+    var stripped = 0;
+    queue.forEach(function(c){ if (c && c.photo) { c.photo = null; c.photoDropped = 1; stripped++; } });
+    try {
+      localStorage.setItem(queueKey(), JSON.stringify(queue));
+      if (!queueQuotaWarnedS){ queueQuotaWarnedS = true; try { setMsg(errMsg(new Error("⚠️ مساحة الجهاز امتلأت وطابور العدّات الأوفلاين كبر — شيلنا صور الإثبات من العدّات المحفوظة عشان العدّات نفسها ما تضيعش، وهي محفوظة دلوقتي على الجهاز. زامِن أول ما النت يرجع وصوّر الفروقات من جديد لو لزم."))); } catch(e2){} }
+      return true;
+    } catch(e3){
+      try { setMsg(errMsg(new Error("🚨 مساحة الجهاز ممتلئة تمامًا — العدّات المحفوظة على الجهاز مش بتتكتب في التخزين وهتضيع لو الصفحة اتقفلت أو اتعملها ريفريش. ما تقفلش الصفحة، وصّل النت وزامِن دلوقتي."))); } catch(e4){}
+      return false;
+    }
+  }
+}
 function isNetErr(e){ return !!e && (e.name === "TypeError" || /failed to fetch|network|load failed|net::|offline/i.test(String(e.message || e))); }
 function enqueueCount(p){ queue.push(p); saveQueue(); }
 function queuedForItem(itemId){ return queue.filter(function(c){ return c.itemId === itemId; }); }
@@ -12925,7 +12971,7 @@ async function setPaused(paused, reason){
   } catch(e){ setMsg(errMsg(e)); }
 }
 function pausePrompt(){
-  openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="closeModal();setPaused(true,val(\'pause-reason\'))">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+  openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="var _pr=val(\'pause-reason\');closeModal();setPaused(true,_pr)">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
 function openModal(html){ modalSrcHtmlS = html; closeSupport(); var sf = document.querySelector(".support-fab"); if (sf) sf.style.visibility = "hidden"; $("modal-root").innerHTML = '<div class="modal" onclick="if(event.target===this)closeModal()"><div class="box">' + html + '</div></div>'; navSync(); arabizeFileInputs(); translateDom($("modal-root")); homeFabSyncS(); }
 /* (V141 — طلب محمود) قائمة منبثقة كبيرة في النص: بيان الأصناف كامل في نافذة
@@ -12962,9 +13008,10 @@ function whStats(whId){
   var obS = whObligationS(whId);
   var items = obS.pool;
   var countedItems = items.filter(function(i){ return i.counted_qty != null; });
+  var progressCountedN = items.filter(function(i){ return itemCountedForProgressS(i); }).length;
   var surplus = 0, shortage = 0, surplusVal = 0, shortageVal = 0;
   countedItems.forEach(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); if (d > 0) { surplus += d; surplusVal += d * Number(i.price || 0); } else if (d < 0) { shortage += -d; shortageVal += -d * Number(i.price || 0); } });
-  return { total: items.length, counted: countedItems.length, skipped: obS.skipped, surplus: surplus, shortage: shortage, surplusVal: surplusVal, shortageVal: shortageVal, pct: items.length ? Math.round(countedItems.length / items.length * 100) : 0 };
+  return { total: items.length, counted: progressCountedN, countedOfficial: countedItems.length, skipped: obS.skipped, surplus: surplus, shortage: shortage, surplusVal: surplusVal, shortageVal: shortageVal, pct: items.length ? Math.round(progressCountedN / items.length * 100) : 0 };
 }
 function etaText(w){
   if (!w || w.status !== "active") return "";
@@ -14415,7 +14462,7 @@ function whRecordedCountsS(whId, freshItems){
   var items = freshItems || (S.items || []).filter(function(x){ return String(x.warehouse_id) === String(whId); });
   var ids = {}, counted = 0, records = 0;
   items.forEach(function(x){ ids[x.id] = 1; if (x.counted_qty != null && x.counted_qty !== "") counted++; });
-  try { (S.count_records || []).forEach(function(r){ if (ids[r.item_id]) records++; }); } catch(e){}
+  try { (S.countRecords || []).forEach(function(r){ if (ids[r.item_id]) records++; }); } catch(e){}
   return { counted: counted, records: records, total: counted + records };
 }
 function whImportLockMsgS(whId, freshItems){
@@ -14462,7 +14509,21 @@ async function setWhWorkMode(id, mode){
 /* ---------- المخازن والأصناف ---------- */
 var whSel = 0;
 var impWhSel = 0; /* V224: مخزن الرفع المختار — مستقل عن whSel وعن فلتر القطاع المفتوح */
-function impSetWhSelS(v){ impWhSel = Number(v) || 0; }
+/* (V229 — طلب محمود) تنبيه قفل رفع الشيت يتحسب على مخزن الشيت نفسه بس:
+   لو مخزن تاني جرده شغّال ده ما يمنعش رفع شيت مخزن مختلف. والقفل نفسه
+   على العدّ المسجّل فعلًا في مخزن الشيت (whImportLockMsgS) مش على حالته. */
+function impLockNoteS(whId){
+  var m = "";
+  try { m = whImportLockMsgS(whId); } catch(e){}
+  return m ? '<p class="err" style="margin:8px 0 0">' + esc(m) + '</p>' : "";
+}
+function impSetWhSelS(v){
+  impWhSel = Number(v) || 0;
+  var n = $("imp-lock-note"); if (n) n.innerHTML = impLockNoteS(impWhSel);
+  /* (V229) تغيير مخزن الشيت بعد المعاينة بيحدّث المعاينة والزرار على طول —
+     قبل كده الزرار كان مكتوب عليه المخزن القديم والاستيراد يروح للجديد */
+  if (typeof importData !== "undefined" && importData){ importData.targetWh = impWhSel; try { renderImportPreview(); } catch(e){} }
+}
 var importData = null;
   var locDataS = null;   /* معاينة شيت الموقع: { whId, rows } — بيحدّث الموقع بس */   /* { rows:[...], targetWh, kind: 'items'|'arrivals', meta } */
 var impAllowSameName = false;   /* خانة «اسمح بإضافة أصناف بنفس الاسم» في معاينة الاستيراد — مقفولة افتراضيًا، وفتحها بيتسجل في سجل التدقيق */
@@ -15203,6 +15264,13 @@ function focusStepS(d){
 }
 function focusSetQtyS(v){ var q = $("c-qty"); if (!q) return; if (Number(v) === 0 && selItemId) countBatchClearS(selItemId); q.value = v; focusQtyChangedS(); }
 function focusQtyChangedS(){ countPending(); focusSyncChipsS(); mvDiffSyncS(); countBatchRenderS(); try { if (selItemId){ var dq = $("c-qty"); if (dq) countDraftSetS(selItemId, dq.value); } } catch(e){} }
+function lastReasonS(){ try { return localStorage.getItem("inv-last-reason-" + (S ? S.company.id : 0) + "-" + (me ? me.name : "")) || ""; } catch(e){ return ""; } }
+function rememberReasonS(r){ if (!r) return; try { localStorage.setItem("inv-last-reason-" + (S ? S.company.id : 0) + "-" + (me ? me.name : ""), r); } catch(e){} }
+function reasonsOrderedS(list){
+  var last = lastReasonS();
+  if (!last || list.indexOf(last) < 0) return list;
+  return [last].concat(list.filter(function(r){ return r !== last; }));
+}
 function focusPickReasonS(r){
   var sel = $("c-reason"); if (sel) sel.value = r;
   reasonChanged();
@@ -15434,7 +15502,7 @@ function focusHtmlS(abc){
     '<div id="mv-diff" style="display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:10px"></div>' +
     '<p id="c-live" class="small" style="font-weight:700;margin:6px 0 0;text-align:center"></p>';
   h += '<div id="c-var" style="display:none;border:1px dashed var(--warn);border-radius:14px;padding:12px;margin-top:10px">' +
-    '<div class="rowflex" style="align-items:center;flex-wrap:wrap;gap:6px"><b style="font-size:17px">ليه الفرق؟</b><span class="spacer"></span><span class="chip grey">ظهر لأن الرقم مختلف</span></div><div class="rowflex" style="margin-top:8px;gap:8px">' + FC_REASONS.map(function(r){ return '<button type="button" class="fc-reason" data-r="' + esc(r) + '" onclick="focusPickReasonS(\'' + jsq(r) + '\')">' + esc(r) + '</button>'; }).join("") + '</div>' +
+    '<div class="rowflex" style="align-items:center;flex-wrap:wrap;gap:6px"><b style="font-size:17px">ليه الفرق؟</b><span class="spacer"></span><span class="chip grey">ظهر لأن الرقم مختلف</span></div><div class="rowflex" style="margin-top:8px;gap:8px">' + reasonsOrderedS(FC_REASONS).map(function(r){ return '<button type="button" class="fc-reason" data-r="' + esc(r) + '" onclick="focusPickReasonS(\'' + jsq(r) + '\')">' + esc(r) + '</button>'; }).join("") + '</div>' +
     '<select id="c-reason" class="inp" style="display:none" onchange="reasonChanged();focusSyncChipsS()" aria-label="سبب الفرق"></select>' +
     '<div id="c-smart"></div>' +
     cpFilterHtmlS(it) +
@@ -16722,16 +16790,20 @@ function hubTopHtmlS(){
 function warehousesHtml(){
   loadZeroPref();
   var h = "";
+  /* (V229 — طلب محمود) شاشة المخازن من فوق لتحت بالأهمية النسبية والأكثر استخدامًا:
+     الاستيراد أول الصفحة، بعدين قائمة المخازن، الطلبات، الأرقام، المخزن المستهدف
+     وأصنافه، الإضافة اليدوية مطوية، إذن الإضافة، الموقع/النطاق، الخطة، إضافة مخزن */
+  var segTarget="",segAddWh="",segKpi="",segList="",segPlan="",segItems="",segManual="",segImp="",segLoc="",segScope="",segArr="";
   var whPoolS = sectorWarehousesS();
   if (whPoolS.length && (!whSel || !whPoolS.some(function(w){ return w.id === whSel; }))) whSel = (defaultCountWhS(whPoolS) || whPoolS[0]).id; /* المخزن المستهدف للرفع بيبدأ بمخزن اليوم تبع الجدول (V108) */
-  if (whPoolS.length) h += '<div class="card" style="border:2px solid var(--accent);background:var(--accent-soft)"><div class="rowflex"><label for="whtop" style="font-weight:700">🏭 المخزن المستهدف — اختاره الأول:</label><select id="whtop" class="inp" style="max-width:340px;font-weight:700" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select><span class="small mut">أصناف المخزن ده هي اللي بتتعرض تحت، والإضافة اليدوية ورفع الشيتات (ميزان/إذن إضافة) بيروحوا له — تقدر تغيّره في أي وقت حتى بعد اختيار الملف وقبل التأكيد.</span></div></div>';
+  if (whPoolS.length) segTarget += '<div class="card" style="border:2px solid var(--accent);background:var(--accent-soft)"><div class="rowflex"><label for="whtop" style="font-weight:700">🏭 المخزن المستهدف — اختاره الأول:</label><select id="whtop" class="inp" style="max-width:340px;font-weight:700" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select><span class="small mut">أصناف المخزن ده هي اللي بتتعرض تحت، والإضافة اليدوية ورفع الشيتات (ميزان/إذن إضافة) بيروحوا له — تقدر تغيّره في أي وقت حتى بعد اختيار الملف وقبل التأكيد.</span></div></div>';
   if (hasPerm("manageWarehouses") && !canAddWarehouseS()){
-    h += '<div class="card" style="border-color:var(--warn)"><h3>🏢 إضافة مخزن جديد</h3><p class="small mut">إضافة مخزن جديد محتاجة صلاحية «إضافة مخزن جديد» — مش مفعّلة لدورك دلوقتي، وبتتفعّل من شاشة الأدمن (صلاحيات الأدوار). دورك يقدر يدير المخازن الموجودة (التواريخ والحالة ووضع الشغل وتعيين العدّادين) من بطاقات المخازن تحت.</p></div>';
+    segAddWh += '<div class="card" style="border-color:var(--warn)"><h3>🏢 إضافة مخزن جديد</h3><p class="small mut">إضافة مخزن جديد محتاجة صلاحية «إضافة مخزن جديد» — مش مفعّلة لدورك دلوقتي، وبتتفعّل من شاشة الأدمن (صلاحيات الأدوار). دورك يقدر يدير المخازن الموجودة (التواريخ والحالة ووضع الشغل وتعيين العدّادين) من بطاقات المخازن تحت.</p></div>';
   }
   if (hasPerm("manageWarehouses") && canAddWarehouseS()){
     var iAmDivMgr = me && myRoles().indexOf("division_manager") >= 0 && !(adminMode && !adminRole);
     var divOpts = iAmDivMgr ? myActiveDivisions() : (S.divisions || []).filter(function(d){ return Number(d.active) === 1; });
-    h += '<div class="card set-sec">' + setSecHeadS("addwh", '<h3>➕ إضافة مخزن جديد وجدولته</h3>') + '<div class="set-sec-body"' + setSecBodyAttrS("addwh") + '><div class="grid g3">' +
+    segAddWh += '<div class="card set-sec">' + setSecHeadS("addwh", '<h3>➕ إضافة مخزن جديد وجدولته</h3>') + '<div class="set-sec-body"' + setSecBodyAttrS("addwh") + '><div class="grid g3">' +
       '<div><label class="lbl" for="wh-name">اسم المخزن</label><input id="wh-name" class="inp" maxlength="80" /></div>' +
       '<div><label class="lbl" for="wh-loc">المكان / العنوان</label><input id="wh-loc" class="inp" maxlength="120" /></div>' +
       '<div><label class="lbl" for="wh-date">تاريخ الجرد المخطط *</label><input id="wh-date" type="date" class="inp" value="' + todayCairo() + '" required /></div>' +
@@ -16759,13 +16831,13 @@ function warehousesHtml(){
     var on = (!!v === !!kpiScopeWhS);
     return '<button type="button" class="' + (on ? "btn" : "ghost") + '" style="min-height:34px;font-size:13px;padding:4px 12px" onclick="kpiScopeSetS(' + (v ? 1 : 0) + ')">' + label + '</button>';
   };
-  h += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><b style="font-size:15px">📊 أرقام ' + kpiScopeName + '</b><span class="spacer"></span>' + kpiScopeBtn(0, 'القطاع') + kpiScopeBtn(1, 'المخزن المختار') + '</div>' +
+  segKpi += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><b style="font-size:15px">📊 أرقام ' + kpiScopeName + '</b><span class="spacer"></span>' + kpiScopeBtn(0, 'القطاع') + kpiScopeBtn(1, 'المخزن المختار') + '</div>' +
     '<div class="grid g4"><div class="kpi"><b>' + num(kpiWhN) + '</b><span>' + (kpiWhN === 1 ? 'مخزن' : 'مخازن') + '</span></div><div class="kpi"><b>' + num(kpiItems.length) + '</b><span>أصناف</span></div><div class="kpi"><b style="color:#15803d">' + num(kpiItems.filter(function(i){ return i.counted_qty != null; }).length) + '</b><span>اتعدّت</span></div><div class="kpi"><b style="color:var(--accent)">' + num(kpiItems.filter(function(i){ return i.counted_qty == null; }).length) + '</b><span>باقي</span></div></div>' +
     '<p class="small mut" style="margin:6px 0 0">' + (kpiWhS ? 'أرقام المخزن المختار بس — دوس «القطاع» ترجع لأرقام القطاع كله.' : 'أرقام ' + esc(divisionWordPl()) + ' كلها مع بعض — دوس «المخزن المختار» تقصّرها على مخزن واحد.') + '</p>' +
     '<p class="small mut" style="margin:4px 0 0">جارٍ الجرد ' + num(whPoolS.filter(function(w){ return w.status === "active"; }).length) + ' · خلص ' + num(whPoolS.filter(function(w){ return w.status === "done"; }).length) + ' · جرد ' + String(new Date().getFullYear()) + '</p></div>';
-h += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">🏭 المخازن وترتيب جردها</h3><span class="spacer"></span><button type="button" class="ghost" style="min-height:38px" onclick="whAllModalS()">📋 عرض كل المخازن</button></div>';
-  if (!whPoolS.length) h += '<p class="mut">' + (S.warehouses.length ? 'مفيش مخازن مضافة في الـ' + divisionWord() + ' الحالي لسه — بدّله من القائمة أو اختار «الكل».' : 'لسه مفيش مخازن.') + '</p>';
-  h += whPoolS.map(function(w, idx){
+segList += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">🏭 المخازن وترتيب جردها</h3><span class="spacer"></span><button type="button" class="ghost" style="min-height:38px" onclick="whAllModalS()">📋 عرض كل المخازن</button></div>';
+  if (!whPoolS.length) segList += '<p class="mut">' + (S.warehouses.length ? 'مفيش مخازن مضافة في الـ' + divisionWord() + ' الحالي لسه — بدّله من القائمة أو اختار «الكل».' : 'لسه مفيش مخازن.') + '</p>';
+  segList += whPoolS.map(function(w, idx){
     var s2 = whStats(w.id);
     /* التقدم بينحسب على عدد الأصناف المخطط لو المشرف كتبه (مش بيتجاهل)، ولو مخططش بيبقى على الأصناف المسجّلة فعليًا */
     /* (V88) المقام = التزام العدّ الفعلي (s2.total من whStats) — الرقم المخطط بيتقال كملحوظة، مش مقام تاني */
@@ -16805,20 +16877,20 @@ h += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><h3 
       (hasPerm("manageWarehouses") ? '<div class="rowflex" style="margin-top:6px"><label class="small" for="wh-double-' + w.id + '">🔂 حد العدّ بعدّادين (جنيه)</label><input id="wh-double-' + w.id + '" type="number" class="inp" style="max-width:150px" min="0" value="' + (Number(w.double_threshold) > 0 ? Number(w.double_threshold) : 10000) + '" /><button type="button" class="ghost" onclick="saveWhDouble(' + w.id + ')">حفظ الحدّ</button><span class="small mut">الصنف اللي قيمته (السعر × الدفتري) توصل للحدّ ده في المخزن ده بيبقى عدّ مزدوج — الافتراضي حسب القطاع (هندسي ١٬٠٠٠٬٠٠٠ — صناعي ٥٠٬٠٠٠ — غيره ١٠٬٠٠٠).</span></div>' : "") +
       (ctrls ? '<div class="rowflex">' + ctrls + '</div>' : "") + (w.status === "active" && hasPerm("manageWarehouses") ? whFinishBlockHtmlS(w) : "") + (prints ? '<div class="rowflex" style="margin-top:6px">' + prints + '</div>' : "") + '</div></div>';
   }).join("");
-  h += '</div>';
+  segList += '</div>';
   /* خطة الجرد من شيت Excel: تحليل شيت «مدة الجرد المتوقعة» واقتراح جدول وتوصيات + إنشاء حسابات لجنة الجرد */
   if (hasPerm("manageWarehouses")){
-    h += '<details class="card" id="plan-card" style="border:2px solid var(--accent)"><summary style="cursor:pointer;font-size:1.05rem"><b>🗓️ قسم ١ — خطة الجرد من شيت Excel (تحليل واقتراح جدول)</b> <span class="small mut">— دوس هنا للفتح أو القفل</span></summary>' +
+    segPlan += '<details class="card" id="plan-card" style="border:2px solid var(--accent)"><summary style="cursor:pointer;font-size:1.05rem"><b>🗓️ قسم ١ — خطة الجرد من شيت Excel (تحليل واقتراح جدول)</b> <span class="small mut">— دوس هنا للفتح أو القفل</span></summary>' +
       '<p class="small mut">ارفع شيت «مدة الجرد المتوقعة» (أعمدة: اسم المخزن، عدد الأيام المتوقع، تاريخ البدء والانتهاء، اعضاء المخازن، العضو الفنى، ملاحظات) — الشيت بيضيف الخطة، و«اعضاء المخازن» بيتنشئ لهم حسابات أمين مخزن و«العضو الفنى» حسابات عضو فني على مخازنهم. ولو الشيت فيه ورقة بأعضاء لجنة الجرد (الاسم والدور والموبايل) هنقرأها كمان. التطبيق بيطابق المخازن بمخازنك، وبيحسب إجمالي الأيام وكثافة العدّ، وبيقترح جدولًا بتواريخ بداية ونهاية وتوصيات — وتقدر تطبّق التواريخ المقترحة على المخازن المطابقة.</p>' +
       '<div class="rowflex"><input type="file" id="plan-file" data-flabel="📁 اختار شيت خطة الجرد" accept=".xlsx,.xls,.csv" class="inp" style="max-width:320px" aria-label="اختار شيت خطة الجرد (Excel أو CSV)" /><label class="small" for="plan-start">بداية الجدول من</label><input type="date" id="plan-start" class="inp" style="max-width:180px" value="' + (planStartS || todayCairo()) + '" onchange="if(planDataS)paintPlanPreview()" /></div>' +
       '<div id="plan-preview"></div>' + planLiveHtmlS() + '</details>';
   }
   /* الأصناف */
-  h += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
+  segItems += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
     '<div class="cs-wrap" style="flex:1;max-width:260px"><input id="wh-q" class="inp" style="width:100%" placeholder="🔍 بحث بالاسم أو الكود…" autocomplete="off" oninput="whQ=this.value;renderItemsOnly();renderWhSuggest()" onfocus="renderWhSuggest()" /><div id="wh-suggest"></div></div>' +
     '<span class="small mut" id="wh-count"></span><button type="button" class="ghost" id="wh-items-toggle" onclick="toggleWhItemsS()">🔽 عرض الأصناف</button>' + (canWipeWhItemsS() ? '<button type="button" class="danger-btn" onclick="deleteAllWhItemsPrompt()">🗑️ مسح كل أصناف المخزن</button>' : "") + '</div><div id="wh-items"></div></div>';
   if (hasPerm("manageItems")){
-    h += '<div class="card" id="add-item-card"><h3>➕ إضافة صنف يدويًا</h3><div class="grid g3">' +
+    segManual += '<details class="card" id="add-item-card"><summary style="cursor:pointer;font-size:1.05rem"><b>➕ إضافة صنف يدويًا</b> <span class="small mut">— مطوية، دوس هنا للفتح أو القفل</span></summary><div class="grid g3" style="margin-top:10px">' +
       '<div><label class="lbl" for="it-name">اسم الصنف</label><input id="it-name" class="inp" maxlength="160" /></div>' +
       '<div><label class="lbl" for="it-sku">الكود / SKU</label><div class="rowflex"><input id="it-sku" class="inp" dir="ltr" maxlength="60" style="flex:1" /><button type="button" class="ghost" onclick="openScanner(\'skuform\')">📷 مسح</button></div></div>' +
       '<div><label class="lbl" for="it-unit">وحدة القياس</label><input id="it-unit" class="inp" value="قطعة" maxlength="30" /></div>' +
@@ -16827,33 +16899,27 @@ h += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px"><h3 
       '<div><label class="lbl" for="it-zone">المنطقة / الرف</label><input id="it-zone" class="inp" maxlength="60" /></div><div><label class="lbl" for="it-section">القسم (اختياري — بيظهر في نطاقات العدّ بالأقسام)</label><input id="it-section" class="inp" maxlength="60" placeholder="مثال: مكوّنات" /></div>' +
       '<div><label class="lbl" for="it-common">الاسم الشائع (الدارج)</label><input id="it-common" class="inp" maxlength="120" /></div>' +
       typeFieldsHtml("it") +
-      '<div style="display:flex;align-items:flex-end"><button type="button" class="btn" onclick="addItemManual()">إضافة الصنف للمخزن المختار</button></div></div></div>';
+      '<div style="display:flex;align-items:flex-end"><button type="button" class="btn" onclick="addItemManual()">إضافة الصنف للمخزن المختار</button></div></div></details>';
   }
   if (hasPerm("import")){
-    h += '<details class="card" id="import-card" open style="border:2px solid var(--accent);box-shadow:0 6px 22px rgba(194,65,12,.13)" ondragover="event.preventDefault();this.classList.add(\'drop-on\')" ondragleave="this.classList.remove(\'drop-on\')" ondrop="onImpDrop(event)"><summary style="cursor:pointer;font-size:1.05rem"><b>📥 قسم ٢ — استيراد أصناف من شيت (ميزان مراجعة أو أي شيت أصناف)</b> <span class="small mut">— دوس هنا للفتح أو القفل</span></summary>' +
-      '<div class="rowflex" style="margin:10px 0;padding:10px;border:1.5px solid var(--accent);border-radius:10px;background:var(--accent-soft)"><label for="imp-wh" style="font-weight:700">🎯 المخزن اللي الشيت هيتستورد فيه:</label><select id="imp-wh" class="inp" style="max-width:320px;font-weight:700" onchange="impSetWhSelS(this.value)">' + (function(){ var poolI = importTargetsS(); if (!impWhSel || !poolI.some(function(w){ return w.id === impWhSel; })) impWhSel = (poolI.some(function(w){ return w.id === whSel; }) ? whSel : (poolI[0] || {}).id || 0); return poolI.map(function(w){ return '<option value="' + w.id + '"' + (w.id === impWhSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join(""); })() + '</select><span class="small mut">اختاره قبل الرفع أو بعده — التأكيد بيروح للمخزن المختار هنا بالظبط.</span></div>' + (whCountingLockS(whSel) ? '<p class="err" style="margin:0 0 8px">🔒 مقفول لحد ما الجرد يخلص — رفع الشيت وإعادة تعيين الأرصدة وتعديل الأسعار مقفولة على المخزن المختار طول ما جرده شغّال (دمج المكررات للمشرف بس ولو لسه مفيش عدّ متسجل).</p>' : "") +
-      '<p class="small mut">ارفع ملف Excel أو CSV أو Word ‏(docx) أو PDF (جداول نصية) — التطبيق بيتعرف تلقائيًا على صيغة «ميزان مراجعة المخزون» (كود، الاسم، وحدة القياس، رصيد ختامى كمية/قيمة) أو أي جدول فيه أعمدة كود واسم وكمية وباركود، وبيعرض معاينة مصنّفة قبل التأكيد. الكود والباركود بيتحفظوا كنص زي ما هما (أصفار بادئة وحروف)، وعمود الباركود بيتربط بالصنف تلقائيًا — ولو الباركود مربوط بصنف تاني أو متكرر في الشيت هيتلغي ربطه وهيطلعلك تنبيه. قراءة صور القوائم الورقية (OCR) غير مدعومة في التطبيق — اكتب الجدول في Excel أو Word وارفعه.</p>' +
-      '<div class="rowflex"><input type="file" id="imp-file" data-flabel="📁 اختار ملف Excel أو CSV أو Word أو PDF" accept=".xlsx,.xls,.csv,.docx,.pdf" class="inp" style="max-width:320px" aria-label="اختار ملف Excel أو CSV أو Word أو PDF لاستيراد الأصناف" /><label class="switchrow" style="border:0"><input type="checkbox" id="imp-skipzero" class="big" checked /> تخطي الأصناف اللي رصيدها الختامي صفر</label>' + zeroToggleHtml("") +
-      '<button type="button" class="ghost" onclick="downloadTemplate()">📋 تحميل نموذج الشيت الجاهز لنشاطك</button></div>' +
-      '<p class="small mut">💡 أو اسحب ملف Excel/CSV/Word/PDF وأفلته هنا.</p>' +
-      '<div id="imp-preview"></div>' +
-      '<div style="margin-top:10px;border-top:1px dashed var(--border);padding-top:10px"><button type="button" class="ghost" onclick="openMergeDupesS(whSel)">🧹 دمج الأصناف المكررة</button> <span class="small mut">لو المخزن المختار فيه أصناف مكررة بنفس الاسم والوحدة (من رفعات قديمة)، الزرار ده بيوريك معاينة الدمج الأول — وبعد نسخة احتياطية بيجمع أرصدتها وعدّاتها على صف واحد ويمسح النسخ.</span></div></details>';
-    if (hasPerm("import")) h += '<details class="card" id="locator-card"><summary style="cursor:pointer;font-size:1.05rem"><b>📍 تحديث الموقع من شيت (موقع بس — الكميات والأصناف زي ما هي)</b> <span class="small mut">— دوس هنا للفتح أو القفل</span></summary>' +
-      '<div class="rowflex" style="margin:10px 0"><label for="loc-wh" style="font-weight:700">🎯 مخزن الشيت:</label><select id="loc-wh" class="inp" style="max-width:320px;font-weight:700" onchange="setWhSelS(this.value);locDataS=null;paintLocPreview()">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></div>' +
-      '<p class="small mut">ارفع شيت فيه عمود كود الصنف (أو اسم الصنف) وعمود الموقع (منطقة / رف / موقع) — التطبيق بيطابق كل صف بصنف موجود في المخزن المختار وبيحدّث <b>الموقع بتاعه بس</b>: مفيش صنف جديد بيتنشئ، ومفيش كمية أو رصيد أو عدّة بتتغيّر، والصف اللي مش مطابق لأي صنف بيظهر في المعاينة وبيتخطى. بيشتغل حتى والجرد شغّال على المخزن.</p>' +
-      '<div class="rowflex"><input type="file" id="loc-file" data-flabel="📁 اختار شيت الموقع (Excel أو CSV)" accept=".xlsx,.xls,.csv" class="inp" style="max-width:340px" aria-label="اختار شيت الموقع (Excel أو CSV)" /></div>' +
-      '<div id="loc-preview"></div></details>';
-    if (hasPerm("import")) h += '<details class="card" id="scope-card"><summary style="cursor:pointer;font-size:1.05rem"><b>🗂️ جرد مقيّد من شيت (موقع + أقسام)</b> <span class="small mut">— ارفع شيت فيه كود الصنف والقسم والموقع، وهنطابقه على أصناف المخزن ونكتب القسم والموقع عليها ونعمل نطاق عدّ بالأصناف دي بس — الكميات والأسعار والأرصدة مش هتتغيّر</span></summary>' +
-      '<div class="rowflex" style="margin:10px 0"><label for="scope-wh" style="font-weight:700">🎯 مخزن الشيت:</label><select id="scope-wh" class="inp" style="max-width:320px;font-weight:700" onchange="scopeDataS=null;setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></div>' +
-      '<div class="rowflex"><input type="file" id="scope-file" data-flabel="📁 اختار شيت الموقع + الأقسام (Excel أو CSV)" accept=".xlsx,.xls,.csv" class="inp" style="max-width:340px" aria-label="اختار شيت الموقع والأقسام (Excel أو CSV)" /></div>' +
-      '<div id="scope-preview"></div>' + scopeExistingHtmlS() + '</details>';
-    h += '<details class="card" style="border-style:dashed"><summary style="cursor:pointer;font-size:1.05rem"><b>📥 قسم ٣ — بضاعة وصلت أثناء الجرد (شيت إذن إضافة)</b> <span class="small mut">— دوس هنا للفتح أو القفل</span></summary>' +
+    var poolI = importTargetsS();
+    if (!impWhSel || !poolI.some(function(w){ return w.id === impWhSel; })) impWhSel = (poolI.some(function(w){ return w.id === whSel; }) ? whSel : (poolI[0] || {}).id || 0);
+    segImp += '<div class="card" id="import-card" style="border:2px solid var(--accent);box-shadow:0 6px 22px rgba(194,65,12,.13);padding:12px 14px" ondragover="event.preventDefault();this.classList.add(\'drop-on\')" ondragleave="this.classList.remove(\'drop-on\')" ondrop="onImpDrop(event)">' +
+      '<div class="rowflex" style="flex-wrap:wrap;gap:6px"><b style="font-size:16px">📥 استيراد أصناف من شيت</b><span class="small mut">ميزان مراجعة أو أي شيت أصناف — معاينة قبل أي كتابة</span></div>' +
+      '<div class="rowflex" style="margin-top:8px;flex-wrap:wrap;gap:8px"><label for="imp-wh" style="font-weight:700">🎯 مخزن الشيت:</label><select id="imp-wh" class="inp" style="flex:1;min-width:180px;max-width:340px;font-weight:700" onchange="impSetWhSelS(this.value)">' + poolI.map(function(w){ return '<option value="' + w.id + '"' + (w.id === impWhSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
+      '<input type="file" id="imp-file" data-flabel="📁 اختار ملف Excel أو CSV أو Word أو PDF" accept=".xlsx,.xls,.csv,.docx,.pdf" class="inp" style="flex:1;min-width:200px;max-width:340px" aria-label="اختار ملف Excel أو CSV أو Word أو PDF لاستيراد الأصناف" /></div>' +
+      '<div id="imp-lock-note">' + impLockNoteS(impWhSel) + '</div>' +
+      '<div class="rowflex" style="margin-top:6px;flex-wrap:wrap;gap:8px"><label class="switchrow" style="border:0;padding:0"><input type="checkbox" id="imp-skipzero" class="big" checked /> تخطي صفوف الصفر اللي مفيهاش موقع/نوع/ملحوظة</label>' + zeroToggleHtml("") +
+      '<button type="button" class="ghost" style="min-height:36px" onclick="downloadTemplate()">📋 نموذج الشيت</button>' +
+      '<button type="button" class="ghost" style="min-height:36px" onclick="openMergeDupesS(impWhSel || whSel)">🧹 دمج المكررات</button></div>' +
+      '<details style="margin-top:6px"><summary class="small mut" style="cursor:pointer">إزاي الرفع بيشتغل؟</summary><p class="small mut" style="margin:6px 0 0">ارفع ملف Excel أو CSV أو Word ‏(docx) أو PDF (جداول نصية) — التطبيق بيتعرف تلقائيًا على صيغة «ميزان مراجعة المخزون» (كود، الاسم، وحدة القياس، رصيد ختامى كمية/قيمة) أو أي جدول فيه أعمدة كود واسم وكمية وباركود، وبيعرض معاينة مصنّفة قبل التأكيد. الكود والباركود بيتحفظوا كنص زي ما هما (أصفار بادئة وحروف)، وعمود الباركود بيتربط بالصنف تلقائيًا — ولو الباركود مربوط بصنف تاني أو متكرر في الشيت هيتلغي ربطه وهيطلعلك تنبيه. قراءة صور القوائم الورقية (OCR) غير مدعومة في التطبيق — اكتب الجدول في Excel أو Word وارفعه. أو اسحب الملف وأفلته هنا. ودمج المكررات: لو مخزن الشيت فيه أصناف مكررة بنفس الاسم والوحدة (من رفعات قديمة) بيوريك معاينة الدمج الأول، وبعد نسخة احتياطية بيجمع أرصدتها وعدّاتها على صف واحد ويمسح النسخ.</p></details>' +
+      '<div id="imp-preview"></div></div>';
+    segArr += '<details class="card" style="border-style:dashed"><summary style="cursor:pointer;font-size:1.05rem"><b>📥 قسم ٣ — بضاعة وصلت أثناء الجرد (شيت إذن إضافة)</b> <span class="small mut">— دوس هنا للفتح أو القفل</span></summary>' +
       '<p class="warnmsg">⚠️ الكارت ده لرفع شيت «إذن الإضافة» بس — بضاعة وصلت وانتوا بتجردوا. مش لرفع ميزان المراجعة: الميزان بيترفع من كارت «استيراد الأصناف — من أي مصدر» اللي فوق.</p>' +
       '<p class="small mut">شيت بأعمدة: كود، اسم، وحدة قياس، كمية، سعر، تاريخ الوصول، رقم إذن الإضافة. صنف جديد بيضاف كـ«إضافة جديدة»، وكود موجود لنفس الصنف بيزوّد كميته الدفترية، وكود بتاع صنف تاني بيترفض.</p>' +
       '<div class="rowflex"><input type="file" id="arr-file" accept=".xlsx,.xls,.csv" class="inp" style="max-width:320px" /></div><div id="arr-preview"></div></details>';
   }
-  h += resetRequestsHtml();
-  h += itemEditRequestsHtml();
+  h = segImp + segList + resetRequestsHtml() + itemEditRequestsHtml() + segKpi + segTarget + segItems + segManual + segArr + segLoc + segScope + segPlan + segAddWh;
   return h;
 }
 /* ---------- خطة الجرد من شيت Excel: قراءة شيت «مدة الجرد المتوقعة» (مخزن/أيام/ملاحظات) وورقة
@@ -18308,7 +18374,7 @@ function rebuildImportData(){
   var skipZero = impHasQty && $("imp-skipzero") && $("imp-skipzero").checked;
   var toImport = importAllItems.filter(function(i){ return !(skipZero && i.book_qty === 0 && i.counted_qty == null && !i.zone && !i.item_type && !i.trade_unit && !i.sheet_note); });
   var dupes = importDupeBarcodes(toImport);
-  importData = { kind: "items", rows: toImport, targetWh: whSel, dupes: dupes.length, isTB: importLayout ? importLayout.isTB : false };
+  importData = { kind: "items", rows: toImport, targetWh: (typeof impWhSel !== "undefined" && impWhSel) ? impWhSel : whSel, dupes: dupes.length, isTB: importLayout ? importLayout.isTB : false };
 }
 function onImpMapChange(key, v){
   if (!importLayout) return;
@@ -18351,6 +18417,11 @@ function renderImportPreview(){
   var withCounted = toImport.filter(function(i){ return i.counted_qty != null; }).length;
   var withNotes = toImport.filter(function(i){ return i.sheet_note; }).length;
   var impTodayWh = null; try { impTodayWh = defaultCountWhS(); } catch(e){}
+  var impLockMsg = ""; try { impLockMsg = whImportLockMsgS(importData.targetWh); } catch(e){}
+  var zeroKeptN = toImport.filter(function(i){ return i.book_qty === 0; }).length;
+  var zeroSkippedN = Math.max(0, importAllItems.filter(function(i){ return i.book_qty === 0; }).length - zeroKeptN);
+  h += '<p style="margin:10px 0 0;font-weight:800;font-size:16px">🎯 هيتم الاستيراد إلى: «' + esc((whById(importData.targetWh) || {}).name || "") + '»</p>';
+  if (impLockMsg) h += '<p class="err" style="margin:8px 0 0">' + esc(impLockMsg) + ' زرار التأكيد مقفول من دلوقتي — غيّر مخزن الشيت فوق لو قصدك مخزن تاني.</p>';
   if (impTodayWh && Number(importData.targetWh) !== Number(impTodayWh.id)) h += '<p class="warnmsg">⚠️ خلي بالك: الشيت ده هيتستورد لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '» وهو مش مخزن اليوم «' + esc(impTodayWh.name) + '» — لو ده مش قصدك غيّر «المخزن اللي الشيت هيتستورد فيه» فوق قبل أي تأكيد.</p>';
   h += '<div class="grid g4" style="margin:8px 0">' +
     '<div class="kpi"><b>' + num(importAllItems.length) + '</b><span>صف اتقرأ من الشيت</span></div>' +
@@ -18358,7 +18429,7 @@ function renderImportPreview(){
     '<div class="kpi"><b>' + num(impNewCount) + '</b><span>صنف جديد</span></div>' +
     '<div class="kpi"><b>' + num(skuDupes.length + (impAllowSameName ? 0 : nameDupes.length)) + '</b><span>هيتخطى (مكرر)</span></div>' +
     '<div class="kpi"><b>' + num(Math.round(totQty * 100) / 100) + '</b><span>إجمالي الكمية الدفترية' + (hasPerm("viewMoney") ? ' · ' + money(totVal) : '') + '</span></div></div>';
-  h += '<div class="okmsg">' + (importData.isTB ? '📌 صيغة شيت الجرد / ميزان مراجعة المخزون' : '📌 صيغة عامة — فهمت الشيت وطابقت أعمدته بالمعنى') + ' — اتقرأ ' + arCountS(importAllItems.length, "صنف") + '، وهيتم استيراد ' + arCountS(toImport.length, "صنف") + '' + (skipZero ? ' (بعد تخطي أرصدة الصفر)' : '') + ' · إجمالي الكمية الدفترية ' + num(totQty) + (hasPerm("viewMoney") ? ' · إجمالي القيمة ' + money(totVal) : '') + (withBarcode ? ' · 🏷 ' + arCountS(withBarcode, "صنف") + ' جايين بباركود من الشيت' : '') + (withLocator ? ' · locator ' + withLocator : '') + (withItemType ? ' · Item Type ' + withItemType : '') + (withTradeUnit ? ' · وحدة تجارية ' + withTradeUnit : '') + (withCounted ? ' · جرد من الشيت ' + withCounted : '') + (withNotes ? ' · ملاحظات ' + withNotes : '') + '<br><span class="small">الأعمدة أو البيانات الناقصة مقبولة — وفي «تحديث المخزن من الشيت (دمج)» العمود الغايب أو الخلية الفاضية مش هيمسح بيانات المخزن الحالية، وعدّ الشيت مش هيتكتب فوق عدّ مسجّل قبل كده.</span></div>';
+  h += '<div class="okmsg">' + (importData.isTB ? '📌 صيغة شيت الجرد / ميزان مراجعة المخزون' : '📌 صيغة عامة — فهمت الشيت وطابقت أعمدته بالمعنى') + ' — اتقرأ ' + arCountS(importAllItems.length, "صنف") + '، وهيتم استيراد ' + arCountS(toImport.length, "صنف") + '' + (skipZero ? ' (اتخطى ' + num(zeroSkippedN) + ' صف صفر مفيهوش موقع/نوع/ملحوظة، وفضل ' + num(zeroKeptN) + ' صف صفر ليهم بيانات جرد عشان يتأكدوا صفر في العدّ)' : '') + ' · إجمالي الكمية الدفترية ' + num(totQty) + (hasPerm("viewMoney") ? ' · إجمالي القيمة ' + money(totVal) : '') + (withBarcode ? ' · 🏷 ' + arCountS(withBarcode, "صنف") + ' جايين بباركود من الشيت' : '') + (withLocator ? ' · locator ' + withLocator : '') + (withItemType ? ' · Item Type ' + withItemType : '') + (withTradeUnit ? ' · وحدة تجارية ' + withTradeUnit : '') + (withCounted ? ' · جرد من الشيت ' + withCounted : '') + (withNotes ? ' · ملاحظات ' + withNotes : '') + '<br><span class="small">الأعمدة أو البيانات الناقصة مقبولة — وفي «تحديث المخزن من الشيت (دمج)» العمود الغايب أو الخلية الفاضية مش هيمسح بيانات المخزن الحالية، وعدّ الشيت مش هيتكتب فوق عدّ مسجّل قبل كده.</span></div>';
   if (importLayout && importData.isTB){
     h += '<p class="small mut">🧠 التطابق اللي اكتشفته: الكود ← «' + esc(importLayout.headers[importLayout.mapping.sku] || "كود") + '» · الاسم ← «' + esc(importLayout.headers[importLayout.mapping.name] || "الاسم") + '» · الكمية والقيمة من مجموعات الافتتاحي/الوارد/الصادر/الختامي في نفس صف العناوين</p>';
   }
@@ -18376,7 +18447,7 @@ function renderImportPreview(){
       '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:700"><input type="checkbox" id="imp-allow-samename" class="big"' + (impAllowSameName ? ' checked' : '') + ' onchange="impAllowSameNameToggle(this)" /> اسمح بإضافة أصناف بنفس الاسم (عن قصد — هيتعمل نسخة تانية، وفتح الخانة بيتسجل في سجل التدقيق)</label></div>';
   }
   h += '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>السعر</th><th>بيانات إضافية</th></tr></thead><tbody>' + toImport.slice(0, 8).map(function(i){ var extra = [activityLabelS(i), i.zone ? 'locator ' + i.zone : '', i.item_type ? 'Item Type ' + i.item_type : '', i.trade_unit ? 'وحدة تجارية ' + i.trade_unit : '', i.counted_qty != null ? 'جرد ' + num(i.counted_qty) + (i.counted_date ? ' (' + i.counted_date + ')' : '') : '', i.sheet_note ? '📝 ملاحظات' : ''].filter(Boolean).join(' · '); var isDupe = dupes.indexOf(i) >= 0; var isSkuDupe = skuDupeRows.indexOf(i) >= 0; var isNameDupe = nameDupeRows.indexOf(i) >= 0; return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + esc(i.name) + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (hasPerm("viewMoney") ? num(i.price) : "—") + '</td><td class="small">' + esc(extra) + (isDupe ? ' <span class="chip danger">⚠️ باركود مكرر — هيتلغي ربطه</span>' : '') + (isSkuDupe ? ' <span class="chip danger">🚫 الكود موجود في المخزن — هيتخطى</span>' : '') + (isNameDupe ? ' <span class="chip danger">⚠️ نفس الاسم بكود مختلف — ' + (impAllowSameName ? 'هيتضاف كنسخة بسماحك' : 'هيتخطى') + '</span>' : '') + '</td></tr>'; }).join("") + '</tbody></table></div>';
-  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()"' + (impEffCount === 0 ? ' disabled style="opacity:.55"' : '') + '>✅ تأكيد استيراد ' + arCountS(impEffCount, "صنف") + ' لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + arCountS(skuDupes.length, "صنف") + ' كودهم موجود أصلًا)' : '') + (nameDupes.length && !impAllowSameName ? ' (وهيتخطى ' + arCountS(nameDupes.length, "صنف") + ' نفس الاسم بكود مختلف)' : '') + '</button> <button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>';
+  h += '<div style="margin-top:10px"><button type="button" class="btn" onclick="confirmImport()"' + ((impEffCount === 0 || impLockMsg) ? ' disabled style="opacity:.55"' : '') + '>✅ تأكيد استيراد ' + arCountS(impEffCount, "صنف") + ' لمخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '»' + (skuDupes.length ? ' (هيتخطى ' + arCountS(skuDupes.length, "صنف") + ' كودهم موجود أصلًا)' : '') + (nameDupes.length && !impAllowSameName ? ' (وهيتخطى ' + arCountS(nameDupes.length, "صنف") + ' نفس الاسم بكود مختلف)' : '') + '</button> <button type="button" class="ghost" onclick="cancelImportSelection()">✖ إلغاء الشيت المختار</button></div>';
   if (impEffCount === 0 && nameDupes.length && !impAllowSameName) h += '<p class="warnmsg">🚫 كل صفوف الشيت أسماء موجودة أصلًا في المخزن بكود مختلف — الاستيراد العادي مش هيضيف حاجة. لو عايز تحدّث أرصدة الأصناف دي من الشيت، استخدم زرار «🔄 تحديث المخزن من الشيت (دمج)» اللي تحت.</p>';
   h += '<div style="margin-top:8px"><button type="button" class="btn" style="background:var(--accent-deep)" onclick="confirmSyncSheet()">🔄 تحديث مخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '» من الشيت (دمج) — مطابقة بالكود: يحدّث الموجود ويضيف الجديد، واللي مش في الشيت والعدّ المسجّل يفضلوا زي ما هم</button></div>';
   var existing = S.items.filter(function(x){ return x.warehouse_id === importData.targetWh; }).length;
@@ -18384,7 +18455,7 @@ function renderImportPreview(){
     h += '<div class="warnmsg" style="margin-top:8px">♻️ <b>المخزن ده ليه داتا موجودة أصلًا:</b> فيه ' + existing + ' صنف بأرصدة حالية، والشيت الجديد فيه ' + toImport.length + ' صنف. لو الشيت ده ميزان أحدث وعايز الأرصدة القديمة تتشال خالص وتتملا من الشيت الجديد على نضيف، اختار الاستبدال الكامل — الأصناف نفسها (بأسمائها وأكوادها) هتفضل موجودة، واللي مش في الشيت الجديد رصيده هيبقى صفر.' +
       (!impReplaceArm
         ? '<div style="margin-top:6px"><button type="button" class="ghost" onclick="armReplaceSheet()">♻️ استبدال أرصدة مخزن «' + esc((whById(importData.targetWh) || {}).name || "") + '» بالشيت الجديد</button></div>'
-        : '<div style="margin-top:6px"><b style="color:var(--danger)">متأكد؟ أرصدة وعدّ المخزن الحالي هيتشالوا ويتملوا من الشيت الجديد.</b> <button type="button" class="btn" style="background:var(--danger)" onclick="confirmReplaceSheet()">♻️ أيوه، استبدل الأرصدة</button> <button type="button" class="ghost" onclick="disarmReplaceSheet()">إلغاء</button></div>') + '</div>';
+        : '<div style="margin-top:6px"><b style="color:var(--danger)">متأكد؟ أرصدة وعدّ المخزن الحالي هيتشالوا ويتملوا من الشيت الجديد.</b> <button type="button" class="btn" style="background:var(--danger)"' + (impLockMsg ? ' disabled style="opacity:.55"' : '') + ' onclick="confirmReplaceSheet()">♻️ أيوه، استبدل الأرصدة</button> <button type="button" class="ghost" onclick="disarmReplaceSheet()">إلغاء</button></div>') + '</div>';
   }
   box.innerHTML = h;
 }
@@ -19395,10 +19466,10 @@ function myCountProgressS(){
      مبقاش شغل مفتوح عندي (شغلي عليه خلص، مستني عدّاد تاني) — قبل كده كان بيفضل في الفاضل فالعدّادة تعيد
      عدّه في حلقة والرقم مش بيتحرك. */
   var myRecS = function(i){ return itemRecords(i.id).some(function(r){ return r.counted_by === me.name && r.status !== "rejected"; }); };
-  res.myLeft = scope.filter(function(i){ return i.counted_qty == null && !myRecS(i); }).length;
+  res.myLeft = scope.filter(function(i){ return i.counted_qty == null && !myRecS(i) && !itemCountedForProgressS(i); }).length;
   res.myAwaiting = scope.filter(function(i){ return i.counted_qty == null && myRecS(i); }).length;
   pool.forEach(function(i){
-    if (i.counted_qty != null) res.team++;
+    if (itemCountedForProgressS(i)) res.team++;
     var byMe = !!(i.counted_by && String(i.counted_by).split(" + ").indexOf(me.name) >= 0);
     if (!byMe) byMe = itemRecords(i.id).some(function(r){ return r.counted_by === me.name; });
     if (byMe) res.mine++;
@@ -19414,7 +19485,7 @@ function nextUncountedForMeS(){
   if (anchor && String(anchor.warehouse_id) !== String(w.id)) anchor = null;
   if (!anchor) whItems.forEach(function(i){ if (i.counted_qty != null && i.counted_at && (!anchor || Number(i.counted_at) > Number(anchor.counted_at))) anchor = i; });
   return pickNextByItemTypeS(routeSortS(whItems), anchor, function(i){
-    return i.counted_qty == null && canCountItem(i) && itemTypeMatchS(i)
+    return i.counted_qty == null && !itemCountedForProgressS(i) && canCountItem(i) && itemTypeMatchS(i)
       /* (V88) الصنف اللي أنا سجلت عدّته الأولى (مستني تأكيد عدّاد تاني) مش «الصنف الجاي» بتاعي */
       && !itemRecords(i.id).some(function(r){ return r.counted_by === (me ? me.name : "") && r.status !== "rejected"; });
   });
@@ -19951,6 +20022,11 @@ function pickNextByItemTypeS(ordered, anchor, eligible){
   var at = itemTypeOfS(anchor);
   var same = cands.filter(function(i){ return itemTypeOfS(i) === at; });
   var pool = same.length ? same : cands;
+  /* (V229) نفس المنطقة الأول: العدّاد ما يتنقلش بين المناطق رايح جاي */
+  if (anchor.zone){
+    var sameZone = pool.filter(function(i){ return String(i.zone || "") === String(anchor.zone); });
+    if (sameZone.length) pool = sameZone;
+  }
   var pos = {};
   list.forEach(function(i, ix){ pos[i.id] = ix; });
   var idx = pos[anchor.id];
@@ -20212,11 +20288,11 @@ function savedCountHtml(){
   if (itemAwaitingSecondS(it)){
     return '<div class="card" id="saved-count-view" style="border:2px solid var(--warn,#d97706)"><div class="rowflex"><span style="font-size:22px">🔂</span><b style="flex:1">اتسجلت عدّتك الأولى — مستنية تأكيد عدّاد تاني</b><span class="chip warn" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
       '<p class="small" style="margin:6px 0 0;font-weight:700">الصنف ده عدّ مزدوج، فعدّة واحدة مش بتقفله: عدّتك اتسجلت باسمك، والصنف مش هيتحسب في العدّ الرسمي غير لما عدّاد تاني مختلف يسجّل نفس الرقم. مش محتاج تعيد العدّ.</p>' +
-      '<p class="small mut" style="margin:4px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (lastSavedCount.offline ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : "") + '</p>' +
+      '<p class="small mut" style="margin:4px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (queuedForItem(it.id).length ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : (lastSavedCount.offline ? ' · ✅ اتزامنت على السيرفر' : "")) + '</p>' +
       '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="backToCountEntry()">↩️ رجوع للإدخال</button>' + countedNoteBtnS(it, "ضيف ملاحظة على العدّة") + (rec ? '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + rec.id + ')">✏️ تعديل العدد</button>' : "") + '</div></div>';
   }
   return '<div class="card" id="saved-count-view" style="border:2px solid var(--ok,#16a34a);background:#f0fdf4"><div class="rowflex"><span style="font-size:22px">✅</span><b style="flex:1">اتسجل العدّ — ' + esc(it.name) + '</b><span class="chip ok" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
-    '<p class="small mut" style="margin:6px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + (d === 0 ? ' · <b style="color:#16a34a">مطابق للدفتري</b>' : ' · <b style="color:var(--danger)">فرق ' + (d > 0 ? "+" : "") + num(d) + ' ' + esc(it.unit) + '</b>') + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (lastSavedCount.offline ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : "") + '</p>' +
+    '<p class="small mut" style="margin:6px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + (d === 0 ? ' · <b style="color:#16a34a">مطابق للدفتري</b>' : ' · <b style="color:var(--danger)">فرق ' + (d > 0 ? "+" : "") + num(d) + ' ' + esc(it.unit) + '</b>') + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (queuedForItem(it.id).length ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : (lastSavedCount.offline ? ' · ✅ اتزامنت على السيرفر' : "")) + '</p>' +
     ((rec && rec.diff_reason) ? '<p class="small" style="margin:4px 0 0;font-weight:700">📝 ' + esc(rec.diff_reason) + '</p>' : "") +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="backToCountEntry()">↩️ رجوع للإدخال</button>' + countedNoteBtnS(it, "ضيف ملاحظة على العدّة") +
     (rec ? '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + rec.id + ')">✏️ تعديل العدد</button><button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + rec.id + ')">🗑 مسح التسجيل</button>' : "") +
@@ -20235,14 +20311,25 @@ function recentCountedRowsS(){
   var whId = scopeWhIdS();
   var wh = whId ? whById(whId) : null;
   var seen = {}, rows = [];
+  /* (V229) آخر الأصناف من ٣ مصادر: سجلات العدّ + أصناف معدودة من غير سجل
+     (بيانات مزروعة/مستوردة/تسجيل جماعي) + عدّات على الجهاز — قبل كده كانت
+     فاضية على نفس الشاشة اللي بتقول «الفريق عدّ 4 من 7» */
+  var cand = [];
   (S.countRecords || []).filter(function(r){ return r.status !== "rejected"; })
-    .slice().sort(function(a, b){ return Number(b.created_at) - Number(a.created_at) || b.id - a.id; })
-    .forEach(function(r){
-      if (seen[r.item_id]) return;
-      var it = itemById(r.item_id); if (!it) return;
-      if (whId && Number(it.warehouse_id) !== Number(whId)) return;
-      seen[r.item_id] = 1; rows.push({ r: r, it: it });
-    });
+    .forEach(function(r){ cand.push({ itemId: r.item_id, qty: r.counted_qty, by: r.counted_by, at: Number(r.created_at) || 0, reason: r.diff_reason || "", rec: r }); });
+  (S.items || []).forEach(function(i){
+    if (i.counted_qty == null) return;
+    cand.push({ itemId: i.id, qty: i.counted_qty, by: i.counted_by || "", at: Number(i.counted_at) || 0, reason: i.diff_reason || "", rec: null });
+  });
+  try { (queue || []).forEach(function(c){ if (!c.deleted) cand.push({ itemId: c.itemId, qty: c.countedQty, by: c.countedBy || "", at: Number(c.queuedAt || c.at) || Date.now(), reason: c.diffReason || "", rec: null, queued: 1 }); }); } catch(e){}
+  cand.sort(function(a, b){ return b.at - a.at; });
+  cand.forEach(function(c){
+    if (seen[c.itemId]) return;
+    var it = itemById(c.itemId); if (!it) return;
+    if (whId && Number(it.warehouse_id) !== Number(whId)) return;
+    seen[c.itemId] = 1;
+    rows.push({ r: { counted_qty: c.qty, counted_by: c.by, created_at: c.at, diff_reason: c.reason, id: c.rec ? c.rec.id : 0, queued: c.queued || 0 }, it: it });
+  });
   rows = rows.slice(0, 10);
   return { wh: wh, rows: rows };
 }
@@ -20965,7 +21052,7 @@ function workHoursSettingsHtmlS(canEdit){
 }
 function countHtml(){
   loadZeroPref();
-  try { document.body.classList.toggle("count-focused", !!selItemId); } catch(e){}
+  try { document.body.classList.toggle("count-focused", !!selItemId); document.body.classList.toggle("count-full", !!countFullS); } catch(e){}
   /* دخول شاشة العدّ من غير اختيار صريح: الفلتر بيتلزم بمخزن اليوم تبع الجدول
      (V108) فالشريط والعدّ المركّز والقائمة الكلاسيكية كلهم على نفس المخزن،
      واختيار «كل المخازن» ("all") أو مخزن بعينه من المستخدم بيضل زي ما هو */
@@ -21015,6 +21102,13 @@ function countHtml(){
   }
   ensurePlusDataS(); var scWhId0 = scopeWhIdS(); if (scWhId0) { h += '<div class="cc-sec" data-col="' + ((focusModeS && canCountS() && !isGoldCompany()) ? "list" : "side") + '">' + scopeBarHtmlS(scWhId0) + countSummaryHtmlS(scWhId0) + '</div>'; }
   h += '<div class="cc-sec" data-col="side">' + reviewListHtmlS() + '</div>';
+  /* (V229 — طلب محمود) كارت التعارضات في تاب العدّ كمان: تعارضات مخزن العدّ
+     الحالي قدام العدّاد والمشرف في نفس الشاشة، مش في التقارير بس */
+  try {
+    var cfWhIdC = scopeWhIdS();
+    var cfListC = scopedItems().filter(function(i){ return itemHasConflict(i) && (!cfWhIdC || Number(i.warehouse_id) === Number(cfWhIdC)); });
+    if (cfListC.length) h += '<div class="cc-sec" data-col="side">' + conflictsHtml(cfListC) + '</div>';
+  } catch(e){}
   /* عرض العدّة اللي لسه متسجلة (فوق الإدخال على طول) + عدّاتي الأخيرة القابلة للتعديل والمسح */
   h += '<div class="cc-sec" data-col="side">' + savedCountHtml() + '</div>';
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
@@ -21079,8 +21173,22 @@ h += '<div style="' + (countFilter.itemType ? "position:static" : "position:stic
   h += '<div class="cc-sec" data-col="list"><div class="card"><h3>📸 تعريف صنف بالصورة</h3><p class="small mut">شايف صنف ومش عارف اسمه على السيستم؟ صوّره من تبويب «طلبات التعريف» — المشرف/مديرة المخازن يرد بالاسم على السيستم والكود والمكان.' + (pendIdn ? ' فيه <b>' + num(pendIdn) + '</b> طلب مستني الرد.' : '') + '</p><button type="button" class="ghost" onclick="goTab(\'requests\')">فتح طلبات التعريف</button></div></div>';
   }
   if (simpleModeS()) h += '</div>';
+  /* (V229) شريط سفلي ثابت: «كمّل العدّ» + ملء الشاشة — من غير سكرول لكل صنف */
+  try {
+    var nxB = nextUncountedForMeS();
+    h += '<div class="count-bottom-bar">' +
+      (nxB ? '<button type="button" class="btn" style="flex:1;justify-content:center;font-size:17px;font-weight:800;min-height:54px;border-radius:12px" onclick="goNextUncountedS()">⏭ كمّل العدّ — الصنف الجاي</button>'
+           : '<button type="button" class="btn" style="flex:1;justify-content:center;min-height:54px;border-radius:12px" disabled>✅ مفيش أصناف لسه ماتعدّتش</button>') +
+      '<button type="button" class="ghost" style="min-height:54px;border-radius:12px" onclick="toggleCountFullS()" aria-label="وضع عدّ ملء الشاشة">' + (countFullS ? "⛶ خروج من ملء الشاشة" : "⛶ ملء الشاشة") + '</button></div>';
+  } catch(e){}
   h += '<div style="height:14px"></div>';
   return h;
+}
+var countFullS = false;
+function toggleCountFullS(){
+  countFullS = !countFullS;
+  try { document.body.classList.toggle("count-full", countFullS && tab === "count"); } catch(e){}
+  render();
 }
 /* ---------- تبويب طلبات التعريف ---------- */
 function requestsHtml(){
@@ -21110,7 +21218,7 @@ function invActContext(id){
 }
 function invActView(id){
   var c=invActContext(id); if(!c)return null;
-  if(!invActViews[id] || invActViews[id].key!==c.key) invActViews[id]={key:c.key,cid:c.cid,mode:"events",rows:[],actors:[],member:"",kind:"",day:"",q:"",started:false,pending:false,error:"",more:false,request:0,loaded:0};
+  if(!invActViews[id] || invActViews[id].key!==c.key) invActViews[id]={key:c.key,cid:c.cid,mode:"events",rows:[],actors:[],member:"",kind:"",day:(typeof todayCairo==="function"?todayCairo():""),q:"",started:false,pending:false,error:"",more:false,request:0,loaded:0};
   return invActViews[id];
 }
 function invActOptions(obj, value){ return Object.keys(obj).map(function(k){return '<option value="'+esc(k)+'"'+(k===value?' selected':'')+'>'+esc(obj[k])+'</option>';}).join(""); }
@@ -21147,7 +21255,14 @@ function invActBody(id,s){
   if(s.error)return '<p class="warnmsg">'+esc(s.error)+'</p><button type="button" class="ghost" onclick="invActFetch(\''+id+'\',false)">جرّب تاني</button>';
   if(s.pending && !s.rows.length)return '<p class="small mut">جارٍ التحميل…</p>';
   if(!s.rows.length)return '<p class="small mut">'+(s.mode==='online'?'مفيش أعضاء ظهروا متصلين.':'مفيش حركات مطابقة للفلاتر.')+'</p>';
-  var h=s.rows.map(function(r){
+  var summaryHtml="";
+  if(s.mode!=='online'&&s.rows.length){
+    var byKind={},byMember={};
+    s.rows.forEach(function(r){byKind[r.kind]=(byKind[r.kind]||0)+1;byMember[r.member_name]=(byMember[r.member_name]||0)+1;});
+    var topKinds=Object.keys(byKind).sort(function(a,b){return byKind[b]-byKind[a];}).slice(0,4).map(function(k){return esc(INV_ACT_LABEL[k]||k)+' '+num(byKind[k]);}).join(' · ');
+    summaryHtml='<p class="small" style="margin:0 0 10px;font-weight:700">📊 ملخص '+(s.day?('يوم '+esc(s.day)):'الفلاتر دي')+': '+num(s.rows.length)+' حركة'+(s.more?' (وفيه أقدم)':'')+' من '+num(Object.keys(byMember).length)+' عضو — '+topKinds+'</p>';
+  }
+  var h=summaryHtml+s.rows.map(function(r){
     if(s.mode==='online')return '<article style="border-bottom:1px solid var(--border);padding:10px 0"><b>🟢 '+esc(r.member_name)+'</b><div class="small mut">'+esc(r.device)+' · آخر ظهور '+esc(fmtDT(Date.parse(r.last_seen)))+'</div></article>';
     return '<article style="border-bottom:1px solid var(--border);padding:10px 0"><b>'+esc(INV_ACT_LABEL[r.kind]||r.kind)+'</b>'+
       (r.subject?'<div>'+esc(r.subject)+'</div>':'')+
@@ -21264,9 +21379,9 @@ function renderCountList(){
     if (Number(i.arrived_qty) > 0) chips += '<span class="chip ok">📥 وصل +' + num(i.arrived_qty) + '</span> ';
     if (i.origin === "found_new") chips += '<span class="chip ok">إضافة جديدة</span> ';
     if (i.origin === "found_skip") chips += '<span class="chip grey">لم تُضَف للسيستم</span> ';
-    return '<div class="itemrow' + (i.id === selItemId ? " hl" : "") + '" id="count-item-' + i.id + '"><div class="rowflex">' +
+    return '<div class="itemrow' + (i.id === selItemId ? " hl" : "") + '" id="count-item-' + i.id + '"' + (conflict ? ' style="border:2px solid var(--danger);background:#fff7f7"' : '') + '><div class="rowflex">' +
       (i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : "") +
-      '<div style="flex:1;min-width:170px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + '<div class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (itemTypeOfS(i) ? ' · Item Type: ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + (i.expiry_date ? ' · صلاحية ' + esc(i.expiry_date) : "") + (i.size || i.color ? ' · ' + esc(i.size) + ' ' + esc(i.color) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + '</div></div>' +
+      '<div style="flex:1;min-width:170px"><b>' + (conflict ? '⚖️ ' : '') + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + '<div class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (itemTypeOfS(i) ? ' · Item Type: ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + (i.expiry_date ? ' · صلاحية ' + esc(i.expiry_date) : "") + (i.size || i.color ? ' · ' + esc(i.size) + ' ' + esc(i.color) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + '</div></div>' +
       '<span class="small">دفتري <b>' + num(i.book_qty) + '</b> ' + esc(i.unit) + (i.counted_qty != null ? ' · معدود <b>' + num(i.counted_qty) + '</b>' : "") + '</span>' + chips +
       countedNoteBtnS(i) +
       (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") +
@@ -21539,6 +21654,12 @@ function countPending(){
   if (prevEl) prevEl.innerHTML = countEntryMode === "add" ? "«إضافة»: " + num(it.counted_qty) + " + " + num(q) + " = <b>الإجمالي اللي هيتسجل " + num(qEff) + " " + esc(it.unit) + "</b>" + (qEff === Number(it.book_qty) ? " — مطابق للدفتري، العجز صفر ✅" : "") : "«تعديل الإجمالي»: <b>اللي هيتسجل " + num(qEff) + " " + esc(it.unit) + "</b> بدل العدّة الحالية " + num(it.counted_qty) + " " + esc(it.unit);
   var d = qEff - Number(it.book_qty);
   var gd = goldPendingDiff(it);
+  /* (V229) السالب: رسالة واضحة بدل عرض ملخبط وزرار مقفول من غير سبب */
+  if (q < 0 || qEff < 0){
+    live.innerHTML = '<b style="color:var(--danger)">⚠️ الكمية المعدودة ما تنفعش تبقى بالسالب (<span dir="ltr">' + num(q) + '</span>) — اكتب صفر أو رقم موجب، وزرار الحفظ هيفتح على طول.</b>';
+    varBox.style.display = "none"; if (remindEl) remindEl.style.display = "none";
+    countSaveGateS(); return;
+  }
   /* العدد المحسوب من الوزن ظاهر أثناء الكتابة على طول، وجنبه الفرق عن الدفتري لحظيًا في الوضعين */
   var calc = countMethod === "weight" ? "🧮 العدد المحسوب: <b>" + num(q) + " " + esc(it.unit) + "</b> · " : "";
   if (d === 0 && gd === 0){ live.innerHTML = calc + "✅ مطابق للدفتري تمامًا"; varBox.style.display = "none"; if (remindEl) remindEl.style.display = "none"; countSaveGateS(); }
@@ -21548,9 +21669,9 @@ function countPending(){
     if (remindEl) remindEl.style.display = "";
 
     var sel = $("c-reason");
-    var list = d < 0 ? SHORTAGE_REASONS : SURPLUS_REASONS;
+    var list = reasonsOrderedS(d < 0 ? SHORTAGE_REASONS : SURPLUS_REASONS);
     var cur = sel.value;
-    sel.innerHTML = '<option value="">— اختار سبب الفرق —</option>' + list.map(function(r){ return '<option value="' + esc(r) + '"' + (r === cur ? " selected" : "") + '>' + esc(r) + '</option>'; }).join("");
+    sel.innerHTML = '<option value="">— اختار سبب الفرق —</option>' + list.map(function(r){ return '<option value="' + esc(r) + '"' + (r === cur ? " selected" : "") + '>' + esc(r) + (r === lastReasonS() ? ' (آخر سبب استخدمته)' : '') + '</option>'; }).join("");
     reasonChanged();
   }
   countSaveGateS();
@@ -21702,8 +21823,16 @@ async function saveCount(force){
   /* V219: الإيقاف بيمنع تسجيل عدّ بس — مش بيمنع أي إجراء تاني */
   if (S.paused){ setMsg(errMsg(new Error(pauseBlockMsgS()))); return; }
   var it = selItemId ? itemById(selItemId) : null; if (!it) return;
+  /* (V229) صنف ليه عدّة على الجهاز لسه ما اتزامنتش: إعادة عدّه قبل المزامنة
+     ممنوعة عشان ما يحصلش تعارض صامت — زامِن أو احذف العدّة المحفوظة الأول */
+  var queuedMine = queuedForItem(it.id).filter(function(c){ return !c.deleted; });
+  if (queuedMine.length && !force){
+    setMsg(errMsg(new Error("📴 الصنف «" + it.name + "» ليه عدّة محفوظة على الجهاز (" + num(queuedMine[0].countedQty) + " " + it.unit + " — عدّها " + (queuedMine[0].countedBy || "—") + ") لسه ما اتزامنتش. إعادة عدّه قبل المزامنة ممنوعة عشان ما يحصلش تعارض: زامِن الأول من كارت «عدّات محفوظة على الجهاز»، أو احذف العدّة المحفوظة من هناك لو كانت غلط.")));
+    return;
+  }
   var rawQ = pendingQty();
-  if (rawQ == null || rawQ < 0) { setMsg(errMsg(new Error(countMethod === "weight" ? "كمّل بيانات الوزن: عدد العيّنة ووزنها والوزن الكلي عشان يتحسب العدد" : "اكتب الكمية المعدودة الأول"))); return; }
+  if (rawQ != null && rawQ < 0) { setMsg(errMsg(new Error("الكمية المعدودة ما تنفعش تبقى بالسالب — اكتب صفر أو رقم موجب"))); return; }
+  if (rawQ == null) { setMsg(errMsg(new Error(countMethod === "weight" ? "كمّل بيانات الوزن: عدد العيّنة ووزنها والوزن الكلي عشان يتحسب العدد" : "اكتب الكمية المعدودة الأول"))); return; }
   /* V29: الرقم المكتوب بيتحوّل للإجمالي الفعلي حسب وضع «إضافة/تعديل الإجمالي» — وكل التحققات تحت على الإجمالي ده */
   var countedBefore = it.counted_qty != null && !itemHasConflict(it);
   var q = countedBefore ? effectiveCountQty(it, rawQ) : rawQ;
@@ -21736,6 +21865,7 @@ async function saveCount(force){
       if (reasonCode === "سبب آخر" && !note) { setMsg(errMsg(new Error("سبب «سبب آخر» لازم معاه ملاحظة مكتوبة"))); return; }
     }
   }
+  if (reasonCode) rememberReasonS(reasonCode);
   var storedReason = reasonCode ? (reasonCode === "سبب آخر" ? note : (note ? reasonCode + " — " + note : reasonCode)) : note;
   if (goldDiff !== 0) storedReason = (storedReason ? storedReason + " — " : "") + "فرق وزن " + num(goldDiff) + " " + goldUnitFor(it.metal_type || "ذهب") + " — يحتاج تأكيد عدّاد تاني";
   var damageDoc = /تلف|تالف|كسر|مكسور/.test(storedReason) || reasonCode === "تلف";
@@ -23355,7 +23485,9 @@ function officialMinutesCardHtml(){
     '<div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-top:12px;background:#0f2a4a;color:#fff;border-radius:12px;padding:10px 12px;align-items:center">' +
       '<span style="flex:1;min-width:180px;font-weight:700">' + (selIds.length ? "مختار " + num(selIds.length) + " مخزن — هيتعرض محضرهم بس: " + esc(selNames.join("، ")) : (pool.length ? "مفيش مخزن مختار — علّم على مخزن واحد على الأقل" : "مفيش مخزن اتعدّ فعلًا لسه — أول ما يبدأ عدّ مخزن هيظهر هنا")) + '</span>' +
       '<button type="button" class="ghost" style="min-height:44px;background:#fff;color:#0f2a4a;border-color:#fff"' + (selIds.length ? "" : " disabled") + ' onclick="viewSelectedMinutesS()">👁️ عرض المختار</button>' +
-      '<button type="button" class="btn" style="min-height:44px"' + (selIds.length ? "" : " disabled") + ' onclick="printSelectedMinutesS()">🖨️ طباعة المختار — إمضاء حية / PDF</button></div>' +
+      '<button type="button" class="btn" style="min-height:44px"' + (selIds.length ? "" : " disabled") + ' onclick="printSelectedMinutesS()">🖨️ طباعة المختار — إمضاء حية / PDF</button>' +
+      '<button type="button" class="ghost" style="min-height:44px;background:#fff;color:#0f2a4a;border-color:#fff"' + (selIds.length ? "" : " disabled") + ' onclick="minutesPdfWhatsAppS(false)">📄 PDF للواتساب</button>' +
+      '<button type="button" class="ghost" style="min-height:44px;background:#fff;color:#0f2a4a;border-color:#fff"' + (selIds.length ? "" : " disabled") + ' onclick="printSelectedMinutesS(true)">⚖️ الفروقات بس</button></div>' +
     '<p class="small mut" style="margin:8px 0 0">للطباعة الملونة فعّل «طباعة الخلفيات» (Background graphics) من إعدادات الطباعة عشان الهيدر الكحلي والكروت يطلعوا بألوانهم — ولو الطابعة مش ألوان اختار «أبيض وأسود».</p></div>';
 }
 function viewSelectedMinutesS(){
@@ -23379,11 +23511,60 @@ function viewSelectedMinutesS(){
     '<button type="button" class="ghost" onclick="closeModal();minutesSetStyleS(\'bw\');printSelectedMinutesS()">⬛ اطبع أبيض وأسود</button>' +
     '<button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
 }
-function printSelectedMinutesS(){
+function printSelectedMinutesS(diffsOnly){
   if (!minutesAllowedS()){ setMsg(errMsg(new Error("المحضر الرسمي مقفول لحسابك — شاشة «المحضر» متقفلة من «شاشات الأعضاء»"))); return; }
   var selIds = minutesSelIdsS();
   if (!selIds.length){ setMsg(errMsg(new Error("اختار مخزن واحد على الأقل من جدول محضر الجرد"))); return; }
-  cmPrintMinutesListS(selIds, false, minutesPrintStyleS);
+  cmPrintMinutesListS(selIds, false, minutesPrintStyleS, diffsOnly ? { diffsOnly: 1 } : null);
+}
+/* (V229) محضر PDF جاهز للمشاركة على واتساب: نفس محضر الطباعة بيتحول ملف PDF
+   وبيتشارك بزرار المشاركة لو الجهاز يدعم، وإلا بيتنزّل على الجهاز */
+async function minutesPdfWhatsAppS(diffsOnly){
+  if (!minutesAllowedS()){ setMsg(errMsg(new Error("المحضر الرسمي مقفول لحسابك"))); return; }
+  var selIds = minutesSelIdsS();
+  if (!selIds.length){ setMsg(errMsg(new Error("اختار مخزن واحد على الأقل من جدول محضر الجرد"))); return; }
+  var pool = minutesCountedPoolS();
+  var blocks = selIds.map(function(id){
+    var whP = pool.find(function(w){ return Number(w.id) === Number(id); });
+    return whP ? cmMinutesHtmlS(whP, false, minutesPrintStyleS, diffsOnly ? { diffsOnly: 1 } : null) : "";
+  }).filter(Boolean).join('<div style="height:24px"></div>');
+  if (!blocks) return;
+  var host = document.createElement("div");
+  host.setAttribute("dir", "rtl");
+  host.style.cssText = "position:fixed;top:0;inset-inline-start:-10000px;width:794px;background:#fff;color:#111;padding:24px;font-family:inherit";
+  host.innerHTML = blocks;
+  document.body.appendChild(host);
+  try {
+    setMsg(okMsg("⏳ بيجهّز ملف PDF للمحضر…"));
+    await ensurePdfLibsS();
+    var canvas = await window.html2canvas(host, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+    var pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    var pageW = 210, pageH = 297, imgW = pageW;
+    var imgH = canvas.height * imgW / canvas.width;
+    var img = canvas.toDataURL("image/jpeg", 0.92);
+    var left = imgH, pos = 0;
+    pdf.addImage(img, "JPEG", 0, pos, imgW, imgH);
+    left -= pageH;
+    while (left > 0){ pos -= pageH; pdf.addPage(); pdf.addImage(img, "JPEG", 0, pos, imgW, imgH); left -= pageH; }
+    var whNames = selIds.map(function(id){ var w = whById(id); return w ? w.name : ""; }).filter(Boolean).join("-");
+    var fname = "محضر-جرد-" + (whNames || "المخازن") + "-" + todayCairo() + ".pdf";
+    var blob = pdf.output("blob");
+    var file = null;
+    try { file = new File([blob], fname, { type: "application/pdf" }); } catch(e){}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file], title: "محضر جرد " + whNames });
+      setMsg(okMsg("✅ اتشارك ملف PDF المحضر — اختار واتساب من قائمة المشاركة"));
+    } else {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+      setMsg(okMsg("✅ نزل ملف PDF المحضر على جهازك — ابعته واتساب من الملفات"));
+    }
+  } catch(e){
+    if (e && e.name === "AbortError") setMsg(okMsg("اتلغت المشاركة — المحضر زي ما هو"));
+    else setMsg(errMsg(new Error("تعذّر تجهيز PDF المحضر: " + ((e && e.message) || e) + " — جرّب زرار الطباعة واحفظ PDF من هناك")));
+  } finally { host.remove(); }
 }
 function cmMinutesDraftModalS(st){
   var missTxt = st.missing.map(function(m){ return '<li>' + esc(m.label) + (m.name ? ' — ' + esc(m.name) : '') + '</li>'; }).join('');
@@ -23405,7 +23586,7 @@ function cmPrintOfficialMinutesS(whIdP, isDraft){
 }
 /* طباعة محاضر مخازن مختارة ورا بعض في نفس شغلانة الطباعة — كل مخزن ورقة
    ملخصه وكشف أصنافه بقطاعه وتوقيعات ناسه بس */
-function cmPrintMinutesListS(ids, isDraft, style){
+function cmPrintMinutesListS(ids, isDraft, style, opts){
   /* (V190) الطباعة للمخازن اللي اتعدّت فعلًا بس — اللي لسه صفر ما تدخلش المحضر
      حتى لو اتطلبت من زرار قديم أو اختيار سابق، ومفيش مخزن بديل افتراضي صفر */
   var pool = minutesCountedPoolS();
@@ -23423,7 +23604,7 @@ function cmPrintMinutesListS(ids, isDraft, style){
   var blocks = countedIds.map(function(id, ix, arr){
     var whP = pool.find(function(w){ return Number(w.id) === Number(id); }) || null;
     if (!whP) return "";
-    var inner = cmMinutesHtmlS(whP, isDraft, style);
+    var inner = cmMinutesHtmlS(whP, isDraft, style, opts);
     return '<div' + (ix < arr.length - 1 ? ' style="break-after:page;page-break-after:always"' : '') + '>' + inner + '</div>';
   }).filter(function(x){ return !!x; }).join("");
   if (!blocks) return;
@@ -23437,7 +23618,7 @@ function cmPrintMinutesListS(ids, isDraft, style){
 }
 /* محضر مخزن واحد — دمج أ+ب: هيدر وفوتر كحلي رسمي بهوية Inventory وملخص
    كروت خضراء عصرية؛ وتصميم ج: نفس المحتوى أبيض وأسود من غير مساحات لونية */
-function cmMinutesHtmlS(whP, isDraft, style){
+function cmMinutesHtmlS(whP, isDraft, style, opts){
   var bw = style === "bw";
   var P = bw ? {
     headBg: "#fff", headTx: "#000", headSub: "#333", headBorder: "3px solid #000", accentLine: "#000",
@@ -23518,7 +23699,8 @@ function cmMinutesHtmlS(whP, isDraft, style){
      بيتكرر على كل صفحة */
   var tdC = 'style="border:1px solid ' + P.cellBorder + ';padding:4px 6px;text-align:center;vertical-align:top"';
   var tdR = 'style="border:1px solid ' + P.cellBorder + ';padding:4px 6px;text-align:right;vertical-align:top"';
-  var itemRows = items.map(function(i, ix){
+  var lineItems = (opts && opts.diffsOnly) ? items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); }) : items;
+  var itemRows = lineItems.map(function(i, ix){
     var isCounted = i.counted_qty != null;
     var diff = isCounted ? Number(i.counted_qty) - Number(i.book_qty) : null;
     var diffTxt = !isCounted ? '<span style="color:' + P.pending + ';font-weight:700">لم يُعدّ بعد</span>'
@@ -49286,7 +49468,7 @@ function versionGuardBootS(){
     try { if (typeof hideNotifBarS !== "function" || typeof seenNotifS !== "function") missing.push("إخفاء شريط التنبيهات و«شوفتها»"); } catch(e){ missing.push("إخفاء شريط التنبيهات و«شوفتها»"); }
     try { if (typeof itemTypeStackHtmlS !== "function" || typeof backToItemTypeListS !== "function" || typeof goToNextItemSearchS !== "function" || typeof scheduleNextItemSearchS !== "function" || typeof openCountItemFromStackS !== "function" || typeof itSeqAdvanceS !== "function") missing.push("أصناف Item Type فوق بعض واللي بعده بالترتيب"); } catch(e){ missing.push("أصناف Item Type فوق بعض واللي بعده بالترتيب"); }
     try { if (typeof sessionTokenLoadForCode !== "function" || typeof sessionTokenSaveFor !== "function") missing.push("بقاء الجلسة من غير خروج"); } catch(e){ missing.push("بقاء الجلسة من غير خروج"); }
-    try { if (typeof idlePauseCheckS !== "function" || typeof todayWhStripHtmlS !== "function" || typeof whOrderS !== "function" || typeof varianceGroupS !== "function" || typeof ownerShowPendingCompanies !== "function" || typeof safeUrlS !== "function") missing.push("إصلاحات مراجعة V228 والإيقاف بعد ربع ساعة"); } catch(e){ missing.push("إصلاحات مراجعة V228 والإيقاف بعد ربع ساعة"); }
+    try { if (typeof idlePauseCheckS !== "function" || typeof todayWhStripHtmlS !== "function" || typeof whOrderS !== "function" || typeof varianceGroupS !== "function" || typeof ownerShowPendingCompanies !== "function" || typeof safeUrlS !== "function" || typeof impLockNoteS !== "function") missing.push("إصلاحات مراجعة V228 والإيقاف بعد ربع ساعة"); } catch(e){ missing.push("إصلاحات مراجعة V228 والإيقاف بعد ربع ساعة"); }
   try { if (typeof prayerSuggestCheckS !== "function" || typeof prayerSuggestSnoozeS !== "function" || typeof prayerSuggestPrayedS !== "function" || typeof autoPauseAtWorkEndS !== "function") missing.push("اقتراح إيقاف الصلاة وإيقاف نهاية العمل"); } catch(e){ missing.push("اقتراح إيقاف الصلاة وإيقاف نهاية العمل"); }
     try { if (typeof etaPerfS !== "function" || typeof homeEtaHtmlS !== "function") missing.push("الوقت المتوقع للإنهاء في الرئيسية"); } catch(e){ missing.push("الوقت المتوقع للإنهاء في الرئيسية"); }
     try { if (typeof officialMinutesCardHtml !== "function" || typeof printSelectedMinutesS !== "function" || typeof viewSelectedMinutesS !== "function" || typeof cmMinutesHtmlS !== "function" || typeof cmPrintMinutesListS !== "function") missing.push("محضر الجرد: فلترة المخازن والطباعة الملونة والأبيض والأسود"); } catch(e){ missing.push("محضر الجرد: فلترة المخازن والطباعة الملونة والأبيض والأسود"); }
