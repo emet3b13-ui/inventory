@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V247-found-item-card-higher" />
+<meta name="inventory-version" content="V248-found-item-auto-list-search" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V247-found-item-card-higher";
+var APP_VERSION = "V248-found-item-auto-list-search";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -20226,12 +20226,19 @@ function csTokenIn(t, hay, haySq){ return hay.indexOf(t) >= 0 || haySq.indexOf(c
 function csFields(i){
 return [i.name, i.common_name, i.sku, i.oem_no, i.alt_no, i.vin, i.barcode, i.serial_no, i.sheet_serial, i.category, i.item_type, i.section, i.season, i.color, i.size, i.car_brand, i.car_model];
 }
+/* (V248 — طلب محمود: «لما بسجل صنف جديد مش موجود عالسيستم عايزك تضيفه في
+   قائمة الاصناف اوتوماتيك عشان لو لقيت كمية تانية وانا شغال يظهرلي لما اعمل
+   سيرش») الصنف اللي اتسجل من كارت «موجود ومش متسجل» (إضافة جديدة أو لم
+   تُضَف) بقى في قائمة أصناف المخزن وبحث العدّ على طول: ما بيتحجبش بفلتر
+   Item Type ولا بإسناد العدّاد (طول ما هو مش مسنود لحد تاني)، فلو اتلقت
+   كمية تانية البحث باسمه بيجيبه ويسجّلها عليه بدل نسخة تانية. */
+function isFoundItemS(i){ return !!i && (i.origin === "found_new" || i.origin === "found_skip"); }
 function csPoolS(){
 var pool = scopedItems();
-if (me && isCounterScoped(me)) pool = pool.filter(function(i){ var w = whById(i.warehouse_id); return i.assigned_to === me.name || (w && w.work_mode === "together"); });
+if (me && isCounterScoped(me)) pool = pool.filter(function(i){ var w = whById(i.warehouse_id); return i.assigned_to === me.name || (w && w.work_mode === "together") || (isFoundItemS(i) && !i.assigned_to); });
 var csWh = countWhSelIdS(); if (csWh) pool = pool.filter(function(i){ return String(i.warehouse_id) === String(csWh); });
-if (countFilter.itemType) pool = pool.filter(itemTypeMatchS);
-return pool.filter(function(i){ return i.origin !== "found_skip"; });
+if (countFilter.itemType) pool = pool.filter(function(i){ return isFoundItemS(i) || itemTypeMatchS(i); });
+return pool;
 }
 /* الاقتراحات المرتبطة أثناء الكتابة: من نطاق أصناف المستخدم (والمخزن المختار في فلاتر القائمة لو متحدد)، مرتبة حسب القرب ثم اللي لسه ما اتعدّش — حد أقصى ٨.
    درجات القرب: يبدأ بالمكتوب ٠، يحتويه ١+، كل كلمات المكتوب موجودة في حقوله ٢، قريب رخو ٥ (كلمة في حقوله تبدأ بنفس بداية كلمة مكتوبة — بيغطي غلطة حرف أخير أو ناقص) */
@@ -20271,7 +20278,7 @@ return scored.slice(0, 60).map(function(x){ return x.i; });
    نفس المطابقة (الاسم/الكود/الشائع) ونفس نطاق المستخدم (أصناف الشركة الحالية، والعادّ أصنافه المخصصة فقط) */
 function itemSuggestPool(){
 var pool = scopedItems();
-if (me && isCounterScoped(me)) pool = pool.filter(function(i){ var w = whById(i.warehouse_id); return i.assigned_to === me.name || (w && w.work_mode === "together"); });
+if (me && isCounterScoped(me)) pool = pool.filter(function(i){ var w = whById(i.warehouse_id); return i.assigned_to === me.name || (w && w.work_mode === "together") || (isFoundItemS(i) && !i.assigned_to); });
 return pool;
 }
 function itemSuggestMatches(q){
@@ -20401,8 +20408,11 @@ function itemTypeStackHtmlS(whId, pool){
      «الكل» ليه بيان أصناف فوق بعض زي أي مجموعة، مرتب بمجموعات Item Type
      ورا بعضها، وكل صف مكتوب مجموعته. */
 var allS = !countFilter.itemType;
-var list = (whId && typeof countEffItemsS === "function" ? countEffItemsS(whId) : (pool || []).filter(itemTypeMatchS))
-.filter(function(i){ return i.origin !== "found_skip"; });
+var list = (whId && typeof countEffItemsS === "function" ? countEffItemsS(whId) : (pool || []).filter(itemTypeMatchS));
+/* (V248) أصناف «موجود ومش متسجل» في بيان الأصناف على طول حتى لو برّه نطاق
+   العدّ أو مجموعة Item Type المختارة — عشان الكمية التانية تتسجل عليها */
+var seenStackS = {}; list.forEach(function(i){ seenStackS[i.id] = 1; });
+scopedItems().forEach(function(i){ if (isFoundItemS(i) && !seenStackS[i.id] && (!whId || Number(i.warehouse_id) === Number(whId))){ seenStackS[i.id] = 1; list.push(i); } });
 if (allS) list = sortByItemTypeS(list);
 var label = allS ? "الكل" : (countFilter.itemType === "__none__" ? "من غير Item Type" : countFilter.itemType);
 var uncN = list.filter(function(i){ return i.counted_qty == null && !itemAwaitingSecondS(i); }).length;
@@ -20420,6 +20430,8 @@ var st = itemHasConflict(i) ? '<span class="chip danger">⚖️ تعارض</span
 : i.counted_qty != null ? '<span class="chip ok">✅ اتعدّ ' + num(i.counted_qty) + (d === 0 ? " · مطابق" : d > 0 ? " · زيادة " + num(d) : " · عجز " + num(-d)) + '</span>'
 : itemAwaitingSecondS(i) ? '<span class="chip warn">🔂 مستني تأكيد</span>'
 : '<span class="chip warn">⏳ لسه ماتعدّش</span>';
+if (i.origin === "found_new") st += ' <span class="chip ok">➕ إضافة جديدة — في قائمة الأصناف</span>';
+if (i.origin === "found_skip") st += ' <span class="chip grey">🚫 لم تُضَف للسيستم — في قائمة الأصناف</span>';
 if (queuedForItem(i.id).length) st += ' <span class="chip danger">📴 على الجهاز</span>';
 return '<button type="button" role="listitem" class="it-row' + (i.id === selItemId ? " on" : "") + '" data-item-id="' + i.id + '" onclick="openCountItemFromStackS(' + i.id + ')" aria-label="تسجيل عدّ صنف ' + esc(i.name) + '">' +
 '<span class="it-n" title="' + (i.sheet_serial ? "رقمه في الكشف" : "ترتيبه في القائمة") + '">' + esc(i.sheet_serial || num(ix + 1)) + '</span>' +
@@ -20630,7 +20642,7 @@ var wh = whById(i.warehouse_id);
 return '<li role="option" id="cs-opt-' + i.id + '" aria-selected="' + (ix === countSearch.idx ? "true" : "false") + '"><button type="button" class="cs-item' + (ix === countSearch.idx ? " on" : "") + '" onmousedown="event.preventDefault();pickSuggestion(' + i.id + ')" onmouseenter="csHoverS(' + ix + ', this)">' +
 (i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:36px;height:36px;border-radius:9px;object-fit:cover" />' : "") +
 '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + (sheetSerialTextS(i) ? ' <span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:900">' + esc(sheetSerialTextS(i)) + '</span>' : "") + '</span><span class="meta">' + esc(i.sku) + (itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (wh ? ' · ' + esc(wh.name) : "") + ' · الدفتري: ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.common_name ? ' · شائع: ' + esc(i.common_name) : "") + '</span></span>' +
-(itemAwaitingSecondS(i) ? '<span class="chip warn">🔂 عدّة أولى مستنية تأكيدك</span>' : i.counted_qty != null ? '<span class="chip">تم عدّه: ' + num(i.counted_qty) + '</span>' : '<span class="chip grey">لم يُعدّ</span>') + (itemNeedsDoubleS(i) ? '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span>' : '') +
+(itemAwaitingSecondS(i) ? '<span class="chip warn">🔂 عدّة أولى مستنية تأكيدك</span>' : i.counted_qty != null ? '<span class="chip">تم عدّه: ' + num(i.counted_qty) + '</span>' : '<span class="chip grey">لم يُعدّ</span>') + (i.origin === "found_new" ? '<span class="chip ok">➕ إضافة جديدة — في قائمة الأصناف</span>' : i.origin === "found_skip" ? '<span class="chip grey">🚫 لم تُضَف للسيستم — في قائمة الأصناف</span>' : '') + (itemNeedsDoubleS(i) ? '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span>' : '') +
 '</button></li>';
 }).join("") + '</ul>';
 var newList = document.getElementById("count-suggest-list");
@@ -21733,10 +21745,10 @@ var items = scopedItems();
 if (isGoldCounter()) items = items.filter(function(i){ return canCountItem(i); });
 var rlWhId = countWhSelIdS();
 if (rlWhId) items = items.filter(function(i){ return String(i.warehouse_id) === String(rlWhId); });
-if (rlWhId) { var scf = pickScopeS(Number(rlWhId)); if (scf) { var scSetF = scopeIdSetS(scf); items = items.filter(function(i){ return scSetF[i.id]; }); } }
-if (countFilter.section) items = items.filter(function(i){ return (i.section || "—") === countFilter.section; });
-if (countFilter.itemType) items = items.filter(itemTypeMatchS);
-if (countFilter.zone) items = items.filter(function(i){ return i.zone === countFilter.zone; });
+if (rlWhId) { var scf = pickScopeS(Number(rlWhId)); if (scf) { var scSetF = scopeIdSetS(scf); items = items.filter(function(i){ return scSetF[i.id] || isFoundItemS(i); }); } }
+if (countFilter.section) items = items.filter(function(i){ return isFoundItemS(i) || (i.section || "—") === countFilter.section; });
+if (countFilter.itemType) items = items.filter(function(i){ return isFoundItemS(i) || itemTypeMatchS(i); });
+if (countFilter.zone) items = items.filter(function(i){ return isFoundItemS(i) || i.zone === countFilter.zone; });
 if (countFilter.q) items = items.filter(function(i){ return smartItemMatchS(i, countFilter.q); });
 if (countFilter.status === "uncounted") items = items.filter(function(i){ return i.counted_qty == null; });
 if (countFilter.status === "counted") items = items.filter(function(i){ return i.counted_qty != null; });
@@ -22505,7 +22517,7 @@ var whId = foundItemWhIdS();
 var wh = whId ? whById(whId) : null;
 var h = '<div class="card" id="found-item-card" style="border:2px dashed var(--accent);background:var(--accent-soft)">' +
 '<b style="font-size:19px;color:var(--accent-deep)">➕ صنف موجود فعليًا ومش متسجل على السيستم؟</b>' +
-'<p class="small" style="margin:6px 0;font-weight:700;line-height:1.8">مش هتلاقيه في البحث — سجّله من هنا على طول من غير ما تختار صنف تاني الأول. هيظهر في محضر الجرد في قسم «إضافة جديدة» أو «لم تُضَف للسيستم».</p>';
+'<p class="small" style="margin:6px 0;font-weight:700;line-height:1.8">مش هتلاقيه في البحث — سجّله من هنا على طول من غير ما تختار صنف تاني الأول. أول ما يتسجل هيتضاف لقائمة أصناف المخزن أوتوماتيك، فلو لقيت كمية تانية وانت شغال ابحث عنه باسمه هيظهرلك وسجّل الكمية عليه. وهيظهر كمان في محضر الجرد في قسم «إضافة جديدة» أو «لم تُضَف للسيستم».</p>';
 if (!wh) return h + '<p class="small" style="margin:6px 0;font-weight:800">اختار مخزن الأول من فوق عشان تسجل الصنف الموجود عليه.</p></div>';
 h += '<p class="small" style="margin:0 0 8px;font-weight:800">هيتسجل على مخزن: <span class="chip" style="font-weight:800">' + esc(wh.name) + '</span></p>' +
 '<div class="rowflex" style="align-items:flex-end">' +
@@ -22535,8 +22547,27 @@ var kind = val("f-kind");
 if (!name || isNaN(qty) || qty < 0) { setMsg(errMsg(new Error("اكتب اسم الصنف الموجود وكميته"))); return; }
 if (!unit) { setMsg(errMsg(new Error("اختار وحدة القياس للصنف الجديد الأول"))); return; }
 try {
-await sbInsert("items", [{ company_id: S.company.id, warehouse_id: warehouseId, name: name, sku: "", unit: unit, book_qty: 0, price: 0, zone: "", origin: kind, assigned_to: "", counted_qty: qty, counted_by: me ? me.name : "", method: "manual", weight_note: "", diff_reason: "", diff_pending: 0, counted_at: Date.now(), created_at: Date.now() }]);
-await refresh(true); setMsg(okMsg("➕ اتسجل الصنف الموجود «" + name + "» (" + num(qty) + " " + unit + ") — هيظهر في محضر الجرد في قسم " + (kind === "found_new" ? "«إضافة جديدة»" : "«لم تُضَف للسيستم»")));
+/* (V248) قراءة حديثة لأصناف المخزن قبل الحفظ: لو نفس الصنف اتسجل قبل كده
+   (منك أو من حد في الفريق) الكمية الجديدة بتتضاف على نفس الصف في قائمة
+   الأصناف بدل نسخة تانية، ولو الاسم موجود أصلًا كصنف سيستم الحفظ بيقف
+   ويوجهك للبحث عنه وتسجيل الكمية عليه. مجموعة Item Type المختارة وقت
+   التسجيل بتتلقط على الصنف عشان يظهر في بيان مجموعتها كمان. */
+var freshFoundS = await fetchWarehouseItemsS(warehouseId);
+var foundKeyS = itemNameKeyS(name, unit);
+var existingFoundS = null, existingSystemS = null;
+freshFoundS.forEach(function(x){ if (itemNameKeyS(x.name, x.unit) === foundKeyS){ if (isFoundItemS(x)) { if (!existingFoundS) existingFoundS = x; } else if (!existingSystemS) existingSystemS = x; } });
+if (existingSystemS) throw new Error("الصنف ده موجود أصلًا في قائمة أصناف المخزن باسم «" + existingSystemS.name + "»" + (existingSystemS.sku ? " (كود " + existingSystemS.sku + ")" : "") + " — ابحث عنه في بحث العدّ وسجّل الكمية عليه، مش هيتعمل نسخة تانية");
+var inheritTypeS = countFilter.itemType && countFilter.itemType !== "__none__" ? countFilter.itemType : "";
+if (existingFoundS){
+var mergedQtyS = Math.round(((Number(existingFoundS.counted_qty) || 0) + qty) * 1000) / 1000;
+await sbUpdate("items", { id: "eq." + existingFoundS.id, company_id: "eq." + S.company.id }, { counted_qty: mergedQtyS, counted_by: me ? me.name : "", counted_at: Date.now(), origin: existingFoundS.origin === "found_new" || kind === "found_new" ? "found_new" : "found_skip", item_type: existingFoundS.item_type || inheritTypeS, section: existingFoundS.section || inheritTypeS });
+try { logAudit("كمية تانية لصنف موجود ومش متسجل ➕", "«" + existingFoundS.name + "» +" + num(qty) + " " + unit + " = " + num(mergedQtyS) + " — اتضافت على نفس الصنف في قائمة الأصناف"); } catch(eA){}
+await refresh(true); setMsg(okMsg("➕ الصنف ده كان متسجل قبل كده في قائمة الأصناف، فالكمية اتضافت عليه على طول: «" + existingFoundS.name + "» بقى " + num(mergedQtyS) + " " + unit + " — ولو لقيت كمية تانية ابحث عنه باسمه هيظهرلك."));
+return;
+}
+await sbInsert("items", [{ company_id: S.company.id, warehouse_id: warehouseId, name: name, sku: "", unit: unit, book_qty: 0, price: 0, zone: "", section: inheritTypeS, item_type: inheritTypeS, origin: kind, assigned_to: "", counted_qty: qty, counted_by: me ? me.name : "", method: "manual", weight_note: "", diff_reason: "", diff_pending: 0, counted_at: Date.now(), created_at: Date.now() }]);
+try { logAudit(kind === "found_new" ? "صنف وُجد بالجرد — اضافة جديدة" : "صنف وُجد بالجرد — لم يتم الإضافة", "«" + name + "»: " + num(qty) + " " + unit + " — اتضاف لقائمة أصناف المخزن أوتوماتيك"); } catch(eA){}
+await refresh(true); setMsg(okMsg("➕ اتسجل الصنف الموجود «" + name + "» (" + num(qty) + " " + unit + ") واتضاف لقائمة أصناف المخزن أوتوماتيك — لو لقيت كمية تانية وانت شغال ابحث عنه باسمه هيظهرلك وسجّلها عليه. وهيظهر في محضر الجرد في قسم " + (kind === "found_new" ? "«إضافة جديدة»" : "«لم تُضَف للسيستم»")));
 } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- طلبات المساعدة والتعريف ---------- */
