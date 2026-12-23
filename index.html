@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V243-smart-search-sheet-serial" />
+<meta name="inventory-version" content="V244-warehouse-days-weekend-start" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V243-smart-search-sheet-serial";
+var APP_VERSION = "V244-warehouse-days-weekend-start";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -7575,8 +7575,28 @@ var plan = JSON.parse(localStorage.getItem("inv-countplan-" + (S.company ? S.com
 if (plan && Array.isArray(plan.rows)) planRow = plan.rows.find(function(r){ return Number(r.wh) === Number(w.id); }) || null;
 } catch(e){}
 var days = null, verdict = "", cls = "chip grey";
+/* (V244 — طلب محمود: «مخزن ميكانيكا مش مكتوب قصاده كام يوم») ميكانيكا بيبدأ
+الجمعة 01/01/2027 واللي بعده (منتج نصف نهائي) السبت 02/01، فأيام الشغل
+(الأحد–الخميس) بين البدايتين صفر والشريحة كانت بتسكت عن عدد الأيام خالص.
+مخزن بدايته جمعة/سبت واللي بعده بيبدأ قبل أول يوم شغل = يوم واحد (وهي
+مدته في جدول الخطة أصلًا) ونهايته يوم بدايته. ولو أيام صف الخطة فاضية
+بيتحسب من جدول المواعيد زي اللي معندوش خطة مطبّقة، فمفيش مخزن مجدول
+يفضل من غير عدد أيام غير آخر مخزن في الجدول (تحت التشغيل — مدته غير محددة). */
+var ivDays = null, ivEnd = "";
+if (w.planned_date){
+var ivStart = String(w.planned_date).slice(0, 10);
+var ivSibs = (S.warehouses || []).filter(function(x){ return x.planned_date && (w.division_id == null || Number(x.division_id) === Number(w.division_id)); })
+.map(function(x){ return String(x.planned_date).slice(0, 10); }).sort();
+var ivNext = ivSibs.find(function(d){ return d > ivStart; }) || "";
+if (ivNext){
+var ivN = 0, ivCur = new Date(ivStart + "T12:00:00"), ivStop = new Date(ivNext + "T12:00:00");
+while (ivCur < ivStop){ if (ivCur.getDay() <= 4){ ivN++; ivEnd = ivCur.toISOString().slice(0, 10); } ivCur.setDate(ivCur.getDate() + 1); }
+if (ivN === 0){ ivN = 1; ivEnd = ivStart; }
+if (ivN <= 60) ivDays = ivN; else ivEnd = "";
+}
+}
 if (planRow){
-days = Number(planRow.days) > 0 ? Number(planRow.days) : null;
+days = Number(planRow.days) > 0 ? Number(planRow.days) : ivDays;
 if (planRow.doneAt || w.status === "done"){
 var doneOn = planRow.doneAt || (Number(w.approved_at) > 0 ? cairoDayOfMs(Number(w.approved_at)) : "");
 var dev = doneOn && planRow.to ? diff(planRow.to, doneOn) : (planRow.dev != null ? Number(planRow.dev) : 0);
@@ -7594,15 +7614,8 @@ else { verdict = "✅ ماشي عالخطة"; cls = "chip ok"; }
 }
 } else if (w.planned_date){
 var start = String(w.planned_date).slice(0, 10);
-var sibs = (S.warehouses || []).filter(function(x){ return x.planned_date && (w.division_id == null || Number(x.division_id) === Number(w.division_id)); })
-.map(function(x){ return String(x.planned_date).slice(0, 10); }).sort();
-var nextStart = sibs.find(function(d){ return d > start; }) || "";
-var end = "";
-if (nextStart){
-var n = 0, cur = new Date(start + "T12:00:00"), stop = new Date(nextStart + "T12:00:00");
-while (cur < stop){ if (cur.getDay() <= 4){ n++; end = cur.toISOString().slice(0, 10); } cur.setDate(cur.getDate() + 1); }
-if (n > 0 && n <= 60) days = n; else end = "";
-}
+var end = ivEnd;
+days = ivDays;
 if (w.status === "done"){
 var doneOn2 = Number(w.approved_at) > 0 ? cairoDayOfMs(Number(w.approved_at)) : "";
 if (end && doneOn2){
