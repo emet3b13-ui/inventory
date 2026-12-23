@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V237-variance-wh-breakdown-filter-chips" />
+<meta name="inventory-version" content="V238-found-item-unit-picker" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3888,6 +3888,9 @@ var EN = {
 "المُسندة إليّ": "Assigned to me",
 "🧾 كشوف العدّ": "🧾 Count sheets",
 "تسجيل الموجود": "Record what's there",
+"وحدة تانية…": "Another unit…",
+"اكتب وحدة القياس": "Type the unit of measure",
+"اختار وحدة القياس للصنف الجديد الأول": "Choose the unit of measure for the new item first",
 "🧮 كمّل العدّ": "🧮 Continue counting",
 "📦 أصناف مخزن": "📦 Warehouse items",
 "📷 إضافة صورة": "📷 Add photo",
@@ -6637,7 +6640,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V237-variance-wh-breakdown-filter-chips";
+var APP_VERSION = "V238-found-item-unit-picker";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -21795,7 +21798,7 @@ function countFormHtml(abc){
     '<input id="c-note" class="inp" maxlength="300" placeholder="مثال: كراتين مفتوحة، مكانه اتغيّر، محتاج مراجعة… (إلزامية مع سبب «سبب آخر»)" oninput="countSaveGateS()" />' +
     '<p class="small mut" style="margin:4px 0 0">الملاحظة بتتحفظ مع العدّة دي باسمك ووقتها — حتى لو العدد مطابق للدفتري — وبتظهر في «آخر الأصناف اللي اتعدّت» والتقارير.</p></div>';
   h += '<div class="rowflex" style="margin-top:14px"><button type="button" class="btn" style="flex:1;justify-content:center;font-size:17px;padding:13px" id="c-save" onclick="saveCount(false)">💾 احفظ والصنف اللي بعده</button>' + (it.counted_qty != null || recs.length ? '<button type="button" class="ghost" onclick="saveCount(true)">↩️ إعادة عدّ (استبدال الكل)</button>' : "") + ((myRoles().indexOf("manager") >= 0 || myRoles().indexOf("accountant") >= 0) && it.counted_qty != null ? '<button type="button" class="danger-btn" onclick="resetCountItem(' + it.id + ')">تصفير العدّ</button>' : "") + '</div>';
-  if (!isGoldCounter()) h += '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:10px"><b>➕ صنف وُجد فعليًا ومش على السيستم؟</b><div class="rowflex" style="margin-top:8px"><input id="f-name" class="inp" style="flex:2;min-width:150px" placeholder="اسم الصنف الموجود" maxlength="160" /><input id="f-qty" type="number" step="any" min="0" class="inp" style="max-width:110px" placeholder="الكمية" /><select id="f-kind" class="inp" style="max-width:170px"><option value="found_new">إضافة جديدة (تتضاف للسيستم)</option><option value="found_skip">لم تُضَف للسيستم</option></select><button type="button" class="ghost" onclick="addFoundItem(' + it.warehouse_id + ')">تسجيل الموجود</button></div></div>';
+  if (!isGoldCounter()) h += '<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:10px"><b>➕ صنف وُجد فعليًا ومش على السيستم؟</b><div class="rowflex" style="margin-top:8px"><input id="f-name" class="inp" style="flex:2;min-width:150px" placeholder="اسم الصنف الموجود" maxlength="160" /><input id="f-qty" type="number" step="any" min="0" class="inp" style="max-width:110px" placeholder="الكمية" />' + unitPickHtmlS("f-unit", "max-width:140px") + '<select id="f-kind" class="inp" style="max-width:170px"><option value="found_new">إضافة جديدة (تتضاف للسيستم)</option><option value="found_skip">لم تُضَف للسيستم</option></select><button type="button" class="ghost" onclick="addFoundItem(' + it.warehouse_id + ')">تسجيل الموجود</button></div></div>';
   h += '</div>';
   return h;
 }
@@ -22251,13 +22254,47 @@ async function doResetCount(itemId){
     await refresh(true); setMsg(okMsg("اتصفّر عدّ الصنف"));
   } catch(e){ setMsg(errMsg(e)); }
 }
+/* (V238 — طلب محمود) اختيار وحدة القياس عند إضافة صنف جديد مش على السيستم:
+   قائمة بوحدات أصناف الشركة الحالية (الأكتر استخدامًا الأول) + وحدات شائعة،
+   و«وحدة تانية…» بتفتح خانة كتابة حرة. قبل كده نموذج الصنف الموجود ماكانش
+   فيه اختيار وحدة أصلًا وكانت بتتثبت «قطعة» في الحفظ مهما كانت وحدة الصنف. */
+function unitPickOptionsS(){
+  var freq = {};
+  (S.items || []).forEach(function(i){ var u = String((i && i.unit) || "").trim(); if (u) freq[u] = (freq[u] || 0) + 1; });
+  var opts = Object.keys(freq).sort(function(a, b){ return freq[b] - freq[a]; });
+  ["قطعة", "علبة", "كرتونة", "طقم", "زوج", "كجم", "جرام", "متر", "لتر", "بكرة", "لفة", "كيس", "عبوة"].forEach(function(u){ if (opts.indexOf(u) < 0) opts.push(u); });
+  return opts;
+}
+function unitPickHtmlS(id, style){
+  var opts = unitPickOptionsS();
+  var def = opts.indexOf("قطعة") >= 0 ? "قطعة" : (opts[0] || "قطعة");
+  return '<select id="' + id + '" class="inp" style="' + style + '" title="وحدة القياس" aria-label="وحدة القياس" onchange="unitPickChangeS(\'' + id + '\')">' +
+    opts.map(function(u){ return '<option value="' + esc(u) + '"' + (u === def ? " selected" : "") + '>' + esc(u) + '</option>'; }).join("") +
+    '<option value="__custom">وحدة تانية…</option></select>' +
+    '<input id="' + id + '-custom" class="inp" style="display:none;max-width:140px" maxlength="30" placeholder="اكتب وحدة القياس" aria-label="وحدة قياس تانية" />';
+}
+function unitPickChangeS(id){
+  var sel = $(id), custom = $(id + "-custom");
+  if (!sel || !custom) return;
+  custom.style.display = sel.value === "__custom" ? "" : "none";
+  if (sel.value === "__custom") custom.focus();
+}
+function unitPickValS(id){
+  var sel = $(id);
+  if (!sel) return "";
+  if (sel.value === "__custom"){ var c = $(id + "-custom"); return c ? c.value.trim() : ""; }
+  return String(sel.value || "").trim();
+}
 async function addFoundItem(warehouseId){
   var name = val("f-name").trim();
   var qty = parseFloat(val("f-qty"));
+  var unit = unitPickValS("f-unit");
+  var kind = val("f-kind");
   if (!name || isNaN(qty) || qty < 0) { setMsg(errMsg(new Error("اكتب اسم الصنف الموجود وكميته"))); return; }
+  if (!unit) { setMsg(errMsg(new Error("اختار وحدة القياس للصنف الجديد الأول"))); return; }
   try {
-    await sbInsert("items", [{ company_id: S.company.id, warehouse_id: warehouseId, name: name, sku: "", unit: "قطعة", book_qty: 0, price: 0, zone: "", origin: val("f-kind"), assigned_to: "", counted_qty: qty, counted_by: me ? me.name : "", method: "manual", weight_note: "", diff_reason: "", diff_pending: 0, counted_at: Date.now(), created_at: Date.now() }]);
-    await refresh(true); setMsg(okMsg("➕ اتسجل الصنف الموجود «" + name + "» — هيظهر في محضر الجرد في قسم " + (val("f-kind") === "found_new" ? "«إضافة جديدة»" : "«لم تُضَف للسيستم»")));
+    await sbInsert("items", [{ company_id: S.company.id, warehouse_id: warehouseId, name: name, sku: "", unit: unit, book_qty: 0, price: 0, zone: "", origin: kind, assigned_to: "", counted_qty: qty, counted_by: me ? me.name : "", method: "manual", weight_note: "", diff_reason: "", diff_pending: 0, counted_at: Date.now(), created_at: Date.now() }]);
+    await refresh(true); setMsg(okMsg("➕ اتسجل الصنف الموجود «" + name + "» (" + num(qty) + " " + unit + ") — هيظهر في محضر الجرد في قسم " + (kind === "found_new" ? "«إضافة جديدة»" : "«لم تُضَف للسيستم»")));
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- طلبات المساعدة والتعريف ---------- */
@@ -24521,7 +24558,7 @@ function handleScanResult(raw){
   openModal('<h3 style="margin-top:0">🏷 باركود مش مربوط بأي صنف</h3><p class="mut">الباركود <b dir="ltr">' + esc(code) + '</b> مش مربوط بأي صنف في الشركة. تربطه بصنف موجود ولا تعمل صنف جديد بالباركود ده؟</p>' +
     (hasPerm("manageItems") ? '<label class="lbl" for="unl-pick">ربطه بصنف موجود</label><select id="unl-pick" class="inp"><option value="">— اختار الصنف —</option>' + whItems.map(function(i){ return '<option value="' + i.id + '">' + esc(i.name) + ' (' + esc(i.sku) + ')' + (i.barcode ? ' — ليه باركود أصلًا' : '') + '</option>'; }).join("") + '</select>' +
     '<div class="rowflex" style="margin-top:8px"><button type="button" class="btn" onclick="linkUnlinkedBarcode()">🔗 ربط الباركود بالصنف ده</button></div>' +
-    '<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px"><b>أو إنشاء صنف جديد بالباركود ده</b><div class="rowflex" style="margin-top:8px"><input id="unl-name" class="inp" style="flex:1;min-width:160px" placeholder="اسم الصنف الجديد…" maxlength="160" /><button type="button" class="ghost" onclick="createFromUnlinked()">➕ إنشاء الصنف</button></div></div>'
+    '<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px"><b>أو إنشاء صنف جديد بالباركود ده</b><div class="rowflex" style="margin-top:8px"><input id="unl-name" class="inp" style="flex:1;min-width:160px" placeholder="اسم الصنف الجديد…" maxlength="160" />' + unitPickHtmlS("unl-unit", "max-width:140px") + '<button type="button" class="ghost" onclick="createFromUnlinked()">➕ إنشاء الصنف</button></div></div>'
     : '<p class="warnmsg">صلاحية تعديل الأصناف مش معاك — كلّم المشرف يربط الباركود أو يضيف الصنف من تبويب «المخازن والأصناف».</p>') +
     '<div class="rowflex" style="margin-top:10px"><button type="button" class="ghost" onclick="closeModal()">تجاهل</button></div>');
 }
@@ -24536,16 +24573,18 @@ async function linkUnlinkedBarcode(){
 async function createFromUnlinked(){
   var nameInp = $("unl-name"); var name = nameInp ? nameInp.value.trim() : "";
   if (!name){ setMsg(errMsg(new Error("اكتب اسم الصنف الجديد الأول"))); return; }
+  var unit = unitPickValS("unl-unit");
+  if (!unit){ setMsg(errMsg(new Error("اختار وحدة القياس للصنف الجديد الأول"))); return; }
   var wh = (countWhEffectiveS() || {}).id || 0;
   if (!wh){ setMsg(errMsg(new Error("مفيش مخزن تضيف فيه الصنف"))); return; }
   var lim = planInfo(S.company).def.items;
   if (S.company.id !== 1 && !companyGrandfatheredS(S.company) && S.items.length >= lim){ setMsg(errMsg(new Error("وصلت لحد باقتك في الأصناف (" + num(lim) + ")"))); return; }
   try {
-    var rows = await sbInsert("items", [{ company_id: S.company.id, warehouse_id: wh, name: name, sku: "", unit: "قطعة", book_qty: 0, price: 0, zone: "", common_name: "", origin: "system", assigned_to: "", barcode: unlinkedCode, created_at: Date.now() }]);
-    closeModal(); logAudit("إضافة صنف من مسح باركود", "«" + name + "» — باركود " + unlinkedCode); await refresh(true);
+    var rows = await sbInsert("items", [{ company_id: S.company.id, warehouse_id: wh, name: name, sku: "", unit: unit, book_qty: 0, price: 0, zone: "", common_name: "", origin: "system", assigned_to: "", barcode: unlinkedCode, created_at: Date.now() }]);
+    closeModal(); logAudit("إضافة صنف من مسح باركود", "«" + name + "» (" + unit + ") — باركود " + unlinkedCode); await refresh(true);
     var nid = rows && rows[0] ? rows[0].id : 0;
     if (nid) openCountItem(nid);
-    setMsg(okMsg("➕ اتعمل صنف «" + name + "» بالباركود ده"));
+    setMsg(okMsg("➕ اتعمل صنف «" + name + "» (" + unit + ") بالباركود ده"));
   } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- التوقيعات الإلكترونية ---------- */
