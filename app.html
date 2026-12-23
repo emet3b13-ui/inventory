@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V239-all-items-statement-return-place" />
+<meta name="inventory-version" content="V240-editable-counted-quantity" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6640,7 +6640,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V239-all-items-statement-return-place";
+var APP_VERSION = "V240-editable-counted-quantity";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -21890,10 +21890,44 @@ function sampleUnitKgS(){
   var n = parseFloat(val("c-wsample-n")), w = parseFloat(val("c-wsample-w"));
   return n > 0 && w > 0 ? w / n : null;
 }
+/* (V240 — طلب محمود: «امكانية تعديل الكمية») العدد المحسوب من الوزن بيتملى
+   لوحده في خانة «الكمية المعدودة» القابلة للتعديل: لو عدّلها بإيده (تقريب
+   أو عدّ فعلي مختلف) اللي هيتسجل هو رقمه، وتغيير الوزن بعدها ما بيكتبش
+   فوق تعديله، وزرار «رجّعها للمحسوب» بيرجعها لحساب الوزن. التعديل اليدوي
+   بيتوثّق في ملاحظة العدّة (المحسوب كذا واتعدّلت إلى كذا). */
+function computedWeightQtyS(){
+  var t = parseFloat(val("c-wtotal")), tare = parseFloat(val("c-wtare") || 0), u = sampleUnitKgS();
+  if (isNaN(t) || isNaN(u) || u <= 0) return null;
+  return Math.round(((t - tare) / u) * 1000) / 1000;
+}
+function weightQtyIsEditedS(){ var el = $("c-wqty"); return !!(el && el.dataset && el.dataset.edited === "1"); }
+function weightQtySyncS(){
+  var el = $("c-wqty"); if (!el) return;
+  var comp = computedWeightQtyS();
+  var edited = weightQtyIsEditedS();
+  if (!edited) el.value = comp == null ? "" : comp;
+  var it = selItemId ? itemById(selItemId) : null;
+  var unit = it && it.unit ? " " + it.unit : "";
+  var note = $("c-wqty-note"), reset = $("c-wqty-reset");
+  if (reset) reset.style.display = edited ? "" : "none";
+  if (note) note.textContent = edited
+    ? (el.value === "" ? "✏️ الخانة فاضية: اكتب الكمية المعدودة بإيدك، أو دوس «رجّعها للمحسوب» عشان ترجع لحساب الوزن." : "✏️ الكمية متعدّلة يدويًا — المحسوب من الوزن " + (comp == null ? "لسه مش جاهز" : num(comp) + unit) + "، واللي هيتسجل هو الرقم اللي في الخانة: " + num(parseFloat(el.value)) + unit + ".")
+    : "الكمية بتتملى لوحدها من حساب الوزن — عدّلها بإيدك لو العدد الفعلي مختلف (تقريب أو عدّ يدوي)، واللي هيتسجل هو الرقم اللي في الخانة دي.";
+}
+function weightQtyEditedS(){
+  var el = $("c-wqty"); if (el && el.dataset) el.dataset.edited = "1";
+  weightQtySyncS(); countPending(); smartVarRefresh(); focusSyncChipsS();
+}
+function weightQtyResetS(){
+  var el = $("c-wqty"); if (el && el.dataset) el.dataset.edited = "";
+  weightQtySyncS(); countPending(); smartVarRefresh(); focusSyncChipsS();
+  if (el) el.focus();
+}
 function sampleWtCalcS(){
   sampleWtSaveS();
+  weightQtySyncS();
   var el = $("c-wcalc"); if (!el) return;
-  var u = sampleUnitKgS(), q = pendingQty();
+  var u = sampleUnitKgS(), q = computedWeightQtyS();
   var it = selItemId ? itemById(selItemId) : null;
   if (u == null){ el.innerHTML = "⚖️ اكتب عدد العيّنة ووزنها — مثال: الـ١٠٠ قطعة وزنهم كذا كجم — وبعدين الوزن الكلي، والعدد هيتحسب لوحده."; return; }
   el.innerHTML = "وزن القطعة ≈ <b>" + num(Math.round(u * 100000) / 100000) + " كجم</b>" + (q != null ? " · 🧮 العدد المحسوب: <b>" + num(q) + (it && it.unit ? " " + esc(it.unit) : "") + "</b>" : " · اكتب الوزن الكلي وهيظهر العدد المحسوب هنا");
@@ -21906,14 +21940,24 @@ function weightBoxHtmlS(it){
   '<div><label class="lbl" for="c-wsample-w">وزن العيّنة (كجم)</label><input id="c-wsample-w" type="number" step="any" min="0" inputmode="decimal" class="inp" value="' + wV + '" placeholder="وزن الـ١٠٠ قطعة" ' + on + ' /></div>' +
   '<div><label class="lbl" for="c-wtotal">الوزن الكلي القائم (كجم)</label><input id="c-wtotal" type="number" step="any" min="0" inputmode="decimal" enterkeyhint="done" class="inp" placeholder="25" ' + on + ' /></div>' +
   '<div><label class="lbl" for="c-wtare">وزن التارة/العبوة (كجم)</label><input id="c-wtare" type="number" step="any" min="0" inputmode="decimal" class="inp" value="0" ' + on + ' /></div></div>' +
+  '<div style="margin-top:10px"><label class="lbl" for="c-wqty">✏️ الكمية المعدودة' + (it && it.unit ? " (" + esc(it.unit) + ")" : "") + ' — تقدر تعدّلها</label>' +
+  '<div class="rowflex" style="gap:8px;align-items:stretch"><input id="c-wqty" type="number" step="any" min="0" inputmode="decimal" enterkeyhint="done" class="inp" style="flex:1;font-size:20px;font-weight:900;text-align:center" placeholder="الكمية اللي هتتسجل" oninput="weightQtyEditedS()" aria-label="الكمية المعدودة القابلة للتعديل" />' +
+  '<button type="button" id="c-wqty-reset" class="ghost" style="display:none;white-space:nowrap" onclick="weightQtyResetS()">↩️ رجّعها للمحسوب</button></div>' +
+  '<p id="c-wqty-note" class="small mut" style="margin:4px 0 0">الكمية بتتملى لوحدها من حساب الوزن — عدّلها بإيدك لو العدد الفعلي مختلف (تقريب أو عدّ يدوي)، واللي هيتسجل هو الرقم اللي في الخانة دي.</p></div>' +
   '<p id="c-wcalc" class="small" style="margin:8px 0 0;font-weight:700;color:var(--accent-deep)">' + (sv ? "⚖️ عيّنة الصنف ده متسجلة على الجهاز: " + num(sv.n) + " قطعة وزنهم " + num(sv.w) + " كجم — اكتب الوزن الكلي على طول، وعدّل العيّنة لو اتغيرت." : "⚖️ اكتب عدد العيّنة ووزنها — مثال: الـ١٠٠ قطعة وزنهم كذا كجم — وبعدين الوزن الكلي، والعدد هيتحسب لوحده.") + '</p>' +
   '<p class="small mut" style="margin:4px 0 0">العدد = (الوزن الكلي − التارة) ÷ (وزن العيّنة ÷ عددها) — وكل الأوزان بالكيلوجرام (كجم). العيّنة بتتفتكر للصنف على الجهاز.</p>';
 }
 function pendingQty(){
   if (countMethod === "weight"){
-    var t = parseFloat(val("c-wtotal")), tare = parseFloat(val("c-wtare") || 0), u = sampleUnitKgS();
-    if (isNaN(t) || isNaN(u) || u <= 0) return null;
-    return Math.round(((t - tare) / u) * 1000) / 1000;
+    /* (V240) لو الكمية اتعدّلت يدويًا هي اللي تتسجل — ولو الخانة فاضية
+       الحفظ بيقف لحد ما يكتبها أو يرجعها للمحسوب */
+    if (weightQtyIsEditedS()){
+      var ev = val("c-wqty");
+      if (ev === "" || ev == null) return null;
+      var en = parseFloat(ev);
+      return isNaN(en) ? null : Math.round(en * 1000) / 1000;
+    }
+    return computedWeightQtyS();
   }
   var parts = selItemId ? countBatchPartsS(selItemId) : [];
   var base = countBatchSumS(parts);
@@ -21937,7 +21981,7 @@ function countPending(){
   if (!live || !varBox) return;
   var remindEl = $("c-photo-remind");
   var prevEl = $("cm-preview");
-  if (q == null){ live.textContent = countMethod === "weight" ? "⚖️ اكتب العيّنة (الـ١٠٠ قطعة وزنهم كذا كجم) والوزن الكلي، وهيظهر العدد المحسوب والفرق هنا على طول." : ""; varBox.style.display = "none"; if (remindEl) remindEl.style.display = "none"; if (prevEl) prevEl.textContent = countEntryMode === "add" ? "«إضافة»: الرقم اللي هتكتبه هيتجمع على العدّة الحالية — مثال: عدّة ٩٩٥٠ + إضافة ٥٠ = إجمالي ١٠٠٠٠." : "«تعديل الإجمالي»: الرقم اللي هتكتبه هو الإجمالي النهائي الجديد بدل العدّة الحالية."; countSaveGateS(); return; }
+  if (q == null){ live.textContent = countMethod === "weight" ? (weightQtyIsEditedS() ? "✏️ خانة الكمية المعدودة فاضية: اكتب الكمية بإيدك، أو دوس «رجّعها للمحسوب» عشان ترجع لحساب الوزن ويتفتح الحفظ." : "⚖️ اكتب العيّنة (الـ١٠٠ قطعة وزنهم كذا كجم) والوزن الكلي، وهيظهر العدد المحسوب والفرق هنا على طول.") : ""; varBox.style.display = "none"; if (remindEl) remindEl.style.display = "none"; if (prevEl) prevEl.textContent = countEntryMode === "add" ? "«إضافة»: الرقم اللي هتكتبه هيتجمع على العدّة الحالية — مثال: عدّة ٩٩٥٠ + إضافة ٥٠ = إجمالي ١٠٠٠٠." : "«تعديل الإجمالي»: الرقم اللي هتكتبه هو الإجمالي النهائي الجديد بدل العدّة الحالية."; countSaveGateS(); return; }
   var qEff = effectiveCountQty(it, q);
   if (prevEl) prevEl.innerHTML = countEntryMode === "add" ? "«إضافة»: " + num(it.counted_qty) + " + " + num(q) + " = <b>الإجمالي اللي هيتسجل " + num(qEff) + " " + esc(it.unit) + "</b>" + (qEff === Number(it.book_qty) ? " — مطابق للدفتري، العجز صفر ✅" : "") : "«تعديل الإجمالي»: <b>اللي هيتسجل " + num(qEff) + " " + esc(it.unit) + "</b> بدل العدّة الحالية " + num(it.counted_qty) + " " + esc(it.unit);
   var d = qEff - Number(it.book_qty);
@@ -21949,7 +21993,8 @@ function countPending(){
     countSaveGateS(); return;
   }
   /* العدد المحسوب من الوزن ظاهر أثناء الكتابة على طول، وجنبه الفرق عن الدفتري لحظيًا في الوضعين */
-  var calc = countMethod === "weight" ? "🧮 العدد المحسوب: <b>" + num(q) + " " + esc(it.unit) + "</b> · " : "";
+  var _compQ = countMethod === "weight" ? computedWeightQtyS() : null;
+  var calc = countMethod === "weight" ? (weightQtyIsEditedS() && _compQ !== q ? "🧮 المحسوب من الوزن: <b>" + num(_compQ) + " " + esc(it.unit) + "</b> · ✏️ الكمية المعدودة (متعدّلة يدويًا): <b>" + num(q) + " " + esc(it.unit) + "</b> · " : "🧮 العدد المحسوب: <b>" + num(q) + " " + esc(it.unit) + "</b> · ") : "";
   if (d === 0 && gd === 0){ live.innerHTML = calc + "✅ مطابق للدفتري تمامًا"; varBox.style.display = "none"; if (remindEl) remindEl.style.display = "none"; countSaveGateS(); }
   else {
     live.innerHTML = calc + (d > 0 ? "📈 زيادة: +" + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت" : d < 0 ? "📉 عجز: " + num(d) + " " + esc(it.unit) + " عن الدفتري — وثّق السبب والصورة تحت" : "✅ القطع مطابقة") + (gd !== 0 ? " · ⚖️ فرق وزن: " + (gd > 0 ? "+" : "") + num(gd) + " " + esc(goldUnitFor(it.metal_type || "ذهب")) + " — وثّق السبب والصورة تحت" : "");
@@ -22120,7 +22165,7 @@ async function saveCount(force){
   }
   var rawQ = pendingQty();
   if (rawQ != null && rawQ < 0) { setMsg(errMsg(new Error("الكمية المعدودة ما تنفعش تبقى بالسالب — اكتب صفر أو رقم موجب"))); return; }
-  if (rawQ == null) { setMsg(errMsg(new Error(countMethod === "weight" ? "كمّل بيانات الوزن: عدد العيّنة ووزنها والوزن الكلي عشان يتحسب العدد" : "اكتب الكمية المعدودة الأول"))); return; }
+  if (rawQ == null) { setMsg(errMsg(new Error(countMethod === "weight" ? (weightQtyIsEditedS() ? "خانة الكمية المعدودة فاضية: اكتب الكمية بإيدك أو دوس «رجّعها للمحسوب» قبل الحفظ" : "كمّل بيانات الوزن: عدد العيّنة ووزنها والوزن الكلي عشان يتحسب العدد") : "اكتب الكمية المعدودة الأول"))); return; }
   /* V29: الرقم المكتوب بيتحوّل للإجمالي الفعلي حسب وضع «إضافة/تعديل الإجمالي» — وكل التحققات تحت على الإجمالي ده */
   var countedBefore = it.counted_qty != null && !itemHasConflict(it);
   var q = countedBefore ? effectiveCountQty(it, rawQ) : rawQ;
@@ -22171,7 +22216,7 @@ async function saveCount(force){
       weightNote = "اتعد على دفعات: " + allParts.map(function(x){ return num(x); }).join(" + ") + " = " + num(rawQ) + " " + it.unit;
     }
   }
-  if (countMethod === "weight"){ sampleWtSaveS(); var _u = sampleUnitKgS(); weightNote = "عيّنة " + val("c-wsample-n") + " قطعة وزنها " + val("c-wsample-w") + " كجم (القطعة " + (_u != null ? Math.round(_u * 100000) / 100000 : "؟") + " كجم) · وزن كلي " + val("c-wtotal") + " كجم − تارة " + (val("c-wtare") || 0) + " = " + rawQ + " " + it.unit; }
+  if (countMethod === "weight"){ sampleWtSaveS(); var _u = sampleUnitKgS(); var _cq = computedWeightQtyS(); weightNote = "عيّنة " + val("c-wsample-n") + " قطعة وزنها " + val("c-wsample-w") + " كجم (القطعة " + (_u != null ? Math.round(_u * 100000) / 100000 : "؟") + " كجم) · وزن كلي " + val("c-wtotal") + " كجم − تارة " + (val("c-wtare") || 0) + " = محسوب " + (_cq == null ? "؟" : num(_cq)) + " " + it.unit + (weightQtyIsEditedS() && _cq !== rawQ ? " · ✏️ الكمية اتعدّلت يدويًا إلى " + num(rawQ) + " " + it.unit : ""); }
   if (isGoldCompany()){
     var gwv = val("c-gweight"), gcv = val("c-gcarat");
     if (gwv !== "" && gwv != null) weightNote = (weightNote ? weightNote + " · " : "") + "وزن معدود " + gwv + " جم (دفتري " + num(Number(it.weight_book_g || 0)) + " جم)";
