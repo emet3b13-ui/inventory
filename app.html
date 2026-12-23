@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V245-sheet-serial-count-card" />
+<meta name="inventory-version" content="V246-search-dropdown-open-close" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V245-sheet-serial-count-card";
+var APP_VERSION = "V246-search-dropdown-open-close";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -7013,6 +7013,10 @@ function zeroToggleHtml(extra){ return '<label class="switchrow" style="border:0
 var countSearch = { q: "", mode: "name", idx: -1 };
 var gridOpen = true;
 var countSuggestItems = [];
+/* (V246 — طلب محمود: «لما ادوس في السيرش تظهرلي كده ولما ادوس في حتة برا تتقفل»)
+قائمة أصناف بحث العدّ دروب داون: بتفتح بالدوس/التركيز/الكتابة في خانة البحث،
+وبتتقفل بالدوس في أي حتة براها أو Escape أو اختيار صنف — مش مفتوحة على طول */
+var countSuggestOpenS = false;
 var distFilter = { wh: "", q: "", status: "all" };
 var bellOpen = false;
 var mobileMenuOpen = false;
@@ -12815,8 +12819,9 @@ renderSupport("app");
 loadLiveChips();
 if (tab === "home") loadWxBadgeS();
 afterRender();
-/* V241: قائمة الأصناف تحت بحث «الصنف اللي بعده» بتظهر على طول من غير ما يستنى كتابة أو دوسة */
-try { if (tab === "count" && manualPickS && document.querySelector(".focus-wrap #count-search-input")) renderCountSuggest(); } catch(e){}
+/* V246: قائمة أصناف بحث العدّ ما بتفتحش لوحدها بعد الرسم — بتفتح بالدوس في
+الخانة وبتتقفل بالدوس براها؛ لو مفتوحة أصلًا إعادة الرسم بتحدّثها في مكانها */
+try { if (tab === "count" && countSuggestOpenS && document.querySelector("#count-search-input")) renderCountSuggest(); } catch(e){}
 arabizeFileInputs();
 maybeAutoBackup();
 applyLangChrome();
@@ -15677,7 +15682,7 @@ var grpLabelS = countFilter.itemType === "__none__" ? "من غير Item Type" : 
 بتكتب (نفس اقتراحات بحث العدّ، ومحترمة فلتر Item Type والمخزن والنطاق) */
 return head + '<div class="card" style="margin-top:10px"><b style="font-size:19px">🔍 ' +
 (countFilter.itemType ? 'اكتب اسم أو كود الصنف اللي بعده من مجموعة «' + esc(grpLabelS) + '»' : "اكتب اسم أو كود الصنف اللي بعده") + '</b>' +
-'<p class="small" style="margin:6px 0 10px;font-weight:700;line-height:1.8">قائمة الأصناف ظاهرة تحت الخانة على طول — انزل واطلع فيها واختار، أو اكتب أي جزء من اسم الصنف أو كوده (الاتنين مع بعض من غير تبديل) والقائمة هتتفلتر وانت بتكتب. دوس على الصنف يوديك على تسجيل عدّه هنا على طول.</p>' +
+'<p class="small" style="margin:6px 0 10px;font-weight:700;line-height:1.8">دوس في خانة البحث تظهر قائمة الأصناف تحتها — انزل واطلع فيها واختار، أو اكتب أي جزء من اسم الصنف أو كوده (الاتنين مع بعض من غير تبديل) والقائمة هتتفلتر وانت بتكتب. دوس في أي حتة برا الخانة والقائمة هتتقفل، ودوس على الصنف يوديك على تسجيل عدّه هنا على طول.</p>' +
 countSearchBoxHtmlS() + '</div></div>';
 }
 if (!it){
@@ -20547,10 +20552,31 @@ return itemTypeFilterHtmlS() + countSearchBoxHtmlS();
 function countSearchBoxHtmlS(){
 var codeMode = countSearch.mode === "code";
 return '<div class="cs-sec"><div class="cs-title" id="cs-label">بحث عن صنف للعدّ</div>' +
-'<div class="cs-wrap"><span class="cs-search-ic">' + navIconS("search", 20) + '</span><input id="count-search-input" class="cs-input" role="combobox" aria-expanded="false" aria-controls="count-suggest-list" aria-labelledby="cs-label" autocomplete="off" placeholder="اسم أو كود أو Item Type أو رقمه في الكشف" value="' + esc(countSearch.q) + '" oninput="csOnInput()" onfocus="renderCountSuggest()" onkeydown="csOnKey(event)" />' +
+'<div class="cs-wrap"><span class="cs-search-ic">' + navIconS("search", 20) + '</span><input id="count-search-input" class="cs-input" role="combobox" aria-expanded="false" aria-controls="count-suggest-list" aria-labelledby="cs-label" autocomplete="off" placeholder="اسم أو كود أو Item Type أو رقمه في الكشف" value="' + esc(countSearch.q) + '" oninput="csOnInput()" onfocus="csOpenSuggestS()" onclick="csOpenSuggestS()" onkeydown="csOnKey(event)" />' +
 (appSettingsS.voiceSearchEnabled === false ? "" : '<button type="button" id="cs-mic" class="cs-mic" onclick="voiceSearchS()" aria-label="بحث صوتي — قول اسم الصنف أو كوده">' + navIconS("mic", 20) + '</button>') + '<div id="count-suggest"></div></div>' +
-'<p class="small mut" style="margin:6px 2px 0;font-weight:700">بحث واحد يفهمك — اكتب أي جزء من الاسم أو الكود أو Item Type أو رقمه في الكشف وهيجيبلك الريليتد على طول، وكل صنف ظاهر معاه رقمه في الكشف. أو انزل واطلع في قائمة الأصناف اللي تحت الخانة واختار على طول.</p>' +
+'<p class="small mut" style="margin:6px 2px 0;font-weight:700">بحث واحد يفهمك — دوس في الخانة تظهر قائمة الأصناف، واكتب أي جزء من الاسم أو الكود أو Item Type أو رقمه في الكشف وهيجيبلك الريليتد على طول، وكل صنف ظاهر معاه رقمه في الكشف. دوس في أي حتة برا الخانة والقائمة هتتقفل.</p>' +
 '<div id="voice-msg" class="small" style="margin:6px 2px 0"></div></div>';
+}
+function csOpenSuggestS(){
+countSuggestOpenS = true;
+renderCountSuggest();
+}
+function csCloseSuggestS(){
+countSuggestOpenS = false;
+countSearch.idx = -1;
+var box = $("count-suggest"); if (box) box.innerHTML = "";
+var inp = $("count-search-input"); if (inp) inp.setAttribute("aria-expanded", "false");
+}
+/* الدوس برا خانة البحث وقائمتها بيقفل القائمة (V246) — الدوس على صنف جواها
+بيختاره الأول (onmousedown) فمش بيتقفل قبل الاختيار */
+if (typeof document !== "undefined" && !window.__csOutsideBoundS){
+window.__csOutsideBoundS = true;
+document.addEventListener("pointerdown", function(e){
+if (!countSuggestOpenS) return;
+var t = e.target;
+if (t && (t.id === "count-search-input" || t.id === "cs-mic" || (t.closest && (t.closest("#count-suggest") || t.closest("#cs-mic"))))) return;
+csCloseSuggestS();
+}, true);
 }
 function csSetMode(m){
 countSearch.mode = m; countSearch.idx = -1;
@@ -20563,13 +20589,14 @@ function csOnInput(){
 var inp = $("count-search-input");
 countSearch.q = inp ? inp.value : "";
 countSearch.idx = -1;
+countSuggestOpenS = true;
 renderCountSuggest();
 }
 function csOnKey(e){
-if (e.key === "ArrowDown" && countSuggestItems.length){ e.preventDefault(); countSearch.idx = Math.min(countSearch.idx + 1, countSuggestItems.length - 1); renderCountSuggest(); }
+if (e.key === "ArrowDown"){ e.preventDefault(); if (!countSuggestOpenS){ csOpenSuggestS(); return; } if (countSuggestItems.length){ countSearch.idx = Math.min(countSearch.idx + 1, countSuggestItems.length - 1); renderCountSuggest(); } }
 else if (e.key === "ArrowUp" && countSuggestItems.length){ e.preventDefault(); countSearch.idx = Math.max(countSearch.idx - 1, 0); renderCountSuggest(); }
 else if (e.key === "Enter" && countSuggestItems.length){ e.preventDefault(); var pick = countSuggestItems[countSearch.idx >= 0 ? countSearch.idx : 0]; if (pick) pickSuggestion(pick.id); }
-else if (e.key === "Escape"){ countSearch.idx = -1; countSuggestItems = []; var box = $("count-suggest"); if (box) box.innerHTML = ""; var inp = $("count-search-input"); if (inp) inp.setAttribute("aria-expanded", "false"); }
+else if (e.key === "Escape"){ csCloseSuggestS(); }
 }
 /* V241: تمرير القائمة ما بيعلقش — الهوفر ما بيعيدش رسم القائمة (كان بيرجع السكرول لفوق كل ما
    الماوس يعدي على صف وانت بتنزل)، وإعادة الرسم لأي سبب بتحفظ مكان السكرول وترجّعه زي ما هو. */
@@ -20586,6 +20613,7 @@ if (el && el.parentNode) el.parentNode.setAttribute("aria-selected", "true");
 function renderCountSuggest(){
 var box = $("count-suggest"); if (!box) return;
 var inp = $("count-search-input");
+if (!countSuggestOpenS){ box.innerHTML = ""; if (inp) inp.setAttribute("aria-expanded", "false"); return; }
 var oldList = document.getElementById("count-suggest-list");
 var keepScroll = oldList ? oldList.scrollTop : 0;
 countSuggestItems = computeCountSuggestions();
@@ -20616,7 +20644,7 @@ if (act && act.scrollIntoView) act.scrollIntoView({ block: "nearest" });
 function pickSuggestion(id){
 var it = itemById(id); if (!it) return;
 captureCountReturnPlaceS("search", id);
-countSearch.q = ""; countSearch.idx = -1; countSuggestItems = [];
+countSearch.q = ""; countSearch.idx = -1; countSuggestItems = []; countSuggestOpenS = false;
 countFilter.wh = String(it.warehouse_id);
 openCountItem(id);
 }
