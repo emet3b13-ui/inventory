@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V242-found-item-clear-card" />
+<meta name="inventory-version" content="V243-smart-search-sheet-serial" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -5893,6 +5893,31 @@ return String(s || "").toLowerCase()
 .trim();
 }
 
+/* (V243 — طلب محمود) بحث واحد ذكي في كل خانات بحث الأصناف: مش لازم يختار
+   بيبحث بإيه — يكتب أي جزء من الاسم أو الكود أو Item Type أو رقمه في الكشف
+   (المسلسل «م» أول عمود) والتطبيق يفهم ويجيب الريليتد: كل كلمات المكتوب
+   موجودة في حقول الصنف (فواصل الكود بتتتجاهل)، أو قريب رخو بيغطي غلطة حرف
+   أخير/ناقص. وكل نتيجة بحث بيظهر معاها «رقمه في الكشف» لو موجود. */
+function smartItemFieldsS(i){
+  return [i.name, i.common_name, i.sku, i.oem_no, i.alt_no, i.vin, i.barcode, i.serial_no, i.sheet_serial, i.category, i.item_type, i.section, i.season, i.color, i.size, i.car_brand, i.car_model, i.zone, i.assigned_to];
+}
+function smartItemMatchS(i, q){
+  var toks = normSearch(q || "").split(" ").filter(Boolean);
+  if (!toks.length) return true;
+  var hay = smartItemFieldsS(i).map(normSearch).join(" ");
+  var haySq = hay.replace(/[-_/ ]/g, "");
+  if (toks.every(function(t){ return hay.indexOf(t) >= 0 || haySq.indexOf(t.replace(/[-_/ ]/g, "")) >= 0; })) return true;
+  var words = hay.split(" ").filter(Boolean);
+  /* القريب الرخو للأسماء بس: كلمة فيها رقم (كود) ما بتتوسّعش لجارها في الكشف */
+  return toks.every(function(t){ return t.length >= 3 && !/[0-9]/.test(t) && words.some(function(w){ return w.indexOf(t.slice(0, Math.max(3, t.length - 1))) === 0; }); });
+}
+function sheetSerialTextS(i){
+  return (i && i.sheet_serial) ? "🔢 رقمه في الكشف: " + i.sheet_serial : "";
+}
+function sheetSerialChipS(i){
+  return (i && i.sheet_serial) ? '<span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:900">🔢 رقمه في الكشف: ' + esc(i.sheet_serial) + '</span>' : "";
+}
+
 /* ---------- طبقة الاتصال بـ Supabase (PostgREST + Storage) ---------- */
 var companyCode = localStorage.getItem("inv-code") || "";
 /* معرّف جهاز عشوائي محلي (مش بصمة تتبّع — رقم عشوائي بيتولّد مرة واحدة على الجهاز ده): بيتبعت مع كل طلب عشان السيرفر يطبّق حدود التسجيل (شركة واحدة في الساعة و٣ شركات كحد أقصى من نفس الجهاز) وحد قبول ٥ شركات في الأسبوع */
@@ -6652,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V242-found-item-clear-card";
+var APP_VERSION = "V243-smart-search-sheet-serial";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -12241,10 +12266,12 @@ var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "ال
 الدور، ودخول الأدمن المباشر والوضع التجريبي مش بيتأثروا بيه ---------- */
 var SHOP_SCREEN_IDS = { home: "shop", sale: "shopsale", buy: "shopbuy", products: "products", accounts: "shopaccounts", numbers: "reports-hub", reports: "reports-hub", close: "shopclose", parts: "shopparts", scan: "shop", qcount: "shop" };
 function memberScreenList(m){
-/* (V237 — إصلاح طلب محمود) القائمة اللي صاحب التطبيق اختارها صراحة للعضو
-بتتطبق وبتظهر في المحرر زي ما اتحفظت مهما كان دوره — قبل كده العضو اللي دوره
-مشرف/مدير/رئيس مجلس كان المحرر بيعلّم له كل المربعات كل مرة كأن مفيش اختيار،
-والتقييد نفسه ماكانش بيطبق عليه. null بس = مفيش تقييد */
+/* (V243 — طلب محمود: «المفروض ان المشرف مفتوحله كل حاجة») أدوار الوصول الكامل
+(مشرف جرد manager / مشرف البرنامج supervisor / رئيس مجلس chairman) كل الشاشات
+مفتوحة لهم دايمًا: أي قائمة شاشات محفوظة عليهم ما بتقيّدهمش ولا بتطلّع لهم
+رسالة «الشاشة دي مش متاحة لحسابك». باقي الأعضاء قائمتهم بتتطبق زي V237 بالحرف
+(المدير المالي/مدير القطاع المالي زي Maged تقييدهم شغال). null = مفيش تقييد */
+if (m && hasFullAccessS(m)) return null;
 var v = m ? m.screen_visibility : null;
 if (v == null) return null;
 if (typeof v === "string") { try { v = JSON.parse(v); } catch(e){ return null; } }
@@ -12351,6 +12378,7 @@ if (typeof raw.viewMoney === "boolean") out.money = raw.viewMoney;
 return out;
 }
 function memberScreenOnS(m, key){
+if (m && hasFullAccessS(m)) return true; /* V243: المشرف كل الشاشات مفتوحة له */
 var def = roleScreenDefaultS(m, key);
 var cfg = memberScreenCfgS(m);
 if (typeof cfg.screens[key] === "boolean") return !!cfg.screens[key] && def; /* التجاوز بيضيّق بس */
@@ -12379,6 +12407,7 @@ if (planScreenHiddenS(id)) return false;
    زي ما هي عنده بالظبط: شال «سجل النشاط» من عضو ودخل شاشته لقاها موجودة
    لأن الدخول المباشر كان بيعدّي تقييد الشاشات كله. الدور العام بس بيعدّي */
 if ((adminMode && !adminMemberId) || !me) return true;
+if (hasFullAccessS(me)) return true; /* V243: المشرف مفتوح له كل حاجة — لا قائمة شاشات ولا إخفاء شركة بيقفلوا عليه */
 if (companyScreenHiddenS(id)) return false;
 var list = memberScreenList(me);
 if (list && list.indexOf(id) < 0){
@@ -15432,16 +15461,22 @@ goToNextItemSearchS();
 }
 /* بحث جوه قائمة أصناف المجموعة: بيصفّي الصفوف اللي فوق بعض بالاسم أو الكود */
 function itStackFilterS(q){
-var nq = normSearch(q || "");
+var toks = normSearch(q || "").split(" ").filter(Boolean);
 var rows = document.querySelectorAll("#it-stack .it-row");
 var shown = 0;
 rows.forEach(function(r){
-var hit = !nq || normSearch(r.textContent || "").indexOf(nq) >= 0;
+var hay = normSearch(r.textContent || "");
+var haySq = hay.replace(/[-_/ ]/g, "");
+var hit = !toks.length || toks.every(function(t){ return hay.indexOf(t) >= 0 || haySq.indexOf(t.replace(/[-_/ ]/g, "")) >= 0; });
+if (!hit && toks.length){
+  var words = hay.split(" ").filter(Boolean);
+  hit = toks.every(function(t){ return t.length >= 3 && words.some(function(w){ return w.indexOf(t.slice(0, 3)) === 0 || (t.length >= 4 && w.indexOf(t.slice(0, t.length - 1)) === 0); }); });
+}
 r.style.display = hit ? "" : "none";
 if (hit) shown++;
 });
 var note = document.getElementById("it-stack-shown");
-if (note) note.textContent = nq ? ("ظاهر " + num(shown) + " صنف مطابق لبحثك — دوس على الصنف اللي عايزه تسجّل عدّه.") : "";
+if (note) note.textContent = toks.length ? ("ظاهر " + num(shown) + " صنف مطابق لبحثك — دوس على الصنف اللي عايزه تسجّل عدّه.") : "";
 }
 function setFocusModeS(on){
 focusModeS = on;
@@ -17164,7 +17199,7 @@ segList += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px
   }
   /* الأصناف */
   segItems += '<div class="card"><h3>📦 أصناف مخزن</h3><div class="rowflex"><select id="whsel" class="inp" style="max-width:280px" onchange="setWhSelS(this.value)">' + whPoolS.map(function(w){ return '<option value="' + w.id + '"' + (w.id === whSel ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select>' +
-    '<div class="cs-wrap" style="flex:1;max-width:260px"><input id="wh-q" class="inp" style="width:100%" placeholder="🔍 بحث بالاسم أو الكود…" autocomplete="off" oninput="whQ=this.value;renderItemsOnly();renderWhSuggest()" onfocus="renderWhSuggest()" /><div id="wh-suggest"></div></div>' +
+    '<div class="cs-wrap" style="flex:1;max-width:260px"><input id="wh-q" class="inp" style="width:100%" placeholder="🔍 اسم أو كود أو Item Type أو رقمه في الكشف…" autocomplete="off" oninput="whQ=this.value;renderItemsOnly();renderWhSuggest()" onfocus="renderWhSuggest()" /><div id="wh-suggest"></div></div>' +
     '<span class="small mut" id="wh-count"></span><button type="button" class="ghost" id="wh-items-toggle" onclick="toggleWhItemsS()">🔽 عرض الأصناف</button>' + (canWipeWhItemsS() ? '<button type="button" class="danger-btn" onclick="deleteAllWhItemsPrompt()">🗑️ مسح كل أصناف المخزن</button>' : "") + '</div><div id="wh-items"></div></div>';
   if (hasPerm("manageItems")){
     segManual += '<details class="card" id="add-item-card"><summary style="cursor:pointer;font-size:1.05rem"><b>➕ إضافة صنف يدويًا</b> <span class="small mut">— مطوية، دوس هنا للفتح أو القفل</span></summary><div class="grid g3" style="margin-top:10px">' +
@@ -17764,13 +17799,13 @@ function setWhSelS(v){
 function renderItemsOnly(){
   var box = $("wh-items"); if (!box) return;
   var items = scopedItems().filter(function(i){ return i.warehouse_id === whSel; });
-  if (whQ) { var q = normAr(whQ); items = items.filter(function(i){ return normAr(i.name).indexOf(q) >= 0 || normAr(i.sku).indexOf(q) >= 0 || normAr(i.common_name).indexOf(q) >= 0; }); }
+  if (whQ) items = items.filter(function(i){ return smartItemMatchS(i, whQ); });
   var cnt = $("wh-count"); if (cnt) cnt.textContent = arCountS(items.length, "صنف") + '';
   if (whQ) whItemsOpenS = true; /* البحث أو اختيار اقتراح بيفتح القايمة لوحده عشان النتيجة تبان */
   var tg = $("wh-items-toggle"); if (tg) tg.textContent = whItemsOpenS ? "🔼 طيّ الأصناف" : "🔽 عرض الأصناف";
   if (!whItemsOpenS){ box.innerHTML = items.length ? '<p class="small mut">قايمة الأصناف مطوية عشان الشاشة متطولش — دوس «🔽 عرض الأصناف» فوق عشان تفتحها.</p>' : '<p class="mut">مفيش أصناف في المخزن ده لسه.</p>'; return; }
   box.innerHTML = items.length ? '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الوحدة</th><th>دفتري</th><th>معدود</th><th>المنطقة</th><th>بيعدّه</th><th></th></tr></thead><tbody>' + items.slice(0, 200).map(function(i){
-    return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td><b>' + esc(i.name) + '</b>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + (Number(i.arrived_qty) > 0 ? ' <span class="chip ok">📥 وصل +' + num(i.arrived_qty) + ' أثناء الجرد</span>' : "") + (i.origin === "found_new" ? ' <span class="chip ok">إضافة جديدة</span>' : i.origin === "found_skip" ? ' <span class="chip grey">لم تُضَف للسيستم</span>' : i.origin === "arrived" ? ' <span class="chip ok">📥 وصل أثناء الجرد</span>' : "") + (activityLabelS(i) ? '<div class="small mut">' + esc(activityLabelS(i)) + '</div>' : "") + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (i.counted_qty != null ? num(i.counted_qty) : '<span class="mut">—</span>') + '</td><td>' + esc(i.zone) + '</td><td>' + esc(i.assigned_to) + '</td><td>' + (hasPerm("manageItems") ? '<button type="button" class="ghost" onclick="itemEditPrompt(' + i.id + ')">✏️ تعديل</button> <button type="button" class="danger-btn" onclick="deleteItem(' + i.id + ')">حذف</button>' : "") + '</td></tr>';
+    return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td><b>' + esc(i.name) + '</b> ' + sheetSerialChipS(i) + (itemTypeOfS(i) ? ' <span class="small mut">🏷️ ' + esc(itemTypeOfS(i)) + '</span>' : "") + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + (Number(i.arrived_qty) > 0 ? ' <span class="chip ok">📥 وصل +' + num(i.arrived_qty) + ' أثناء الجرد</span>' : "") + (i.origin === "found_new" ? ' <span class="chip ok">إضافة جديدة</span>' : i.origin === "found_skip" ? ' <span class="chip grey">لم تُضَف للسيستم</span>' : i.origin === "arrived" ? ' <span class="chip ok">📥 وصل أثناء الجرد</span>' : "") + (activityLabelS(i) ? '<div class="small mut">' + esc(activityLabelS(i)) + '</div>' : "") + '</td><td>' + esc(i.unit) + '</td><td>' + num(i.book_qty) + '</td><td>' + (i.counted_qty != null ? num(i.counted_qty) : '<span class="mut">—</span>') + '</td><td>' + esc(i.zone) + '</td><td>' + esc(i.assigned_to) + '</td><td>' + (hasPerm("manageItems") ? '<button type="button" class="ghost" onclick="itemEditPrompt(' + i.id + ')">✏️ تعديل</button> <button type="button" class="danger-btn" onclick="deleteItem(' + i.id + ')">حذف</button>' : "") + '</td></tr>';
   }).join("") + '</tbody></table></div>' + (items.length > 200 ? '<p class="small mut">بيتعرض أول ٢٠٠ صنف — ضيّق البحث.</p>' : "") : '<p class="mut">مفيش أصناف في المخزن ده لسه.</p>';
 }
 /* حدّ المخزن الجديد اتعدّل يدويًا؟ (V37) لو لا، اختيار القطاع بيعبّي الحدّ الافتراضي بتاعه تلقائيًا */
@@ -20220,12 +20255,10 @@ function itemSuggestPool(){
   return pool;
 }
 function itemSuggestMatches(q){
-  var toks = normSearch(q || "").split(" ").filter(function(x){ return x; });
-  if (!toks.length) return [];
+  if (!normSearch(q || "")) return [];
   var out = [];
   itemSuggestPool().forEach(function(i){
-    var hay = normSearch([i.name, i.sku, i.common_name, i.category].join(" "));
-    if (toks.every(function(t){ return hay.indexOf(t) >= 0; })) out.push(i);
+    if (smartItemMatchS(i, q)) out.push(i);
   });
   return out.slice(0, 8);
 }
@@ -20235,7 +20268,7 @@ function itemSuggestListHtml(items, onPick){
     items.map(function(i){
       var wh = whById(i.warehouse_id);
       return '<li role="option"><button type="button" class="cs-item" onmousedown="event.preventDefault();' + onPick + '(' + i.id + ')">' +
-        '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + '</span><span class="meta">' + esc(i.sku || "") + (wh ? ' · ' + esc(wh.name) : "") + '</span></span></button></li>';
+        '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + (sheetSerialTextS(i) ? ' <span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:900">' + esc(sheetSerialTextS(i)) + '</span>' : "") + '</span><span class="meta">' + esc(i.sku || "") + (itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (wh ? ' · ' + esc(wh.name) : "") + '</span></span></button></li>';
     }).join("") + '</ul>';
 }
 function renderWhSuggest(){
@@ -20358,7 +20391,7 @@ function itemTypeStackHtmlS(whId, pool){
   var h = '<div class="it-stack" id="it-stack">' +
     '<div class="it-stack-head">' + (allS ? '📋 بيان أصناف الكل فوق بعض' : '📋 أصناف مجموعة «' + esc(label) + '» فوق بعض') + ' (' + num(list.length) + ' صنف)</div>' +
     '<p class="small mut it-stack-sub">⏳ لسه ماتعدّش ' + num(uncN) + ' · ✅ اتعدّ ' + num(cntN) + (allS ? ' — دوس على أي صنف يوديك على تسجيل عدّه، وبعد ما تسجّله هترجع لنفس المكان هنا تبحث وتسجّل اللي بعده بنفسك.' : ' — دوس على أي صنف يوديك على تسجيل عدّه، وبعد ما تسجّله هيجيبلك اللي بعده بالترتيب لحد آخر المجموعة.') + '</p>' +
-    '<input id="it-stack-q" class="inp" style="width:100%;margin:0 0 8px;font-weight:700" placeholder="🔍 ابحث عن الصنف اللي بعده بالاسم أو الكود…" aria-label="بحث عن الصنف اللي بعده في مجموعة Item Type" autocomplete="off" oninput="itStackFilterS(this.value)" />' +
+    '<input id="it-stack-q" class="inp" style="width:100%;margin:0 0 8px;font-weight:700" placeholder="🔍 ابحث بالاسم أو الكود أو Item Type أو رقمه في الكشف…" aria-label="بحث عن الصنف اللي بعده في مجموعة Item Type" autocomplete="off" oninput="itStackFilterS(this.value)" />' +
     '<p class="small mut" id="it-stack-shown" style="margin:0 0 6px"></p>';
   if (!list.length) return h + '<p class="small mut">' + (allS ? 'مفيش أصناف في المخزن/النطاق الحالي.' : 'مفيش أصناف في المجموعة دي في المخزن/النطاق الحالي.') + '</p></div>';
   h += '<div class="it-stack-list" role="list" aria-label="أصناف مجموعة ' + esc(label) + '">' + shown.map(function(i, ix){
@@ -20369,9 +20402,9 @@ function itemTypeStackHtmlS(whId, pool){
       : '<span class="chip warn">⏳ لسه ماتعدّش</span>';
     if (queuedForItem(i.id).length) st += ' <span class="chip danger">📴 على الجهاز</span>';
     return '<button type="button" role="listitem" class="it-row' + (i.id === selItemId ? " on" : "") + '" data-item-id="' + i.id + '" onclick="openCountItemFromStackS(' + i.id + ')" aria-label="تسجيل عدّ صنف ' + esc(i.name) + '">' +
-      '<span class="it-n">' + num(ix + 1) + '</span>' +
-      '<span class="it-main"><span class="it-name">' + esc(i.name) + (i.id === selItemId ? ' <span class="chip ok">مفتوح دلوقتي</span>' : "") + '</span>' +
-      '<span class="it-meta"><span dir="ltr"><b>' + esc(i.sku || "—") + '</b></span>' + (allS && itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + ' · دفتري <b>' + num(i.book_qty) + ' ' + esc(i.unit) + '</b></span></span>' +
+      '<span class="it-n" title="' + (i.sheet_serial ? "رقمه في الكشف" : "ترتيبه في القائمة") + '">' + esc(i.sheet_serial || num(ix + 1)) + '</span>' +
+      '<span class="it-main"><span class="it-name">' + esc(i.name) + (sheetSerialTextS(i) ? ' <span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:900">' + esc(sheetSerialTextS(i)) + '</span>' : "") + (i.id === selItemId ? ' <span class="chip ok">مفتوح دلوقتي</span>' : "") + '</span>' +
+      '<span class="it-meta"><span dir="ltr"><b>' + esc(i.sku || "—") + '</b></span>' + (itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + ' · دفتري <b>' + num(i.book_qty) + ' ' + esc(i.unit) + '</b></span></span>' +
       '<span class="it-side">' + st + '</span></button>';
   }).join("") + '</div>';
   if (list.length > shown.length) h += '<p class="small mut" style="margin:6px 0 0">ظاهر أول ' + num(shown.length) + ' صنف من ' + num(list.length) + ' — ضيّق بالبحث فوق عشان توصل لباقيهم.</p>';
@@ -20431,16 +20464,12 @@ function cpPoolS(it){
 function cpMatchS(x, q, type){
   if (type === "__none__"){ if (itemTypeOfS(x)) return false; }
   else if (type && itemTypeOfS(x) !== type) return false;
-  var toks = normSearch(q).split(" ").filter(Boolean);
-  if (!toks.length) return true;
-  var hay = normSearch([x.name, x.sku, x.common_name, x.barcode, x.oem_no, x.alt_no].filter(Boolean).join(" "));
-  var haySq = hay.replace(/[-_/ ]/g, "");
-  return toks.every(function(t){ return hay.indexOf(t) >= 0 || haySq.indexOf(t.replace(/[-_/ ]/g, "")) >= 0; });
+  return smartItemMatchS(x, q);
 }
 function cpOptionHtmlS(x, it, selId){
   var wh = whById(x.warehouse_id);
   var ty = itemTypeOfS(x);
-  return '<option value="' + x.id + '"' + (selId && Number(selId) === Number(x.id) ? " selected" : "") + '>' + esc(x.name) + ' (' + esc(x.sku) + ') — دفتري ' + num(x.book_qty) + (x.counted_qty != null ? ' / معدود ' + num(x.counted_qty) : ' / لسه متعدش') + (ty ? ' · ' + esc(ty) : "") + (wh && Number(x.warehouse_id) !== Number(it.warehouse_id) ? ' · ' + esc(wh.name) : "") + '</option>';
+  return '<option value="' + x.id + '"' + (selId && Number(selId) === Number(x.id) ? " selected" : "") + '>' + esc(x.name) + (sheetSerialTextS(x) ? ' — ' + esc(sheetSerialTextS(x)) : "") + ' (' + esc(x.sku) + ') — دفتري ' + num(x.book_qty) + (x.counted_qty != null ? ' / معدود ' + num(x.counted_qty) : ' / لسه متعدش') + (ty ? ' · ' + esc(ty) : "") + (wh && Number(x.warehouse_id) !== Number(it.warehouse_id) ? ' · ' + esc(wh.name) : "") + '</option>';
 }
 var CP_RENDER_CAP_S = 400;
 function cpOptionsHtmlS(it, q, type, selId){
@@ -20473,7 +20502,7 @@ function cpFilterHtmlS(it){
   return '<div id="c-cp-wrap" style="display:none">' +
     '<label class="lbl" for="c-cp">الصنف المقابل (اللي اتصرف منه/اتسجل عليه بالغلط)</label>' +
     '<div class="rowflex" style="gap:8px;flex-wrap:wrap">' +
-      '<input id="c-cp-q" class="inp" style="flex:2;min-width:170px" placeholder="🔍 فلتر بالكود أو الاسم…" aria-label="فلترة الصنف المقابل بالكود أو الاسم" oninput="cpFilterChangedS()" />' +
+      '<input id="c-cp-q" class="inp" style="flex:2;min-width:170px" placeholder="🔍 اسم أو كود أو Item Type أو رقمه في الكشف…" aria-label="فلترة الصنف المقابل بالاسم أو الكود أو Item Type أو رقمه في الكشف" oninput="cpFilterChangedS()" />' +
       '<select id="c-cp-type" class="inp" style="flex:1;min-width:150px" aria-label="فلترة الصنف المقابل بـ Item Type" onchange="cpFilterChangedS()">' +
         '<option value="">كل Item Type — ' + num(pool.length) + ' صنف</option>' +
         order.map(function(t){ return '<option value="' + esc(t) + '">' + esc(t) + ' — ' + num(groups[t]) + ' صنف</option>'; }).join("") +
@@ -20503,9 +20532,9 @@ function countSearchHtml(){
 function countSearchBoxHtmlS(){
   var codeMode = countSearch.mode === "code";
   return '<div class="cs-sec"><div class="cs-title" id="cs-label">بحث عن صنف للعدّ</div>' +
-    '<div class="cs-wrap"><span class="cs-search-ic">' + navIconS("search", 20) + '</span><input id="count-search-input" class="cs-input" role="combobox" aria-expanded="false" aria-controls="count-suggest-list" aria-labelledby="cs-label" autocomplete="off" placeholder="اسم الصنف أو الكود" value="' + esc(countSearch.q) + '" oninput="csOnInput()" onfocus="renderCountSuggest()" onkeydown="csOnKey(event)" />' +
+    '<div class="cs-wrap"><span class="cs-search-ic">' + navIconS("search", 20) + '</span><input id="count-search-input" class="cs-input" role="combobox" aria-expanded="false" aria-controls="count-suggest-list" aria-labelledby="cs-label" autocomplete="off" placeholder="اسم أو كود أو Item Type أو رقمه في الكشف" value="' + esc(countSearch.q) + '" oninput="csOnInput()" onfocus="renderCountSuggest()" onkeydown="csOnKey(event)" />' +
     (appSettingsS.voiceSearchEnabled === false ? "" : '<button type="button" id="cs-mic" class="cs-mic" onclick="voiceSearchS()" aria-label="بحث صوتي — قول اسم الصنف أو كوده">' + navIconS("mic", 20) + '</button>') + '<div id="count-suggest"></div></div>' +
-    '<p class="small mut" style="margin:6px 2px 0;font-weight:700">البحث بالاسم والكود مع بعض — اكتب أي جزء من الاسم أو الكود، أو انزل واطلع في قائمة الأصناف اللي تحت الخانة واختار على طول.</p>' +
+    '<p class="small mut" style="margin:6px 2px 0;font-weight:700">بحث واحد يفهمك — اكتب أي جزء من الاسم أو الكود أو Item Type أو رقمه في الكشف وهيجيبلك الريليتد على طول، وكل صنف ظاهر معاه رقمه في الكشف. أو انزل واطلع في قائمة الأصناف اللي تحت الخانة واختار على طول.</p>' +
     '<div id="voice-msg" class="small" style="margin:6px 2px 0"></div></div>';
 }
 function csSetMode(m){
@@ -20557,7 +20586,7 @@ function renderCountSuggest(){
       var wh = whById(i.warehouse_id);
       return '<li role="option" id="cs-opt-' + i.id + '" aria-selected="' + (ix === countSearch.idx ? "true" : "false") + '"><button type="button" class="cs-item' + (ix === countSearch.idx ? " on" : "") + '" onmousedown="event.preventDefault();pickSuggestion(' + i.id + ')" onmouseenter="csHoverS(' + ix + ', this)">' +
         (i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:36px;height:36px;border-radius:9px;object-fit:cover" />' : "") +
-        '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + '</span><span class="meta">' + esc(i.sku) + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (wh ? ' · ' + esc(wh.name) : "") + ' · الدفتري: ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.common_name ? ' · شائع: ' + esc(i.common_name) : "") + '</span></span>' +
+        '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + (sheetSerialTextS(i) ? ' <span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:900">' + esc(sheetSerialTextS(i)) + '</span>' : "") + '</span><span class="meta">' + esc(i.sku) + (itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (wh ? ' · ' + esc(wh.name) : "") + ' · الدفتري: ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.common_name ? ' · شائع: ' + esc(i.common_name) : "") + '</span></span>' +
         (itemAwaitingSecondS(i) ? '<span class="chip warn">🔂 عدّة أولى مستنية تأكيدك</span>' : i.counted_qty != null ? '<span class="chip">تم عدّه: ' + num(i.counted_qty) + '</span>' : '<span class="chip grey">لم يُعدّ</span>') + (itemNeedsDoubleS(i) ? '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span>' : '') +
         '</button></li>';
     }).join("") + '</ul>';
@@ -21486,7 +21515,7 @@ h += '<div style="' + ((countFilter.itemType || items.some(function(i){ return !
   h += '<div class="cc-sec" data-col="list"><div class="card"><h3>🧮 أصناف العدّ — اختار الصنف وسجّل عدّه هنا</h3><p class="mut" style="margin:2px 0 10px">دي شاشة العدّ نفسها: اختار المخزن والمنطقة، دوّر على الصنف بالاسم أو الكود أو امسح باركوده، ودوس على الصنف عشان تسجّل العدد الفعلي اللي لقيته في المخزن.</p><div class="rowflex">' +
     '<select id="cf-wh" class="inp" style="max-width:200px" onchange="countFilter.wh=this.value;countFilter.zone=\'\';render()">' + whOpts + '</select>' +
     '<select id="cf-zone" class="inp" style="max-width:170px" onchange="countFilter.zone=this.value;renderCountList()"><option value="">كل المناطق</option>' + zones.map(function(z){ return '<option value="' + esc(z) + '"' + (countFilter.zone === z ? " selected" : "") + '>منطقة ' + esc(z) + '</option>'; }).join("") + '</select>' +
-    '<input id="cf-q" class="inp" style="max-width:240px" placeholder="🔍 اسم / كود / OEM / اسم شائع…" value="' + esc(countFilter.q) + '" oninput="countFilter.q=this.value;renderCountList()" />' +
+    '<input id="cf-q" class="inp" style="max-width:240px" placeholder="🔍 اسم أو كود أو Item Type أو رقمه في الكشف…" value="' + esc(countFilter.q) + '" oninput="countFilter.q=this.value;renderCountList()" />' +
     '<select id="cf-status" class="inp" style="max-width:170px" onchange="countFilter.status=this.value;renderCountList()">' + [["all", "الكل"], ["uncounted", "لسه متعدش"], ["counted", "اتعد"], ["diff", "فيه فرق"], ["conflict", "تعارض عدّات"], ["mine", "المُسندة إليّ"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.status === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
     '<select id="cf-sort" class="inp" style="max-width:190px" onchange="countFilter.sort=this.value;renderCountList()" aria-label="ترتيب الأصناف">' + [["default", "حسب Item Type ثم الأهم (القيمة)"], ["code", "حسب Item Type ثم الكود"]].map(function(o){ return '<option value="' + o[0] + '"' + (countFilter.sort === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>' +
     '</div><div id="count-list"></div></div></div>';
@@ -21665,7 +21694,7 @@ function renderCountList(){
   if (countFilter.section) items = items.filter(function(i){ return (i.section || "—") === countFilter.section; });
   if (countFilter.itemType) items = items.filter(itemTypeMatchS);
   if (countFilter.zone) items = items.filter(function(i){ return i.zone === countFilter.zone; });
-  if (countFilter.q){ var toks = normSearch(countFilter.q).split(" ").filter(function(x){ return x; }); if (toks.length) items = items.filter(function(i){ var hay = [i.name, i.sku, i.common_name, i.oem_no, i.alt_no, i.car_brand, i.car_model, i.vin, i.category, i.barcode, i.serial_no, i.sheet_serial].map(normSearch).join(" "); var haySq = csSquash(hay); return toks.every(function(t){ return csTokenIn(t, hay, haySq); }); }); }
+  if (countFilter.q) items = items.filter(function(i){ return smartItemMatchS(i, countFilter.q); });
   if (countFilter.status === "uncounted") items = items.filter(function(i){ return i.counted_qty == null; });
   if (countFilter.status === "counted") items = items.filter(function(i){ return i.counted_qty != null; });
   if (countFilter.status === "diff") items = items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); });
@@ -21703,7 +21732,7 @@ function renderCountList(){
     if (i.origin === "found_skip") chips += '<span class="chip grey">لم تُضَف للسيستم</span> ';
     return '<div class="itemrow' + (i.id === selItemId ? " hl" : "") + '" id="count-item-' + i.id + '"' + (conflict ? ' style="border:2px solid var(--danger);background:#fff7f7"' : '') + '><div class="rowflex">' +
       (i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : "") +
-      '<div style="flex:1;min-width:170px"><b>' + (conflict ? '⚖️ ' : '') + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + '<div class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (itemTypeOfS(i) ? ' · Item Type: ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + (i.expiry_date ? ' · صلاحية ' + esc(i.expiry_date) : "") + (i.size || i.color ? ' · ' + esc(i.size) + ' ' + esc(i.color) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + '</div></div>' +
+      '<div style="flex:1;min-width:170px"><b>' + (conflict ? '⚖️ ' : '') + esc(i.name) + '</b> ' + sheetSerialChipS(i) + ' <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + '<div class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (itemTypeOfS(i) ? ' · Item Type: ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + (i.expiry_date ? ' · صلاحية ' + esc(i.expiry_date) : "") + (i.size || i.color ? ' · ' + esc(i.size) + ' ' + esc(i.color) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + '</div></div>' +
       '<span class="small">دفتري <b>' + num(i.book_qty) + '</b> ' + esc(i.unit) + (i.counted_qty != null ? ' · معدود <b>' + num(i.counted_qty) + '</b>' : "") + '</span>' + chips +
       countedNoteBtnS(i) +
       (canCountItem(i) ? '<button type="button" class="btn" onclick="openCountItem(' + i.id + ')">🧮 عدّ</button>' : "") +
@@ -22708,7 +22737,7 @@ function distributeHtml(){
   /* قائمة الأصناف */
   var selCount = Object.keys(distSel).filter(function(k){ return distSel[k]; }).length;
   h += '<div class="card" style="margin-top:14px"><h3>📦 أصناف المخزن (' + items.length + ')</h3><div class="rowflex">' +
-    '<span class="cs-wrap" style="flex:0 1 240px;max-width:240px"><input id="dist-q" class="inp" style="width:100%" placeholder="🔍 بحث بالاسم أو الكود…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="dist-suggest-list" aria-label="بحث في أصناف التوزيع بالاسم أو الكود" value="' + esc(distFilter.q) + '" oninput="distFilter.q=this.value;renderDistList();renderDistSuggest()" onfocus="renderDistSuggest()" /><div id="dist-suggest"></div></span>' +
+    '<span class="cs-wrap" style="flex:0 1 240px;max-width:240px"><input id="dist-q" class="inp" style="width:100%" placeholder="🔍 اسم أو كود أو Item Type أو رقمه في الكشف…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="dist-suggest-list" aria-label="بحث في أصناف التوزيع بالاسم أو الكود" value="' + esc(distFilter.q) + '" oninput="distFilter.q=this.value;renderDistList();renderDistSuggest()" onfocus="renderDistSuggest()" /><div id="dist-suggest"></div></span>' +
     '<select class="inp" style="max-width:170px" onchange="distFilter.status=this.value;renderDistList()"><option value="all">الكل</option><option value="uncounted">لسه متعدش</option><option value="unassigned">من غير صاحب</option></select>' +
     '<span class="small bold">المحدد: ' + selCount + '</span>' +
     '<select id="bulk-person" class="inp" style="max-width:200px"><option value="">— إسناد المحدد إلى —</option>' + people.map(function(p){ return '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>'; }).join("") + '</select>' +
@@ -22732,12 +22761,12 @@ function renderDistList(){
   var box = $("dist-list"); if (!box) return;
   var items = scopedItems().filter(function(i){ return i.warehouse_id === distWh; });
   var __dsc2 = pickScopeS(distWh); if (__dsc2) { var __dset2 = scopeIdSetS(__dsc2); items = items.filter(function(i){ return __dset2[i.id]; }); }
-  if (distFilter.q){ var q = normSearch(distFilter.q); items = items.filter(function(i){ return normSearch(i.name).indexOf(q) >= 0 || normSearch(i.sku).indexOf(q) >= 0; }); }
+  if (distFilter.q) items = items.filter(function(i){ return smartItemMatchS(i, distFilter.q); });
   if (distFilter.status === "uncounted") items = items.filter(function(i){ return i.counted_qty == null; });
   if (distFilter.status === "unassigned") items = items.filter(function(i){ return !i.assigned_to; });
   var people = countingPeopleForWh(distWh);
   box.innerHTML = items.length ? items.slice(0, 250).map(function(i){
-    return '<div class="itemrow" id="dist-row-' + i.id + '" draggable="true" ondragstart="dragItem(event,' + i.id + ')"><div class="rowflex"><label class="perm-check"><input type="checkbox" class="big" ' + (distSel[i.id] ? "checked" : "") + ' onchange="distSel[' + i.id + ']=this.checked;render()" aria-label="تحديد الصنف" /></label><div style="flex:1;min-width:160px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : "") + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.counted_qty != null ? ' · <span class="chip ok">اتعد: ' + num(i.counted_qty) + '</span>' : "") + '</div></div><label class="small">بيعدّه <select class="inp" style="width:auto;display:inline-block" onchange="assignItems([' + i.id + '],this.value,this)"><option value="">— من غير صاحب —</option>' + people.map(function(p){ return '<option value="' + esc(p.name) + '"' + (i.assigned_to === p.name ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label></div></div>';
+    return '<div class="itemrow" id="dist-row-' + i.id + '" draggable="true" ondragstart="dragItem(event,' + i.id + ')"><div class="rowflex"><label class="perm-check"><input type="checkbox" class="big" ' + (distSel[i.id] ? "checked" : "") + ' onchange="distSel[' + i.id + ']=this.checked;render()" aria-label="تحديد الصنف" /></label><div style="flex:1;min-width:160px"><b>' + esc(i.name) + '</b> ' + sheetSerialChipS(i) + ' <span class="small mut" dir="ltr">' + esc(i.sku) + '</span><div class="small mut">' + (itemTypeOfS(i) ? '🏷️ ' + esc(itemTypeOfS(i)) + ' · ' : "") + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : "") + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.counted_qty != null ? ' · <span class="chip ok">اتعد: ' + num(i.counted_qty) + '</span>' : "") + '</div></div><label class="small">بيعدّه <select class="inp" style="width:auto;display:inline-block" onchange="assignItems([' + i.id + '],this.value,this)"><option value="">— من غير صاحب —</option>' + people.map(function(p){ return '<option value="' + esc(p.name) + '"' + (i.assigned_to === p.name ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label></div></div>';
   }).join("") + (items.length > 250 ? '<p class="small mut">بيتعرض أول ٢٥٠ — ضيّق البحث.</p>' : "") : '<p class="mut">🔍 مفيش نتيجة مطابقة لبحثك — جرّب جزءًا من الاسم أو الكود.</p>';
 }
 /* اقتراحات بحث أصناف التوزيع: نفس اقتراحات شاشة العدّ والمخازن (تطبيع عربي/إنجليزي وترتيب حسب الصلة) — كانت ناقصة هنا فالبحث كان بيصفّي القايمة بس من غير ما أي اقتراحات تظهر */
@@ -22750,7 +22779,7 @@ function renderDistSuggest(){
   box.innerHTML = matches.length
     ? '<ul class="cs-list" id="dist-suggest-list" role="listbox" aria-label="اقتراحات الأصناف">' + matches.map(function(i){
         return '<li role="option"><button type="button" class="cs-item" onmousedown="event.preventDefault();pickDistSuggest(' + i.id + ')">' +
-          '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + '</span><span class="meta">' + esc(i.sku || "") + (i.common_name ? ' · شائع: ' + esc(i.common_name) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + ' · دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : ' · لسه من غير صاحب') + '</span></span></button></li>';
+          '<span style="flex:1;min-width:0"><span class="nm">' + esc(i.name) + (sheetSerialTextS(i) ? ' <span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:900">' + esc(sheetSerialTextS(i)) + '</span>' : "") + '</span><span class="meta">' + esc(i.sku || "") + (itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (i.common_name ? ' · شائع: ' + esc(i.common_name) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + ' · دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : ' · لسه من غير صاحب') + '</span></span></button></li>';
       }).join("") + '</ul>'
     : '<ul class="cs-list" id="dist-suggest-list" role="listbox" aria-label="اقتراحات الأصناف"><li class="cs-none">🔍 مفيش نتيجة مطابقة — جرّب جزءًا من الاسم أو الكود.</li></ul>';
 }
