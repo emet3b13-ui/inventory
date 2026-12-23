@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V229-review13-warehouses-order" />
+<meta name="inventory-version" content="V230-warehouse-order-plan-chip" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6620,7 +6620,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
    V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V229-review13-warehouses-order";
+var APP_VERSION = "V230-warehouse-order-plan-chip";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -7419,9 +7419,13 @@ function sectorBarHtmlS(){
    ده يظهر له ويقدر يعدّ أصنافه — بقيد المخزن الواحد بس بيختفي المخزن من كل قوائمه، و«اللي لسه ماتعدّش»
    بيقرأ صفر، و«ابدأ العدّ» مبيظهرش له أصلًا رغم إن الشغل مُسند إليه فعلًا */
 function skHasAssignedInWhS(whId){ if (!S || !me || !S.items) return false; return S.items.some(function(i){ return i.warehouse_id === whId && i.assigned_to === me.name; }); }
-/* (V228 — طلب محمود) ترتيب المخازن في أي شاشة فيها مخازن ورا بعض، من فوق
-   لتحت: اللي خلصت الأول (بترتيب اعتمادها)، وبعدها اللي عليها الدور
-   (الجارٍ/المتوقف، ثم المجدولة بترتيب تاريخها المخطط) */
+/* (V228/V230 — طلب محمود) ترتيب المخازن في أي شاشة فيها مخازن ورا بعض، من
+   فوق لتحت: اللي خلصت فوق خالص (محولات خلص يبقى أول واحد)، وبعده اللي
+   عليه الدور (الجارٍ/المتوقف — خردوات)، وبعده باقي المخازن بترتيب جدول
+   المواعيد (تاريخها المخطط). الترتيب ده مركزي في sectorWarehousesS نفسها
+   عشان أي قائمة مخازن في أي شاشة تطلع بيه — قبل V230 كارت المخازن في
+   الرئيسية كان بيقرأ sectorWarehousesS من غير ما يعدّي على الترتيب،
+   فمحولات الخالص ظهر في النص. */
 function whOrderS(pool){
   var rank = function(w){ return w.status === "done" ? 0 : (w.status === "active" || w.status === "paused") ? 1 : 2; };
   return (pool || []).map(function(w, i){ return { w: w, i: i }; }).sort(function(a, b){
@@ -7446,7 +7450,76 @@ function sectorWarehousesS(){
      (نفس قيد scopedItems على الأصناف) — من غير القيد ده شريط العدّ وبوب أب الدخول كانوا بيوجّهوه
      لأول مخزن «نشط» في القطاع حتى لو مش مخزنه، فتتظبط شاشة العدّ على مخزن تاني وتفضى قائمة أصنافه خالص (انحدار جولة القطاعات) */
   if (me && isStorekeeperScoped(me) && me.warehouse_id) pool = pool.filter(function(w){ return w.id === me.warehouse_id || skHasAssignedInWhS(w.id); });
-  return pool;
+  return whOrderS(pool);
+}
+/* (V230 — طلب محمود) شريحة بسيطة جنب كل مخزن: عدد أيامه + ماشي عالخطة ولا
+   خلف المعاد. عدد الأيام من جدول الخطة المطبّق على الجهاز لو موجود، وإلا
+   بيتحسب من جدول المواعيد نفسه: أيام الشغل (الأحد–الخميس) من تاريخ بدء
+   المخزن لحد قبل بدء اللي بعده في نفس القطاع. من غير تاريخ مخطط ولا خطة
+   مفيش شريحة — مش بنخترع أيام. */
+function whPlanChipS(w){
+  try {
+    if (!w || !S) return "";
+    var today = todayCairo();
+    var diff = function(a, b){ return Math.round((new Date(b + "T12:00:00").getTime() - new Date(a + "T12:00:00").getTime()) / 86400000); };
+    var daysWord = function(n){ n = Math.abs(n); return n === 1 ? "يوم" : n === 2 ? "يومين" : n >= 3 && n <= 10 ? "أيام" : "يوم"; };
+    var daysTxt = function(n){ return n === 1 ? "يوم واحد" : n === 2 ? "يومين" : num(n) + " " + daysWord(n); };
+    var planRow = null;
+    try {
+      var plan = JSON.parse(localStorage.getItem("inv-countplan-" + (S.company ? S.company.id : 0)) || "null");
+      if (plan && Array.isArray(plan.rows)) planRow = plan.rows.find(function(r){ return Number(r.wh) === Number(w.id); }) || null;
+    } catch(e){}
+    var days = null, verdict = "", cls = "chip grey";
+    if (planRow){
+      days = Number(planRow.days) > 0 ? Number(planRow.days) : null;
+      if (planRow.doneAt || w.status === "done"){
+        var doneOn = planRow.doneAt || (Number(w.approved_at) > 0 ? cairoDayOfMs(Number(w.approved_at)) : "");
+        var dev = doneOn && planRow.to ? diff(planRow.to, doneOn) : (planRow.dev != null ? Number(planRow.dev) : 0);
+        if (dev < 0){ verdict = "⏩ خلص بدري " + daysTxt(Math.abs(dev)); cls = "chip ok"; }
+        else if (dev > 0){ verdict = "⏪ خلص خلف المعاد بـ" + daysTxt(dev); cls = "chip warn"; }
+        else { verdict = "✅ خلص ماشي عالخطة"; cls = "chip ok"; }
+      } else if (w.status === "active" || w.status === "paused"){
+        var late = planRow.to ? diff(planRow.to, today) : 0;
+        if (late > 0){ verdict = "⏪ خلف المعاد بـ" + daysTxt(late); cls = "chip warn"; }
+        else { verdict = "✅ ماشي عالخطة"; cls = "chip ok"; }
+      } else {
+        var lateStart = planRow.from ? diff(planRow.from, today) : 0;
+        if (lateStart > 0){ verdict = "⏪ خلف المعاد بـ" + daysTxt(lateStart); cls = "chip warn"; }
+        else { verdict = "✅ ماشي عالخطة"; cls = "chip ok"; }
+      }
+    } else if (w.planned_date){
+      var start = String(w.planned_date).slice(0, 10);
+      var sibs = (S.warehouses || []).filter(function(x){ return x.planned_date && (w.division_id == null || Number(x.division_id) === Number(w.division_id)); })
+        .map(function(x){ return String(x.planned_date).slice(0, 10); }).sort();
+      var nextStart = sibs.find(function(d){ return d > start; }) || "";
+      var end = "";
+      if (nextStart){
+        var n = 0, cur = new Date(start + "T12:00:00"), stop = new Date(nextStart + "T12:00:00");
+        while (cur < stop){ if (cur.getDay() <= 4){ n++; end = cur.toISOString().slice(0, 10); } cur.setDate(cur.getDate() + 1); }
+        if (n > 0 && n <= 60) days = n; else end = "";
+      }
+      if (w.status === "done"){
+        var doneOn2 = Number(w.approved_at) > 0 ? cairoDayOfMs(Number(w.approved_at)) : "";
+        if (end && doneOn2){
+          var dev2 = diff(end, doneOn2);
+          if (dev2 < 0){ verdict = "⏩ خلص بدري " + daysTxt(Math.abs(dev2)); cls = "chip ok"; }
+          else if (dev2 > 0){ verdict = "⏪ خلص خلف المعاد بـ" + daysTxt(dev2); cls = "chip warn"; }
+          else { verdict = "✅ خلص ماشي عالخطة"; cls = "chip ok"; }
+        } else { verdict = "✅ خلص"; cls = "chip ok"; }
+      } else if (w.status === "active" || w.status === "paused"){
+        if (end && today > end){ verdict = "⏪ خلف المعاد بـ" + daysTxt(diff(end, today)); cls = "chip warn"; }
+        else { verdict = "✅ ماشي عالخطة"; cls = "chip ok"; }
+      } else {
+        if (start < today){ verdict = "⏪ خلف المعاد بـ" + daysTxt(diff(start, today)); cls = "chip warn"; }
+        else { verdict = "✅ ماشي عالخطة"; cls = "chip ok"; }
+      }
+    } else return "";
+    var parts = [];
+    if (days) parts.push("📅 " + daysTxt(days));
+    if (verdict) parts.push(verdict);
+    if (!parts.length) return "";
+    return '<span class="' + cls + '">' + parts.join(" · ") + '</span>';
+  } catch(e){ return ""; }
 }
 /* ---------- مخزن العدّ الافتراضي تبع الجدول (V108) ----------
    شاشة العدّ بتفتح على مخزن اليوم حسب تاريخ الجرد المخطط، مش أول مخزن في
@@ -12769,7 +12842,7 @@ function countDayHtml(){
     var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
     var done = wi.filter(function(i){ return i.counted_qty != null; }).length;
     var pct = wi.length ? Math.round(done / wi.length * 100) : 0;
-    return '<div style="margin-bottom:12px"><div class="rowflex"><b>' + esc(w.name) + '</b><span class="spacer"></span><span class="small">' + num(done) + ' / ' + arCountS(num(wi.length), "صنف") + ' · <b>' + num(pct) + '%</b></span></div><div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px"><div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div>' + (w.planned_date ? '<div class="small mut">📅 مخطط: ' + esc(dateArS(w.planned_date)) + ' · ' + esc(w.planned_time || "09:00") + '</div>' : '') + '</div>';
+    return '<div style="margin-bottom:12px"><div class="rowflex" style="flex-wrap:wrap;gap:6px"><b>' + esc(w.name) + '</b>' + whPlanChipS(w) + '<span class="spacer"></span><span class="small">' + num(done) + ' / ' + arCountS(num(wi.length), "صنف") + ' · <b>' + num(pct) + '%</b></span></div><div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;margin-top:4px"><div style="height:100%;width:' + pct + '%;background:var(--accent)"></div></div>' + (w.planned_date ? '<div class="small mut">📅 مخطط: ' + esc(dateArS(w.planned_date)) + ' · ' + esc(w.planned_time || "09:00") + '</div>' : '') + '</div>';
   }).join("") : '<p class="mut small">مفيش مخازن لسه.</p>') + '</div>';
   /* النشطون والواقفون */
   var IDLE_MS = 45 * 60000, now = Date.now();
@@ -14167,7 +14240,7 @@ function homeHtml(){
     var countedNotDone = sectorWarehousesS().filter(function(w){ var s2 = whStats(w.id); return s2.total > 0 && s2.counted === s2.total && w.status !== "done"; });
     h += '<div class="card"><h3>🏭 المخازن — ' + num(doneWhCount) + ' من ' + num(sectorWarehousesS().length) + ' خلص عدّه</h3>' +
       (sectorWarehousesS().length ? sectorWarehousesS().map(function(w){ var s2 = whStats(w.id); var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول</span>';
-        return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' من ' + num(s2.total) + ' · ' + num(s2.pct) + '٪</span></div><div class="bar" style="margin-top:6px"><i style="width:' + s2.pct + '%;background:#16a34a"></i></div></div>'; }).join("") : '<p class="mut">لسه مفيش مخازن.</p>') +
+        return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex" style="flex-wrap:wrap;gap:6px"><b>' + esc(w.name) + '</b>' + badge + whPlanChipS(w) + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' من ' + num(s2.total) + ' · ' + num(s2.pct) + '٪</span></div><div class="bar" style="margin-top:6px"><i style="width:' + s2.pct + '%;background:#16a34a"></i></div></div>'; }).join("") : '<p class="mut">لسه مفيش مخازن.</p>') +
       (countedNotDone.length ? '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد الاعتماد وقفله رسميًا — ' + countedNotDone.map(function(w){ return '«' + esc(w.name) + '»'; }).join('، ') + ' العدّ خلص فيه بس لسه مفتوح لحد الاعتماد، عشان كده «مخازن خلصت جردها» بتقرأ ' + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + ' من ' + num(sectorWarehousesS().length) + '.</p>' : '<p class="small mut" style="margin-top:8px">المخزن بيتحسب «خلص جرده» بس بعد ما العدّ يخلص والاعتماد يكتمل ويتقفل رسميًا.</p>') + '</div>';
     /* (V82) كارت «مشكلات الطوارئ» اتشال — الرقم موجود في كارت الأرقام، والتسجيل من لوحة المشكلات */
     /* (٩) الخطوة الجاية */
@@ -14220,7 +14293,7 @@ function homeHtml(){
     var denom2 = Number(w.planned_items) > 0 ? Number(w.planned_items) : s2.total;
     var dpct2 = denom2 ? Math.round(s2.counted / denom2 * 100) : 0;
     var badge = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 جارٍ الجرد</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">📅 مجدول ' + esc(dateArS(w.planned_date)) + '</span>';
-    return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex"><b>' + esc(w.name) + '</b>' + badge + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' / ' + num(denom2) + ' (' + num(dpct2) + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + dpct2 + '%"></i></div></div>';
+    return '<div style="border-bottom:1px solid var(--border);padding:9px 0"><div class="rowflex" style="flex-wrap:wrap;gap:6px"><b>' + esc(w.name) + '</b>' + badge + whPlanChipS(w) + '<span class="spacer"></span><span class="small mut">' + num(s2.counted) + ' / ' + num(denom2) + ' (' + num(dpct2) + '٪)</span></div><div class="bar" style="margin-top:6px"><i style="width:' + dpct2 + '%"></i></div></div>';
   }).join("") : '<p class="mut">لسه مفيش مخازن — ضيف أول مخزن من تبويب «المخازن والأصناف».</p>') + '</div>';
   /* آخر العدّات — مطوية: أول ٥ بس، و«المزيد» بيفتح كل العدّات */
   var latestAll = countedItems.slice().sort(function(a, b){ return Number(b.counted_at || 0) - Number(a.counted_at || 0); });
@@ -14306,10 +14379,11 @@ function whOpenMoreS(id){
   openModal('<div class="biglist" role="dialog" aria-modal="true" aria-label="أوامر المخزن"><div class="biglist-head"><h3>🏭 ' + esc(w.name || "") + '</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div><div style="padding:2px 2px 6px">' + el.innerHTML + '</div></div>');
 }
 function whAllModalS(){
+  var whPoolS = sectorWarehousesS();
   var rows = whPoolS.map(function(w, i){
     var s2 = whStats(w.id); var denom = s2.total; var pct = denom ? Math.round(s2.counted / denom * 100) : 0;
     var chip = w.status === "done" ? '<span class="chip ok">✅ خلص</span>' : w.status === "active" ? '<span class="chip">🔄 شغال</span>' : w.status === "paused" ? '<span class="chip warn">⏸️ متوقف</span>' : '<span class="chip grey">⏳ لسه ماابتداش</span>';
-    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;flex-wrap:wrap;gap:6px"><b>' + (i + 1) + '. ' + esc(w.name) + '</b>' + chip + '<span class="spacer"></span><span class="small mut">اتعدّ ' + num(s2.counted) + ' من ' + num(denom) + ' (' + pct + '٪)</span><button type="button" class="ghost" style="min-height:34px" onclick="closeModal();whOpenMoreS(' + w.id + ')">افتح</button></div>';
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0;flex-wrap:wrap;gap:6px"><b>' + (i + 1) + '. ' + esc(w.name) + '</b>' + chip + whPlanChipS(w) + '<span class="spacer"></span><span class="small mut">اتعدّ ' + num(s2.counted) + ' من ' + num(denom) + ' (' + pct + '٪)</span><button type="button" class="ghost" style="min-height:34px" onclick="closeModal();whOpenMoreS(' + w.id + ')">افتح</button></div>';
   }).join("");
   openModal('<div class="biglist" role="dialog" aria-modal="true" aria-label="كل المخازن"><div class="biglist-head"><h3>🏭 كل المخازن (' + num(whPoolS.length) + ')</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div>' + (rows || '<p class="mut">مفيش مخازن في القطاع الحالي.</p>') + '</div>');
 }
@@ -16761,7 +16835,7 @@ function hubTopHtmlS(){
   var counted = items.filter(function(i){ return i.counted_qty != null; });
   var showM = hasPerm("viewMoney");
   /* نفس أرقام شاشة العدّ والمحضر لنفس المخزن — من نفس المصدر */
-  var whH = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS()[0];
+  var whH = sectorWarehousesS().find(function(w){ return w.status === "active"; }) || sectorWarehousesS().find(function(w){ return w.status !== "done"; }) || sectorWarehousesS()[0];
   var figH = whH ? whFiguresS(whH.id) : { itemsN: items.length, countedN: counted.length, bookV: 0, cntV: 0, net: 0, varN: 0, docd: 0, pendN: 0 };
   var scH = whH ? pickScopeS(whH.id) : null;
   var bookV = Number(figH.bookV || 0);
@@ -16867,7 +16941,7 @@ segList += '<div class="card"><div class="rowflex" style="flex-wrap:wrap;gap:8px
       ctrls += '<button type="button" class="danger-btn" onclick="deleteWarehouse(' + w.id + ')">حذف</button>';
     }
     if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
-    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المخطط: ' + num(Number(w.planned_items)) : "") + (Number(s2.skipped || 0) ? ' · ' + num(s2.skipped) + ' وُجدوا ومش مضافين (برّه الالتزام)' : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
+    return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex" style="flex-wrap:wrap;gap:6px"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + whPlanChipS(w) + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المخطط: ' + num(Number(w.planned_items)) : "") + (Number(s2.skipped || 0) ? ' · ' + num(s2.skipped) + ' وُجدوا ومش مضافين (برّه الالتزام)' : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + '</div>' +
       '<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' + apprBig +
       (function(){ var pb = ""; if ((w.status === "scheduled" || w.status === "paused") && (hasPerm("manageWarehouses") || canCountS())) pb = '<button type="button" class="btn" style="min-height:46px;font-size:15px;padding:8px 20px" onclick="startCount(' + w.id + ')">▶ ابدأ العدّ</button>'; else if (w.status === "active" && canCountS()) pb = '<button type="button" class="btn" style="min-height:46px;font-size:15px;padding:8px 20px" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>'; return pb ? ('<div class="rowflex" style="margin-top:8px">' + pb + '</div>') : ""; })() +
       '<div class="rowflex" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button type="button" class="ghost" style="min-height:40px" onclick="whOpenMoreS(' + w.id + ')">⚙️ كل الأوامر والتفاصيل</button></div>' +
@@ -32452,7 +32526,7 @@ function qcLoadS(){
 function qcSaveS(){ try { localStorage.setItem(qcKeyS(), JSON.stringify(qcS)); } catch(e){} }
 function qcActiveS(){ return !!(qcS && qcS.on); }
 function qcClearS(){ qcS = { on: false, at: 0, scope: "all", cat: "", wh: 0, frozen: {}, lines: {}, by: "" }; try { localStorage.removeItem(qcKeyS()); } catch(e){} }
-function qcWhS(){ var l = sectorWarehousesS(); if (!l.length) return 0; if (!qcS.wh || !l.some(function(w){ return w.id === qcS.wh; })) return l[0].id; return qcS.wh; }
+function qcWhS(){ var l = sectorWarehousesS(); if (!l.length) return 0; if (!qcS.wh || !l.some(function(w){ return w.id === qcS.wh; })) return (l.find(function(w){ return w.status !== "done"; }) || l[0]).id; return qcS.wh; }
 function qcItemsS(){
   var wh = qcWhS();
   return S.items.filter(function(i){
@@ -38167,7 +38241,7 @@ function goldPosHtml(){
 /* ---------- شراء وكسر ---------- */
 function goldBuyInit(){
   var st = goldCurrentSettings();
-  if (!goldBuy.warehouseId && S.warehouses.length) { var gbPoolS = sectorWarehousesS(); goldBuy.warehouseId = (gbPoolS.length ? gbPoolS[0] : S.warehouses[0]).id; }
+  if (!goldBuy.warehouseId && S.warehouses.length) { var gbPoolS = sectorWarehousesS(); goldBuy.warehouseId = (gbPoolS.length ? (gbPoolS.find(function(w){ return w.status !== "done"; }) || gbPoolS[0]) : S.warehouses[0]).id; }
   if (!(Number(goldBuy.rate) > 0)){
     goldBuy.discountPct = st.buyDiscount;
     goldBuy.rate = goldBuyRate(goldBuy.material, goldBuy.karat, st, goldBuy.discountPct);
@@ -49633,7 +49707,7 @@ var shopAdvOpenS = false;
 function shopAdvToggleS(){ shopAdvOpenS = !shopAdvOpenS; shopRenderCartS(); }
 function shopPickerHtmlS(kind){
   var pool = sectorWarehousesS();
-  if (pool.length && (!shopWhS || !pool.some(function(w){ return w.id === shopWhS; }))) shopWhS = pool[0].id;
+  if (pool.length && (!shopWhS || !pool.some(function(w){ return w.id === shopWhS; }))) shopWhS = (pool.find(function(w){ return w.status !== "done"; }) || pool[0]).id;
   var h = '<div class="rowflex" style="margin-bottom:2px"><span class="small mut">المخزن</span><select id="shop-wh" class="inp" style="width:200px;max-width:60%" onchange="shopWhS=Number(this.value);shopCartS=[];shopCurItemS=0;shopRenderResultsS();shopRenderCartS()">' +
     pool.map(function(w){ return '<option value="' + w.id + '"' + (shopWhS === w.id ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("") + '</select></div>';
   h += '<div class="v96-search"><input id="shop-q" class="inp" placeholder="امسح الباركود أو ابحث بالاسم أو الكود" value="' + esc(shopQueryS) + '" oninput="shopQueryS=this.value;shopRenderResultsS()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();var v=this.value.trim();if(v){var r=shopScanLookupS(v);if(r.item){shopQueryS=\'\';this.value=\'\';shopAddItemS(r.item.id);}else{shopRenderResultsS();}}}" aria-label="بحث عن صنف" />' +
