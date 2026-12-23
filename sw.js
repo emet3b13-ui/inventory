@@ -1,9 +1,9 @@
-// Inventory — Service Worker V246: فتح لحظي من الكاش + تحديث في الخلفية + حماية من النسخ القديمة
+// Inventory — Service Worker V247: فتح لحظي من الكاش + تحديث في الخلفية + حماية من النسخ القديمة
 /* إشعارات الدفع (OneSignal v16): استيراد عامل OneSignal جوه نفس الـ Service Worker بتاع التطبيق —
    هو اللي بيستقبل الـ push وبيعرض الإشعار (عنوان ونص وأيقونة) والضغط عليه بيفتح التطبيق.
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
-var CACHE = "inventory-v101";
+var CACHE = "inventory-v102";
 var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
