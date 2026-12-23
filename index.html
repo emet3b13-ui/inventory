@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V236-items-wh-breakdown-low5-filter-counts" />
+<meta name="inventory-version" content="V237-variance-wh-breakdown-filter-chips" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6637,7 +6637,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V236-items-wh-breakdown-low5-filter-counts";
+var APP_VERSION = "V237-variance-wh-breakdown-filter-chips";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9882,9 +9882,9 @@ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inli
 openModal('<h3 style="margin-top:0">🚪 دخول مباشر بأي دور</h3><p class="small mut">اختار الشركة والدور اللي هتدخل بيه — هتشوف شاشة الدور وصلاحياته زي ما العضو بيه بيشوفها بالظبط. لازم باسورد الأدمن من جديد في كل دخول، والدخول بيتسجل في سجل تدقيق الشركة (الشركة + الدور + الوقت).</p><label class="lbl" for="admin-pw">باسورد الأدمن</label><input id="admin-pw" type="password" class="inp" autocomplete="current-password" placeholder="اكتب باسورد الأدمن" onkeydown="enterKeySubmit(event,function(){adminEnterCompany(' + cid + ')})" /><p id="admin-pw-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
 '<p class="lbl" style="margin-top:10px">الدور اللي هتدخل بيه</p><div>' + radios + '</div>' +
 '<div id="admin-member-wrap" style="margin-top:8px"></div>' +
-rememberCheckHtml("admin-remember", !!(rememberedLoad() && rememberedLoad().kind === "admin" && rememberedLoad().companyId === cid)) + rememberForgetHtml() + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="adminEnterCompany(' + cid + ')">🚪 دخول بالدور ده</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+rememberCheckHtml("admin-remember", !!(rememberedLoad("admin") && rememberedLoad("admin").companyId === cid), "admin") + rememberForgetHtml("admin") + '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="adminEnterCompany(' + cid + ')">🚪 دخول بالدور ده</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 adminRolePick(cid);
-setTimeout(function(){ var el = $("admin-pw"); if (el) el.focus(); var remAd = rememberedLoad(); if (remAd && remAd.kind === "admin" && remAd.companyId === cid && !rememberAutoTried) { rememberAutoTried = true; if (remAd.token) { adminSavedToken = remAd.token; if (el) el.placeholder = "بيانات الدخول محفوظة على الجهاز ده — دوس «دخول» على طول"; } else if (remAd.pw && el) el.value = remAd.pw; } }, 50);
+setTimeout(function(){ var el = $("admin-pw"); if (el) el.focus(); var remAd = rememberedLoad("admin"); if (remAd && remAd.companyId === cid && !rememberAutoTried.admin) { rememberAutoTried.admin = true; if (remAd.token) { adminSavedToken = remAd.token; if (el) el.placeholder = "بيانات الدخول محفوظة على الجهاز ده — دوس «دخول» على طول"; } else if (remAd.pw && el) el.value = remAd.pw; } }, 50);
 }
 /* العضو الوهمي لدخول الأدمن المباشر (V24): ليس عضواً حقيقياً في S.members، فيُعاد تثبيته بعد كل loadState() — وإلا يمسحه البحث عن الاسم فيمسح هوية الأدمن */
 function adminFakeMe(){ return { id: 0, name: "دعم فني (أدمن)", role: "manager", roles: '["manager"]', status: "approved" }; }
@@ -9909,11 +9909,39 @@ function sessionUserClear(){ try { sessionStorage.removeItem(SESSION_USER_KEY); 
 /* «حفظ بيانات الدخول» (V25): opt-in فقط — كانت بتحفظ كلمة السر / الـ PIN نفسه على الجهاز،
 واتبدّلت برموز جلسة آمنة صادرة من الخادم (ترحيل الإنفاذ): الـ PIN وكلمة السر لا يُحفظان أبدًا */
 var REMEMBER_KEY = "inv-remembered-login";
-var rememberAutoTried = false;
-function rememberedLoad(){ try { var o = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null"); return (o && typeof o === "object") ? o : null; } catch(e){ return null; } }
-function rememberedSave(o){ try { localStorage.setItem(REMEMBER_KEY, JSON.stringify(o)); } catch(e){} }
-function rememberedClear(){ try { localStorage.removeItem(REMEMBER_KEY); } catch(e){} }
-function rememberedClearIfPin(mid){ var r = rememberedLoad(); if (r && r.kind === "pin" && r.memberId === mid) rememberedClear(); }
+/* (V237 — طلب محمود) كل كلمة سر محفوظة لوحدها في شاشتها: حفظ دخول العضو بالرقم
+السري، وحفظ كلمة سر صاحب التطبيق، وحفظ دخول الأدمن — كل واحدة في خانة مستقلة
+على الجهاز، لأنهم غير بعض: حفظ واحدة أو نسيانها ما يمسحش التانية ولا يبدّلها.
+السجل القديم الموحّد بيتنقل لخانة نوعه أول ما شاشته تفتح. */
+var REMEMBER_KEYS = { pin: "inv-remembered-login-pin", owner: "inv-remembered-login-owner", admin: "inv-remembered-login-admin" };
+var rememberAutoTried = {};
+function rememberedKeyFor(kind){ return REMEMBER_KEYS[kind] || REMEMBER_KEY; }
+function rememberedLoad(kind){
+try {
+if (kind) {
+var o = JSON.parse(localStorage.getItem(rememberedKeyFor(kind)) || "null");
+if (o && typeof o === "object") return o;
+var legacy = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null");
+if (legacy && legacy.kind === kind) { localStorage.setItem(rememberedKeyFor(kind), JSON.stringify(legacy)); localStorage.removeItem(REMEMBER_KEY); return legacy; }
+return null;
+}
+return rememberedLoad("pin") || rememberedLoad("owner") || rememberedLoad("admin");
+} catch(e){ return null; }
+}
+function rememberedSave(o){ if (!o || !o.kind) return; try { localStorage.setItem(rememberedKeyFor(o.kind), JSON.stringify(o)); } catch(e){} }
+function rememberedClear(kind){
+try {
+if (kind) {
+localStorage.removeItem(rememberedKeyFor(kind));
+var legacy = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null");
+if (legacy && legacy.kind === kind) localStorage.removeItem(REMEMBER_KEY);
+} else {
+Object.keys(REMEMBER_KEYS).forEach(function(k){ localStorage.removeItem(REMEMBER_KEYS[k]); });
+localStorage.removeItem(REMEMBER_KEY);
+}
+} catch(e){}
+}
+function rememberedClearIfPin(mid){ var r = rememberedLoad("pin"); if (r && r.memberId === mid) rememberedClear("pin"); }
 /* رمز جلسة العضو الآمن (ترحيل الإنفاذ): بيصدره الخادم بعد دخول ناجح بالـ PIN (member_login_token)
 وبيتحفظ على الجهاز بدل الـ PIN نفسه — الـ PIN لا يُحفظ أبدًا كنص. الرمز بيتبعت في هيدر
 x-member-token مع كل طلب، فالخادم يقدر يتحقق فعليًا من هوية المتصل وصلاحياته في قاعدة البيانات */
@@ -9957,7 +9985,7 @@ var code = (S && S.company && S.company.code) || companyCode || "";
 جديد — كل إصدار بيلفّ الرمز وبيبطّل جلسة نفس العضو على أي جهاز تاني */
 var savedTok = "";
 try { var o = JSON.parse(localStorage.getItem(SESSION_TOKEN_KEY) || "null"); if (o && o.code === code && Number(o.memberId) === Number(m.id) && o.token) savedTok = String(o.token); } catch(e){}
-if (!savedTok) { var rem = rememberedLoad(); if (rem && rem.kind === "pin" && rem.companyCode === code && Number(rem.memberId) === Number(m.id) && rem.token) savedTok = String(rem.token); }
+if (!savedTok) { var rem = rememberedLoad("pin"); if (rem && rem.kind === "pin" && rem.companyCode === code && Number(rem.memberId) === Number(m.id) && rem.token) savedTok = String(rem.token); }
 if (savedTok) {
 try {
 if (await sbRpc("member_verify_token", { p_member_id: m.id, p_token: savedTok })) {
@@ -9978,33 +10006,39 @@ function rememberSavePinIfChecked(m, pin){
 var cb = $("pin-remember");
 if (cb && cb.checked && S && S.company && mySessionToken) rememberedSave({ kind: "pin", companyCode: S.company.code, memberId: m.id, memberName: m.name, token: mySessionToken });
 }
-function rememberCheckHtml(id, checked){
-return '<label class="switchrow" style="border:0"><input type="checkbox" id="' + id + '" class="big"' + (checked ? ' checked' : '') + ' onchange="if(!this.checked)rememberedClear()" /> \u2611\uFE0F حفظ بيانات الدخول على هذا الجهاز</label><p class="small mut">بيتحفظ رمز جلسة آمن بس — الرقم السري وكلمة السر لا يُحفظان أبدًا. على هذا الجهاز فقط، فلا تعلّمها على جهاز مشترك</p>';
+function rememberKindLabel(kind){
+return kind === "owner" ? "حفظ دخول لوحة صاحب التطبيق على هذا الجهاز" : kind === "admin" ? "حفظ دخول الأدمن على هذا الجهاز" : "حفظ دخولي بالرقم السري على هذا الجهاز";
 }
-function rememberForgetHtml(){
-if (!rememberedLoad()) return "";
-return '<p class="small"><button type="button" class="linkbtn" onclick="rememberForget()">\uD83D\uDDD1\uFE0F نسيان بيانات الدخول المحفوظة</button></p>';
+function rememberCheckHtml(id, checked, kind){
+kind = kind || "pin";
+return '<label class="switchrow" style="border:0"><input type="checkbox" id="' + id + '" class="big"' + (checked ? ' checked' : '') + ' onchange="if(!this.checked)rememberedClear(\'' + kind + '\')" /> \u2611\uFE0F ' + rememberKindLabel(kind) + '</label><p class="small mut">بيتحفظ رمز جلسة آمن بس — الرقم السري وكلمة السر لا يُحفظان أبدًا. حفظ الشاشة دي لوحده ومش بيأثر على حفظ أي شاشة تانية. على هذا الجهاز فقط، فلا تعلّمها على جهاز مشترك</p>';
 }
-function rememberForget(){
-var recF = rememberedLoad();
+function rememberForgetHtml(kind){
+kind = kind || "pin";
+if (!rememberedLoad(kind)) return "";
+return '<p class="small"><button type="button" class="linkbtn" onclick="rememberForget(\'' + kind + '\')">\uD83D\uDDD1\uFE0F نسيان حفظ الشاشة دي بس</button></p>';
+}
+function rememberForget(kind){
+kind = kind || "pin";
+var recF = rememberedLoad(kind);
 if (recF && recF.token) {
 try {
 if (recF.kind === "pin" && recF.memberId) sbRpc("member_logout_token", { p_member_id: recF.memberId, p_token: recF.token }).catch(function(){});
 else if (recF.kind === "owner" || recF.kind === "admin") sbRpc("owner_logout_token", { p_token: recF.token }).catch(function(){});
 } catch(e){}
 }
-rememberedClear();
+rememberedClear(kind);
 if (screenName === "picker") renderPicker("");
 else if (screenName === "ownergate") renderOwnerGate();
 else { closeModal(); if (screenName === "app") render(); }
 }
 function rememberAutoEnterPin(){
-if (rememberAutoTried || !S || !S.company) return;
-var r = rememberedLoad();
+if (rememberAutoTried.pin || !S || !S.company) return;
+var r = rememberedLoad("pin");
 if (!r || r.kind !== "pin" || r.companyCode !== S.company.code) return;
 var m = (S.members || []).find(function(x){ return x.id === r.memberId && x.status === "approved"; });
 if (!m || !r.pin) return;
-rememberAutoTried = true;
+rememberAutoTried.pin = true;
 pickUser(m.id);
 }
 async function adminEnterCompany(cid){
@@ -10034,7 +10068,7 @@ async function adminEnterWith(cid, role, memberId, pw, errEl){
 try {
 var ok = false;
 try { ok = !!(await sbRpc("owner_check_credential", { p_pw: pw })); } catch(e0){ ok = !!(await sbRpc("owner_check_password", { p_pw: pw })); }
-if (!ok){ if (errEl) errEl.textContent = "باسورد الأدمن غلط"; var remA = rememberedLoad(); if (remA && remA.kind === "admin") rememberedClear(); return; }
+if (!ok){ if (errEl) errEl.textContent = "باسورد الأدمن غلط"; if (rememberedLoad("admin")) rememberedClear("admin"); return; }
 closeModal();
 var rows = await obSelect("companies", { select: "*", id: "eq." + cid, limit: "1" });
 var c = rows && rows[0];
@@ -10053,7 +10087,7 @@ var admRem = $("admin-remember"); if (admRem && admRem.checked) {
 var admTok = null;
 try { admTok = await sbRpc("owner_login_token", { p_pw: pw }); } catch(e1){}
 if (!admTok) { try { if (await sbRpc("owner_verify_token", { p_token: pw })) admTok = pw; } catch(e2){} }
-if (admTok) rememberedSave({ kind: "admin", companyId: c.id, token: String(admTok) }); else rememberedClear();
+if (admTok) rememberedSave({ kind: "admin", companyId: c.id, token: String(admTok) }); else rememberedClear("admin");
 }
 me = adminBuildMe();
 myName = me.name;
@@ -10506,7 +10540,7 @@ function pickUserLight(id){
 var m = gateLightS.members.find(function(x){ return x.id === id; });
 if (!m) return;
 var setup = !m.pin;
-var remPinHere = rememberedLoad();
+var remPinHere = rememberedLoad("pin");
 var remPinChecked = !!(remPinHere && remPinHere.kind === "pin" && remPinHere.memberId === id && remPinHere.companyCode === S.company.code);
 var h = '<div style="text-align:center;margin-bottom:8px">' + avatarHtml(m, 64) + '<div style="font-weight:800;font-size:17px;margin-top:5px">' + esc(m.name) + '</div></div>' +
 '<h3 style="margin-top:0">🔑 ' + (setup ? "عيّن رقمك السري (PIN)" : "ادخل الرقم السري (PIN)") + '</h3>' +
@@ -10517,12 +10551,12 @@ var h = '<div style="text-align:center;margin-bottom:8px">' + avatarHtml(m, 64) 
 pinFieldHtml("pin-gate-1", "font-size:20px;letter-spacing:8px", "submitPinGate(" + m.id + "," + (setup ? "true" : "false") + ")") +
 (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-gate-2", "font-size:20px;letter-spacing:8px", "submitPinGate(" + m.id + ",true)") : '<p class="small mut">نسيت الرقم؟ <button type="button" class="linkbtn" style="font-weight:800" onclick="forgotPinFlow(' + m.id + ')">🔑 نسيت الـ PIN؟ ابعتلي رابط إعادة تعيين على واتساب</button><br>أو اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
 '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
-rememberCheckHtml("pin-remember", remPinChecked) + rememberForgetHtml() +
+rememberCheckHtml("pin-remember", remPinChecked, "pin") + rememberForgetHtml("pin") +
 '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" id="pin-gate-go" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
 openModal(h);
 var inp = $("pin-gate-1"); if (inp) inp.focus();
-if (remPinChecked && !rememberAutoTried) {
-rememberAutoTried = true;
+if (remPinChecked && !rememberAutoTried.pin) {
+rememberAutoTried.pin = true;
 if (remPinHere.token) { autoEnterWithToken(id, remPinHere.token); }
 else if (remPinHere.pin) {
 var pinp = $("pin-gate-1"); if (pinp) pinp.value = remPinHere.pin;
@@ -10677,7 +10711,7 @@ if (gateLightS) { pickUserLight(id); return; }
 var m = S.members.find(function(x){ return x.id === id; });
 if (!m) return;
 var setup = !m.pin;
-var remPinHere = rememberedLoad();
+var remPinHere = rememberedLoad("pin");
 var remPinChecked = !!(remPinHere && remPinHere.kind === "pin" && remPinHere.memberId === id && remPinHere.companyCode === S.company.code);
 var h = '<div style="text-align:center;margin-bottom:8px">' + avatarHtml(m, 64) + '<div style="font-weight:800;font-size:17px;margin-top:5px">' + esc(m.name) + '</div><div class="small mut">' + esc(rolesLabel(m)) + '</div></div>' +
 '<h3 style="margin-top:0">🔑 ' + (setup ? "عيّن رقمك السري (PIN)" : "ادخل الرقم السري (PIN)") + '</h3>' +
@@ -10688,14 +10722,14 @@ var h = '<div style="text-align:center;margin-bottom:8px">' + avatarHtml(m, 64) 
 pinFieldHtml("pin-gate-1", "font-size:20px;letter-spacing:8px", "submitPinGate(" + m.id + "," + (setup ? "true" : "false") + ")") +
 (setup ? '<label class="lbl" for="pin-gate-2">أكّد الرقم السري</label>' + pinFieldHtml("pin-gate-2", "font-size:20px;letter-spacing:8px", "submitPinGate(" + m.id + ",true)") : '<p class="small mut">نسيت الرقم؟ <button type="button" class="linkbtn" style="font-weight:800" onclick="forgotPinFlow(' + m.id + ')">🔑 نسيت الـ PIN؟ ابعتلي رابط إعادة تعيين على واتساب</button><br>أو اطلب من مشرف الجرد إعادة تعيينه من تبويب «الفريق».</p>') +
 '<p id="pin-gate-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
-rememberCheckHtml("pin-remember", remPinChecked) + rememberForgetHtml() +
+rememberCheckHtml("pin-remember", remPinChecked, "pin") + rememberForgetHtml("pin") +
 (S.company.code === "DEMO" ? '<p class="small" style="background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:10px;padding:7px 10px">🧪 الوضع التجريبي: الرقم السري (PIN) لكل الأعضاء هو <b dir="ltr">1234</b></p>' : '') +
 '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" id="pin-gate-go" onclick="submitPinGate(' + m.id + ',' + (setup ? "true" : "false") + ')">' + (setup ? "تعيين الرقم والدخول" : "دخول") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
 openModal(h);
 var inp = $("pin-gate-1"); if (inp) inp.focus();
 /* بيانات دخول محفوظة لهذا العضو: املأ الـ PIN وادخل على طول (مرة واحدة في تحميل الصفحة) */
-if (remPinChecked && !rememberAutoTried) {
-rememberAutoTried = true;
+if (remPinChecked && !rememberAutoTried.pin) {
+rememberAutoTried.pin = true;
 if (remPinHere.token) { autoEnterWithToken(id, remPinHere.token); }
 else if (remPinHere.pin) {
 /* سجل قديم من نسخة سابقة كان بيحفظ الـ PIN: بيُستخدم مرة أخيرة للدخول، وبعد النجاح
@@ -10712,7 +10746,7 @@ var m = gateLightS ? gateLightS.members.find(function(x){ return x.id === id; })
 if (!m) return;
 var ok = false;
 try { ok = !!(await sbRpc("member_verify_token", { p_member_id: id, p_token: token })); } catch(e){ return; }
-if (!ok) { rememberedClear(); sessionTokenClear(); return; }
+if (!ok) { rememberedClear("pin"); sessionTokenClear(); return; }
 /* الرمز اتحقق منه: دلوقتي بس البيانات الكاملة بتتحمّل */
 if (gateLightS) {
 showLoader("data");
@@ -12159,8 +12193,10 @@ var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "ال
 الدور، ودخول الأدمن المباشر والوضع التجريبي مش بيتأثروا بيه ---------- */
 var SHOP_SCREEN_IDS = { home: "shop", sale: "shopsale", buy: "shopbuy", products: "products", accounts: "shopaccounts", numbers: "reports-hub", reports: "reports-hub", close: "shopclose", parts: "shopparts", scan: "shop", qcount: "shop" };
 function memberScreenList(m){
-/* صاحب الشركة والمشرف بيشوفوا كل الشاشات دايمًا — null = مفيش تقييد */
-if (hasFullAccessS(m)) return null;
+/* (V237 — إصلاح طلب محمود) القائمة اللي صاحب التطبيق اختارها صراحة للعضو
+بتتطبق وبتظهر في المحرر زي ما اتحفظت مهما كان دوره — قبل كده العضو اللي دوره
+مشرف/مدير/رئيس مجلس كان المحرر بيعلّم له كل المربعات كل مرة كأن مفيش اختيار،
+والتقييد نفسه ماكانش بيطبق عليه. null بس = مفيش تقييد */
 var v = m ? m.screen_visibility : null;
 if (v == null) return null;
 if (typeof v === "string") { try { v = JSON.parse(v); } catch(e){ return null; } }
@@ -12185,7 +12221,9 @@ if (!hide.length && !open.length) return null;
 return { hide: hide, open: open };
 }
 function companyScreenHiddenS(id){
-if (adminMode || LOCAL_DEMO || !S || !S.company) return false;
+/* (V237) الدخول المباشر باسم عضو بعينه معاينة لشاشاته هو — التقييد بيطبق.
+   الدخول بالدور العام (من غير عضو) بس هو اللي بيعدّي التقييد */
+if ((adminMode && !adminMemberId) || LOCAL_DEMO || !S || !S.company) return false;
 var ov = companyScreensS(S.company);
 if (!ov) return false;
 if (ov.hide.indexOf(id) >= 0) return true;
@@ -12278,7 +12316,7 @@ try { return !!(S && me && !isGoldCompany() && (hasPerm("managePermissions") || 
 /* المحضر: شاشة جوه تبويب التقارير (التقرير النهائي + المحضر الرسمي + تصدير Excel) */
 function minutesAllowedS(){
 try {
-if (adminMode || !me) return true;
+if ((adminMode && !adminMemberId) || !me) return true;
 if (isGoldCompany()) return true;
 return memberScreenOnS(me, "minutes");
 } catch(e){ return true; }
@@ -12289,7 +12327,10 @@ return !!f && !featureOpenS(f);
 }
 function screenAllowedS(id){
 if (planScreenHiddenS(id)) return false;
-if (adminMode || !me) return true;
+/* (V237 — طلب محمود) الدخول المباشر باسم عضو بعينه لازم يوري شاشات العضو
+   زي ما هي عنده بالظبط: شال «سجل النشاط» من عضو ودخل شاشته لقاها موجودة
+   لأن الدخول المباشر كان بيعدّي تقييد الشاشات كله. الدور العام بس بيعدّي */
+if ((adminMode && !adminMemberId) || !me) return true;
 if (companyScreenHiddenS(id)) return false;
 var list = memberScreenList(me);
 if (list && list.indexOf(id) < 0){
@@ -15924,29 +15965,37 @@ whN: 0, byWh: {}, byReason: {}, top: [],
 dec: { reason: { n: 0, v: 0 }, photo: { n: 0, v: 0 }, dup: { n: 0, v: 0 }, permit: { n: 0, v: 0 } }
 };
 var whSeen = {};
+/* (V237 — طلب محمود) تفصيص كل مخزن: كل مخازن النطاق (اللي خلص واللي جارٍ واللي
+لسه ما اتعدّش) بعدد أصنافه والمعدود منها وقيمة عجزه وزيادته وصافيه */
+var allWh = {};
 items.forEach(function(i){
 a.n++;
 var u = Number(itemCostS(i).cost) || 0;
 if (!u) a.noCostN++;
 var bq = Number(i.book_qty || 0);
 a.bookV += bq * u;
+var wk = i.warehouse_id;
+if (!allWh[wk]) allWh[wk] = { wh: wk, totalN: 0, countedN: 0, matchN: 0, shortN: 0, surpN: 0, shortV: 0, surpV: 0, netV: 0, bookV: 0, bookCntV: 0, cntV: 0 };
+var AW = allWh[wk]; AW.totalN++; AW.bookV += bq * u;
 if (i.counted_qty == null) return;
 a.countedN++;
 a.bookCntV += bq * u;
+AW.countedN++; AW.bookCntV += bq * u;
 var cq = Number(i.counted_qty || 0);
 a.cntV += cq * u;
+AW.cntV += cq * u;
 var d = shopRound2S(cq - bq);
 var v = shopRound2S(d * u);
 var w = i.warehouse_id;
 if (!a.byWh[w]) a.byWh[w] = { wh: w, shortV: 0, surpV: 0, netV: 0, n: 0, shortN: 0, surpN: 0 };
 var W = a.byWh[w]; W.n++;
 if (!whSeen[w]) { whSeen[w] = 1; a.whN++; }
-if (!d) { a.matchN++; return; }
+if (!d) { a.matchN++; AW.matchN++; return; }
 var rs = i.diff_reason || "";
 if (!a.byReason[rs]) a.byReason[rs] = { reason: rs, shortV: 0, surpV: 0, netV: 0, n: 0, qty: 0 };
 var R = a.byReason[rs]; R.n++; R.qty = shopRound2S(R.qty + d);
-if (d < 0) { a.shortN++; a.shortV = shopRound2S(a.shortV - v); a.shortQ = shopRound2S(a.shortQ - d); W.shortN++; W.shortV = shopRound2S(W.shortV - v); R.shortV = shopRound2S(R.shortV - v); }
-else { a.surpN++; a.surpV = shopRound2S(a.surpV + v); a.surpQ = shopRound2S(a.surpQ + d); W.surpN++; W.surpV = shopRound2S(W.surpV + v); R.surpV = shopRound2S(R.surpV + v); }
+if (d < 0) { a.shortN++; a.shortV = shopRound2S(a.shortV - v); a.shortQ = shopRound2S(a.shortQ - d); W.shortN++; W.shortV = shopRound2S(W.shortV - v); R.shortV = shopRound2S(R.shortV - v); AW.shortN++; AW.shortV = shopRound2S(AW.shortV - v); }
+else { a.surpN++; a.surpV = shopRound2S(a.surpV + v); a.surpQ = shopRound2S(a.surpQ + d); W.surpN++; W.surpV = shopRound2S(W.surpV + v); R.surpV = shopRound2S(R.surpV + v); AW.surpN++; AW.surpV = shopRound2S(AW.surpV + v); }
 W.netV = shopRound2S(W.surpV - W.shortV);
 R.netV = shopRound2S(R.surpV - R.shortV);
 a.top.push({ i: i, d: d, v: v });
@@ -15961,6 +16010,8 @@ a.top.sort(function(x, y){ return Math.abs(y.v) - Math.abs(x.v); });
 a.topN = a.top.length;
 a.top = a.top.slice(0, 12);
 a.whList = Object.keys(a.byWh).map(function(k){ return a.byWh[k]; }).sort(function(x, y){ return x.netV - y.netV; });
+a.whAll = Object.keys(allWh).map(function(k){ var x = allWh[k]; x.bookV = shopRound2S(x.bookV); x.bookCntV = shopRound2S(x.bookCntV); x.cntV = shopRound2S(x.cntV); x.netV = shopRound2S(x.surpV - x.shortV); return x; }).sort(function(x, y){ return Math.abs(y.netV) - Math.abs(x.netV) || y.bookV - x.bookV; });
+a.whAllN = a.whAll.length;
 a.reasonList = Object.keys(a.byReason).map(function(k){ return a.byReason[k]; }).sort(function(x, y){ return y.shortV - x.shortV; });
 a.decN = 0; a.decV = 0;
 MV_DEC_ORDER.forEach(function(k){ a.decN += a.dec[k].n; a.decV = shopRound2S(a.decV + a.dec[k].v); });
@@ -15992,16 +16043,28 @@ return items;
 function mvWhFilterSetS(v){
 mvWhFilterS = Number(v) || 0;
 try { localStorage.setItem("inv-mv-wh-filter", String(mvWhFilterS)); } catch(e){}
+var keepPrev = (typeof hubPreviewS !== "undefined" && hubPreviewS === "mv-a4");
 render();
+if (keepPrev) { var el = $("hub-preview-mv-a4"); if (el) { try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch(e){} } }
 }
 function mvWhFilterHtmlS(){
 var whs = [];
 try { whs = sectorWarehousesS(); } catch(e){}
 if (!whs.length) return "";
+/* (V237 — طلب محمود) فلتر صغير فوق الملخص: شرائح «كل المخازن» أو مخزن معين
+(لو المخازن كتير بيبقى قائمة منسدلة عشان ما يزحمش الشاشة) */
+if (whs.length > 7) {
 var opts = '<option value="0"' + (!mvWhFilterS ? " selected" : "") + '>كل المخازن</option>' +
 whs.map(function(w){ return '<option value="' + w.id + '"' + (Number(mvWhFilterS) === Number(w.id) ? " selected" : "") + '>' + esc(w.name) + '</option>'; }).join("");
-return '<label class="small" style="display:inline-flex;align-items:center;gap:6px;font-weight:700">🏬 فلتر مخزن:' +
+return '<label class="small" style="display:inline-flex;align-items:center;gap:6px;font-weight:700">🏬 موقف:' +
 '<select class="inp" style="width:auto;min-height:40px;padding:6px 10px" onchange="mvWhFilterSetS(this.value)" aria-label="فلتر مخزن لملخص العجز والزيادة">' + opts + '</select></label>';
+}
+function chipS(id, label){
+var on = Number(mvWhFilterS) === Number(id);
+return '<button type="button" aria-pressed="' + (on ? "true" : "false") + '" onclick="mvWhFilterSetS(' + Number(id) + ')" style="border:1.5px solid ' + (on ? "var(--accent)" : "var(--border)") + ';background:' + (on ? "var(--accent)" : "var(--surface)") + ';color:' + (on ? "#fff" : "var(--text)") + ';border-radius:999px;padding:7px 14px;font-weight:800;font-size:13.5px;cursor:pointer;font-family:inherit;min-height:38px">' + esc(label) + '</button>';
+}
+return '<span class="small" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap" role="group" aria-label="فلتر مخزن لملخص العجز والزيادة"><b>🏬 موقف:</b>' +
+chipS(0, "كل المخازن") + whs.map(function(w){ return chipS(w.id, w.name); }).join("") + '</span>';
 }
 function mvScopeChipS(){
 if (mvWhFilterS) return "مخزن «" + whNameS(mvWhFilterS) + "» بس";
@@ -16024,15 +16087,17 @@ var showM = moneyHereS();
 if (!a.countedN) return "";
 var varN = a.shortN + a.surpN;
 var accPct = a.countedN ? Math.round(a.matchN / a.countedN * 100) : 0;
-var whVar = a.whList.filter(function(w){ return Math.abs(w.netV) >= 0.005; }).sort(function(x, y){ return Math.abs(y.netV) - Math.abs(x.netV); });
-var shownWh = whVar.slice(0, 4);
-var shownWhV = shopRound2S(shownWh.reduce(function(s, w){ return s + w.netV; }, 0));
+/* (V237 — طلب محمود) تفصيص كل مخزن في الكارت: حالته والمعدود منه وعجزه وزيادته وصافيه */
+var whAll = a.whAll || [];
+var shownWh = whAll.slice(0, 8);
 var netLabel = a.netV > 0 ? "صافي الزيادة" : a.netV < 0 ? "صافي العجز" : "صافي الفروقات";
 var bars = shownWh.map(function(w){
 var pc = mvPctS(w.shortV + w.surpV, a.shortV + a.surpV);
-return '<div class="rowflex" style="align-items:center;margin:5px 0"><span class="small" style="flex:1;min-width:100px">' + esc(whNameS(w.wh)) + '</span>' +
-'<span style="flex:2;min-width:80px;background:var(--accent-soft);border-radius:999px;height:12px;overflow:hidden"><span style="display:block;height:100%;width:' + Math.max(pc, 3) + '%;background:' + (w.netV < 0 ? "var(--danger)" : "var(--accent)") + '"></span></span>' +
-'<b class="small" dir="ltr" style="min-width:96px;text-align:left">' + money(w.netV) + '</b></div>';
+var st = !w.countedN ? "لسه ما اتعدّش" : (w.countedN >= w.totalN ? "خلص العدّ" : "جارٍ العدّ");
+return '<div style="margin:7px 0"><div class="rowflex" style="align-items:center"><span class="small" style="flex:1;min-width:120px"><b>' + esc(whNameS(w.wh)) + '</b> <span class="mut">' + st + ' · اتعدّ ' + num(w.countedN) + ' من ' + num(w.totalN) + '</span></span>' +
+'<span style="flex:2;min-width:70px;background:var(--accent-soft);border-radius:999px;height:12px;overflow:hidden"><span style="display:block;height:100%;width:' + Math.max(pc, w.countedN ? 3 : 0) + '%;background:' + (w.netV < 0 ? "var(--danger)" : "var(--accent)") + '"></span></span>' +
+'<b class="small" dir="ltr" style="min-width:96px;text-align:left">' + money(w.netV) + '</b></div>' +
+'<div class="small mut" style="margin-top:1px">عجز ' + money(w.shortV) + ' (' + num(w.shortN) + ' صنف) · زيادة ' + money(w.surpV) + ' (' + num(w.surpN) + ' صنف)</div></div>';
 }).join("");
 var h = '<div class="card mv-card">' +
 '<div class="rowflex"><h3 style="margin:0">' + icS("chart", 18) + ' ملخص العجز والزيادة</h3><span class="spacer"></span>' +
@@ -16054,7 +16119,7 @@ var h = '<div class="card mv-card">' +
 '<div class="kpi"><b>' + num(accPct) + '٪</b><span>دقة العدّ</span></div>' +
 '</div>' +
 (a.countedN < a.n ? '<p class="small mut" style="margin:2px 0 8px">الرقمين اللي فوق للمعدود بس — ' + num(a.countedN) + ' من ' + num(a.n) + ' صنف · دفتري المخزن كله <span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">' + money(a.bookV) + '</span></p>' : "") +
-(shownWh.length ? '<div class="mv-bars"><div class="rowflex"><b class="small">' + (whVar.length > shownWh.length ? 'أكبر ' + num(shownWh.length) + ' من ' + num(whVar.length) + ' مخزن فيها فرق' : 'المخازن اللي فيها فرق · ' + num(whVar.length) + ' مخزن') + (moneyHereS() ? ' = ' + mvPctS(shownWhV, a.netV) + '٪ من ' + netLabel : '') + '</b><span class="spacer"></span><span class="small mut">قيمة الفرق لكل مخزن</span></div>' + bars + '</div>' : "") +
+(shownWh.length ? '<div class="mv-bars"><div class="rowflex"><b class="small">🏬 تفصيص كل مخزن' + (whAll.length > shownWh.length ? ' · أكبر ' + num(shownWh.length) + ' من ' + num(whAll.length) + ' مخزن' : ' · ' + num(whAll.length) + ' مخزن') + '</b><span class="spacer"></span><span class="small mut">صافي فرق كل مخزن</span></div>' + bars + (whAll.length > shownWh.length ? '<p class="small mut" style="margin:4px 0 0">وباقي ' + num(whAll.length - shownWh.length) + ' مخزن مفصّلين في صفحة A4 وExcel.</p>' : "") + '</div>' : "") +
 '<button type="button" class="card mv-dec" style="width:100%;text-align:right;cursor:pointer;font-family:inherit" onclick="mvOpenDecisionsS()">' +
 '<div class="rowflex"><b>🧭 محتاج قرارك — ' + num(a.decN) + ' بند</b><span class="spacer"></span><b dir="ltr">' + money(a.decV) + '</b></div>' +
 '<div class="small mut">' + (a.decN ? (moneyHereS() ? 'يعني ' + mvPctS(a.decV, a.shortV) + '٪ من قيمة العجز · ' : '') + 'دوس تشوف الأربع مجموعات وأكشن كل واحدة' : 'مفيش فروق معلّقة — كل الفروقات ليها سبب وصورة') + '</div></button>' +
@@ -16234,6 +16299,7 @@ function mvA4DataS(){
 var a = mvAggS(mvItemsS());
 return { a: a, brand: invBrandS(), sp: mvReasonSplitS(a),
 whVar: (a.whList || []).filter(function(w){ return Math.abs(w.netV) >= 0.005; }).sort(function(x, y){ return Math.abs(y.netV) - Math.abs(x.netV); }),
+whAll: a.whAll || [],
 top: (a.top || []).slice(0, 12) };
 }
 function mvA4HeadS(title, sub){
@@ -16381,18 +16447,25 @@ var a = D.a, sp = D.sp;
 var accPct = a.countedN ? Math.round(a.matchN / a.countedN * 100) : 0;
 var varN = a.shortN + a.surpN;
 var netLabel = a.netV > 0 ? "صافي الزيادة" : a.netV < 0 ? "صافي العجز" : "صافي الفروقات";
-var shown = D.whVar.slice(0, 4);
-var truncated = D.whVar.length > shown.length;
-var shownItems = shown.reduce(function(s, w){ return s + (Number(w.n) || 0); }, 0);
-var shownShort = shopRound2S(shown.reduce(function(s, w){ return s + w.shortV; }, 0));
-var shownSurp = shopRound2S(shown.reduce(function(s, w){ return s + w.surpV; }, 0));
-var shownNet = shopRound2S(shown.reduce(function(s, w){ return s + w.netV; }, 0));
+/* (V237 — طلب محمود) تفصيص كل مخزن في الصفحة: كل مخازن النطاق بحالتها والمعدود
+منها وقيمة عجزها وزيادتها وصافيها — مش اللي فيها فرق بس ولا أكبر أربعة */
+var whAll = D.whAll || [];
+var shown = whAll.slice(0, 12);
+var truncated = whAll.length > shown.length;
+var restWh = whAll.slice(12);
+function whAggRowsS(list){ return list.reduce(function(s, w){ s.totalN += w.totalN; s.countedN += w.countedN; s.shortN += w.shortN; s.surpN += w.surpN; s.shortV = shopRound2S(s.shortV + w.shortV); s.surpV = shopRound2S(s.surpV + w.surpV); s.netV = shopRound2S(s.netV + w.netV); return s; }, { totalN: 0, countedN: 0, shortN: 0, surpN: 0, shortV: 0, surpV: 0, netV: 0 }); }
+var totWh = whAggRowsS(whAll);
+function whRowHtmlS(name, w, sub){
+return '<tr><td><b>' + esc(name) + '</b>' + (sub ? '<div style="font-size:8.5px;color:#8a7a68">' + sub + '</div>' : '') + '</td>' +
+'<td class="n">' + num(w.countedN) + ' من ' + num(w.totalN) + (w.totalN ? '<div style="font-size:8.5px;color:#8a7a68">' + num(Math.round(w.countedN / w.totalN * 100)) + '٪</div>' : '') + '</td>' +
+'<td class="n red">' + mvLtrS(money(w.shortV)) + '<div style="font-size:8.5px;color:#8a7a68">' + num(w.shortN) + ' صنف</div></td>' +
+'<td class="n grn">' + mvLtrS(money(w.surpV)) + '<div style="font-size:8.5px;color:#8a7a68">' + num(w.surpN) + ' صنف</div></td>' +
+'<td class="n ' + (w.netV < 0 ? "red" : w.netV > 0 ? "grn" : "") + '"><b>' + mvLtrS(money(w.netV)) + '</b></td></tr>';
+}
 var whRows = shown.map(function(w){
-return '<tr><td>' + esc(whNameS(w.wh)) + '</td><td class="n">' + num(w.n) +
-'</td><td class="n red">' + mvLtrS(money(w.shortV)) +
-'</td><td class="n grn">' + mvLtrS(money(w.surpV)) +
-'</td><td class="n ' + (w.netV < 0 ? "red" : w.netV > 0 ? "grn" : "") + '">' + mvLtrS(money(w.netV)) + '</td></tr>';
-}).join("");
+var st = !w.countedN ? "لسه ما اتعدّش" : (w.countedN >= w.totalN ? "خلص العدّ" : "جارٍ العدّ");
+return whRowHtmlS(whNameS(w.wh), w, st);
+}).join("") + (truncated ? whRowHtmlS("باقي " + num(restWh.length) + " مخزن", whAggRowsS(restWh), "مجمعة عشان الصفحة تكفي — التفصيل في Excel") : "");
 var bullets = [];
 if (a.shortV > 0.005) {
 var parts = [];
@@ -16436,13 +16509,12 @@ mvBigMoneyS(a.netV) + '</b><span class="mva4-meta">' + mvNetWordS(a.netV) +
 '<div><span>أصناف فيها فرق</span><b>' + num(varN) + ' <small>من ' + num(a.countedN) + '</small></b></div>' +
 '<div><span>دقة العدّ</span><b>' + num(accPct) + '٪</b></div>' +
 '</div>' +
-(shown.length ? '<div class="mva4-sec"><h2>المخازن اللي فيها فرق<em>' + num(D.whVar.length) + ' مخزن' +
-(truncated ? ' · أكبر ' + num(shown.length) + ' بالقيمة' : '') + '</em></h2>' +
-'<table><thead><tr><th>المخزن</th><th class="n">بنود</th><th class="n">عجز</th><th class="n">زيادة</th><th class="n">صافي الفرق</th></tr></thead><tbody>' +
+(shown.length ? '<div class="mva4-sec"><h2>تفصيص كل مخزن<em>' + num(whAll.length) + ' مخزن · العجز والزيادة لكل مخزن</em></h2>' +
+'<table><thead><tr><th>المخزن</th><th class="n">اتعدّ</th><th class="n">قيمة العجز</th><th class="n">قيمة الزيادة</th><th class="n">صافي الفرق</th></tr></thead><tbody>' +
 whRows +
-'<tr class="tot"><td>' + (truncated ? 'إجمالي المعروض' : 'الإجمالي') + '</td><td class="n">' + num(shownItems) +
-'</td><td class="n">' + mvLtrS(money(shownShort)) + '</td><td class="n">' + mvLtrS(money(shownSurp)) +
-'</td><td class="n">' + mvLtrS(money(shownNet)) + '</td></tr></tbody></table></div>' : '') +
+'<tr class="tot"><td>الإجمالي</td><td class="n">' + num(totWh.countedN) + ' من ' + num(totWh.totalN) +
+'</td><td class="n">' + mvLtrS(money(totWh.shortV)) + '</td><td class="n">' + mvLtrS(money(totWh.surpV)) +
+'</td><td class="n">' + mvLtrS(money(totWh.netV)) + '</td></tr></tbody></table></div>' : '') +
 (function(){ var iss = mvA4IssuesS(D); return iss.html + mvA4RecsS(D, iss.probs); })() +
 mvA4FootS(1) +
 '</div></div>';
@@ -16588,7 +16660,7 @@ var sumRows = [
 ["عجز · أسباب تانية", mv(sp.other.shortV)], ["عجز · من غير سبب", mv(sp.none.shortV)],
 ["أصناف بدون تكلفة مسجّلة", a.noCostN]
 ];
-var whRows = D.whVar.map(function(w){ return [whNameS(w.wh), w.n, mv(w.shortV), mv(w.surpV), mv(w.netV)]; });
+var whRows = (D.whAll || []).map(function(w){ return [whNameS(w.wh), w.totalN, w.countedN, w.shortN, mv(w.shortV), w.surpN, mv(w.surpV), mv(w.netV), mv(w.cntV)]; });
 var rsRows = (a.reasonList || []).map(function(R){ return [R.reason || "من غير سبب مسجّل", R.n, mv(R.shortV), mv(R.surpV), mv(R.netV)]; });
 /* V231: شيت أكبر الفروق بنفس تقسيمة الصفحة — العجز والزيادة قسمين منفصلين */
 var topRows = [];
@@ -16605,7 +16677,7 @@ var decRows = MV_DEC_ORDER.map(function(k){ return [MV_DEC_META[k].t, a.dec[k].n
 decRows.push(["الإجمالي المعلّق", a.decN, mv(a.decV)]);
 styledWorkbookDownload([
 { name: "الملخص", headers: ["المؤشر", "القيمة"], widths: [34, 20], rows: sumRows },
-{ name: "المخازن", headers: ["المخزن", "بنود", "قيمة العجز", "قيمة الزيادة", "صافي الفرق"], widths: [28, 8, 16, 16, 16], rows: whRows },
+{ name: "المخازن", headers: ["المخزن", "أصناف", "اتعدّ", "عجز · أصناف", "قيمة العجز", "زيادة · أصناف", "قيمة الزيادة", "صافي الفرق", "قيمة المعدود"], widths: [28, 8, 8, 11, 16, 11, 16, 16, 16], rows: whRows },
 { name: "أسباب الفرق", headers: ["السبب", "بنود", "قيمة العجز", "قيمة الزيادة", "صافي الفرق"], widths: [34, 8, 16, 16, 16], rows: rsRows },
 { name: "أكبر الفروق", headers: ["القسم", "#", "الصنف", "الكود", "المخزن", "الدفتري", "المعدود", "الفرق", "تكلفة الوحدة", "قيمة الفرق", "النسبة من إجمالي القسم ٪", "السبب"], widths: [10, 4, 30, 14, 20, 10, 10, 10, 12, 14, 16, 30], rows: topRows },
 { name: "القرارات", headers: ["المجموعة", "بنود", "القيمة"], widths: [32, 8, 16], rows: decRows }
@@ -16633,7 +16705,7 @@ if (!hostW) hostW = (window.innerWidth || 390);
 k = Math.max(0.22, Math.min(1, (hostW - 62) / 794));
 } catch(e){}
 return '<div class="card hub-preview" id="hub-preview-mv-a4" tabindex="-1">' + head +
-'<div class="rowflex" style="margin:8px 0 0">' + mvWhFilterHtmlS() + (mvWhFilterS ? '<span class="small mut">الصفحة والـPDF والـExcel لمخزن «' + esc(whNameS(mvWhFilterS)) + '» بس</span>' : "") + '</div>' +
+'<div class="rowflex" style="position:sticky;top:6px;z-index:5;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:8px 10px;margin:8px 0 0;box-shadow:0 4px 14px rgba(29,39,51,.08)">' + mvWhFilterHtmlS() + '<span class="small mut">' + (mvWhFilterS ? 'الصفحة والـPDF والـExcel لمخزن «' + esc(whNameS(mvWhFilterS)) + '» بس' : 'الصفحة دي موقف المخازن كلها — اختار مخزن عشان تشوف موقفه بس') + '</span></div>' +
 '<p class="small mut" style="margin:6px 0 8px">معاينة مصغّرة ' + Math.round(k * 100) + '٪ — الـ PDF بينزل A4 كامل، صفحتين.</p>' +
 '<div class="mva4-prev" style="height:' + Math.round(2246 * k + 10) + 'px"><div style="width:794px;transform:scale(' + k + ');transform-origin:top right">' +
 mvA4SheetHtmlS() + '</div></div>' +
@@ -40956,18 +41028,18 @@ async function renderOwnerGate(){
         pwFieldHtml("ow-pw", "كلمة السر", "current-password", "ownerLogin()") +
         '<p id="ow-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
         '<div style="margin-top:10px"><button type="button" class="btn" style="width:100%" onclick="ownerLogin()">دخول اللوحة</button></div>' +
-        rememberCheckHtml("ow-remember", !!(rememberedLoad() && rememberedLoad().kind === "owner")) + rememberForgetHtml();
+        rememberCheckHtml("ow-remember", !!rememberedLoad("owner"), "owner") + rememberForgetHtml("owner");
     }
     applyLangChrome();
     /* دخول تلقائي ببيانات محفوظة (V25): مرة واحدة في تحميل الصفحة، وحقل كلمة السر موجود فعلاً */
-    var remOw = rememberedLoad();
-    if (remOw && remOw.kind === "owner" && remOw.token && !rememberAutoTried) {
-      rememberAutoTried = true;
+    var remOw = rememberedLoad("owner");
+    if (remOw && remOw.token && !rememberAutoTried.owner) {
+      rememberAutoTried.owner = true;
       ownerAutoLoginWithToken(remOw.token);
-    } else if (remOw && remOw.kind === "owner" && remOw.pw && !rememberAutoTried && $("ow-pw")) {
+    } else if (remOw && remOw.pw && !rememberAutoTried.owner && $("ow-pw")) {
       /* سجل قديم من نسخة سابقة كان بيحفظ كلمة السر نفسها: بتُستخدم مرة أخيرة للدخول،
          وبعد النجاح بيتبدل السجل برمز جلسة آمن وبتتمسح كلمة السر من الجهاز نهائيًا */
-      rememberAutoTried = true;
+      rememberAutoTried.owner = true;
       var owInp = $("ow-pw"); if (owInp) owInp.value = remOw.pw;
       ownerLogin();
     }
@@ -40994,7 +41066,7 @@ async function ownerSetPassword(){
 async function ownerAutoLoginWithToken(token){
   var okT = false;
   try { okT = !!(await sbRpc("owner_verify_token", { p_token: token })); } catch(e){ return; }
-  if (!okT) { rememberedClear(); return; }
+  if (!okT) { rememberedClear("owner"); return; }
   ownerPw = token; try { sessionStorage.setItem("inv-owner-pw", token); } catch(e){}
   renderOwnerPanel();
 }
@@ -41007,14 +41079,14 @@ async function ownerLogin(){
       var lockMin = 0;
       try { lockMin = Number(await sbRpc("owner_lock_status", {})) || 0; } catch(e2){}
       if (err) err.textContent = lockMin > 0 ? "🔒 لوحة صاحب التطبيق مقفولة مؤقتًا بعد ٥ محاولات خاطئة — جرّب تاني بعد " + lockMin + " دقيقة" : "كلمة السر غير صحيحة";
-      var remO = rememberedLoad(); if (remO && remO.kind === "owner") rememberedClear(); return;
+      if (rememberedLoad("owner")) rememberedClear("owner"); return;
     }
     ownerPw = pw; try { sessionStorage.setItem("inv-owner-pw", pw); } catch(e){}
     var owRem = $("ow-remember"); if (owRem && owRem.checked) {
       /* «حفظ الدخول» للمالك: رمز جلسة آمن من الخادم بس (owner_login_token) — كلمة السر لا تُحفظ أبدًا.
          لو الترحيل لسه متشغّلش فالرمز مش هيصدر ومفيش حفظ بيحصل بدل ما نحفظ كلمة السر */
       var owTok = null; try { owTok = await sbRpc("owner_login_token", { p_pw: pw }); } catch(e2){}
-      if (owTok) rememberedSave({ kind: "owner", token: String(owTok) }); else rememberedClear();
+      if (owTok) rememberedSave({ kind: "owner", token: String(owTok) }); else rememberedClear("owner");
     }
     renderOwnerPanel();
   } catch(e){ if (err) err.textContent = e && e.message ? e.message : String(e); }
@@ -45477,6 +45549,36 @@ async function ownerCloseConv(){ return ownerSupportCloseConv(); }
 var ownerMembersData = null;   /* { companies, members, warehouses, rolePerms } */
 var ownerAnalyticsData = null; /* ناتج computeOwnerAnalytics */
 var ownerOpenMemberKey = "";   /* "companyId:memberId" للعضو المفتوح محرره */
+var ownerOpenCompanyIds = {};  /* (V237 — طلب محمود) الشركات مطوية افتراضيًا في شاشة صاحب التطبيق لتوفير مساحة — الدوس على الشركة بيفتحها */
+function ownerToggleCompany(cid){ ownerOpenCompanyIds[cid] = !ownerOpenCompanyIds[cid]; renderOwnerPanel(); }
+/* (V237 — طلب محمود) تقسيم أعضاء كل شركة على الأقسام التلاتة: القطاع الصناعي،
+القطاع الهندسي، إدارة مالية — حسب قطاعات العضو المسجلة. اللي في إدارة مالية
+بيروح لها حتى لو شايف القطاعين، واللي من غير قطاع بيبان في «كل الشركة»،
+واللي في قطاعات تانية أو أكتر من قطاع من غير إدارة مالية بيبان في قسمه بصراحة */
+function ownerMemberGroups(ms, dvAll){
+  var defs = [
+    { key: "industrial", icon: "🏭", title: "القطاع الصناعي", match: /صناعي/ },
+    { key: "engineering", icon: "🛠️", title: "القطاع الهندسي", match: /هندسي/ },
+    { key: "finance", icon: "💼", title: "إدارة مالية", match: /مالية|مالي/ }
+  ];
+  var groups = defs.map(function(d){ return { key: d.key, icon: d.icon, title: d.title, members: [] }; });
+  var other = { key: "other", icon: "🏢", title: "قطاعات تانية", members: [] };
+  var multi = { key: "multi", icon: "🌐", title: "بيشوف أكتر من قطاع", members: [] };
+  var all = { key: "all", icon: "🏢", title: "كل الشركة (من غير قطاع محدد)", members: [] };
+  ms.forEach(function(m){
+    var names = memberDivisionIds(m).map(function(id2){ var dd = (dvAll || []).find(function(x){ return Number(x.id) === Number(id2); }); return dd ? dd.name : ""; }).filter(Boolean);
+    var matched = [];
+    defs.forEach(function(d, ix){ if (names.some(function(n){ return d.match.test(n); })) matched.push(ix); });
+    var g;
+    if (matched.indexOf(2) >= 0) g = groups[2];
+    else if (matched.length === 1) g = groups[matched[0]];
+    else if (matched.length > 1 || names.length > 1) g = multi;
+    else if (names.length === 1) g = other;
+    else g = all;
+    g.members.push(m);
+  });
+  return groups.concat([other, multi, all]).filter(function(g){ return g.members.length; });
+}
 function obUpdateMember(id, patch){ return obFetch("/members" + qs({ id: "eq." + id }), { method: "PATCH", prefer: "return=minimal", body: patch }); }
 async function obAudit(cid, action, detail){
   try { await obInsert("audit_log", [{ company_id: cid, action: action, detail: detail || "", created_at: Date.now() }]); } catch(e){}
@@ -45553,10 +45655,22 @@ function ownerMembersHtml(){
   if (!d.companies.length) return h + '<p class="mut">لسه مفيش شركات مسجّلة.</p></div>';
   d.companies.forEach(function(c){
     var ms = d.members.filter(function(m){ return Number(m.company_id) === Number(c.id); });
-    h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:12px"><div class="rowflex"><b>' + esc(c.name) + '</b><span class="chip">كود: <b dir="ltr">' + esc(c.code) + '</b></span>' + (Number(c.active) !== 1 ? '<span class="chip danger">موقوفة</span>' : '') + '<span class="small mut">' + arCountS(num(ms.length), "عضو") + '</span></div>';
+    var dvAllC = (d.divisions || []).filter(function(x){ return Number(x.company_id) === Number(c.id); });
+    var groups = ownerMemberGroups(ms, dvAllC);
+    var companyOpen = !!ownerOpenCompanyIds[c.id];
+    var pendingN = ms.filter(function(m){ return m.status !== "approved"; }).length;
+    h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:12px"><div class="rowflex">' +
+      '<span style="flex:1;min-width:180px;cursor:pointer" role="button" tabindex="0" aria-expanded="' + (companyOpen ? "true" : "false") + '" title="دوس لفتح الشركة وأقسامها أو طيّها" onclick="ownerToggleCompany(' + c.id + ')"><b>' + esc(c.name) + '</b>' +
+      '<br /><span class="small mut">' + arCountS(num(ms.length), "عضو") + (pendingN ? ' · ' + num(pendingN) + ' بانتظار الموافقة' : '') + '</span></span>' +
+      '<span class="chip">كود: <b dir="ltr">' + esc(c.code) + '</b></span>' + (Number(c.active) !== 1 ? '<span class="chip danger">موقوفة</span>' : '') +
+      groups.map(function(g){ return '<span class="chip">' + g.icon + ' ' + esc(g.title) + ': ' + num(g.members.length) + '</span>'; }).join("") +
+      '<button type="button" class="ghost" aria-expanded="' + (companyOpen ? "true" : "false") + '" onclick="ownerToggleCompany(' + c.id + ')">' + (companyOpen ? "طيّ الشركة ▲" : "فتح الشركة ▼") + '</button></div>';
+    if (!companyOpen) { h += '</div>'; return; }
     h += ownerCustomRolesHtml(c);
     if (!ms.length) { h += '<p class="mut small" style="margin:8px 0 0">لسه مفيش أعضاء مسجّلين في الشركة دي</p></div>'; return; }
-    ms.forEach(function(m){
+    groups.forEach(function(g){
+    h += '<div style="margin-top:14px"><div class="rowflex"><b>' + g.icon + ' ' + esc(g.title) + '</b><span class="chip">' + arCountS(num(g.members.length), "عضو") + '</span></div>';
+    g.members.forEach(function(m){
       var key = c.id + ":" + m.id;
       var open = ownerOpenMemberKey === key;
       var ov = memberPermOverrides(m);
@@ -45605,10 +45719,12 @@ function ownerMembersHtml(){
       h += '</div>';
     });
     h += '</div>';
+    });
+    h += '</div>';
   });
   return h + '</div>';
 }
-function ownerToggleMember(key){ ownerOpenMemberKey = ownerOpenMemberKey === key ? "" : key; renderOwnerPanel(); }
+function ownerToggleMember(key){ ownerOpenMemberKey = ownerOpenMemberKey === key ? "" : key; ownerOpenCompanyIds[String(key).split(":")[0]] = true; renderOwnerPanel(); }
 /* شاشات العضو: صاحب التطبيق يختار الشاشات اللي العضو يشوفها والباقي يتخفى عنه
    (فوق صلاحيات دوره — التقييد بيضيّق بس). الكل متعلّم = غير مقيّد (null) */
 function ownerScreenCatalogS(){
@@ -45698,6 +45814,13 @@ async function ownerSaveMemberScreens(cid, mid, clear){
   var value = (clear || picked.length === all.length) ? null : picked;
   try {
     await obUpdate("members", { id: "eq." + mid, company_id: "eq." + cid }, { screen_visibility: value });
+    /* تحقق صريح بعد الحفظ (V237): تحديث بيعدّي بصمت من غير ما يكتب أي صف
+       (سياسة قاعدة بيانات) كان بيبان نجاح وبعدين المحرر يفتح على الكل متعلّم.
+       بنعيد قراءة القيمة ونتأكد إنها هي اللي اخترناها قبل ما نقول اتحفظت */
+    var chkRows = await obSelect("members", { select: "id,screen_visibility", id: "eq." + mid, company_id: "eq." + cid });
+    var chkVal = chkRows && chkRows[0] ? chkRows[0].screen_visibility : undefined;
+    var sameVal = (value === null && chkVal == null) || (Array.isArray(value) && Array.isArray(chkVal) && value.length === chkVal.length && value.every(function(x){ return chkVal.map(String).indexOf(String(x)) >= 0; }));
+    if (!sameVal) { if (msg) msg.textContent = "الحفظ ما اتكتبش في قاعدة البيانات — القيمة اللي رجعت مش هي اللي اخترتها. جرّب تاني، ولو اتكررت اتأكد إن ترحيل شاشات العضو وسياسات صاحب التطبيق متشغّلين في Supabase."; return; }
     var d = ownerMembersData;
     var m = d ? d.members.find(function(x){ return Number(x.id) === Number(mid); }) : null;
     if (m) m.screen_visibility = value;
