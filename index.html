@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V238-found-item-unit-picker" />
+<meta name="inventory-version" content="V239-all-items-statement-return-place" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6640,7 +6640,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V238-found-item-unit-picker";
+var APP_VERSION = "V239-all-items-statement-return-place";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -6926,6 +6926,39 @@ var countFilter = { wh: "", q: "", status: "all", zone: "", sort: "default", sec
 العدّاد يدوس على الصنف اللي عايزه فيروح على تسجيل عدّه. وبعد ما يسجّل صنف
 بيطلع أوتوماتيك على بحث الصنف اللي بعده عشان يختاره بنفسه */
 var manualPickS = false;
+/* (V239 — طلب محمود: «لما اسجل يرجعني لنفس المكان تاني ابحث واسجل») بنلقط
+   مكان الاختيار قبل فتح الصنف (بيان الأصناف ولا بحث العدّ، الفلتر، نص بحث
+   البيان، والصنف نفسه) وبعد التسجيل بنرجع لنفس المكان: نفس الفلتر (الكل أو
+   المجموعة)، نفس نص بحث البيان، الصف نفسه في نص الشاشة، والتركيز على خانة
+   البحث عشان يبحث ويسجّل اللي بعده على طول. */
+var countReturnPlaceS = null;
+function captureCountReturnPlaceS(kind, itemId){
+  var qEl = kind === "stack" ? document.getElementById("it-stack-q") : document.getElementById("count-search-input");
+  countReturnPlaceS = { kind: kind, filter: countFilter.itemType || "", q: qEl ? qEl.value : "", scrollY: window.scrollY || 0, itemId: itemId || null };
+}
+function restoreCountReturnPlaceS(){
+  var place = countReturnPlaceS;
+  setTimeout(function(){
+    var q = document.getElementById("it-stack-q");
+    if (place && place.kind === "stack" && q){
+      q.value = place.q || "";
+      itStackFilterS(q.value);
+      var row = place.itemId ? document.querySelector('#it-stack .it-row[data-item-id="' + place.itemId + '"]') : null;
+      if (row && row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" });
+      else { var el = document.getElementById("it-stack"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      setTimeout(function(){ try { q.focus({ preventScroll: true }); } catch(e){ q.focus(); } }, 350);
+      return;
+    }
+    var inp = document.getElementById("count-search-input") || q;
+    if (inp){
+      if (inp.scrollIntoView) inp.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(function(){ try { inp.focus({ preventScroll: true }); } catch(e){ inp.focus(); } }, 160);
+      return;
+    }
+    var el2 = document.getElementById("it-stack");
+    if (el2 && el2.scrollIntoView) el2.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 60);
+}
 /* (V147 — طلب محمود: «عايز لما اختار صنف من دول و اسجله يجبلي اللي بعده لحد
 الاخر بالترتيب كل ما اخلص تسجيل») اختيار صنف من قائمة أصناف مجموعة Item
 Type بيبدأ تسلسل بنفس ترتيب القائمة المعروضة: بعد كل تسجيل بيفتح اللي
@@ -15306,9 +15339,17 @@ ids = list.map(function(i){ return i.id; });
 } catch(e){ ids = []; }
 }
 if (ids.indexOf(id) < 0) ids = [id];
-itSeqS = { ids: ids, label: countFilter.itemType === "__none__" ? "من غير Item Type" : (countFilter.itemType || ""), at: Date.now() };
+captureCountReturnPlaceS("stack", id);
+/* (V239) «الكل» مفيهوش تسلسل تلقائي: بعد التسجيل بيرجع لنفس مكان البيان
+   يبحث ويسجّل بنفسه. مجموعة معينة بتفضل بالترتيب زي طلب V147. */
+if (countFilter.itemType){
+itSeqS = { ids: ids, label: countFilter.itemType === "__none__" ? "من غير Item Type" : countFilter.itemType, at: Date.now() };
 itSeqSaveS();
 openCountItem(id, true);
+} else {
+itSeqClearS();
+openCountItem(id);
+}
 }
 /* بعد تسجيل صنف من التسلسل: اللي بعده بالترتيب على طول، ولو خلصت القائمة
 بنرجع لقائمة المجموعة ونقول وصلنا للآخر (ولو فيه لسه ماتعدّش قبل نقطة
@@ -15316,6 +15357,7 @@ openCountItem(id, true);
 function itSeqAdvanceS(itemId){
 var seq = itSeqLoadS();
 if (!seq || seq.ids.indexOf(itemId) < 0) return false;
+if (!seq.label){ itSeqClearS(); return false; }
 var at = seq.ids.indexOf(itemId);
 for (var k = at + 1; k < seq.ids.length; k++){
 var nx = null;
@@ -15340,13 +15382,9 @@ function backToMyWorkS(){ itSeqClearS(); selItemId = null; manualPickS = true; t
 function backToItemTypeListS(){
 itSeqClearS();
 selItemId = null; manualPickS = true;
+if (countReturnPlaceS) countFilter.itemType = countReturnPlaceS.filter || "";
 try { render(); } catch(e){}
-setTimeout(function(){
-var q = document.getElementById("it-stack-q");
-var el = document.getElementById("it-stack");
-if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
-if (q) setTimeout(function(){ try { q.focus({ preventScroll: true }); } catch(e){ q.focus(); } }, 350);
-}, 60);
+restoreCountReturnPlaceS();
 }
 /* (V142 — طلب محمود: «لما اسجل صنف يطلعني اوتوماتيك علي سيرش الصنف اللي بعده»)
 بعد تسجيل أي صنف: الاختيار بيفضى والشاشة بتطلع على بحث الصنف اللي بعده
@@ -15355,19 +15393,12 @@ if (q) setTimeout(function(){ try { q.focus({ preventScroll: true }); } catch(e)
 function goToNextItemSearchS(){
 itSeqClearS();
 selItemId = null; manualPickS = true;
+/* (V239) نفس الفلتر اللي كان مختار وقت اختيار الصنف (الكل أو مجموعة) */
+if (countReturnPlaceS) countFilter.itemType = countReturnPlaceS.filter || "";
 countSearch.q = ""; countSearch.idx = -1; countSuggestItems = [];
 tab = "count";
 try { render(); } catch(e){}
-setTimeout(function(){
-var inp = document.getElementById("count-search-input") || document.getElementById("it-stack-q");
-if (inp){
-if (inp.scrollIntoView) inp.scrollIntoView({ behavior: "smooth", block: "center" });
-setTimeout(function(){ try { inp.focus({ preventScroll: true }); } catch(e){ inp.focus(); } }, 120);
-return;
-}
-var el = document.getElementById("it-stack");
-if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
-}, 60);
+restoreCountReturnPlaceS();
 }
 /* الطلوع على البحث بيحصل لوحده بعد لحظة من تأكيد الحفظ — لو العدّاد اتحرك
 بنفسه لصنف تاني أو فتح نافذة (تعديل/ملاحظة) في اللحظة دي، مابنزعجهوش.
@@ -15584,7 +15615,7 @@ var grpLabelS = countFilter.itemType === "__none__" ? "من غير Item Type" : 
 بتكتب (نفس اقتراحات بحث العدّ، ومحترمة فلتر Item Type والمخزن والنطاق) */
 return head + '<div class="card" style="margin-top:10px"><b style="font-size:19px">🔍 ' +
 (countFilter.itemType ? 'اكتب اسم أو كود الصنف اللي بعده من مجموعة «' + esc(grpLabelS) + '»' : "اكتب اسم أو كود الصنف اللي بعده") + '</b>' +
-'<p class="small" style="margin:6px 0 10px;font-weight:700;line-height:1.8">النتائج الريليتد هتطلع تحت الخانة وانت بتكتب — دوس على الصنف يوديك على تسجيل عدّه هنا على طول. ولو اخترت من قائمة أصناف المجموعة، بعد كل تسجيل هييجي اللي بعده بالترتيب لحد الآخر.</p>' +
+'<p class="small" style="margin:6px 0 10px;font-weight:700;line-height:1.8">النتائج الريليتد هتطلع تحت الخانة وانت بتكتب — دوس على الصنف يوديك على تسجيل عدّه هنا على طول. ولو اخترت من بيان الأصناف فوق بعض: مجموعة معينة هييجي اللي بعده بالترتيب لحد الآخر، و«الكل» هترجع بعد التسجيل لنفس مكان البيان تبحث وتسجّل بنفسك.</p>' +
 countSearchBoxHtmlS() + '</div></div>';
 }
 if (!it){
@@ -15630,7 +15661,7 @@ var fresh = lastSavedCount && lastSavedCount.itemId === it.id && (Date.now() - l
 return head + '<div class="card" style="margin-top:10px;text-align:center"><div style="font-size:34px">✅</div><b>اتسجل عدّ «' + esc(it.name) + '»: ' + num(it.counted_qty) + ' ' + esc(it.unit) + '</b>' +
 (fresh ? '<p class="small mut">' + ((itSeqLoadS() && itSeqS.ids.indexOf(it.id) >= 0) ? 'بنطلعك على الصنف اللي بعده بالترتيب…' : 'بنطلعك على بحث الصنف اللي بعده…') + '</p>' : '<p class="small mut">عدّه ' + esc(it.counted_by || "—") + ' — اختار الصنف اللي بعده بنفسك من البحث' + (countFilter.itemType ? ' أو من قائمة أصناف المجموعة فوق بعض وهييجي اللي بعده بالترتيب بعد كل تسجيل' : "") + '.</p>') +
 '<div class="rowflex" style="justify-content:center;flex-wrap:wrap"><button type="button" class="btn" onclick="goToNextItemSearchS()">🔍 بحث الصنف اللي بعده</button>' +
-(countFilter.itemType ? '<button type="button" class="ghost" onclick="backToItemTypeListS()">📋 قائمة أصناف المجموعة</button>' : "") +
+'<button type="button" class="ghost" onclick="backToItemTypeListS()">' + (countFilter.itemType ? "📋 قائمة أصناف المجموعة" : "📋 بيان أصناف الكل") + '</button>' +
 (nxt ? '<button type="button" class="ghost" onclick="openCountItem(' + nxt.id + ')">الصنف اللي بعده: ' + esc(nxt.name) + '</button>' : "") +
 '<button type="button" class="ghost" onclick="setFocusModeS(false)">القائمة الكلاسيكية</button></div></div></div>';
 }
@@ -15670,7 +15701,7 @@ h += '<div style="border:1.5px dashed var(--border);border-radius:16px;padding:1
 h += '<button type="button" class="ghost" style="width:100%;justify-content:space-between;margin-top:12px;min-height:52px" onclick="focusSetQtyS(0)"><b>الصنف مش موجود في المخزن</b><span style="color:var(--accent);font-weight:800">يتسجل صفر</span></button>';
 h += '<div class="focus-confirm">' +
 '<div class="rowflex" style="border:1.5px solid var(--border);border-radius:16px;padding:10px 12px;margin:0 0 10px;gap:8px;align-items:center">' +
-'<span class="chip ok" style="flex:0 0 auto">' + ((itSeqLoadS() && itSeqS.ids.indexOf(it.id) >= 0) ? "بالترتيب ⏭️" : "يدوي") + '</span><span class="small" style="flex:1;min-width:0;line-height:1.6;overflow-wrap:anywhere">' + ((itSeqLoadS() && itSeqS.ids.indexOf(it.id) >= 0) ? ("بعد الحفظ هييجي اللي بعده بالترتيب في مجموعة «" + esc(itSeqS.label || "") + "» (صنف رقم " + num(itSeqS.ids.indexOf(it.id) + 1) + " من " + num(itSeqS.ids.length) + ") لحد آخر المجموعة.") : ("بعد الحفظ هتطلع أوتوماتيك على بحث الصنف اللي بعده وتختاره بنفسك" + (countFilter.itemType ? " — أو اختار من قائمة أصناف المجموعة وهييجي اللي بعده بالترتيب" : "") + ".")) + '</span>' +
+'<span class="chip ok" style="flex:0 0 auto">' + ((itSeqLoadS() && itSeqS.ids.indexOf(it.id) >= 0) ? "بالترتيب ⏭️" : "يدوي") + '</span><span class="small" style="flex:1;min-width:0;line-height:1.6;overflow-wrap:anywhere">' + ((itSeqLoadS() && itSeqS.ids.indexOf(it.id) >= 0) ? ("بعد الحفظ هييجي اللي بعده بالترتيب في مجموعة «" + esc(itSeqS.label || "") + "» (صنف رقم " + num(itSeqS.ids.indexOf(it.id) + 1) + " من " + num(itSeqS.ids.length) + ") لحد آخر المجموعة.") : ("بعد الحفظ هترجع أوتوماتيك لنفس مكان البحث/البيان اللي اخترت منه الصنف عشان تبحث وتسجّل اللي بعده بنفسك" + (countFilter.itemType ? " — أو اختار من قائمة أصناف المجموعة وهييجي اللي بعده بالترتيب" : "") + ".")) + '</span>' +
 '</div>' +
 '<button type="button" class="btn" id="c-save" style="width:100%;justify-content:center;font-size:19px;font-weight:800;min-height:60px;border-radius:16px" onclick="saveCount(false)">💾 احفظ والصنف اللي بعده</button>' +
 '<p class="small mut" style="text-align:center;margin:8px 0 0;line-height:1.55">الرقم بيتحفظ على الجهاز أول ما تكتبه، وزرار «احفظ والصنف اللي بعده» بيسجّله في المحضر' + (nxt ? ' · <button type="button" style="background:none;border:0;color:#7a2410;font-weight:700;cursor:pointer;text-decoration:underline;font-size:13px" onclick="openCountItem(' + nxt.id + ')">عدّيت الصنف ده خلاص؟ تخطّاه</button>' : '') + '</p></div>';
@@ -20273,32 +20304,35 @@ function pickNextByItemTypeS(ordered, anchor, eligible){
 }
 function setItemTypeFilterS(v){
   countFilter.itemType = v || "";
-  /* (V142 — طلب محمود) أول ما يفلتر على مجموعة: أصنافها تطلع فوق بعض تحت
-     الفلتر وهو يختار بنفسه — مفيش صنف بيتفتح أو بيتقلب لوحده. إلغاء الفلتر
-     بيرجع السلوك العادي زي ما هو. */
-  if (countFilter.itemType){ manualPickS = true; selItemId = null; }
-  else manualPickS = false;
+  /* (V142 + V239 — طلب محمود) أول ما يختار مجموعة أو «الكل»: بيان أصنافها
+     يطلع فوق بعض تحت الفلتر وهو يختار بنفسه — مفيش صنف بيتفتح أو بيتقلب
+     لوحده، و«الكل» ليه بيان زي الباقي بالظبط. */
+  manualPickS = true; selItemId = null;
   render();
-  if (countFilter.itemType) setTimeout(function(){ var el = document.getElementById("it-stack"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
+  setTimeout(function(){ var el = document.getElementById("it-stack"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
 }
 /* (V142) قائمة أصناف مجموعة Item Type فوق بعض تحت الفلتر: كل صنف صف كامل
    باسمه وكوده ودفتريه وحالته، والدوس عليه يودي على تسجيل عدّه على طول
    (openCountItem). الترتيب ترتيب الشيت زي ما هو، والمعدود باين بحالته
    ومش بيتحرك من مكانه، والمفتوح حاليًا مظلّل. */
 function itemTypeStackHtmlS(whId, pool){
-  if (!countFilter.itemType) return "";
+  /* (V239 — طلب محمود: «لما اكون مختار الكل يظهرلي بيان بيهم زي الباقي»)
+     «الكل» ليه بيان أصناف فوق بعض زي أي مجموعة، مرتب بمجموعات Item Type
+     ورا بعضها، وكل صف مكتوب مجموعته. */
+  var allS = !countFilter.itemType;
   var list = (whId && typeof countEffItemsS === "function" ? countEffItemsS(whId) : (pool || []).filter(itemTypeMatchS))
     .filter(function(i){ return i.origin !== "found_skip"; });
-  var label = countFilter.itemType === "__none__" ? "من غير Item Type" : countFilter.itemType;
+  if (allS) list = sortByItemTypeS(list);
+  var label = allS ? "الكل" : (countFilter.itemType === "__none__" ? "من غير Item Type" : countFilter.itemType);
   var uncN = list.filter(function(i){ return i.counted_qty == null && !itemAwaitingSecondS(i); }).length;
   var cntN = list.filter(function(i){ return i.counted_qty != null; }).length;
   var shown = list.slice(0, 500);
   var h = '<div class="it-stack" id="it-stack">' +
-    '<div class="it-stack-head">📋 أصناف مجموعة «' + esc(label) + '» فوق بعض (' + num(list.length) + ' صنف)</div>' +
-    '<p class="small mut it-stack-sub">⏳ لسه ماتعدّش ' + num(uncN) + ' · ✅ اتعدّ ' + num(cntN) + ' — دوس على أي صنف يوديك على تسجيل عدّه، وبعد ما تسجّله هيجيبلك اللي بعده بالترتيب لحد آخر المجموعة.</p>' +
+    '<div class="it-stack-head">' + (allS ? '📋 بيان أصناف الكل فوق بعض' : '📋 أصناف مجموعة «' + esc(label) + '» فوق بعض') + ' (' + num(list.length) + ' صنف)</div>' +
+    '<p class="small mut it-stack-sub">⏳ لسه ماتعدّش ' + num(uncN) + ' · ✅ اتعدّ ' + num(cntN) + (allS ? ' — دوس على أي صنف يوديك على تسجيل عدّه، وبعد ما تسجّله هترجع لنفس المكان هنا تبحث وتسجّل اللي بعده بنفسك.' : ' — دوس على أي صنف يوديك على تسجيل عدّه، وبعد ما تسجّله هيجيبلك اللي بعده بالترتيب لحد آخر المجموعة.') + '</p>' +
     '<input id="it-stack-q" class="inp" style="width:100%;margin:0 0 8px;font-weight:700" placeholder="🔍 ابحث عن الصنف اللي بعده بالاسم أو الكود…" aria-label="بحث عن الصنف اللي بعده في مجموعة Item Type" autocomplete="off" oninput="itStackFilterS(this.value)" />' +
     '<p class="small mut" id="it-stack-shown" style="margin:0 0 6px"></p>';
-  if (!list.length) return h + '<p class="small mut">مفيش أصناف في المجموعة دي في المخزن/النطاق الحالي.</p></div>';
+  if (!list.length) return h + '<p class="small mut">' + (allS ? 'مفيش أصناف في المخزن/النطاق الحالي.' : 'مفيش أصناف في المجموعة دي في المخزن/النطاق الحالي.') + '</p></div>';
   h += '<div class="it-stack-list" role="list" aria-label="أصناف مجموعة ' + esc(label) + '">' + shown.map(function(i, ix){
     var d = i.counted_qty != null ? Number(i.counted_qty) - Number(i.book_qty) : null;
     var st = itemHasConflict(i) ? '<span class="chip danger">⚖️ تعارض</span>'
@@ -20309,7 +20343,7 @@ function itemTypeStackHtmlS(whId, pool){
     return '<button type="button" role="listitem" class="it-row' + (i.id === selItemId ? " on" : "") + '" data-item-id="' + i.id + '" onclick="openCountItemFromStackS(' + i.id + ')" aria-label="تسجيل عدّ صنف ' + esc(i.name) + '">' +
       '<span class="it-n">' + num(ix + 1) + '</span>' +
       '<span class="it-main"><span class="it-name">' + esc(i.name) + (i.id === selItemId ? ' <span class="chip ok">مفتوح دلوقتي</span>' : "") + '</span>' +
-      '<span class="it-meta"><span dir="ltr"><b>' + esc(i.sku || "—") + '</b></span>' + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + ' · دفتري <b>' + num(i.book_qty) + ' ' + esc(i.unit) + '</b></span></span>' +
+      '<span class="it-meta"><span dir="ltr"><b>' + esc(i.sku || "—") + '</b></span>' + (allS && itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + ' · دفتري <b>' + num(i.book_qty) + ' ' + esc(i.unit) + '</b></span></span>' +
       '<span class="it-side">' + st + '</span></button>';
   }).join("") + '</div>';
   if (list.length > shown.length) h += '<p class="small mut" style="margin:6px 0 0">ظاهر أول ' + num(shown.length) + ' صنف من ' + num(list.length) + ' — ضيّق بالبحث فوق عشان توصل لباقيهم.</p>';
@@ -20346,8 +20380,8 @@ function itemTypeFilterHtmlS(){
     '</div>' +
     (active
       ? '<p class="small" style="margin:6px 0 0;font-weight:700;color:var(--accent)">الفلتر شغال: أصناف مجموعة «' + esc(active === "__none__" ? "من غير Item Type" : active) + '» (' + num(activeN) + ' صنف) معروضة فوق بعض تحت على طول — دوس على أي صنف تسجّل عدّه، وبعد كل تسجيل هييجي اللي بعده بالترتيب لحد الآخر.</p>'
-      : '<p class="small mut" style="margin:6px 0 0">الأصناف مترتبة حسب Item Type: كل مجموعة ورا بعضها. دوس على شريحة مجموعة فأصنافها تطلع فوق بعض تحت الفلتر، والرقم اللي على الشريحة هو اللي فاضل يتعدّ فيها.</p>') +
-    (active ? itemTypeStackHtmlS(whId, pool) : "") +
+      : '<p class="small" style="margin:6px 0 0;font-weight:700;color:var(--accent)">الفلتر على «الكل»: بيان كل أصناف المخزن فوق بعض تحت على طول، مرتبة بمجموعات Item Type — دوس على أي صنف تسجّل عدّه، وبعد ما تسجّله هترجع لنفس المكان هنا تبحث وتسجّل اللي بعده بنفسك.</p>') +
+    itemTypeStackHtmlS(whId, pool) +
     '</div>';
   return h;
 }
@@ -20488,6 +20522,7 @@ function renderCountSuggest(){
 /* فتح صنف من الاقتراحات للعدّ مباشرة: بيظبط فلتر مخزن القائمة على مخزن الصنف وبيفتح نموذج العدّ عليه */
 function pickSuggestion(id){
   var it = itemById(id); if (!it) return;
+  captureCountReturnPlaceS("search", id);
   countSearch.q = ""; countSearch.idx = -1; countSuggestItems = [];
   countFilter.wh = String(it.warehouse_id);
   openCountItem(id);
@@ -21350,7 +21385,7 @@ function countHtml(){
   /* بحث العدّ بالاقتراحات المرتبطة (بالاسم أو بالكود) — طريقة العدّ الأساسية، فوق نموذج العدّ على طول */
   if (focusModeS && canCountS() && !isGoldCompany()) { h += '<div class="cc-sec" data-col="list">' + itemTypeFilterHtmlS() + '</div>'; h += '<div class="cc-sec" data-col="main">' + focusHtmlS(abc) + '</div>'; h += '<div class="cc-sec" data-col="side">' + recentCountedHtmlS() + '</div>'; } else { h += '<div class="cc-sec" data-col="main">'; if (canCountS() && !isGoldCompany()) h += '<button type="button" style="width:100%;margin:0 0 10px;min-height:48px;border:1.5px solid #7a2410;color:#7a2410;background:#fff;border-radius:12px;font-weight:800;cursor:pointer;font-size:15px" onclick="setFocusModeS(true)">🎯 تبويب تسجيل العدّ — صنف واحد في المرة</button>';
 /* (V142) مع فلتر Item Type قائمة الأصناف فوق بعض طويلة — الشريط مبيبقاش لاصق عشان ميغطيش نموذج العدّ */
-h += '<div style="' + (countFilter.itemType ? "position:static" : "position:sticky;top:var(--topbar-h,41px)") + ';z-index:25;background:var(--bg);padding:4px 0">' + countSearchHtml() + '<div class="rowflex" style="margin-top:4px"><button type="button" class="btn" style="flex:1" onclick="openScanner(\'count\')">📷 مسح باركود</button><button type="button" class="ghost" onclick="countMoreMenuS()" aria-label="المزيد من أدوات شاشة العدّ">⋯ المزيد</button></div></div>';
+h += '<div style="' + ((countFilter.itemType || items.some(function(i){ return !!itemTypeOfS(i); })) ? "position:static" : "position:sticky;top:var(--topbar-h,41px)") + ';z-index:25;background:var(--bg);padding:4px 0">' + countSearchHtml() + '<div class="rowflex" style="margin-top:4px"><button type="button" class="btn" style="flex:1" onclick="openScanner(\'count\')">📷 مسح باركود</button><button type="button" class="ghost" onclick="countMoreMenuS()" aria-label="المزيد من أدوات شاشة العدّ">⋯ المزيد</button></div></div>';
   /* نموذج العدّ */
   h += '<div id="count-form">' + countFormHtml(abc) + '</div></div>';
   /* آخر الأصناف اللي اتعدّت — تحت إدخال الصنف على طول (طلب محمود V110) */
