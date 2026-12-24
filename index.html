@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V250-google-owner-signin-persistent-login" />
+<meta name="inventory-version" content="V251-count-summary-qty-percent-sections" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V250-google-owner-signin-persistent-login";
+var APP_VERSION = "V251-count-summary-qty-percent-sections";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -15524,6 +15524,17 @@ var counted = items.filter(function(i){ return i.counted_qty != null; });
 var countedN = Number(figC.countedN || 0);
 var remaining = total - countedN;
 var pct = total ? Math.round(countedN / total * 100) : 0;
+/* (V251 — طلب محمود) النسبة الأساسية في ملخص العدّ على الأصناف اللي فيها
+كمية دفترية بس (book_qty مش صفر) زي كارت تقدم الجرد (V131)، ونسبة إجمالي
+الأصناف باينة على جنب في الهامش أصغر — والأقسام تحت بيتفصّل كل قسم قد إيه
+بكمية خلص وقد إيه صفر دفتري خلص. لو مفيش أصناف بكمية أو مفيش صفر، العرض
+بيرجع للإجمالي زي ما كان من غير تكرار */
+var qtyItemsS = items.filter(function(i){ var bq = Number(i.book_qty); return isFinite(bq) && bq !== 0; });
+var zeroItemsS = items.filter(function(i){ var bq = Number(i.book_qty); return !isFinite(bq) || bq === 0; });
+var qtyCountedS = qtyItemsS.filter(function(i){ return i.counted_qty != null; }).length;
+var zeroCountedS = zeroItemsS.filter(function(i){ return i.counted_qty != null; }).length;
+var hasQtySplitS = qtyItemsS.length > 0 && zeroItemsS.length > 0;
+var pctMainS = hasQtySplitS ? Math.round(qtyCountedS / qtyItemsS.length * 100) : pct;
 var conflicts = items.filter(function(i){ return itemHasConflict(i); }).length;
 var awaiting = items.filter(function(i){ return i.counted_qty == null && itemAwaitingSecondS(i); }).length;
 var pendPermits = Number(figC.pendN || 0);
@@ -15533,7 +15544,7 @@ var cntV = Number(figC.cntV || 0);
 var net = Number(figC.net || 0);
 var varItems = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
 var C = 2 * Math.PI * 34;
-var donut = '<svg width="86" height="86" viewBox="0 0 86 86" role="img" aria-label="نسبة العدّ ' + num(pct) + '٪"><circle cx="43" cy="43" r="34" fill="none" stroke="var(--accent-soft)" stroke-width="10"/><circle cx="43" cy="43" r="34" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct / 100)).toFixed(1) + '" transform="rotate(-90 43 43)"/><text x="43" y="49" text-anchor="middle" font-size="17" font-weight="900" fill="var(--accent)">' + num(pct) + '%</text></svg>';
+var donut = '<svg width="86" height="86" viewBox="0 0 86 86" role="img" aria-label="نسبة عدّ الأصناف اللي فيها كمية ' + num(pctMainS) + '٪' + (hasQtySplitS ? '، ومن إجمالي الأصناف ' + num(pct) + '٪' : '') + '"><circle cx="43" cy="43" r="34" fill="none" stroke="var(--accent-soft)" stroke-width="10"/><circle cx="43" cy="43" r="34" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pctMainS / 100)).toFixed(1) + '" transform="rotate(-90 43 43)"/><text x="43" y="49" text-anchor="middle" font-size="17" font-weight="900" fill="var(--accent)">' + num(pctMainS) + '%</text></svg>';
 var useSection = items.some(function(i){ return i.section; });
 var groups = {};
 items.forEach(function(i){ var g = useSection ? (i.section || "—") : (i.zone || "—"); (groups[g] = groups[g] || []).push(i); });
@@ -15541,12 +15552,23 @@ var gRows = Object.keys(groups).sort().map(function(g){
 var gi = groups[g];
 var gc = gi.filter(function(i){ return i.counted_qty != null; }).length;
 var gp = gi.length ? Math.round(gc / gi.length * 100) : 0;
-return '<div style="margin-top:8px"><div class="rowflex"><b>' + (useSection ? 'قسم ' : 'منطقة ') + esc(g) + '</b><span class="spacer"></span><span class="small mut">' + num(gc) + ' من ' + num(gi.length) + '</span></div><div class="bar" style="margin-top:4px"><i style="width:' + gp + '%;background:' + (gp >= 100 ? '#15803d' : 'var(--accent)') + '"></i></div></div>';
+var gQty = gi.filter(function(i){ var bq = Number(i.book_qty); return isFinite(bq) && bq !== 0; });
+var gZero = gi.filter(function(i){ var bq = Number(i.book_qty); return !isFinite(bq) || bq === 0; });
+var gQtyC = gQty.filter(function(i){ return i.counted_qty != null; }).length;
+var gZeroC = gZero.filter(function(i){ return i.counted_qty != null; }).length;
+var gSplit = gQty.length > 0 && gZero.length > 0;
+var gpMain = gSplit ? Math.round(gQtyC / gQty.length * 100) : gp;
+var gDetail = gSplit
+? 'بكمية: خلص ' + num(gQtyC) + ' من ' + num(gQty.length) + ' (' + num(gpMain) + '٪) · صفر دفتري: خلص ' + num(gZeroC) + ' من ' + num(gZero.length)
+: (gQty.length ? 'بكمية: خلص ' + num(gQtyC) + ' من ' + num(gQty.length) : 'كلها صفر دفتري: خلص ' + num(gZeroC) + ' من ' + num(gZero.length));
+return '<div style="margin-top:8px"><div class="rowflex"><b>' + (useSection ? 'قسم ' : 'منطقة ') + esc(g) + '</b><span class="spacer"></span><span class="small mut">' + (gSplit ? 'من إجمالي القسم ' + num(gp) + '٪ (' + num(gc) + ' من ' + num(gi.length) + ')' : num(gc) + ' من ' + num(gi.length)) + '</span></div><div class="small mut" style="margin-top:2px">' + gDetail + '</div><div class="bar" style="margin-top:4px"><i style="width:' + gpMain + '%;background:' + (gpMain >= 100 ? '#15803d' : 'var(--accent)') + '"></i></div></div>';
 }).join("");
 var snapLine = whSnapLineS(whId);
 var topVars = varItems.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0)) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0)); }).slice(0, 3);
 return '<details class="card quiet"><summary style="cursor:pointer"><b>ملخص العدّ — ' + esc(wh.name) + '</b>' + (sc ? ' <span class="chip">نطاق: ' + esc(sc.name) + '</span>' : '') + '</summary>' +
-'<div class="rowflex" style="margin-top:10px">' + donut + '<div style="flex:1;min-width:170px"><b style="font-size:17px">اتعدّ ' + num(countedN) + ' من ' + num(total) + ' أصناف</b><div class="small mut">باقي ' + num(remaining) + ' · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div>' + (pendPermits ? '<span class="chip warn" style="margin-top:6px">' + num(pendPermits) + ' فرق معلّق على إذن</span>' : '') + '</div></div>' +
+'<div class="rowflex" style="margin-top:10px">' + donut + '<div style="flex:1;min-width:170px">' + (hasQtySplitS
+? '<b style="font-size:17px">اتعدّ ' + num(qtyCountedS) + ' من ' + num(qtyItemsS.length) + ' أصناف فيها كمية</b><div class="small mut">باقي بكمية ' + num(qtyItemsS.length - qtyCountedS) + ' · صفر دفتري: خلص ' + num(zeroCountedS) + ' من ' + num(zeroItemsS.length) + ' (باقي ' + num(zeroItemsS.length - zeroCountedS) + ') · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div><div class="small mut" style="margin-top:4px;font-weight:700">على الهامش — من إجمالي الأصناف: ' + num(pct) + '٪ (' + num(countedN) + ' من ' + num(total) + ')</div>'
+: '<b style="font-size:17px">اتعدّ ' + num(countedN) + ' من ' + num(total) + ' أصناف</b><div class="small mut">باقي ' + num(remaining) + ' · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div>') + (pendPermits ? '<span class="chip warn" style="margin-top:6px">' + num(pendPermits) + ' فرق معلّق على إذن</span>' : '') + '</div></div>' +
 (showM && countedN ? '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px"><div class="rowflex"><span class="mut">القيمة الدفترية للمعدود</span><span class="spacer"></span><b dir="ltr">' + money(bookV) + '</b></div><div class="rowflex" style="margin-top:4px"><span class="mut">قيمة المعدود فعليًا</span><span class="spacer"></span><b dir="ltr">' + money(cntV) + '</b></div><div class="rowflex" style="margin-top:6px"><b>صافي الفرق</b><span class="spacer"></span><b dir="ltr" style="color:' + (net > 0 ? '#15803d' : net < 0 ? '#b91c1c' : 'var(--text)') + '">' + (net > 0 ? 'زيادة ' : net < 0 ? 'عجز ' : '') + money(Math.abs(net)) + '</b></div>' + (bookV > 0 ? '<p class="small mut" style="margin:4px 0 0">يمثل ' + pctFmtS(Math.abs(net), bookV) + '٪ من القيمة الدفترية · موزّع على ' + arCountS(num(varItems.length), "صنف") + '</p>' : '') + '</div>' : '') +
 '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:6px"><b>' + (useSection ? 'التقدم بالأقسام' : 'التقدم بالمناطق') + '</b>' + gRows + '</div>' +
 (topVars.length ? '<p class="small" style="margin-top:10px">أكبر فروقات: ' + topVars.map(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); return esc(i.name) + ' <b style="color:' + (d > 0 ? '#15803d' : '#b91c1c') + '">' + (d > 0 ? 'زيادة ' + num(d) : 'عجز ' + num(-d)) + '</b>'; }).join('، ') + '</p>' : '') +
