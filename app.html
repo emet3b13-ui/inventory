@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V253-minutes-warehouse-filter-open-print" />
+<meta name="inventory-version" content="V254-minutes-official-no-values-management-values" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V253-minutes-warehouse-filter-open-print";
+var APP_VERSION = "V254-minutes-official-no-values-management-values";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -14438,6 +14438,7 @@ chip("all", "الكل (" + num(rows.length) + ")") +
 chip("done", "✅ خلص (" + num(doneN) + ")") +
 chip("running", "🟡 جارٍ الجرد (" + num(rows.length - doneN) + ")") + '</div>' +
 (shown.length ? list : '<p class="small mut" style="margin:10px 0 0">مفيش مخازن في الفلتر ده لسه.</p>') +
+minutesKindChipsHtmlS() +
 '</div>';
 }
 function recordScreenS(){
@@ -24281,6 +24282,26 @@ var minutesWhFilterS = "all"; /* all | sel | رقم القطاع */
 var minutesWhSearchS = "";
 var minutesPrintStyleS = "color"; /* color = أ+ب ملون | bw = ج أبيض وأسود */
 try { var mpsSaved = localStorage.getItem("inv-minutes-print-style"); if (mpsSaved === "bw" || mpsSaved === "color") minutesPrintStyleS = mpsSaved; } catch(e){}
+/* (V254 — طلب محمود) نسختين للمحضر: «رسمي» من غير قيم مالية (الافتراضي،
+   للإمضاء والاعتماد) و«إدارة» بالقيم زي المحضر الحالي للعرض على الإدارة.
+   الاختيار محفوظ على الجهاز وبيسري على كل أزرار طباعة المحضر وPDF الواتساب. */
+var minutesKindS = "official"; /* official = رسمي من غير قيم | mgmt = إدارة بالقيم */
+try { var mkSaved = localStorage.getItem("inv-minutes-kind"); if (mkSaved === "mgmt" || mkSaved === "official") minutesKindS = mkSaved; } catch(e){}
+function minutesSetKindS(k){
+minutesKindS = k === "mgmt" ? "mgmt" : "official";
+try { localStorage.setItem("inv-minutes-kind", minutesKindS); } catch(e){}
+render();
+}
+function minutesKindChipsHtmlS(){
+var chip = function(val, label){
+var on = minutesKindS === val;
+return '<button type="button" class="' + (on ? "btn" : "ghost") + '" style="min-height:42px" onclick="minutesSetKindS(\'' + val + '\')" aria-pressed="' + (on ? "true" : "false") + '">' + label + '</button>';
+};
+return '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center"><b class="small">نسخة المحضر:</b>' +
+chip("official", "📄 رسمي — من غير قيم") +
+chip("mgmt", "📊 للإدارة — بالقيم") +
+'<span class="small mut">' + (minutesKindS === "mgmt" ? "هيطبع بالقيم المالية زي المحضر الحالي — للعرض على الإدارة." : "هيطبع بالكميات والفروقات بس، من غير أي قيم مالية — دي النسخة الرسمية للإمضاء.") + '</span></div>';
+}
 /* مخازن المحضر: كل مخازن نطاق العضو من غير فلتر القطاع المفتوح، عشان فلتر
    المحضر نفسه (صناعي/هندسي/الكل) يشتغل حتى لو قطاع بعينه مفتوح في الشاشة —
    ونطاق الصلاحيات (قطاع العضو + أمين المخزن المقيّد) زي ما هو بالظبط */
@@ -24394,6 +24415,7 @@ chip("sel", "المختارة بس (" + num(selIds.length) + ")") + '</div>' +
 ["اختيار", "المخزن", divisionWord(), "الأصناف", "اتعدّ", "النسبة الرئيسية", "حالة المحضر", "طباعة"].map(function(h){ return '<th style="padding:8px 6px;text-align:right;white-space:nowrap">' + h + '</th>'; }).join("") +
 '</tr></thead><tbody>' + rows + '</tbody></table></div>'
 : '<p class="small mut" style="margin:6px 0">' + (pool.length ? "مفيش مخازن مطابقة للفلتر والبحث ده." : "مفيش مخزن اتعدّ فعلًا لسه — المخازن اللي لسه صفر مش بتظهر هنا، وأول ما يبدأ عدّ مخزن هيظهر على طول.") + '</p>') +
+minutesKindChipsHtmlS() +
 '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-top:12px;align-items:center"><b class="small">شكل الطباعة:</b>' +
 '<button type="button" class="' + (minutesPrintStyleS === "color" ? "btn" : "ghost") + '" style="min-height:42px" onclick="minutesSetStyleS(\'color\')">🎨 ملون — هيدر كحلي وكروت خضراء</button>' +
 '<button type="button" class="' + (minutesPrintStyleS === "bw" ? "btn" : "ghost") + '" style="min-height:42px" onclick="minutesSetStyleS(\'bw\')">⬛ أبيض وأسود — توفير حبر</button></div>' +
@@ -24441,7 +24463,7 @@ if (!selIds.length){ setMsg(errMsg(new Error("اختار مخزن واحد عل�
 var pool = minutesCountedPoolS();
 var blocks = selIds.map(function(id){
 var whP = pool.find(function(w){ return Number(w.id) === Number(id); });
-return whP ? cmMinutesHtmlS(whP, false, minutesPrintStyleS, diffsOnly ? { diffsOnly: 1 } : null) : "";
+return whP ? cmMinutesHtmlS(whP, false, minutesPrintStyleS, { diffsOnly: diffsOnly ? 1 : 0, values: minutesKindS === "mgmt" }) : "";
 }).filter(Boolean).join('<div style="height:24px"></div>');
 if (!blocks) return;
 var host = document.createElement("div");
@@ -24502,6 +24524,8 @@ cmPrintMinutesListS([Number(whIdP) || cmMinutesWhIdS()], isDraft, minutesPrintSt
 /* طباعة محاضر مخازن مختارة ورا بعض في نفس شغلانة الطباعة — كل مخزن ورقة
    ملخصه وكشف أصنافه بقطاعه وتوقيعات ناسه بس */
 function cmPrintMinutesListS(ids, isDraft, style, opts){
+opts = opts || {};
+if (opts.values === undefined) opts.values = minutesKindS === "mgmt"; /* (V254) رسمي من غير قيم / إدارة بالقيم */
 /* (V190) الطباعة للمخازن اللي اتعدّت فعلًا بس — اللي لسه صفر ما تدخلش المحضر
      حتى لو اتطلبت من زرار قديم أو اختيار سابق، ومفيش مخزن بديل افتراضي صفر */
 var pool = minutesCountedPoolS();
@@ -24535,6 +24559,7 @@ setTimeout(cleanupP, 120000);
    كروت خضراء عصرية؛ وتصميم ج: نفس المحتوى أبيض وأسود من غير مساحات لونية */
 function cmMinutesHtmlS(whP, isDraft, style, opts){
 var bw = style === "bw";
+var showValues = !!(opts && opts.values); /* (V254) إدارة بالقيم، والرسمي من غير قيم */
 var P = bw ? {
 headBg: "#fff", headTx: "#000", headSub: "#333", headBorder: "3px solid #000", accentLine: "#000",
 cardBg: "#fff", cardBorder: "#999", cardVal: "#000", cardLbl: "#333",
@@ -24683,7 +24708,8 @@ var headerHtml =
 (logo ? '<div style="background:#fff;border-radius:12px;padding:6px 10px;display:flex;align-items:center">' + logo + '</div>' : '') +
 '<div style="flex:1;min-width:220px">' +
 '<div style="font-size:15px;font-weight:800">' + esc(S.company.name) + '</div>' +
-'<h2 style="margin:2px 0;font-size:26px;font-weight:900">محضر جرد رسمي</h2>' +
+'<h2 style="margin:2px 0;font-size:26px;font-weight:900">' + (showValues ? 'محضر جرد — عرض على الإدارة' : 'محضر جرد رسمي') + '</h2>' +
+'<div style="font-size:13px;font-weight:700;color:' + P.headSub + '">' + (showValues ? 'نسخة الإدارة — بالقيم المالية' : 'النسخة الرسمية — من غير قيم مالية') + '</div>' +
 '<div style="font-size:14px;font-weight:700;color:' + P.headSub + '">ورقة ملخص تحليل الجرد · ' + esc(scopeLine) + '</div>' +
 (countDaysLine ? '<div style="font-size:13px;margin-top:6px;color:' + P.headSub + '">' + countDaysLine + '</div>' : '') +
 '</div>' +
@@ -24701,6 +24727,7 @@ card("الأصناف المعدودة", num(pCountedN), "النسبة الرئي
 card("أصناف فيها فروقات", num(pVarN), "عجز " + num(pShortN) + " · زيادة " + num(pSurpN)) +
 card("لسه ما اتعدّش", num(Math.max(0, pItemsN - pCountedN)), "") +
 '</div>' +
+(showValues ?
 '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px">' +
 card("قيمة المخزون الدفترية", mmS(pBookV), "") +
 card("قيمة المعدود الفعلي", mmS(pCntV), "") +
@@ -24712,7 +24739,12 @@ card("قيمة الزيادة", mmS(pSurpV), "") +
 '<span style="font-size:20px;font-weight:900">' + mmS(pNet) + '</span>' +
 '<span style="flex:1"></span>' +
 '<span style="font-size:13px">إنجاز الجرد الرئيسي: <b>' + num(pctMain) + '%</b></span>' +
-'</div>';
+'</div>'
+: '<div style="background:' + P.stripBg + ';color:' + P.stripTx + ';border:' + P.stripBorder + ';border-radius:12px;padding:10px 14px;margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;' + adj + '">' +
+'<span style="font-weight:800">إنجاز الجرد الرئيسي: ' + num(pctMain) + '%</span>' +
+'<span style="flex:1"></span>' +
+'<span style="font-size:13px">فروقات: عجز <b>' + num(pShortN) + '</b> صنف · زيادة <b>' + num(pSurpN) + '</b> صنف</span>' +
+'</div>');
 var html =
 '<div' + (itemsHtml ? ' style="break-after:page;page-break-after:always"' : '') + '>' +
 headerHtml + summaryHtml +
