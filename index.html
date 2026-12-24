@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V254-minutes-official-no-values-management-values" />
+<meta name="inventory-version" content="V255-minutes-print-blank-page-fix" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -251,7 +251,7 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
   body *{visibility:hidden}
   /* (V228) إخفاء تخطيط التطبيق نفسه من الطباعة — visibility بس كان بيخلي
      ارتفاع الصفحة موجود فتطلع صفحات بيضاء زيادة في طباعات غير المحضر */
-  body>*:not(#app){display:none!important}
+  body>*:not(#app):not(#printarea){display:none!important} /* (V255) المحضر بينقل #printarea لبره #app وقت الطباعة — القاعدة دي كانت بتخفيه هو نفسه فيطلع المحضر صفحة بيضاء */
   #app>*:not(#printarea){display:none!important}
   #printarea,#printarea *{visibility:visible}
   #printarea{position:static;inset:auto;width:100%;display:block;background:#fff;padding:10px}
@@ -265,7 +265,7 @@ canvas.sig{border:2px dashed var(--border);border-radius:12px;background:#fff;to
    الأصناف بيتكرر على كل صفحة وكل سطر صنف ما بيتقسمش بين صفحتين */
 @media print{
   body.print-minutes-s>*:not(#printarea){display:none!important}
-  body.print-minutes-s #printarea{position:static;inset:auto;width:100%;padding:0}
+  body.print-minutes-s #printarea{display:block!important;visibility:visible;position:static;inset:auto;width:100%;padding:0;background:#fff}
   body.print-minutes-s #printarea *{visibility:visible}
   .minutes-items-s thead{display:table-header-group}
   .minutes-items-s tfoot{display:table-footer-group}
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V254-minutes-official-no-values-management-values";
+var APP_VERSION = "V255-minutes-print-blank-page-fix";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -24550,7 +24550,7 @@ if (!blocks) return;
 var pa = $("printarea"); if (!pa) return;
 pa.innerHTML = '<div dir="rtl" style="font-family:inherit;color:#111">' + blocks + '</div>';
 try { document.body.appendChild(pa); document.body.classList.add("print-minutes-s"); } catch(e){}
-var cleanupP = function(){ try { document.body.classList.remove("print-minutes-s"); } catch(e){} window.removeEventListener("afterprint", cleanupP); };
+var cleanupP = function(){ try { document.body.classList.remove("print-minutes-s"); var appEl = document.getElementById("app"); if (appEl && pa.parentNode !== appEl) appEl.appendChild(pa); } catch(e){} window.removeEventListener("afterprint", cleanupP); }; /* (V255) رجّع منطقة الطباعة جوه #app بعد الطباعة */
 window.addEventListener("afterprint", cleanupP);
 setTimeout(function(){ window.print(); }, 150);
 setTimeout(cleanupP, 120000);
