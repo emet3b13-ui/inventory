@@ -12,7 +12,8 @@
 --      جوجل صاحبها (معرّف Supabase Auth) — الربط بيتم من دالة
 --      link_company_google اللي بتشتغل بس بجلسة جوجل حقيقية (authenticated)
 --      وبتاخد الهوية من auth.uid() نفسه، فمحدش يقدر يربط شركة غيره بحسابه
---      ولا يسرق ربط شركة مربوطة بحساب تاني.
+--      ولا يسرق ربط شركة مربوطة بحساب تاني، والربط مشروط بتطابق إيميل جوجل
+--      مع إيميل تواصل الشركة المسجل — كود الشركة لوحده مش تصريح ربط.
 --   ٢) google_my_company(): صاحب الشركة الراجع بجوجل يلاقي شركته على طول
 --      من أي جهاز (آخر شركة مربوطة بحسابه).
 --   ٣) member_token_touch(): تجديد مدة رمز جلسة العضو مع كل استخدام
@@ -49,10 +50,18 @@ begin
   if uid = '' then
     return jsonb_build_object('ok', false, 'error', 'not_authenticated');
   end if;
+  -- إثبات الملكية: كود الشركة لوحده مش تصريح (الكود بيتبعت للفريق وبيتطبع
+  -- في ملصقات) — الربط بيتم بس لو إيميل حساب جوجل المتصل هو نفسه إيميل
+  -- تواصل الشركة المسجل وقت التسجيل، فمحدش يقدر يربط شركة غيره بحسابه
+  -- لمجرد إنه عرف كودها
+  if mail = '' then
+    return jsonb_build_object('ok', false, 'error', 'no_email');
+  end if;
   update public.companies
      set owner_google_sub = uid,
          owner_google_email = mail
    where code = p_code
+     and lower(coalesce(contact_email, '')) = lower(mail)
      and (owner_google_sub = '' or owner_google_sub = uid);
   get diagnostics n = row_count;
   if n > 0 then
