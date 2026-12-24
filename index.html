@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V252-recent-search-found-note-counterpart-zero" />
+<meta name="inventory-version" content="V253-minutes-warehouse-filter-open-print" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V252-recent-search-found-note-counterpart-zero";
+var APP_VERSION = "V253-minutes-warehouse-filter-open-print";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -14392,13 +14392,66 @@ reportMode = "final";
 goTab("reports");
 }
 /* ===== شاشة محضر الجرد (موك أب): ملخص 3 أرقام + توقيعات 2×2 + ملاحظات اللجنة ===== */
+/* (V253 — طلب محمود: «عايز اقدر افلتر بأني عايز اطبع انهي مخزن ولو خلص اقدر
+   افتحه واطبعه») كارت اختيار مخزن المحضر فوق الشاشة: فلتر (الكل/خلص/جارٍ
+   الجرد) وقائمة بالمخازن اللي اتعدّت فعلًا (اللي خلص الأول) — دوس على مخزن
+   يفتح محضره هنا (ملخصه وتوقيعاته وملاحظاته) وزرار الطباعة اللي تحت بيطبع
+   المفتوح، وجنب كل مخزن زرار طباعة مباشر. اللي لسه صفر مش بيظهر (V190). */
+var recordWhSelS = 0; /* 0 = لسه ما اختارش: الافتراضي minutesPickWhS */
+var recordWhFilterS = "all"; /* all | done | running */
+function recordPickWhS(id){
+recordWhSelS = Number(id) || 0;
+render();
+var el = document.getElementById("record-minutes-top");
+if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function recordSetFilterS(f){ recordWhFilterS = String(f); render(); }
+function recordWhPickerHtmlS(curWh){
+var pool = [];
+try { pool = minutesCountedPoolS(sectorWarehousesS()); } catch(e){ pool = []; }
+if (!pool.length) return "";
+var rows = pool.map(function(w){
+var st = minutesWhStatsS(w);
+var done = w.status === "done" || (st.total > 0 && st.counted === st.total);
+return { w: w, st: st, done: done };
+});
+rows.sort(function(a, b){ return (b.done ? 1 : 0) - (a.done ? 1 : 0); });
+var doneN = rows.filter(function(r){ return r.done; }).length;
+var shown = rows.filter(function(r){ return recordWhFilterS === "all" || (recordWhFilterS === "done" ? r.done : !r.done); });
+var chip = function(val, label){
+var on = recordWhFilterS === val;
+return '<button type="button" class="' + (on ? "btn" : "ghost") + '" style="min-height:40px" onclick="recordSetFilterS(\'' + val + '\')" aria-pressed="' + (on ? "true" : "false") + '">' + label + '</button>';
+};
+var list = shown.map(function(r){
+var w = r.w, st = r.st;
+var cur = curWh && Number(curWh.id) === Number(w.id);
+return '<div class="rowflex" style="gap:8px;align-items:stretch;margin-top:8px">' +
+'<button type="button" class="ghost" style="flex:1;min-width:0;justify-content:flex-start;text-align:start;min-height:52px;border-radius:14px;padding:8px 12px' + (cur ? ';background:var(--accent-soft);border-color:var(--accent)' : '') + '" onclick="recordPickWhS(' + w.id + ')" aria-label="افتح محضر ' + esc(w.name) + '">' +
+'<span style="min-width:0"><b style="display:block;font-size:15px">' + esc(w.name) + (cur ? ' <span class="chip ok">المفتوح دلوقتي</span>' : '') + '</b>' +
+'<span class="small mut">' + st.status + ' · اتعدّ ' + num(st.counted) + ' من ' + num(st.total) + ' · ' + num(st.pctMain) + '%</span></span></button>' +
+'<button type="button" class="' + (cur ? "btn" : "ghost") + '" style="min-height:52px;border-radius:14px;padding:8px 14px" onclick="printOfficialMinutes(' + w.id + ')" aria-label="اطبع محضر ' + esc(w.name) + '">🖨️ اطبع</button></div>';
+}).join("");
+return '<div class="card" style="border-radius:20px"><b style="font-size:17px">🖨️ اختار المخزن اللي عايز تطبع محضره</b>' +
+'<p class="small mut" style="margin:6px 0 0;line-height:1.7">فلتر بالحالة ودوس على أي مخزن — حتى اللي خلص جرده — يفتح محضره تحت (ملخصه وتوقيعاته وملاحظاته)، وبعدين اطبعه من زرار «اطبع المحضر» أو من زرار «اطبع» اللي جنبه على طول.</p>' +
+'<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-top:10px">' +
+chip("all", "الكل (" + num(rows.length) + ")") +
+chip("done", "✅ خلص (" + num(doneN) + ")") +
+chip("running", "🟡 جارٍ الجرد (" + num(rows.length - doneN) + ")") + '</div>' +
+(shown.length ? list : '<p class="small mut" style="margin:10px 0 0">مفيش مخازن في الفلتر ده لسه.</p>') +
+'</div>';
+}
 function recordScreenS(){
 /* (V226 — بلاغ محمود بعد اعتماد محولات) شاشة المحضر بتفضل على مخزن اتعدّ فعلًا:
 النشط المعدود، وإلا أحدث مخزن معتمد — مش المخزن النشط اللي بعده ولسه صفر
 (خردوات) اللي زر طباعته كان بيترفض برسالة «مفيش مخزن اتعدّ» رغم إن محولات
-معدود ومعتمد. اللي لسه صفر مش بيظهر في المحضر لحد ما يبدأ عدّه (V190). */
+معدود ومعتمد. اللي لسه صفر مش بيظهر في المحضر لحد ما يبدأ عدّه (V190).
+(V253) اختيار محمود من كارت الفلتر فوق بيقدّم على الافتراضي — بما فيه
+المخزن اللي خلص واتقفل، محضره بيفتح ويتطبع عادي. */
 var wh = null;
-try { wh = minutesPickWhS(sectorWarehousesS()); } catch(e){ wh = null; }
+try {
+var recPool = minutesCountedPoolS(sectorWarehousesS());
+wh = recPool.find(function(w){ return Number(w.id) === Number(recordWhSelS); }) || minutesPickWhS(sectorWarehousesS());
+} catch(e){ wh = null; }
 if (!wh){
 cmReportWhIdS = 0;
 if (!sectorWarehousesS().length) return "";
@@ -14440,8 +14493,10 @@ var fPendN = Number(figR.pendN || 0);
 var fPendAmt = Number(figR.pendAmt || 0);
 notesSeedDemoS();
 var h = "";
+/* (V253) فلتر/اختيار مخزن المحضر — اللي خلص بيفتح ويتطبع من هنا */
+h += recordWhPickerHtmlS(wh);
 /* الهيدر */
-h += '<div class="card quiet" style="border-radius:20px"><div class="rowflex" style="align-items:flex-start">' +
+h += '<div class="card quiet" id="record-minutes-top" style="border-radius:20px"><div class="rowflex" style="align-items:flex-start">' +
 '<span class="chip ' + (frz ? 'grey' : chainDoneR ? 'ok' : 'warn') + '">' + (frz ? '🔒 مقفول' : chainDoneR ? 'مكتمل' : 'جاهز للإمضاء الحي') + '</span><span class="spacer"></span>' +
 '<div style="text-align:end"><b style="font-size:20px">محضر الجرد</b><div class="small mut">' + esc(S.company.name) + ' · ' + fmtD(Date.now()) + '</div></div></div>' +
 (frz ? '<p class="small mut" style="margin:8px 0 0;color:var(--dim);line-height:1.6">🔒 أرقام المحضر مثبتة على لحظة الإقفال: <b>' + fmtDT(frz.at) + '</b> — مش بتتغير لو حد عدّل صنف أو سجّل ملاحظة بعد كده.</p>' : '') + '</div>';
@@ -24329,7 +24384,7 @@ return '<tr' + (selSet[w.id] ? ' style="background:var(--accent-soft)"' : "") + 
 }).join("");
 var selNames = pool.filter(function(w){ return selSet[w.id]; }).map(function(w){ return w.name; });
 return '<div class="card" style="border-color:#0f2a4a"><h3 style="margin-top:0">📄 المحضر الرسمي للجرد — فلتر المخازن واطبع محضرها</h3>' +
-'<p class="small" style="margin:4px 0 10px">علّم على المخازن اللي عايز تشوف محضرها بس — الجدول بيجيب المخازن اللي اتعدّت فعلًا بس، واللي لسه صفر مش بتظهر لحد ما يبدأ عدّها. أول ورقة ملخص تحليل الجرد بالتوقيعات، وبعدها كشف سطور الأصناف كاملة (الدفتري والمعدود وفرق الكمية ومين عدّ وإمتى)، وخانات الإمضاء الحي جاهزة بأسماء ناس قطاع كل مخزن. النسبة الرئيسية على الأصناف اللي فيها كمية دفترية.</p>' +
+'<p class="small" style="margin:4px 0 10px">علّم على المخازن اللي عايز تشوف محضرها بس — الجدول بيجيب المخازن اللي اتعدّت فعلًا بس، واللي لسه صفر مش بتظهر لحد ما يبدأ عدّها. أول ورقة ملخص تحليل الجرد بالتوقيعات، وبعدها كشف سطور الأصناف كاملة (الدفتري والمعدود وفرق الكمية — من غير اسم العدّاد ولا وقت العدّ، وتفاصيل أيام الجرد في هيدر المحضر)، وخانات الإمضاء الحي جاهزة بأسماء ناس قطاع كل مخزن. النسبة الرئيسية على الأصناف اللي فيها كمية دفترية.</p>' +
 '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">' + chip("all", "الكل") +
 divs.map(function(d){ return chip(d.id, esc(d.name)); }).join("") +
 chip("sel", "المختارة بس (" + num(selIds.length) + ")") + '</div>' +
@@ -24555,8 +24610,9 @@ return '<td style="border:1px solid ' + P.cellBorder + ';padding:12px;text-align
 return '<td style="border:1px solid ' + P.cellBorder + ';padding:10px;text-align:center;width:' + sigW + '%"><b>' + CHAIN_LABEL_S[r] + '</b><br>' + (src2 ? '<img src="' + esc(src2) + '" alt="توقيع" style="max-height:56px;max-width:100%' + (bw ? ";filter:grayscale(1)" : "") + '" />' : '✔ وُقّع إلكترونيًا') + '<br><span style="font-size:12px">' + esc(sg.signer_name || "") + '<br>' + fmtDT(sg.created_at) + '</span></td>';
 };
 /* كشف سطور الأصناف كاملة: الكود والصنف والوحدة والدفتري والمعدود وفرق
-     الكمية ومين عدّ وإمتى — بترتيب الأصناف نفسه في المخزن، ورأس الجدول
-     بيتكرر على كل صفحة */
+     الكمية — (V253 طلب محمود) من غير عمود اسم العدّاد ولا عمود الوقت،
+     وتفاصيل أيام الجرد في هيدر المحضر فوق. بترتيب الأصناف نفسه في المخزن،
+     ورأس الجدول بيتكرر على كل صفحة */
 var tdC = 'style="border:1px solid ' + P.cellBorder + ';padding:4px 6px;text-align:center;vertical-align:top"';
 var tdR = 'style="border:1px solid ' + P.cellBorder + ';padding:4px 6px;text-align:right;vertical-align:top"';
 var lineItems = (opts && opts.diffsOnly) ? items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); }) : items;
@@ -24568,7 +24624,6 @@ var diffTxt = !isCounted ? '<span style="color:' + P.pending + ';font-weight:700
 : diff > 0 ? '<b style="color:' + P.surp + '">+' + num(diff) + ' زيادة</b>'
 : '<b style="color:' + P.short + '">−' + num(Math.abs(diff)) + ' عجز</b>';
 var meta = [i.item_type || i.section || "", i.zone ? ("📍 " + i.zone) : ""].filter(function(x){ return !!x; }).join(" · ");
-var atMs = i.counted_at ? (isNaN(Number(i.counted_at)) ? Date.parse(i.counted_at) : Number(i.counted_at)) : 0;
 return '<tr style="background:' + (ix % 2 ? P.zebra : "#fff") + ';' + adj + '">' +
 '<td ' + tdC + '>' + num(ix + 1) + '</td>' +
 '<td ' + tdC + ' dir="ltr">' + esc(i.sku || "—") + '</td>' +
@@ -24576,29 +24631,25 @@ return '<tr style="background:' + (ix % 2 ? P.zebra : "#fff") + ';' + adj + '">'
 '<td ' + tdC + '>' + esc(i.unit || "—") + '</td>' +
 '<td ' + tdC + '><b>' + num(i.book_qty) + '</b></td>' +
 '<td ' + tdC + '>' + (isCounted ? '<b>' + num(i.counted_qty) + '</b>' : "—") + '</td>' +
-'<td ' + tdC + '>' + diffTxt + '</td>' +
-'<td ' + tdC + '>' + (isCounted ? esc(i.counted_by || "—") : "—") + '</td>' +
-'<td ' + tdC + ' dir="ltr">' + (isCounted && atMs ? fmtDT(atMs) : "—") + '</td></tr>';
+'<td ' + tdC + '>' + diffTxt + '</td></tr>';
 }).join("");
 var apprLine = (whP && whP.approved_by) ? ('اعتمد: <b>' + esc(whP.approved_by) + '</b> — ' + esc(fmtDT(whP.approved_at)) + ' · ') : '';
 var footerLine = apprLine + 'محضر رسمي مُولّد من تطبيق <b dir="ltr">Inventory</b> — إعداد وتطوير: Mahmoud Elalfy · ' + esc(scopeLine) + ' · تاريخ الطباعة: ' + printAt;
 var itemsHtml = items.length ?
 '<table class="minutes-items-s" style="width:100%;border-collapse:collapse;font-size:11px">' +
 '<thead>' +
-'<tr><th colspan="9" style="border:1px solid ' + P.cellBorder + ';background:' + P.stripBg + ';color:' + P.stripTx + ';padding:8px;text-align:center;font-size:14px;' + adj + '">كشف سطور الأصناف كاملة — ' + esc(S.company.name) + ' · ' + esc(scopeLine) + ' (' + num(items.length) + ' صنف)</th></tr>' +
+'<tr><th colspan="7" style="border:1px solid ' + P.cellBorder + ';background:' + P.stripBg + ';color:' + P.stripTx + ';padding:8px;text-align:center;font-size:14px;' + adj + '">كشف سطور الأصناف كاملة — ' + esc(S.company.name) + ' · ' + esc(scopeLine) + ' (' + num(items.length) + ' صنف)</th></tr>' +
 '<tr style="background:' + P.tblHeadBg + ';color:' + P.tblHeadTx + ';' + adj + '">' +
 '<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:4%">#</th>' +
-'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:10%">الكود</th>' +
-'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:29%">الصنف</th>' +
+'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:12%">الكود</th>' +
+'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:44%">الصنف</th>' +
 '<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:6%">الوحدة</th>' +
-'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:8%">الكمية الدفترية</th>' +
-'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:8%">الكمية المعدودة</th>' +
-'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:11%">فرق الكمية</th>' +
-'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:10%">مين عدّ</th>' +
-'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:14%">إمتى</th></tr></thead>' +
+'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:10%">الكمية الدفترية</th>' +
+'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:10%">الكمية المعدودة</th>' +
+'<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:14%">فرق الكمية</th></tr></thead>' +
 '<tbody>' + itemRows + '</tbody>' +
-'<tfoot><tr style="background:' + P.tblHeadBg + ';color:' + P.tblHeadTx + ';font-weight:700;' + adj + '"><td colspan="9" style="border:1px solid ' + P.cellBorder + ';padding:6px;text-align:center">إجمالي الأصناف: ' + num(items.length) + ' · المعدود: ' + num(counted.length) + ' · فيها فروقات: ' + num(vr.length) + ' (عجز ' + num(vr.filter(function(r){ return r.d < 0; }).length) + ' · زيادة ' + num(vr.filter(function(r){ return r.d > 0; }).length) + ') · لسه ما اتعدّش: ' + num(items.length - counted.length) + '</td></tr>' +
-'<tr><td colspan="9" style="background:' + P.footBg + ';color:' + P.footTx + ';border-top:' + P.footBorder + ';padding:6px 8px;text-align:center;font-size:11px;' + adj + '">' + footerLine + '</td></tr></tfoot></table>' +
+'<tfoot><tr style="background:' + P.tblHeadBg + ';color:' + P.tblHeadTx + ';font-weight:700;' + adj + '"><td colspan="7" style="border:1px solid ' + P.cellBorder + ';padding:6px;text-align:center">إجمالي الأصناف: ' + num(items.length) + ' · المعدود: ' + num(counted.length) + ' · فيها فروقات: ' + num(vr.length) + ' (عجز ' + num(vr.filter(function(r){ return r.d < 0; }).length) + ' · زيادة ' + num(vr.filter(function(r){ return r.d > 0; }).length) + ') · لسه ما اتعدّش: ' + num(items.length - counted.length) + '</td></tr>' +
+'<tr><td colspan="7" style="background:' + P.footBg + ';color:' + P.footTx + ';border-top:' + P.footBorder + ';padding:6px 8px;text-align:center;font-size:11px;' + adj + '">' + footerLine + '</td></tr></tfoot></table>' +
 '<p style="font-size:12px;color:#555;margin-top:12px;text-align:center">نهاية كشف سطور الأصناف (' + num(items.length) + ' صنف) — تابع لمحضر جرد ' + esc(whP.name) + '</p>'
 : "";
 var card = function(label, value, sub){
@@ -24607,6 +24658,25 @@ return '<div style="background:' + P.cardBg + ';border:1px solid ' + P.cardBorde
 '<div style="font-size:20px;font-weight:900;color:' + P.cardVal + ';margin-top:2px">' + value + '</div>' +
 (sub ? '<div style="font-size:11.5px;color:#555;margin-top:2px">' + sub + '</div>' : '') + '</div>';
 };
+/* (V253 — طلب محمود) تفاصيل الجرد في الهيدر: بدأ إمتى وآخر عدّ إمتى وخلص في
+   كام يوم عدّ فعلي (أيام مميزة بتوقيت القاهرة من توقيتات العدّ نفسها) */
+var cdDays = {}, cdFirst = 0, cdLast = 0;
+counted.forEach(function(i){
+var ms = i.counted_at ? (isNaN(Number(i.counted_at)) ? Date.parse(i.counted_at) : Number(i.counted_at)) : 0;
+if (!ms || isNaN(ms)) return;
+try { cdDays[new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms))] = 1; } catch(e){}
+if (!cdFirst || ms < cdFirst) cdFirst = ms;
+if (ms > cdLast) cdLast = ms;
+});
+var cdKeys = Object.keys(cdDays).sort();
+var cdSpan = cdKeys.length > 1 ? Math.round((Date.parse(cdKeys[cdKeys.length - 1]) - Date.parse(cdKeys[0])) / 86400000) + 1 : cdKeys.length;
+var cdDone = whP.status === "done" || (items.length > 0 && counted.length === items.length);
+var countDaysLine = cdKeys.length
+? ('🗓️ تفاصيل الجرد: أول عدّ يوم <b>' + fmtD(cdFirst) + '</b> وآخر عدّ يوم <b>' + fmtD(cdLast) + '</b> — ' +
+(cdDone ? 'خلص الجرد في ' : 'جارٍ من ') + '<b>' + num(cdKeys.length) + (cdKeys.length === 1 ? ' يوم عدّ فعلي' : ' أيام عدّ فعلية') + '</b>' +
+(cdSpan > cdKeys.length ? ' (على مدى ' + num(cdSpan) + ' يوم)' : '') +
+(whP.approved_at ? ' · اعتُمد يوم ' + fmtD(whP.approved_at) : ''))
+: "";
 var headerHtml =
 '<div style="background:' + P.headBg + ';color:' + P.headTx + ';border-bottom:' + P.headBorder + ';border-radius:' + (bw ? "0" : "14px") + ';padding:16px 18px;' + adj + '">' +
 '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">' +
@@ -24615,6 +24685,7 @@ var headerHtml =
 '<div style="font-size:15px;font-weight:800">' + esc(S.company.name) + '</div>' +
 '<h2 style="margin:2px 0;font-size:26px;font-weight:900">محضر جرد رسمي</h2>' +
 '<div style="font-size:14px;font-weight:700;color:' + P.headSub + '">ورقة ملخص تحليل الجرد · ' + esc(scopeLine) + '</div>' +
+(countDaysLine ? '<div style="font-size:13px;margin-top:6px;color:' + P.headSub + '">' + countDaysLine + '</div>' : '') +
 '</div>' +
 '<div style="text-align:left">' +
 '<div dir="ltr" style="font-size:22px;font-weight:900;letter-spacing:.3px">Inventory<span style="color:' + P.accentLine + '">.</span></div>' +
@@ -24648,7 +24719,7 @@ headerHtml + summaryHtml +
 '<h4 style="margin:18px 0 0;background:' + P.stripBg + ';color:' + P.stripTx + ';border:' + P.stripBorder + ';border-radius:' + (bw ? "0" : "10px 10px 0 0") + ';padding:8px 12px;font-size:15px;' + adj + '">اعتماد المحضر — إمضاء حي (والإلكتروني اختياري)</h4>' +
 '<table style="width:100%;border-collapse:collapse"><tr>' + chainSeats.map(sigCell).join("") + '</tr></table>' +
 (frzP ? '<p style="font-size:12px;color:#555;margin-top:10px;text-align:center">أرقام هذا المحضر مثبتة على لحظة إقفاله: ' + fmtDT(frzP.at) + '</p>' : '') +
-(itemsHtml ? '<p style="font-size:12px;color:#555;margin-top:10px;text-align:center">يليها كشف سطور الأصناف كاملة (' + num(items.length) + ' صنف) في الصفحات التالية — الدفتري والمعدود وفرق الكمية ومين عدّ وإمتى.</p>' : '') +
+(itemsHtml ? '<p style="font-size:12px;color:#555;margin-top:10px;text-align:center">يليها كشف سطور الأصناف كاملة (' + num(items.length) + ' صنف) في الصفحات التالية — الدفتري والمعدود وفرق الكمية.</p>' : '') +
 '<div style="background:' + P.footBg + ';color:' + P.footTx + ';border-top:' + P.footBorder + ';border-radius:' + (bw ? "0" : "10px") + ';padding:8px 12px;margin-top:14px;text-align:center;font-size:12px;' + adj + '">' + footerLine + '</div>' +
 '</div>' + itemsHtml;
 return html;
