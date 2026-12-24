@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V249-found-item-search-row-wrap" />
+<meta name="inventory-version" content="V250-google-owner-signin-persistent-login" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6677,7 +6677,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V249-found-item-search-row-wrap";
+var APP_VERSION = "V250-google-owner-signin-persistent-login";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -8822,6 +8822,7 @@ h += '<div class="gate-mbrand" style="background:' + portalCoverBg(gateBrandAcce
 h += '<div class="gate-hero-zone">' + gateHeroHtml() + gateChipsHtml() + '</div>';
 h += '<div style="max-width:560px;margin:0 auto 8px"><h1 style="font-size:29px;line-height:1.3;font-weight:900;margin:4px 0 6px">' + (langIsEn() ? "Count your warehouse<br/>in one day" : "جرد مخزنك<br/>في يوم واحد") + '</h1><p class="mut" style="margin:0;font-size:14px">' + (langIsEn() ? "Every item counted, every variance has a reason and a photo, and minutes ready to sign." : "كل صنف اتعدّ، وكل فرق وراه سبب وصورة، والمحضر جاهز للتوقيع.") + '</p></div>';
 h += '<div id="flash">' + (msg || "") + '</div>';
+h += '<div id="gate-google-box"></div>';
 /* زرار الوضع التجريبي الكبير: فوق كارت الدخول مباشرة — أول زرار في الصفحة بعد العنوان، ظاهر من غير سكرول، ودوسة واحدة بتفتح التجربة بحساب «منى خالد» من غير تسجيل ولا PIN */
 h += '<div class="card" style="text-align:center"><span class="chip warn">ديمو</span><p class="small mut" style="margin:6px 0 0">بيانات وهمية جاهزة للتجربة — مش هتلمس شركتك ولا بياناتك الحقيقية، ويدخلك بحساب «منى خالد» على طول.</p><button type="button" class="ghost" style="margin-top:8px" onclick="renderDemoPicker()">🏷️ أو جرّب حسب نشاطك (سوبر ماركت، صيدلية، دهب…)</button></div>';
 h += '<div class="card hero">' +
@@ -8851,6 +8852,7 @@ h += '<button type="button" class="ghost gate-more-btn" id="gate-more-btn" oncli
 h += '<div class="gate-more" id="gate-more">';
 h += '<div class="card"><div class="rowflex" style="justify-content:space-between;margin-bottom:6px"><button type="button" class="ghost" style="min-height:44px;font-weight:800" onclick="gateBackToTopS()" aria-label="رجوع لشاشة الدخول">⬅️ رجوع</button>' + reloadAppBtnHtmlS() + '</div><h3>🏢 تسجيل شركة جديدة</h3><p class="mut small">شركة جديدة بتتسجل غير مفعّلة بموديولات قالب نشاطها، وتجربتها المجانية (٣٠ يوم، أو ١٨٠ لأول ١٠ شركات تأسيسية) بتبدأ من لحظة التفعيل بعد تحقق واتساب — وقبلها فريقها ميقدرش يدخل. قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع، واللي بعدهم بيتحط في قائمة انتظار للأسبوع اللي بعده.</p>' +
 '<p id="reg-founders" class="small" style="display:none;background:var(--accent-soft);color:var(--accent);font-weight:700;border-radius:10px;padding:7px 10px;margin:0 0 10px"></p>' +
+'<div id="reg-google-box" style="margin-bottom:12px"></div>' +
 '<label class="lbl" for="reg-name">اسم الشركة</label><input id="reg-name" class="inp" maxlength="80" />' +
 '<label class="lbl" for="reg-admin">اسم المسؤول الأول</label><input id="reg-admin" class="inp" maxlength="80" />' +
 '<label class="lbl" for="reg-phone">رقم الموبايل / واتساب</label><input id="reg-phone" class="inp" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="01xxxxxxxxx" />' +
@@ -8871,6 +8873,7 @@ renderSupport(null);
 gateRestart();
 gateBrandFxStart();
 loadGateExtras();
+try { googleGateInit(); } catch(e){}
 applyGateSettingsS();
 applyLangChrome();
 navSync();
@@ -9804,6 +9807,214 @@ function regRpcMissing(e){
 var m = String((e && e.message) || e || "");
 return /\(404\)|PGRST202|could not find the function|function .* does not exist|الجدول أو الدالة غير موجودة/i.test(m);
 }
+
+/* ===== تسجيل صاحب الشركة الجديدة بجوجل (V250 — طلب محمود) =====
+القرار المتفق عليه: جوجل لصاحب الشركة الجديدة أول مرة بس (بدل انتظار كود
+تأكيد إيميل)، والشركة بتفضل غير مفعّلة لحد تحقق واتساب وتفعيل صاحب
+التطبيق زي ما هي. أعضاء الفريق اللي اتكودوا ولسه مدخلوش، وحساب المشرف،
+ما بيتغيروش خالص: كود الشركة + اختيار الاسم + PIN زي ما هم.
+جلسة جوجل بتتحفظ على الجهاز وبتتجدد لوحدها (refresh token) فصاحب الشركة
+مش بيخرج بره ولا بيعيد التسجيل، وبعد تسجيل شركته بيتربط حساب جوجل بيها
+(دالة link_company_google على السيرفر لو ترحيلها اتشغّل، وإلا الربط بيتحفظ
+على الجهاز ده لحد ما الترحيل يتشغّل) فيقدر يرجع ويدخل شركته بضغطة واحدة.
+الزر بيتحقق الأول من إعدادات Auth على السيرفر: لو مزوّد جوجل لسه مش مفعّل
+في Supabase بيقول كده صراحة وبيوجّه للتسجيل العادي، وأول ما يتفعّل الزر
+بيشتغل لوحده من غير نسخة جديدة. */
+var GOOGLE_SESSION_KEY = "inv-google-session";
+var GOOGLE_COMPANY_KEY = "inv-google-company";
+var GOOGLE_DRAFT_KEY = "inv-google-reg-draft";
+var googleEnabledS = null;
+var googleJustInS = false;
+var googleAuthErrS = "";
+var googleCompanyS = null;
+function googleSessionLoad(){ try { var o = JSON.parse(localStorage.getItem(GOOGLE_SESSION_KEY) || "null"); return (o && o.user && o.user.email) ? o : null; } catch(e){ return null; } }
+function googleSessionSave(o){ try { localStorage.setItem(GOOGLE_SESSION_KEY, JSON.stringify(o)); } catch(e){} }
+function googleSessionClear(){ try { localStorage.removeItem(GOOGLE_SESSION_KEY); localStorage.removeItem(GOOGLE_COMPANY_KEY); } catch(e){} googleCompanyS = null; }
+function googleCompanyLoad(){ try { var o = JSON.parse(localStorage.getItem(GOOGLE_COMPANY_KEY) || "null"); return (o && o.code) ? o : null; } catch(e){ return null; } }
+async function googleAuthEnabledS(){
+if (googleEnabledS !== null) return googleEnabledS;
+try {
+var res = await fetch(SB_URL + "/auth/v1/settings", { headers: { "apikey": SB_KEY } });
+var j = await res.json().catch(function(){ return {}; });
+googleEnabledS = !!(j && j.external && j.external.google);
+} catch(e){ googleEnabledS = false; }
+return googleEnabledS;
+}
+function googleBtnHtmlS(){
+return '<button type="button" id="reg-google-btn" onclick="googleSignInS()" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1.5px solid #dadce0;border-radius:12px;padding:12px;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit"><span aria-hidden="true" style="font-size:20px;font-weight:900;line-height:1"><span style="color:#4285f4">G</span></span> التسجيل بحساب جوجل</button>';
+}
+function googleRegBoxHtmlS(){
+var sess = googleSessionLoad();
+if (sess) {
+return '<div style="background:var(--accent-soft);border:1.5px solid var(--accent);border-radius:14px;padding:12px"><b>✅ داخل بحساب جوجل: ' + esc(sess.user.name || sess.user.email) + '</b><div class="small" dir="ltr" style="text-align:right;overflow-wrap:anywhere">' + esc(sess.user.email) + '</div><p class="small mut" style="margin:6px 0 0">إيميلك اتأكد من جوجل واسمك وإيميلك اتعبّوا في النموذج تحت — كمّل اسم الشركة ورقم الواتساب ودوس «تسجيل الشركة وطلب التفعيل». الشركة بتفضل غير مفعّلة لحد تحقق واتساب وتفعيل صاحب التطبيق.</p><p class="small" style="margin:8px 0 0"><button type="button" class="linkbtn" onclick="googleSignOutS()">الخروج من حساب جوجل ده</button></p></div>';
+}
+if (googleEnabledS === false) {
+return '<div style="border:1.5px dashed var(--border);border-radius:14px;padding:12px">' + googleBtnHtmlS() + '<p class="small mut" style="margin:8px 0 0">تسجيل جوجل لسه بيجهّز من صاحب التطبيق (مزوّد جوجل مش مفعّل على السيرفر لسه) — سجّل بالطريقة العادية تحت دلوقتي وشركتك هتتسجل قيد التفعيل زي ما هي، وأول ما جوجل يتفعّل الزر ده هيشتغل على طول.</p></div>';
+}
+return '<div style="border:1.5px solid var(--border);border-radius:14px;padding:12px">' + googleBtnHtmlS() + '<p class="small mut" style="margin:8px 0 0">لصاحب الشركة الجديدة: ادخل بجوجل على طول بدل انتظار كود تأكيد على الإيميل — اسمك وإيميلك هيتعبّوا لوحدهم، وجلستك هتفضل محفوظة على جهازك. فريقك بعد كده بيدخل بكود الشركة والرقم السري زي ما هو، من غير جوجل.</p>' + (googleAuthErrS ? '<p class="small" role="alert" style="color:var(--danger);font-weight:700;margin:8px 0 0">' + esc(googleAuthErrS) + '</p>' : '') + '</div>';
+}
+function googleGateBoxHtmlS(){
+var sess = googleSessionLoad();
+if (!sess || !googleCompanyS || !googleCompanyS.code) return "";
+var co = googleCompanyS;
+var state = Number(co.active) === 1 ? "مفعّلة" : "قيد التفعيل من صاحب التطبيق";
+return '<div class="card" style="border:2px solid var(--accent)"><b>👋 أهلًا ' + esc(sess.user.name || sess.user.email) + '</b><p class="small mut" style="margin:6px 0 0">شركتك «' + esc(co.name || "") + '» (' + state + ') مربوطة بحساب جوجل ده، وجلستك محفوظة على الجهاز — مش هتحتاج تسجل تاني.</p><div style="margin-top:10px"><button type="button" class="btn" style="width:100%" onclick="googleEnterCompanyS()">دخول شركتي ←</button></div><p class="small" style="text-align:center;margin:8px 0 0"><button type="button" class="linkbtn" onclick="googleSignOutS()">الخروج من حساب جوجل</button></p></div>';
+}
+function googlePrefillS(){
+var sess = googleSessionLoad(); if (!sess) return;
+var draft = null;
+try { draft = JSON.parse(sessionStorage.getItem(GOOGLE_DRAFT_KEY) || "null"); } catch(e){}
+if (draft) {
+if (draft.name && $("reg-name") && !$("reg-name").value) $("reg-name").value = draft.name;
+if (draft.phone && $("reg-phone") && !$("reg-phone").value) $("reg-phone").value = draft.phone;
+if (draft.activity && $("reg-type")) { $("reg-type").value = draft.activity; regTemplatePreview(); }
+try { sessionStorage.removeItem(GOOGLE_DRAFT_KEY); } catch(e){}
+}
+if ($("reg-admin") && !$("reg-admin").value && sess.user.name) $("reg-admin").value = sess.user.name;
+if ($("reg-email") && !$("reg-email").value) $("reg-email").value = sess.user.email;
+}
+async function googleGateInit(){
+var regBox = $("reg-google-box");
+var gateBox = $("gate-google-box");
+if (!regBox && !gateBox) return;
+await googleAuthEnabledS();
+var sess = googleSessionLoad();
+if (sess) {
+await googleRefreshS();
+googleCompanyS = googleCompanyLoad();
+try {
+var mine = await googleRpcS("google_my_company", {});
+if (mine && mine.code) { googleCompanyS = mine; try { localStorage.setItem(GOOGLE_COMPANY_KEY, JSON.stringify(mine)); } catch(e){} }
+} catch(e){ /* ترحيل الربط لسه متشغّلش: ربط الجهاز المحفوظ بيكفي */ }
+}
+if (regBox) regBox.innerHTML = googleRegBoxHtmlS();
+if (gateBox) gateBox.innerHTML = googleGateBoxHtmlS();
+if (sess) googlePrefillS();
+if (googleJustInS && sess) {
+googleJustInS = false;
+if (!googleCompanyS) {
+openGateMore();
+googlePrefillS();
+regMsg(regOkBox('✅ أهلًا ' + esc(sess.user.name || "") + ' — دخلت بجوجل وإيميلك اتأكد. كمّل بيانات شركتك تحت ودوس «تسجيل الشركة وطلب التفعيل» — الشركة هتفضل غير مفعّلة لحد تحقق واتساب وتفعيل صاحب التطبيق.'));
+}
+}
+}
+async function googleSignInS(){
+var enabled = await googleAuthEnabledS();
+if (!enabled) {
+googleEnabledS = false;
+var regBox = $("reg-google-box"); if (regBox) regBox.innerHTML = googleRegBoxHtmlS();
+regMsg(regErrBox("تسجيل جوجل لسه مش مفعّل على السيرفر — سجّل بالطريقة العادية تحت دلوقتي، وشركتك هتتسجل قيد التفعيل زي ما هي."));
+return;
+}
+try {
+sessionStorage.setItem(GOOGLE_DRAFT_KEY, JSON.stringify({ name: val("reg-name").trim(), phone: val("reg-phone").trim(), activity: val("reg-type") }));
+} catch(e){}
+var redirectTo = location.origin + location.pathname;
+location.href = SB_URL + "/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent(redirectTo);
+}
+async function googleFetchUserS(accessToken){
+var res = await fetch(SB_URL + "/auth/v1/user", { headers: { "apikey": SB_KEY, "Authorization": "Bearer " + accessToken } });
+if (!res.ok) throw new Error("google user fetch failed");
+var u = await res.json();
+var meta = u.user_metadata || {};
+return { id: u.id || "", email: u.email || meta.email || "", name: meta.full_name || meta.name || "", avatar: meta.avatar_url || meta.picture || "" };
+}
+async function googleHandleCallbackS(){
+var hash = String(location.hash || "");
+if (hash.indexOf("access_token=") >= 0 || hash.indexOf("error") >= 0) {
+var params = new URLSearchParams(hash.replace(/^#/, ""));
+var access = params.get("access_token") || "";
+var refresh = params.get("refresh_token") || "";
+var expiresIn = Number(params.get("expires_in") || 3600);
+var errDesc = params.get("error_description") || params.get("error") || "";
+try { history.replaceState(null, "", location.pathname + location.search); } catch(e){}
+if (!access) { if (errDesc) googleAuthErrS = "تسجيل جوجل مكملش: " + errDesc + " — جرّب تاني أو سجّل بالطريقة العادية."; return; }
+var user = await googleFetchUserS(access);
+if (!user.email) { googleAuthErrS = "جوجل مرجعش إيميل — سجّل بالطريقة العادية تحت."; return; }
+googleSessionSave({ access_token: access, refresh_token: refresh, expires_at: Date.now() + expiresIn * 1000, user: user });
+googleJustInS = true;
+return;
+}
+if (googleSessionLoad()) await googleRefreshS();
+}
+/* تجديد جلسة جوجل المحفوظة قبل ما تنتهي — صاحب الشركة يفضل داخل على طول
+ومش بيخرج بره. لو التجديد فشل (الجلسة اتلغت من جوجل) بنحتفظ ببياناته
+المعروضة وبنطلب دخول جوجل من جديد وقت الربط، من غير ما نلمس جلسة الشركة */
+async function googleRefreshS(){
+var sess = googleSessionLoad(); if (!sess) return false;
+if (sess.expires_at && sess.expires_at - Date.now() > 300000) return true;
+if (!sess.refresh_token) return false;
+try {
+var res = await fetch(SB_URL + "/auth/v1/token?grant_type=refresh_token", { method: "POST", headers: { "apikey": SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: sess.refresh_token }) });
+if (!res.ok) return false;
+var j = await res.json();
+if (!j.access_token) return false;
+sess.access_token = j.access_token;
+if (j.refresh_token) sess.refresh_token = j.refresh_token;
+sess.expires_at = Date.now() + Number(j.expires_in || 3600) * 1000;
+googleSessionSave(sess);
+return true;
+} catch(e){ return false; }
+}
+async function googleRpcS(name, args){
+var sess = googleSessionLoad(); if (!sess) throw new Error("no google session");
+await googleRefreshS();
+sess = googleSessionLoad();
+var res = await fetch(REST + "/rpc/" + name, { method: "POST", headers: { "apikey": SB_KEY, "Authorization": "Bearer " + sess.access_token, "Content-Type": "application/json", "x-device-id": deviceId() }, body: JSON.stringify(args || {}) });
+if (!res.ok) throw await apiErr(res, "rpc", name);
+var t = await res.text(); return t ? JSON.parse(t) : null;
+}
+async function googleAfterRegisterS(code, companyName){
+var sess = googleSessionLoad(); if (!sess || !code) return;
+googleCompanyS = { code: code, name: companyName || "", active: 0 };
+try { localStorage.setItem(GOOGLE_COMPANY_KEY, JSON.stringify(googleCompanyS)); } catch(e){}
+var note = "";
+try {
+var r = await googleRpcS("link_company_google", { p_code: code });
+if (r && r.ok) note = "🔗 واتربطت الشركة بحساب جوجل بتاعك على السيرفر — لما ترجع على أي جهاز وتدخل بجوجل هتلاقي شركتك على طول.";
+else note = "حساب جوجل بتاعك اتحفظ على الجهاز ده مع كود شركتك — لما ترجع هنا هتلاقي زرار دخول شركتك على طول.";
+} catch(e){
+note = "حساب جوجل بتاعك اتحفظ على الجهاز ده مع كود شركتك — لما ترجع هنا هتلاقي زرار دخول شركتك على طول.";
+}
+var m = $("reg-msg");
+if (m) m.innerHTML += '<div class="okmsg" role="status" style="margin-top:8px;overflow-wrap:anywhere">' + esc(note) + '</div>';
+}
+function googleEnterCompanyS(){
+var co = googleCompanyS || googleCompanyLoad(); if (!co || !co.code) return;
+var inp = $("gate-code"); if (inp) inp.value = co.code;
+drawGateQr();
+enterWithCode();
+}
+async function googleSignOutS(){
+var sess = googleSessionLoad();
+if (sess && sess.access_token) {
+try { await fetch(SB_URL + "/auth/v1/logout", { method: "POST", headers: { "apikey": SB_KEY, "Authorization": "Bearer " + sess.access_token } }); } catch(e){}
+}
+googleSessionClear();
+googleJustInS = false;
+if (screenName === "gate") renderGate("");
+}
+/* بقاء الدخول (V250 — «يفضل محفوظ ميخرجوش برة خالص»): رمز جلسة العضو كان
+بينتهي بعد ٣٠ يوم من إصداره فيرجع العضو لشاشة «أنت مين؟» والـ PIN. دلوقتي
+كل استخدام للتطبيق بيجدّد مدة الرمز على السيرفر (member_token_touch —
+ترحيل supabase-migration-google-signin.sql) مرة كل ١٢ ساعة بالكتير، فطول ما
+العضو بيشتغل جلسته مش بتنتهي، ومبيخرجش إلا لو دوس خروج بنفسه أو اتوقف
+حسابه. لو الترحيل لسه متشغّلش الاستدعاء بيفشل بهدوء والسلوك الحالي زي ما هو */
+var memberTokenTouchAtS = 0;
+function memberTokenTouchS(){
+if (LOCAL_DEMO || adminMode || !me || !mySessionToken || !navigator.onLine) return;
+var now = Date.now();
+if (now - memberTokenTouchAtS < 43200000) return;
+try {
+var last = Number(localStorage.getItem("inv-token-touch-at") || 0);
+if (now - last < 43200000) { memberTokenTouchAtS = last; return; }
+} catch(e){}
+memberTokenTouchAtS = now;
+try { localStorage.setItem("inv-token-touch-at", String(now)); } catch(e){}
+sbRpc("member_token_touch", { p_member_id: me.id, p_token: mySessionToken }).catch(function(){});
+}
+
 async function registerCompany(){
 if (regBusy) return;
 var d = regFormData();
@@ -9830,6 +10041,7 @@ regMsg(regOkBox('⏳ شركة «' + esc(d.name) + '» اتحطت في <b>قائ�
 regMsg(regOkBox('✅ اتسجل طلب شركة «' + esc(d.name) + '» — كود الدخول: <b dir="ltr">' + esc(r.code) + '</b> — احفظه. الشركة <b>غير مفعّلة</b> دلوقتي ومحدش يقدر يدخل بيها لحد ما يتم <b>التحقق على واتساب</b> و<b>تفعيل صاحب التطبيق</b>. التجربة ' + days + ' يوم' + (r.founders ? ' (عرض تأسيسي)' : '') + ' وبتبدأ من لحظة التفعيل، مش من النهاردة.' + warn));
 }
 regIdemFingerprint = ""; regIdemKey = "";
+try { await googleAfterRegisterS(r.code, d.name); } catch(eG){}
 } catch(e){
 var raw = String((e && e.message) || e || "");
 if (/مسجل بالفعل/.test(raw)) {
@@ -9874,6 +10086,7 @@ var note = Number(rows[0].waitlisted) === 1
 ? "⏳ (مسار قديم) شركة «" + esc(d.name) + "» اتحطت في قائمة الانتظار — قبول الشركات الجديدة بحد أقصى ٥ شركات في الأسبوع. كود الدخول: <b dir=\"ltr\">" + esc(code) + "</b> — احفظه."
 : "✅ (مسار قديم، من غير قالب موديولات) اتسجلت شركة «" + esc(d.name) + "» غير مفعّلة — كود الدخول: <b dir=\"ltr\">" + esc(code) + "</b> — احفظه. الدخول بيفتح بعد تحقق واتساب وتفعيل صاحب التطبيق.";
 regMsg(regOkBox(note));
+try { await googleAfterRegisterS(code, d.name); } catch(eG){}
 } catch(e){
 companyCode = "";
 regMsg(regErrBox(friendlyErrText(e) + " — التسجيل القديم مكملش، جرّب تاني."));
@@ -12723,6 +12936,7 @@ if (pt) { sessionStorage.removeItem("inv-push-target"); if (TABS.some(function(t
 } catch(e){}
 }
 maybeInitPushS();
+try { memberTokenTouchS(); } catch(e){}
 maybeSendCountRemindersS();
 /* أسعار الذهب (V21): جلب جديد عند فتح التبويب/الرئيسية إن مرّ 15 دقيقة، ومؤقت تلقائي كل 15 دقيقة */
 if (isGoldCompany()) { goldMarketEnsureTimer(); if (tab === "market" || tab === "home" || tab === "zakat") goldMarketMaybeFetch(); if (tab === "market") localGoldMaybeFetch(); }
@@ -46740,6 +46954,7 @@ return new Blob(chunks.concat(central, [end]), { type: "application/zip" });
 }
 var INTEGRATIONS_MIGRATION_SQL = "-- ============================================================================\n-- ترحيل: الربط مع البرامج الأخرى (Odoo / SAP / Oracle / Dirac)\n-- Inventory (Supabase) — شغّله مرة واحدة في SQL Editor، وبعده انشر Edge\n-- Function باسم integration-api (ملفها في حزمة النشر:\n-- supabase/functions/integration-api/index.ts) واضبط سر التشفير:\n--   supabase secrets set INTEGRATION_SECRET_KEY=<مفتاح عشوائي طويل>\n-- آمن للتشغيل المتكرر (if not exists في كل خطوة، وdrop policy if exists\n-- قبل create policy).\n--\n-- اللي بيضيفه:\n--   • api_keys: مفاتيح ربط لكل شركة — المفتاح نفسه بيظهر مرة واحدة وقت\n--     الإنشاء وبيتخزن هاشه SHA-256 بس (key_hash) مع أول حروف منه للتعريف\n--     (key_prefix) وصلاحياته: قراءة / كتابة / قيم مالية. الإلغاء والتدوير\n--     من «الإعدادات ← الربط مع البرامج الأخرى» (للمدير بس).\n--   • integration_log: سجل كل طلب ربط — مين طلب إيه وإمتى ونتيجته.\n--   • odoo_connections: بيانات اتصال Odoo لكل شركة — السر (كلمة السر أو\n--     API Key) بيتشفر AES-GCM على الخادم بمفتاح INTEGRATION_SECRET_KEY\n--     قبل ما يتخزن (secret_enc) ومبيظهرش تاني أبدًا.\n-- الأمان: نفس نمط باقي جداول التطبيق — سياسة الشركة (company scoped بهيدر\n-- x-company-code) + صلاحيات صاحب التطبيق. بوابة الـAPI نفسها بتشتغل بمفتاح\n-- الخدمة جوه Edge Function وبتتحقق من هاش المفتاح وصلاحياته وشركته قبل أي\n-- قراءة أو كتابة، والقيم المالية مبتطلعش إلا بصلاحية money.\n-- من غير الترحيل ده التطبيق بيفتح عادي وكل الشاشات شغّالة، وقسم «الربط مع\n-- البرامج الأخرى» بس بيعرض رسالة إن الترحيل لازم يتشغّل.\n-- ============================================================================\n\n-- ---------- مفاتيح الربط ----------\ncreate table if not exists public.api_keys (\n  id bigint generated always as identity primary key,\n  company_id bigint not null references public.companies(id) on delete cascade,\n  name text not null default '',\n  key_prefix text not null default '',\n  key_hash text not null,\n  scope_read integer not null default 1,\n  scope_write integer not null default 0,\n  scope_money integer not null default 0,\n  active integer not null default 1,\n  created_by text not null default '',\n  created_at bigint not null default 0,\n  last_used_at bigint,\n  revoked_at bigint\n);\ncreate unique index if not exists api_keys_hash_idx on public.api_keys(key_hash);\ncreate index if not exists api_keys_company_idx on public.api_keys(company_id, active);\n\nalter table public.api_keys enable row level security;\ndrop policy if exists \"company scoped\" on public.api_keys;\ncreate policy \"company scoped\" on public.api_keys for all to anon, authenticated\n  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());\ndrop policy if exists \"owner read\" on public.api_keys;\ncreate policy \"owner read\" on public.api_keys for select to anon, authenticated\n  using (public.is_owner());\n\n-- ---------- سجل طلبات الربط ----------\ncreate table if not exists public.integration_log (\n  id bigint generated always as identity primary key,\n  company_id bigint not null references public.companies(id) on delete cascade,\n  api_key_id bigint references public.api_keys(id) on delete set null,\n  actor text not null default '',\n  method text not null default '',\n  endpoint text not null default '',\n  status integer not null default 0,\n  detail text not null default '',\n  created_at bigint not null default 0\n);\ncreate index if not exists integration_log_company_idx\n  on public.integration_log(company_id, id desc);\ncreate index if not exists integration_log_key_time_idx\n  on public.integration_log(api_key_id, created_at);\n\nalter table public.integration_log enable row level security;\ndrop policy if exists \"company scoped\" on public.integration_log;\ncreate policy \"company scoped\" on public.integration_log for all to anon, authenticated\n  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());\ndrop policy if exists \"owner read\" on public.integration_log;\ncreate policy \"owner read\" on public.integration_log for select to anon, authenticated\n  using (public.is_owner());\n\n-- ---------- اتصال Odoo ----------\ncreate table if not exists public.odoo_connections (\n  id bigint generated always as identity primary key,\n  company_id bigint not null unique references public.companies(id) on delete cascade,\n  url text not null default '',\n  db text not null default '',\n  username text not null default '',\n  secret_enc text not null default '',\n  last_test_at bigint,\n  last_sync_at bigint,\n  created_at bigint not null default 0,\n  updated_at bigint not null default 0\n);\n\nalter table public.odoo_connections enable row level security;\ndrop policy if exists \"company scoped\" on public.odoo_connections;\ncreate policy \"company scoped\" on public.odoo_connections for all to anon, authenticated\n  using (company_id = public.req_company_id()) with check (company_id = public.req_company_id());\ndrop policy if exists \"owner read\" on public.odoo_connections;\ncreate policy \"owner read\" on public.odoo_connections for select to anon, authenticated\n  using (public.is_owner());\n";
 var INTEGRATION_API_FUNCTION_TS = "// ============================================================================\n// Inventory — بوابة الربط مع البرامج الأخرى (Supabase Edge Function)\n// Odoo / SAP / Oracle / Dirac\n// ----------------------------------------------------------------------------\n// الإعداد (مرة واحدة من صاحب التطبيق):\n//   1) شغّل supabase-migration-integrations.sql في SQL Editor\n//   2) supabase functions deploy integration-api --no-verify-jwt\n//      (التحقق هنا بمفتاح الربط نفسه، مش بجلسة مستخدم Supabase)\n//   3) supabase secrets set INTEGRATION_SECRET_KEY=<مفتاح عشوائي طويل>\n//      (بيشفر سر Odoo AES-GCM قبل تخزينه — من غيره حفظ اتصال Odoo بيترفض)\n//\n// المصادقة: Authorization: Bearer inv_live_... — المفتاح بيتهش SHA-256\n// وبيتقارن بالهاش المتخزن، وبيحدد الشركة والصلاحيات (قراءة/كتابة/قيم\n// مالية) بصرامة: مفيش طلب بيعدي حدود شركته، والقيم المالية مبتطلعش إلا\n// بصلاحية money. حد أساسي ١٢٠ طلب/دقيقة لكل مفتاح، وكل طلب بيتسجل في\n// integration_log.\n//\n// القراءة (scope_read):  GET /items /warehouses /stock /count-results\n//                        /count-summary /invoices /parties\n// الكتابة (scope_write): POST /items            { items: [{sku,name,unit,\n//                          book_qty,price,cost,barcode,category,warehouse}] }\n//                        POST /opening-balances { balances: [{sku,book_qty,\n//                          warehouse}] }\n// Odoo (scope_write):    POST /odoo/save-connection {url,db,username,secret}\n//                        POST /odoo/test | /odoo/pull | /odoo/push-count\n//                        { items: [{sku,qty}] } — تسوية مخزون حقيقية في\n//                        Odoo (stock.quant inventory_quantity +\n//                        action_apply_inventory). محتاج مستخدم Odoo\n//                        بصلاحيات مخزون.\n// ============================================================================\n\n// العرض الحي (scope_read): شاشة «العرض الحي» في التطبيق بتسحب GET /items\n//                        دوريًا بمفتاح قراءة — بيستخدم نفس مسارات القراءة.\n// ويب هوك (scope_write): POST /webhook {event, items:[{sku,name,unit,\n//                          book_qty,price,barcode,category,warehouse}]}\n//                        — نفس منطق POST /items بالظبط (تحديث بالكود من\n//                        غير تكرار + نفس قفل الباقة وحد المعدل)، وكل حدث\n//                        بيتسجل في integration_log بمسار /webhook.\n// ============================================================================\n\n// deno-lint-ignore-file no-explicit-any\ndeclare const Deno: any;\n\nconst corsHeaders = {\n  \"Access-Control-Allow-Origin\": \"*\",\n  \"Access-Control-Allow-Headers\": \"authorization, x-client-info, apikey, content-type\",\n  \"Access-Control-Allow-Methods\": \"GET, POST, OPTIONS\",\n};\n\nfunction json(body: unknown, status = 200): Response {\n  return new Response(JSON.stringify(body), {\n    status,\n    headers: { ...corsHeaders, \"Content-Type\": \"application/json; charset=utf-8\" },\n  });\n}\n\nconst SB_URL = (Deno.env.get(\"SUPABASE_URL\") || \"\").replace(/\\/$/, \"\");\nconst SERVICE_KEY = Deno.env.get(\"SUPABASE_SERVICE_ROLE_KEY\") || \"\";\n\nasync function sb(path: string, init: RequestInit = {}): Promise<any> {\n  const res = await fetch(SB_URL + \"/rest/v1/\" + path, {\n    ...init,\n    headers: {\n      apikey: SERVICE_KEY,\n      Authorization: \"Bearer \" + SERVICE_KEY,\n      \"Content-Type\": \"application/json\",\n      Prefer: \"return=representation\",\n      ...(init.headers || {}),\n    },\n  });\n  const text = await res.text();\n  let data: any = null;\n  try { data = text ? JSON.parse(text) : null; } catch { data = text; }\n  if (!res.ok) throw new Error(\"db \" + res.status + \": \" + String(text).slice(0, 200));\n  return data;\n}\n\nasync function sha256Hex(text: string): Promise<string> {\n  const buf = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(text));\n  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, \"0\")).join(\"\");\n}\n\n/* تشفير سر Odoo AES-GCM بمفتاح INTEGRATION_SECRET_KEY */\nasync function aesKey(): Promise<CryptoKey> {\n  const secret = Deno.env.get(\"INTEGRATION_SECRET_KEY\") || \"\";\n  if (!secret) throw new Error(\"INTEGRATION_SECRET_KEY مش مضبوط على الخادم — اضبطه بـ supabase secrets set قبل حفظ اتصال Odoo\");\n  const raw = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(secret));\n  return crypto.subtle.importKey(\"raw\", raw, \"AES-GCM\", false, [\"encrypt\", \"decrypt\"]);\n}\nfunction b64(bytes: Uint8Array): string {\n  let s = \"\";\n  bytes.forEach((b) => { s += String.fromCharCode(b); });\n  return btoa(s);\n}\nfunction unb64(s: string): Uint8Array {\n  const bin = atob(s);\n  const out = new Uint8Array(bin.length);\n  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);\n  return out;\n}\nasync function encryptSecret(plain: string): Promise<string> {\n  const key = await aesKey();\n  const iv = crypto.getRandomValues(new Uint8Array(12));\n  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: \"AES-GCM\", iv }, key, new TextEncoder().encode(plain)));\n  return b64(iv) + \".\" + b64(ct);\n}\nasync function decryptSecret(enc: string): Promise<string> {\n  const key = await aesKey();\n  const [ivB, ctB] = enc.split(\".\");\n  const pt = await crypto.subtle.decrypt({ name: \"AES-GCM\", iv: unb64(ivB) }, key, unb64(ctB));\n  return new TextDecoder().decode(pt);\n}\n\ninterface ApiKey {\n  id: number; company_id: number; name: string;\n  scope_read: number; scope_write: number; scope_money: number; active: number;\n}\n\nasync function logRequest(key: ApiKey | null, method: string, endpoint: string, status: number, detail = \"\") {\n  if (!key) return;\n  try {\n    await sb(\"integration_log\", {\n      method: \"POST\",\n      body: JSON.stringify([{\n        company_id: key.company_id, api_key_id: key.id, actor: key.name,\n        method, endpoint, status, detail: detail.slice(0, 200), created_at: Date.now(),\n      }]),\n    });\n  } catch { /* السجل مبيوقفش الطلب */ }\n}\n\nfunction stripMoney(rows: any[], fields: string[]): any[] {\n  return rows.map((r) => {\n    const out = { ...r };\n    fields.forEach((f) => delete out[f]);\n    return out;\n  });\n}\n\nasync function odooRpc(conn: any, secret: string, service: string, method: string, args: any[]): Promise<any> {\n  const res = await fetch(String(conn.url).replace(/\\/$/, \"\") + \"/jsonrpc\", {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({\n      jsonrpc: \"2.0\", method: \"call\",\n      params: { service, method, args },\n      id: Math.floor(Math.random() * 1e9),\n    }),\n  });\n  const j = await res.json().catch(() => null);\n  if (!j || j.error) {\n    const msg = j?.error?.data?.message || j?.error?.message || (\"Odoo HTTP \" + res.status);\n    throw new Error(\"Odoo: \" + msg);\n  }\n  return j.result;\n}\n\nasync function odooSession(conn: any): Promise<{ uid: number; secret: string }> {\n  if (!conn || !conn.url || !conn.db || !conn.username || !conn.secret_enc) {\n    throw new Error(\"بيانات اتصال Odoo لسه محفوظةش — احفظها من شاشة الربط الأول\");\n  }\n  const secret = await decryptSecret(conn.secret_enc);\n  const uid = await odooRpc(conn, secret, \"common\", \"authenticate\", [conn.db, conn.username, secret, {}]);\n  if (!uid) throw new Error(\"Odoo رفض تسجيل الدخول — راجع اسم المستخدم وكلمة السر/API Key وقاعدة البيانات\");\n  return { uid, secret };\n}\n\nasync function odooKw(conn: any, uid: number, secret: string, model: string, method: string, args: any[], kwargs: any = {}): Promise<any> {\n  return odooRpc(conn, secret, \"object\", \"execute_kw\", [conn.db, uid, secret, model, method, args, kwargs]);\n}\n\nDeno.serve(async (req: Request) => {\n  if (req.method === \"OPTIONS\") return new Response(\"ok\", { headers: corsHeaders });\n  const url = new URL(req.url);\n  const path = url.pathname.replace(/^.*\\/integration-api/, \"\") || \"/\";\n  const method = req.method.toUpperCase();\n\n  /* مصادقة المفتاح */\n  const auth = req.headers.get(\"authorization\") || \"\";\n  const plain = auth.replace(/^Bearer\\s+/i, \"\").trim();\n  if (!plain || !plain.startsWith(\"inv_live_\")) return json({ error: \"مفتاح ربط مفقود أو غير صالح\" }, 401);\n  let key: ApiKey | null = null;\n  try {\n    const hash = await sha256Hex(plain);\n    const rows = await sb(\"api_keys?select=*&key_hash=eq.\" + encodeURIComponent(hash) + \"&limit=1\");\n    key = rows && rows[0] ? rows[0] : null;\n  } catch (e: any) {\n    return json({ error: \"تعذّر التحقق من المفتاح: \" + e.message }, 500);\n  }\n  if (!key || Number(key.active) !== 1) return json({ error: \"مفتاح ربط غير صالح أو ملغي\" }, 401);\n  const cid = key.company_id;\n\n  /* قفل الباقات من السيرفر: الربط ميزة باقة أعمال (أو حسب خريطة المزايا) — لو\n     باق�� الشركة أقل، البوابة نفسها بترفض أي طلب مهما كان المفتاح سليمًا. الدالة\n     company_feature_open من ترحيل قفل الباقات؛ ولو الترحيل لسه متشغّلش (الدالة\n     مش موجودة) البوابة بتكمل زي ما هي عشان متكسرش ربط شغّال قبل الترحيل. */\n  try {\n    const feat = await sb(\"rpc/company_feature_open\", { method: \"POST\", body: JSON.stringify({ p_company_id: cid, p_feature: \"integrations\" }) });\n    if (feat === false) {\n      await logRequest(key, method, path, 403, \"plan locked\");\n      return json({ error: \"🔒 الربط مع البرامج الأخرى مش متاح في باقة الشركة الحالية — دي من مزايا باقة الأعمال. رقّي الباقة من صاحب التطبيق وهتتفتح البوابة فورًا.\" }, 403);\n    }\n  } catch { /* ترحيل قفل الباقات لسه متشغّلش — البوابة بتكمل من غير قفل */ }\n  const canRead = Number(key.scope_read) === 1;\n  const canWrite = Number(key.scope_write) === 1;\n  const canMoney = Number(key.scope_money) === 1;\n\n  /* حد المعدل الأساسي: ١٢٠ طلب/دقيقة لكل مفتاح */\n  try {\n    const since = Date.now() - 60000;\n    const recent = await sb(\"integration_log?select=id&api_key_id=eq.\" + key.id + \"&created_at=gte.\" + since + \"&limit=121\");\n    if (Array.isArray(recent) && recent.length >= 120) {\n      await logRequest(key, method, path, 429, \"rate limit\");\n      return json({ error: \"تجاوزت حد الطلبات (١٢٠/دقيقة) — استنى دقيقة وجرّب تاني\" }, 429);\n    }\n  } catch { /* لو السجل مش متاح منوقفش الشغل */ }\n\n  const done = async (body: unknown, status = 200, detail = \"\") => {\n    await logRequest(key, method, path, status, detail);\n    try {\n      await sb(\"api_keys?id=eq.\" + key!.id, { method: \"PATCH\", body: JSON.stringify({ last_used_at: Date.now() }) });\n    } catch { /* تجاهل */ }\n    return json(body, status);\n  };\n\n  try {\n    /* ---------- قراءة ---------- */\n    if (method === \"GET\") {\n      if (!canRead) return done({ error: \"المفتاح ده مالوش صلاحية قراءة\" }, 403);\n      if (path === \"/items\" || path === \"/stock\") {\n        let rows = await sb(\"items?select=id,warehouse_id,name,sku,unit,book_qty,counted_qty,price,barcode,category,zone&company_id=eq.\" + cid + \"&order=id.asc&limit=5000\");\n        if (!canMoney) rows = stripMoney(rows, [\"price\"]);\n        return done({ items: rows, count: rows.length });\n      }\n      if (path === \"/warehouses\") {\n        const rows = await sb(\"warehouses?select=id,name,location,status,planned_date&company_id=eq.\" + cid + \"&order=id.asc\");\n        return done({ warehouses: rows, count: rows.length });\n      }\n      if (path === \"/count-results\") {\n        let rows = await sb(\"items?select=id,warehouse_id,name,sku,unit,book_qty,counted_qty,price&company_id=eq.\" + cid + \"&counted_qty=not.is.null&order=id.asc&limit=5000\");\n        rows = rows.map((r: any) => ({ ...r, variance: Number(r.counted_qty) - Number(r.book_qty) }));\n        if (!canMoney) rows = stripMoney(rows, [\"price\"]);\n        return done({ results: rows, count: rows.length });\n      }\n      if (path === \"/count-summary\") {\n        const items = await sb(\"items?select=warehouse_id,book_qty,counted_qty,price&company_id=eq.\" + cid + \"&limit=10000\");\n        const whs = await sb(\"warehouses?select=id,name,status&company_id=eq.\" + cid);\n        const summary = whs.map((w: any) => {\n          const mine = items.filter((i: any) => i.warehouse_id === w.id);\n          const counted = mine.filter((i: any) => i.counted_qty != null);\n          const out: any = {\n            warehouse_id: w.id, warehouse: w.name, status: w.status,\n            total_items: mine.length, counted_items: counted.length,\n            variance_qty: counted.reduce((s: number, i: any) => s + (Number(i.counted_qty) - Number(i.book_qty)), 0),\n          };\n          if (canMoney) {\n            out.book_value = mine.reduce((s: number, i: any) => s + Number(i.book_qty) * Number(i.price || 0), 0);\n            out.counted_value = counted.reduce((s: number, i: any) => s + Number(i.counted_qty) * Number(i.price || 0), 0);\n          }\n          return out;\n        });\n        return done({ summary });\n      }\n      if (path === \"/invoices\") {\n        let rows: any[] = [];\n        try {\n          rows = await sb(\"shop_documents?select=id,kind,number,party_id,warehouse_id,payment_type,total,created_by,created_at&company_id=eq.\" + cid + \"&order=id.desc&limit=1000\");\n        } catch { rows = []; }\n        if (!canMoney) rows = stripMoney(rows, [\"total\"]);\n        return done({ invoices: rows, count: rows.length });\n      }\n      if (path === \"/parties\") {\n        let rows: any[] = [];\n        try {\n          rows = await sb(\"shop_parties?select=id,kind,name,phone&company_id=eq.\" + cid + \"&order=id.asc&limit=2000\");\n        } catch { rows = []; }\n        return done({ parties: rows, count: rows.length });\n      }\n      return done({ error: \"مسار غير معروف: \" + path }, 404);\n    }\n\n    /* ---------- كتابة ---------- */\n    if (method === \"POST\") {\n      if (!canWrite) return done({ error: \"المفتاح ده مالوش صلاحية كتابة\" }, 403);\n      const body = await req.json().catch(() => ({}));\n\n      if (path === \"/items\" || path === \"/opening-balances\" || path === \"/webhook\") {\n        const list = path === \"/items\" ? (body.items || []) : path === \"/webhook\" ? (body.items || body.balances || body.data || []) : (body.balances || []);\n        const isItems = path === \"/items\" || path === \"/webhook\";\n        if (!Array.isArray(list) || !list.length) return done({ error: \"مفيش صفوف في الطلب\" }, 400);\n        const whs = await sb(\"warehouses?select=id,name&company_id=eq.\" + cid);\n        const existing = await sb(\"items?select=id,warehouse_id,sku,name&company_id=eq.\" + cid + \"&limit=10000\");\n        let created = 0, updated = 0, skipped = 0;\n        for (const p of list.slice(0, 1000)) {\n          const sku = String(p.sku || \"\").trim();\n          const wh = whs.find((w: any) => w.name === p.warehouse) || whs[0];\n          if (!wh || (!sku && !p.name)) { skipped++; continue; }\n          const ex = existing.find((i: any) => i.warehouse_id === wh.id && ((sku && String(i.sku || \"\") === sku) || (!sku && i.name === p.name)));\n          const qty = p.book_qty != null ? Number(p.book_qty) : (p.qty != null ? Number(p.qty) : null);\n          if (ex) {\n            const patch: any = {};\n            if (isItems && p.name) patch.name = String(p.name);\n            if (isItems && p.unit) patch.unit = String(p.unit);\n            if (qty != null && isFinite(qty)) patch.book_qty = qty;\n            if (isItems && canMoney && p.price != null) patch.price = Number(p.price) || 0;\n            if (isItems && p.barcode) patch.barcode = String(p.barcode);\n            if (isItems && p.category) patch.category = String(p.category);\n            if (Object.keys(patch).length) await sb(\"items?id=eq.\" + ex.id + \"&company_id=eq.\" + cid, { method: \"PATCH\", body: JSON.stringify(patch) });\n            updated++;\n          } else if (isItems) {\n            await sb(\"items\", {\n              method: \"POST\",\n              body: JSON.stringify([{\n                company_id: cid, warehouse_id: wh.id, name: String(p.name || sku), sku,\n                unit: String(p.unit || \"قطعة\"), book_qty: qty != null && isFinite(qty) ? qty : 0,\n                price: canMoney && p.price != null ? Number(p.price) || 0 : 0,\n                barcode: String(p.barcode || \"\"), category: String(p.category || \"\"),\n              }]),\n            });\n            created++;\n          } else skipped++;\n        }\n        return done({ created, updated, skipped }, 200, (path === \"/webhook\" ? \"webhook \" + String(body.event || \"update\").slice(0, 60) + \": \" : \"\") + created + \" created, \" + updated + \" updated\");\n      }\n\n      /* ---------- Odoo ---------- */\n      if (path.startsWith(\"/odoo/\")) {\n        if (path === \"/odoo/save-connection\") {\n          const urlIn = String(body.url || \"\").trim().replace(/\\/$/, \"\");\n          const dbIn = String(body.db || \"\").trim();\n          const userIn = String(body.username || \"\").trim();\n          if (!/^https?:\\/\\//.test(urlIn) || !dbIn || !userIn) return done({ error: \"رابط Odoo وقاعدة البيانات واسم المستخدم مطلوبين\" }, 400);\n          const prev = await sb(\"odoo_connections?select=*&company_id=eq.\" + cid + \"&limit=1\");\n          let secretEnc = prev && prev[0] ? prev[0].secret_enc : \"\";\n          if (body.secret) secretEnc = await encryptSecret(String(body.secret));\n          if (!secretEnc) return done({ error: \"سر Odoo (كلمة السر أو API Key) مطلوب أول مرة\" }, 400);\n          const row = {\n            company_id: cid, url: urlIn, db: dbIn, username: userIn, secret_enc: secretEnc,\n            updated_at: Date.now(),\n          };\n          if (prev && prev[0]) await sb(\"odoo_connections?id=eq.\" + prev[0].id, { method: \"PATCH\", body: JSON.stringify(row) });\n          else await sb(\"odoo_connections\", { method: \"POST\", body: JSON.stringify([{ ...row, created_at: Date.now() }]) });\n          return done({ ok: true }, 200, \"odoo connection saved\");\n        }\n        const conns = await sb(\"odoo_connections?select=*&company_id=eq.\" + cid + \"&limit=1\");\n        const conn = conns && conns[0] ? conns[0] : null;\n        const { uid, secret } = await odooSession(conn);\n\n        if (path === \"/odoo/test\") {\n          const version = await odooRpc(conn, secret, \"common\", \"version\", []).catch(() => null);\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_test_at: Date.now() }) });\n          return done({ ok: true, user: conn.username, uid, version: version?.server_version || \"\" }, 200, \"odoo test ok\");\n        }\n        if (path === \"/odoo/pull\") {\n          const products = await odooKw(conn, uid, secret, \"product.product\", \"search_read\",\n            [[[\"active\", \"=\", true]]],\n            { fields: [\"default_code\", \"name\", \"barcode\", \"list_price\", \"standard_price\", \"uom_id\", \"categ_id\", \"qty_available\"], limit: 2000 });\n          const items = (products || []).map((p: any) => ({\n            sku: p.default_code || \"\", name: p.name || \"\", barcode: p.barcode || \"\",\n            price: canMoney ? Number(p.list_price || 0) : null,\n            cost: canMoney ? Number(p.standard_price || 0) : null,\n            unit: Array.isArray(p.uom_id) ? p.uom_id[1] : \"\",\n            category: Array.isArray(p.categ_id) ? p.categ_id[1] : \"\",\n            qty: Number(p.qty_available || 0),\n          }));\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_sync_at: Date.now() }) });\n          return done({ items, count: items.length }, 200, \"odoo pull \" + items.length);\n        }\n        if (path === \"/odoo/push-count\") {\n          const list = Array.isArray(body.items) ? body.items : [];\n          if (!list.length) return done({ error: \"مفيش أصناف معدودة للدفع\" }, 400);\n          let applied = 0;\n          const skipped: string[] = [];\n          for (const p of list.slice(0, 500)) {\n            const sku = String(p.sku || \"\").trim();\n            if (!sku) { skipped.push(\"(no sku)\"); continue; }\n            const prods = await odooKw(conn, uid, secret, \"product.product\", \"search_read\",\n              [[[\"default_code\", \"=\", sku]]], { fields: [\"id\", \"name\"], limit: 1 });\n            if (!prods || !prods.length) { skipped.push(sku); continue; }\n            const productId = prods[0].id;\n            let quants = await odooKw(conn, uid, secret, \"stock.quant\", \"search_read\",\n              [[[\"product_id\", \"=\", productId], [\"location_id.usage\", \"=\", \"internal\"]]],\n              { fields: [\"id\", \"location_id\", \"quantity\"], limit: 1 });\n            let quantId: number;\n            if (quants && quants.length) quantId = quants[0].id;\n            else {\n              const locs = await odooKw(conn, uid, secret, \"stock.location\", \"search_read\",\n                [[[\"usage\", \"=\", \"internal\"]]], { fields: [\"id\"], limit: 1 });\n              if (!locs || !locs.length) { skipped.push(sku); continue; }\n              quantId = await odooKw(conn, uid, secret, \"stock.quant\", \"create\",\n                [{ product_id: productId, location_id: locs[0].id, inventory_quantity: Number(p.qty) || 0 }]);\n            }\n            await odooKw(conn, uid, secret, \"stock.quant\", \"write\", [[quantId], { inventory_quantity: Number(p.qty) || 0 }]);\n            await odooKw(conn, uid, secret, \"stock.quant\", \"action_apply_inventory\", [[quantId]]);\n            applied++;\n          }\n          await sb(\"odoo_connections?id=eq.\" + conn.id, { method: \"PATCH\", body: JSON.stringify({ last_sync_at: Date.now() }) });\n          return done({ applied, skipped }, 200, \"odoo push \" + applied + \" applied, \" + skipped.length + \" skipped\");\n        }\n        return done({ error: \"مسار Odoo غير معروف: \" + path }, 404);\n      }\n      return done({ error: \"مسار غير معروف: \" + path }, 404);\n    }\n    return done({ error: \"طريقة غير مدعومة\" }, 405);\n  } catch (e: any) {\n    await logRequest(key, method, path, 500, e.message);\n    return json({ error: e.message || \"خطأ غير متوقع في خدمة الربط\" }, 500);\n  }\n});\n";
+var GOOGLE_MIGRATION_SQL = "-- ============================================================================\n-- ترحيل تسجيل صاحب الشركة بجوجل + بقاء الدخول (V250 — طلب محمود 2026-12-24)\n-- Inventory — شغّله مرة واحدة في Supabase SQL Editor بموافقة صاحب التطبيق.\n-- آمن للتشغيل المتكرر (add column if not exists / create or replace).\n--\n-- القرار: جوجل لصاحب الشركة الجديدة أول مرة بس بدل انتظار كود تأكيد إيميل،\n-- والشركة بتفضل غير مفعّلة لحد تحقق واتساب وتفعيل صاحب التطبيق. أعضاء\n-- الفريق وحساب المشرف ما بيتغيروش: كود الشركة + اختيار الاسم + PIN.\n--\n-- اللي بيضيفه:\n--   ١) companies.owner_google_sub / owner_google_email: ربط الشركة بحساب\n--      جوجل صاحبها (معرّف Supabase Auth) — الربط بيتم من دالة\n--      link_company_google اللي بتشتغل بس بجلسة جوجل حقيقية (authenticated)\n--      وبتاخد الهوية من auth.uid() نفسه، فمحدش يقدر يربط شركة غيره بحسابه\n--      ولا يسرق ربط شركة مربوطة بحساب تاني.\n--   ٢) google_my_company(): صاحب الشركة الراجع بجوجل يلاقي شركته على طول\n--      من أي جهاز (آخر شركة مربوطة بحسابه).\n--   ٣) member_token_touch(): تجديد مدة رمز جلسة العضو مع كل استخدام\n--      (١٨٠ يوم من آخر استخدام) فالدخول يفضل محفوظ ومحدش يخرج بره طول ما\n--      بيشتغل — الخروج بس بضغطة خروج صريحة أو إيقاف الحساب. الرمز المنتهي\n--      فعلًا ما بيتصحاش؛ لازم PIN مرة واحدة بعدها.\n--   ٤) member_login_token: مدة الرمز الجديد ١٨٠ يوم بدل ٣٠ (نفس المنطق\n--      بالحرف، المدة بس).\n--\n-- ملحوظة تشغيل: تسجيل جوجل نفسه محتاج تفعيل مزوّد Google في\n-- Supabase Dashboard > Authentication > Providers (Client ID/Secret من\n-- Google Cloud) — الترحيل ده لوحده مش بيفتح جوجل، والتطبيق بيتحقق من\n-- إعدادات Auth وبيعرض الزر شغّال أول ما المزوّد يتفعّل.\n-- ============================================================================\n\n-- ١) أعمدة ربط الشركة بحساب جوجل صاحبها\nalter table public.companies add column if not exists owner_google_sub text not null default '';\nalter table public.companies add column if not exists owner_google_email text not null default '';\ncreate index if not exists companies_owner_google_sub_idx\n  on public.companies(owner_google_sub) where owner_google_sub <> '';\n\n-- ٢) ربط شركة بحساب جوجل المتصل (هوية من الجلسة نفسها، مش من العميل)\ncreate or replace function public.link_company_google(p_code text)\nreturns jsonb\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\ndeclare\n  uid text := coalesce(auth.uid()::text, '');\n  mail text := coalesce(auth.jwt() ->> 'email', '');\n  n int;\nbegin\n  if uid = '' then\n    return jsonb_build_object('ok', false, 'error', 'not_authenticated');\n  end if;\n  update public.companies\n     set owner_google_sub = uid,\n         owner_google_email = mail\n   where code = p_code\n     and (owner_google_sub = '' or owner_google_sub = uid);\n  get diagnostics n = row_count;\n  if n > 0 then\n    return jsonb_build_object('ok', true);\n  end if;\n  if exists (select 1 from public.companies where code = p_code) then\n    return jsonb_build_object('ok', false, 'error', 'already_linked_other');\n  end if;\n  return jsonb_build_object('ok', false, 'error', 'company_not_found');\nend $$;\nrevoke all on function public.link_company_google(text) from public, anon;\ngrant execute on function public.link_company_google(text) to authenticated;\n\n-- ٣) شركة صاحب حساب جوجل المتصل (آخر شركة مربوطة بيه)\ncreate or replace function public.google_my_company()\nreturns jsonb\nlanguage sql\nstable\nsecurity definer\nset search_path = public\nas $$\n  select jsonb_build_object('code', c.code, 'name', c.name, 'active', c.active)\n  from public.companies c\n  where auth.uid() is not null\n    and c.owner_google_sub = auth.uid()::text\n  order by c.created_at desc\n  limit 1\n$$;\nrevoke all on function public.google_my_company() from public, anon;\ngrant execute on function public.google_my_company() to authenticated;\n\n-- ٤) تجديد مدة رمز جلسة العضو مع الاستخدام (بقاء الدخول)\ncreate or replace function public.member_token_touch(p_member_id bigint, p_token text)\nreturns boolean\nlanguage plpgsql\nsecurity definer\nset search_path = public\nas $$\ndeclare n int;\nbegin\n  update public.members\n     set session_token_expires = (extract(epoch from now()) * 1000)::bigint + 15552000000\n   where id = p_member_id\n     and company_id = public.req_company_id()\n     and status = 'approved'\n     and session_token_hash <> ''\n     and session_token_hash = public.member_token_digest(p_token)\n     and session_token_expires > (extract(epoch from now()) * 1000)::bigint;\n  get diagnostics n = row_count;\n  return n > 0;\nend $$;\ngrant execute on function public.member_token_touch(bigint, text) to anon, authenticated;\n\n-- ٥) رمز جلسة جديد مدته ١٨٠ يوم بدل ٣٠ (نفس منطق ترحيل الإنفاذ بالحرف)\ncreate or replace function public.member_login_token(p_member_id bigint, p_pin text)\nreturns text language plpgsql security definer set search_path = public as $$\ndeclare tok text;\nbegin\n  if not exists (select 1 from public.members m\n                 where m.id = p_member_id and m.company_id = public.req_company_id()\n                   and m.status = 'approved' and m.pin <> '' and public.pin_matches(m.pin, p_pin)) then\n    return null;\n  end if;\n  tok := encode(sha256(convert_to(random()::text || clock_timestamp()::text || p_member_id::text || random()::text, 'UTF8')), 'hex');\n  update public.members\n     set session_token_hash = public.member_token_digest(tok),\n         session_token_expires = (extract(epoch from now()) * 1000)::bigint + 15552000000\n   where id = p_member_id;\n  return tok;\nend $$;\ngrant execute on function public.member_login_token(bigint, text) to anon, authenticated;\n";
 async function ownerDownloadZip(){
 var msg = $("ow-zip-msg");
 function note(t){ if (msg) msg.textContent = t; }
@@ -46792,6 +47007,7 @@ files.push({ name: "supabase-migration-integrations.sql", data: enc.encode(INTEG
 files.push({ name: "supabase-migration-company-portal.sql", data: enc.encode(COMPANY_PORTAL_MIGRATION_SQL) });
 files.push({ name: "supabase-migration-car-parts.sql", data: enc.encode(PARTS_MIGRATION_SQL) });
 files.push({ name: "supabase-migration-count-scopes.sql", data: enc.encode(COUNT_SCOPES_MIGRATION_SQL) });
+files.push({ name: "supabase-migration-google-signin.sql", data: enc.encode(GOOGLE_MIGRATION_SQL) });
 files.push({ name: "supabase/functions/integration-api/index.ts", data: enc.encode(INTEGRATION_API_FUNCTION_TS) });
 var fetched = 0;
 for (var i = 0; i < names.length; i++) {
@@ -49178,6 +49394,10 @@ var portalParam = portalParams.get("portal");
 if (portalParam) { portalJoinIntent = portalParams.get("join") === "1"; renderPortal(normalizeGateCode(portalParam)); return; }
 } catch(e){}
 if (configMissing()){ renderGate(""); return; }
+/* رجوع تسجيل جوجل (V250): التقاط جلسة جوجل من رابط الرجوع وتخزينها على الجهاز
+   قبل أي منطق دخول — ولو فيه جلسة جوجل محفوظة بتتجدد في الخلفية. ده لصاحب
+   الشركة الجديدة بس؛ دخول الفريق والمشرف بكود الشركة والـ PIN زي ما هو */
+try { await googleHandleCallbackS(); } catch(e){}
 /* إشعارات الدفع: هدف التنقل من إشعار مضغوط (?push=<tab>) بيتحفظ لحد ما الدخول يخلص وبعدين يتطبق، وإعداد الـ App ID بيتجلب في الخلفية */
 try {
 var pushParam = new URLSearchParams(location.search).get("push");
