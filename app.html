@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V258-phase2-excel-legal" />
+<meta name="inventory-version" content="V259-safe-backup" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -2067,6 +2067,26 @@ var EN = {
 "تمت المراجعة": "Reviewed",
 "جارٍ تحميل بيانات الجرد…": "Loading count data…",
 "إعادة المحاولة": "Retry",
+"💾 بناخد نسخة احتياطية كاملة": "\ud83d\udcbe Taking a full backup",
+"سيب الشاشة مفتوحة لحد ما تخلص.": "Keep this screen open until it finishes.",
+"العدد في النسخة": "Count in backup",
+"✅ النسخة كاملة واتنزّلت": "\u2705 Backup is complete and downloaded",
+"⚠️ النسخة ناقصة — لسه ماتنزّلتش": "\u26a0\ufe0f Backup is incomplete \u2014 not downloaded yet",
+"الأجزاء دي ماتقرتش من السيرفر:": "These parts could not be read from the server:",
+"جرّب تاني": "Try again",
+"نزّلها ناقصة": "Download it incomplete",
+"⬆️ رجّع الناقص من ملف": "\u2b06\ufe0f Restore missing data from file",
+"♻️ رجّع الناقص من النسخة": "\u267b\ufe0f Restore what is missing",
+"مش هنمسح ولا هنعدّل أي حاجة موجودة. هنضيف الناقص بس.": "Nothing existing will be deleted or changed. Only missing rows are added.",
+"في الملف": "In file",
+"موجود دلوقتي": "Exists now",
+"هيرجع": "Will return",
+"قبل ما نبدأ هننزّل نسخة من بياناتك الحالية.": "Before starting, a copy of your current data is downloaded.",
+"✔ كل اللي ينفع يرجع من الملف موجود بالفعل.": "\u2714 Everything restorable in this file already exists.",
+"بنقارن الملف بالبيانات الحالية": "Comparing the file with current data",
+"بناخد نسخة من البيانات الحالية الأول": "Backing up current data first",
+"♻️ بنرجّع الناقص": "\u267b\ufe0f Restoring missing data",
+"بنراجع إن كله رجع": "Checking that everything is back",
 "🌐 صفحة العملاء": "🌐 Customer page",
 "شركتك / جهة عملك": "Your company / employer",
 "شركتك / جهة عملك (اختياري)": "Your company / employer (optional)",
@@ -6728,7 +6748,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V258-phase2-excel-legal";
+var APP_VERSION = "V259-safe-backup";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -26333,9 +26353,9 @@ h += appLinkButtonsHtml(c.code, false);
 /* النسخة الاحتياطية */
 if (hasPerm("backup")){
 var lb = localBackups();
-h += '<div class="card"><h3>💾 النسخة الاحتياطية</h3><p class="small mut">تصدير نسخة كاملة من بيانات شركتك (مخازن، أعضاء، أصناف وعدّات، أصول، أرصدة) في ملف JSON — واستعادتها في أي وقت. الصور والتوقيعات محفوظة في تخزين Supabase وروابطها جوّه النسخة.</p>' +
+h += '<div class="card"><h3>💾 النسخة الاحتياطية</h3><p class="small mut">نسخة كاملة من بيانات شركتك في ملف واحد: المخازن والأصناف والعدّات والتوقيعات والفواتير. ولو جزء ماتقراش هنقولك قبل ما الملف ينزل. الاستعادة بترجّع الناقص بس، ومش بتمسح أي حاجة.</p>' +
 (lb.length ? '<p class="small">آخر نسخة احتياطية: <b>' + fmtDT(lb[0].at) + '</b> (' + (lb[0].kind === "auto" ? "تلقائية" : "يدوية") + ')</p>' : '<p class="small mut">لسه مفيش نسخ محفوظة على الجهاز ده.</p>') +
-'<div class="rowflex"><button type="button" class="btn" onclick="exportBackup()">⬇️ تصدير نسخة احتياطية</button>' + (hasPerm("export") ? '<button type="button" class="ghost" onclick="exportBackupExcel()">📗 تصدير Excel منظم</button>' : "") + '<label class="ghost" style="cursor:pointer">⬆️ استعادة من ملف<input type="file" id="bk-file" accept=".json" style="display:none" onchange="if(this.files[0])restoreBackup(this.files[0])" /></label></div>' +
+'<div class="rowflex"><button type="button" class="btn" onclick="exportBackup()">⬇️ تصدير نسخة احتياطية</button>' + (hasPerm("export") ? '<button type="button" class="ghost" onclick="exportBackupExcel()">📗 تصدير Excel منظم</button>' : "") + '<label class="ghost" style="cursor:pointer">⬆️ رجّع الناقص من ملف<input type="file" id="bk-file" accept=".json" style="display:none" onchange="if(this.files[0])restoreBackup(this.files[0])" /></label></div>' +
 (lb.length ? '<h4 style="margin:12px 0 6px">النسخ المحفوظة على هذا الجهاز</h4>' + lb.map(function(b, idx){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0"><span>' + (b.kind === "auto" ? "🤖 تلقائية يومية" : "✋ يدوية") + ' · ' + fmtDT(b.at) + ' · ' + num(Math.round(b.size / 1024)) + ' KB</span><span class="spacer"></span>' + (b.data ? '<button type="button" class="ghost" onclick="downloadStoredBackup(' + idx + ')">⬇️ تنزيل</button><button type="button" class="ghost" onclick="restoreStoredBackup(' + idx + ')">♻️ استعادة</button>' : '<span class="small mut">بياناتها أكبر من حد حفظ الجهاز — نزّل النسخ اليدوية كملفات</span>') + '</div>'; }).join("") + '<p class="small mut" style="margin-top:8px">النسخة التلقائية بتتاخد على الجهاز ده عند أول فتح للتطبيق في اليوم (النسخة الثابتة مفيهاش مجدول خادم) — خد نسخة يدوية كمان واحتفظ بالملف بره الجهاز.</p>' : "") + '</div>';
 } else {
 h += '<div class="card"><h3>💾 النسخة الاحتياطية</h3><p class="small mut">النسخ الاحتياطي والاستعادة متاحين لصاحب صلاحية «النسخ الاحتياطي» — اطلبها من مدير الشركة لو محتاج تنزّل نسخة من بياناتك أو تستعيد نسخة قديمة.</p></div>';
@@ -26706,14 +26726,163 @@ styledWorkbookDownload([{ name: "التقرير اليومي", widths: [12, 30, 
 logAudit("تصدير التقرير اليومي Excel", "يوم " + day + " — " + arCountS(rows.length, "صف") + '');
 setMsg(okMsg("✅ اتصدّر التقرير اليومي «" + fileName + "» — " + arCountS(num(rows.length), "صف") + ' عدّات ليوم ' + day));
 }
-function exportBackup(){
-var payload = buildBackupObj();
-var bkJson = JSON.stringify(payload, null, 1);
-download("inventory-backup-" + S.company.code + "-" + todayCairo() + ".json", bkJson, "application/json;charset=utf-8");
-storeLocalBackup("manual", payload);
-try { recordBackupS("full", bkJson.length); } catch(e){}
-logAudit("تصدير نسخة احتياطية", "اتصدّرت نسخة يدوية من تبويب الشركة");
-setMsg(okMsg("💾 اتصدّرت النسخة الاحتياطية — احتفظ بالملف في مكان آمن (واتحفظت نسخة منها على الجهاز ده كمان)"));
+/* ================= V259: نسخة احتياطية كاملة واستعادة آمنة =================
+   قبل V259: نسخة لوحة صاحب التطبيق كانت بتقف عند ١٠٠٠ سطر للجدول ومفيهاش التوقيعات ولا الفواتير، وأي جدول تفشل قراءته كان بيتكتب فاضي من غير تنبيه.
+   والاستعادة كانت بتمسح سجلات العدّ والأعضاء الأول ومابترجعش سجلات العدّ أصلًا.
+   دلوقتي: (١) كل جدول بيتقرا للآخر وعدده بيتقارن بعدد السيرفر. (٢) أي جدول ماتقراش بيوقف النسخة ويتقال اسمه.
+   (٣) الاستعادة بترجّع الناقص بس، ومفيهاش أي مسح ولا تعديل على صف موجود. */
+var BK_CORE_S = ["warehouses", "items", "count_records", "members"];
+var BK_TABLES_S = BK_CORE_S.concat(["signatures", "baselines", "assets", "issues", "attendance", "divisions", "count_groups", "campaign_state", "count_snapshots", "committees", "committee_members", "committee_notes", "stocktake_committee", "stocktake_snapshots", "identify_requests", "help_requests", "item_edit_requests", "notices", "custom_roles", "role_permissions", "company_settings", "audit_log",
+"stock_moves", "shop_parties", "shop_documents", "shop_document_lines", "shop_payments", "shop_expenses", "shop_shifts", "collection_accounts", "pos_settings", "pos_tills", "pos_shifts", "pos_cash_moves", "pos_holds", "pos_price_log", "acct_accounts", "acct_journal_entries", "acct_journal_lines",
+"part_codes", "part_fitments", "part_units", "part_orders", "part_warranties", "part_price_log",
+"gold_rates", "gold_gram_moves", "gold_treasury_moves", "gold_price_log", "gold_price_pending", "gold_branch_transfers", "gold_portal_settings", "gold_portal_products", "gold_portal_customers", "gold_portal_requests", "gold_portal_ads", "gold_portal_recos", "gold_portal_branches", "gold_portal_playlists", "gold_portal_episodes",
+"company_portal_settings", "company_portal_products", "company_portal_branches", "company_portal_customers", "company_portal_requests"]);
+var BK_AR_S = { warehouses: "المخازن", items: "الأصناف", count_records: "سجلات العدّ", members: "الأعضاء", signatures: "التوقيعات", baselines: "أرصدة السنة اللي فاتت", assets: "الأصول", issues: "المشكلات", attendance: "الحضور", stock_moves: "حركات المخزون", shop_parties: "العملاء والموردين", shop_documents: "الفواتير", shop_document_lines: "بنود الفواتير", shop_payments: "الدفعات", shop_expenses: "المصروفات", pos_shifts: "ورديات الكاشير", audit_log: "سجل النشاط" };
+var BK_MEMBER_COLS_S = ["id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,perm_overrides,division_ids,created_at", "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,created_at"];
+/* لو دول ماتقروش النسخة ناقصة. الباقي لو مقفول على دور الشركة بيتذكر بالاسم والنسخة تنزل */
+var BK_MUST_S = BK_CORE_S.concat(["signatures", "baselines", "assets", "issues", "attendance", "divisions", "stock_moves", "shop_parties", "shop_documents", "shop_document_lines", "shop_payments", "shop_expenses", "pos_shifts", "pos_cash_moves"]);
+var BK_PAGE_S = 1000;
+var bkBusyS = false;
+var bkLastS = null;
+function bkWaitS(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function bkWhyS(e){ var m = String((e && (e.sbMsg || e.message)) || e || ""); return /failed to fetch|networkerror|load failed|abort/i.test(m) ? "النت قطع" : m; }
+function bkArS(t){ return BK_AR_S[t] || t; }
+/* الأسرار (رموز الدخول وبصمات الأرقام السرية) مابتتكتبش في ملف النسخة أبدًا */
+function bkCleanRowS(row){
+var o = {};
+for (var k in row) if (!/(^|_)(pin|password|secret|token|session)(_|$)/i.test(k)) o[k] = row[k];
+return o;
+}
+/* طلب صفحة واحدة: بيحاول ٣ مرات لو النت أو السيرفر وقع، وبيرجّع الصفوف مع العدد الكلي اللي السيرفر قاله */
+async function bkPageS(table, params, owner){
+var last = null;
+for (var t = 0; t < 3; t++){
+if (t) await bkWaitS(700 * t);
+var ctrl = null, timer = null;
+try {
+try { ctrl = new AbortController(); timer = setTimeout(function(){ ctrl.abort(); }, 30000); } catch(e0){ ctrl = null; }
+var extra = { "Prefer": "count=exact" };
+var res = await fetch(REST + "/" + table + qs(params), { headers: owner ? ownerHeaders(extra) : baseHeaders(extra), cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+if (!res.ok){
+var body = ""; try { body = await res.text(); } catch(e1){}
+var er = new Error(body.slice(0, 300) || ("HTTP " + res.status)); er.bkStatus = res.status;
+try { er.bkCode = JSON.parse(body).code || ""; } catch(e2){ er.bkCode = ""; }
+if (res.status >= 500 || res.status === 429 || res.status === 408) { last = er; continue; }
+throw er;
+}
+var rows = await res.json();
+var tot = String(res.headers.get("content-range") || "").split("/")[1];
+return { rows: rows, total: tot && tot !== "*" ? Number(tot) : null };
+} catch(e){
+if (e && e.bkStatus && !(e.bkStatus >= 500 || e.bkStatus === 429 || e.bkStatus === 408)) throw e;
+last = e;
+} finally { if (timer) clearTimeout(timer); }
+}
+throw last || new Error("تعذّرت القراءة");
+}
+/* قراءة جدول كامل لشركة واحدة. الترقيم بآخر id (مش offset) عشان صف جديد وقت القراءة مايزحلقش الصفحات */
+async function bkReadTableS(table, cid, owner){
+if (LOCAL_DEMO){
+if (!LDB_TABLES[table]) return { status: "absent", rows: [] };
+var dr = await sbSelect(table, { select: "*", company_id: "eq." + cid });
+return { status: "ok", rows: (dr || []).map(bkCleanRowS), total: (dr || []).length };
+}
+var cols = table === "members" ? BK_MEMBER_COLS_S : ["*"];
+var err = null;
+for (var c = 0; c < cols.length; c++){
+var byId = true;
+for (var mode = 0; mode < 2; mode++){
+try {
+var out = [], lastId = null, total = null;
+while (true){
+var p = { select: cols[c], company_id: "eq." + cid, limit: String(BK_PAGE_S) };
+if (byId) { p.order = "id.asc"; if (lastId !== null) p.id = "gt." + lastId; }
+else if (out.length) p.offset = String(out.length);
+var pg = await bkPageS(table, p, owner);
+if (total === null) total = pg.total;
+if (!pg.rows.length) break;
+out = out.concat(pg.rows);
+if (byId) lastId = pg.rows[pg.rows.length - 1].id;
+if (total !== null ? out.length >= total && pg.rows.length < BK_PAGE_S : pg.rows.length < BK_PAGE_S) break;
+}
+if (total !== null && out.length < total) throw new Error("اتقرا " + out.length + " من " + total);
+return { status: "ok", rows: out.map(bkCleanRowS), total: total === null ? out.length : total };
+} catch(e){
+err = e;
+if (e && (e.bkStatus === 404 || e.bkCode === "42P01" || e.bkCode === "PGRST205")) return { status: "absent", rows: [] };
+if (e && (e.bkStatus === 401 || e.bkStatus === 403)) return { status: "denied", rows: [], msg: "الحساب ده مالوش صلاحية قراءة" };
+if (byId && e && e.bkCode === "42703" && /\bid\b/.test(e.message)) { byId = false; continue; }
+break;
+}
+}
+if (!(err && err.bkStatus === 400)) break;
+}
+return { status: "failed", rows: [], msg: String((err && err.message) || err || "").slice(0, 160) };
+}
+/* minCounts: أعداد معروفة من الشاشة — لو السيرفر رجّع أقل منها النسخة ناقصة حتى لو مفيش خطأ */
+async function bkBuildS(comp, owner, minCounts, onStep){
+var out = { format: "jrd-backup-v2", exportedAt: new Date().toISOString(), appVersion: APP_VERSION, source: owner ? "owner-panel" : "company",
+company: { id: comp.id, name: comp.name, code: comp.code, businessType: comp.business_type, accentColor: comp.accent_color, plan: comp.plan },
+complete: true, manifest: [], tables: {} };
+for (var i = 0; i < BK_TABLES_S.length; i++){
+var t = BK_TABLES_S[i];
+if (onStep) onStep(i + 1, BK_TABLES_S.length, t);
+var r = await bkReadTableS(t, comp.id, owner);
+var min = minCounts && minCounts[t];
+if (r.status === "ok" && min && r.rows.length < min) { r.status = "failed"; r.msg = "اتقرا " + r.rows.length + " والشاشة فيها " + min; }
+if (r.status === "absent" && BK_CORE_S.indexOf(t) >= 0) { r.status = "failed"; r.msg = "الجدول مش موجود"; }
+out.manifest.push({ table: t, status: r.status, rows: r.rows.length, msg: r.msg || "" });
+if (r.status === "ok") out.tables[t] = r.rows;
+else if (r.status === "denied" && !owner && BK_MUST_S.indexOf(t) < 0) out.manifest[out.manifest.length - 1].status = "locked";
+else if (r.status !== "absent") out.complete = false;
+}
+return out;
+}
+function bkBadS(b){ return b.manifest.filter(function(m){ return m.status === "denied" || m.status === "failed"; }); }
+function bkCoreOkS(b){ return BK_CORE_S.every(function(t){ return Array.isArray(b.tables[t]); }); }
+function bkFileNameS(b){ return "inventory-backup-" + b.company.code + "-" + b.exportedAt.slice(0, 16).replace(/[T:]/g, "-") + (b.complete ? "" : "-PARTIAL") + ".json"; }
+function bkDownloadS(b){ var js = JSON.stringify(b); download(bkFileNameS(b), js, "application/json;charset=utf-8"); return js.length; }
+function bkProgressS(title){
+openModal('<h3 style="margin-top:0">' + esc(title) + '</h3><p id="bk-step" role="status">بنبدأ…</p><p class="small mut">سيب الشاشة مفتوحة لحد ما تخلص.</p>');
+return function(i, n, t){ var el = $("bk-step"); if (el) el.textContent = i + " من " + n + " — " + bkArS(t); };
+}
+function bkSummaryHtmlS(b){
+var show = ["warehouses", "items", "count_records", "members", "signatures", "shop_documents", "shop_payments", "stock_moves"];
+return '<div class="tblwrap"><table><thead><tr><th>البيانات</th><th>العدد في النسخة</th></tr></thead><tbody>' + show.filter(function(t){ return b.tables[t]; }).map(function(t){ return '<tr><td>' + bkArS(t) + '</td><td><b>' + num(b.tables[t].length) + '</b></td></tr>'; }).join("") + '</tbody></table></div>';
+}
+function bkResultS(b, retry){
+bkLastS = b;
+var bad = bkBadS(b), lock = b.manifest.filter(function(m){ return m.status === "locked"; });
+if (b.complete) openModal('<h3 style="margin-top:0">✅ النسخة كاملة واتنزّلت</h3>' + bkSummaryHtmlS(b) + (lock.length ? '<p class="small">أجزاء مقفولة على حسابك ومش في الملف: ' + lock.map(function(m){ return esc(bkArS(m.table)); }).join("، ") + '. صاحب التطبيق يقدر ياخدها من لوحته.</p>' : '') + '<p class="small mut">احفظ الملف بره الجهاز كمان (فلاشة أو Google Drive). الصور محفوظة في التخزين، والملف فيه روابطها.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal()">تمام</button></div>');
+else openModal('<h3 style="margin-top:0">⚠️ النسخة ناقصة — لسه ماتنزّلتش</h3><p>الأجزاء دي ماتقرتش من السيرفر:</p><ul>' + bad.map(function(m){ return '<li><b>' + esc(bkArS(m.table)) + '</b> <span class="small mut">' + esc(m.msg) + '</span></li>'; }).join("") + '</ul>' + (bkCoreOkS(b) ? bkSummaryHtmlS(b) : '<p style="color:var(--warn);font-weight:700">فيه بيانات أساسية ناقصة. ماتعتمدش على النسخة دي.</p>') +
+'<div class="rowflex"><button type="button" class="btn" onclick="' + retry + '">جرّب تاني</button><button type="button" class="ghost" onclick="bkDownloadPartialS()">نزّلها ناقصة</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+function bkDownloadPartialS(){ if (!bkLastS) return; bkDownloadS(bkLastS); closeModal(); setMsg(errMsg(new Error("اتنزّلت نسخة ناقصة واسم الملف فيه PARTIAL — خد نسخة كاملة أول ما تقدر"))); }
+async function exportBackup(){
+if (bkBusyS) return; bkBusyS = true;
+try {
+var step = bkProgressS("💾 بناخد نسخة احتياطية كاملة");
+var b = await bkBuildS(S.company, false, { warehouses: (S.warehouses || []).length, items: (S.items || []).length, count_records: (S.countRecords || []).length, members: (S.members || []).length, signatures: (S.signatures || []).length }, step);
+if (b.complete){
+var size = bkDownloadS(b);
+storeLocalBackup("manual", b);
+try { recordBackupS("full", size); } catch(e){}
+logAudit("تصدير نسخة احتياطية", "اتصدّرت نسخة كاملة من تبويب الشركة");
+}
+bkResultS(b, "exportBackup()");
+if (!bkCoreOkS(b)) bkOfferDeviceCopyS();
+} catch(e){ setMsg(errMsg(e)); }
+finally { bkBusyS = false; }
+}
+/* من غير نت: النسخة القديمة من بيانات الشاشة لسه متاحة، ومكتوب عليها إنها من الجهاز */
+function bkOfferDeviceCopyS(){
+var box = document.querySelector("#modal-root .box"); if (!box || !S || !(S.items || []).length) return;
+box.insertAdjacentHTML("beforeend", '<p class="small" style="margin-top:10px">مفيش نت؟ تقدر تنزّل آخر بيانات على الجهاز ده. <button type="button" class="ghost" onclick="bkDeviceCopyS()">نزّل نسخة الجهاز</button></p>');
+}
+function bkDeviceCopyS(){
+var js = JSON.stringify(buildBackupObj());
+download("inventory-backup-" + S.company.code + "-" + todayCairo() + "-DEVICE.json", js, "application/json;charset=utf-8");
+closeModal(); setMsg(okMsg("اتنزّلت نسخة من بيانات الجهاز — خد نسخة كاملة لما النت يرجع"));
 }
 function downloadStoredBackup(idx){
 var b = localBackups()[idx]; if (!b || !b.data) return;
@@ -26724,95 +26893,173 @@ var b = localBackups()[idx]; if (!b || !b.data) return;
 var data; try { data = JSON.parse(b.data); } catch(e){ setMsg(errMsg(new Error("النسخة المحفوظة تالفة"))); return; }
 askRestore(data);
 }
-/* معاينة جافة قبل الاستعادة: بتحسب اللي هيتمسح واللي هيتكتب وبتطلع التعارضات — ومبتغيّرش أي حاجة في القاعدة */
-function restorePlanS(data){
-var cur = { items: (S.items || []).length, warehouses: (S.warehouses || []).length, members: (S.members || []).length, count_records: (S.countRecords || []).length };
-var file = { items: (data.items || []).length, warehouses: (data.warehouses || []).length, members: (data.members || []).length, count_records: (data.countRecords || data.count_records || []).length };
-var warn = [], seen = {}, seenSku = {};
-(data.members || []).forEach(function(m){
-var k = normMemberNameS(m && m.name); if (!k) return;
-if (seen[k]) warn.push("اسم عضو متكرر جوّه الملف نفسه: «" + ((m && m.name) || "") + "» — هيتضاف مرتين.");
-seen[k] = 1;
-});
-(data.items || []).forEach(function(i){
-var k = String((i && i.warehouse_id) || 0) + "|" + normMemberNameS(i && (i.sku || i.name)); if (k === "0|") return;
-if (seenSku[k]) warn.push("صنف متكرر جوّه الملف: «" + ((i && (i.name || i.sku)) || "") + "».");
-seenSku[k] = 1;
-});
-return { cur: cur, file: file, warnings: warn.slice(0, 10), warnCount: warn.length };
+/* ---------- الاستعادة: ترجيع الناقص بس ---------- */
+var BK_RESTORE_S = ["warehouses", "members", "items", "count_records", "assets", "baselines", "issues", "attendance"];
+/* بيقبل ملفات V258 القديمة وملفات V259 */
+function bkNormS(d){
+if (!d || typeof d !== "object") return null;
+var t = d.tables && typeof d.tables === "object" ? d.tables : { warehouses: d.warehouses, members: d.members, items: d.items, count_records: d.countRecords || d.count_records, assets: d.assets, issues: d.issues, baselines: d.baselines, attendance: d.attendance, signatures: d.signatures };
+if (!Array.isArray(t.items) || !Array.isArray(t.warehouses)) return null;
+var o = {}; for (var k in t) if (Array.isArray(t[k])) o[k] = t[k];
+return { tables: o, company: d.company || {}, complete: d.complete !== false, at: d.exportedAt || "" };
 }
-function askRestore(data){
+function bkKeyS(){ return Array.prototype.slice.call(arguments).map(function(x){ return x === null || x === undefined ? "" : String(x).trim().replace(/\s+/g, " ").toLowerCase(); }).join("|"); }
+/* مقارنة نقية من غير أي كتابة: كل صف في الملف يا إما موجود، يا إما ناقص، يا إما يتيم (صنفه أو مخزنه مش معروف).
+   الصفوف المتشابهة بتتعد: لو الملف فيه صنفين متطابقين والموجود واحد، يبقى الناقص واحد. */
+function bkDiffS(file, cur, sameCompany){
+var plan = {}, tok = { warehouses: {}, items: {} };
+var wt = function(m, id){ return id === null || id === undefined || id === "" ? "-" : (m[id] || null); };
+var curW = {}, curI = {};
+(cur.warehouses || []).forEach(function(w){ curW[w.id] = "w" + w.id; });
+(cur.items || []).forEach(function(i){ curI[i.id] = "i" + i.id; });
+var fW = tok.warehouses, fI = tok.items;
+var defs = {
+warehouses: { key: function(r){ return bkKeyS(r.name); }, same: function(a, b){ return bkKeyS(a.name) === bkKeyS(b.name); } },
+members: { key: function(r){ return bkKeyS(r.name); }, same: function(a, b){ return bkKeyS(a.name) === bkKeyS(b.name); } },
+items: { need: function(r, inFile){ return wt(inFile ? fW : curW, r.warehouse_id); }, key: function(r, p){ return bkKeyS(p, r.sku, r.name, r.zone, r.sheet_serial); }, same: function(a, b){ return bkKeyS(a.name) === bkKeyS(b.name) || (a.sku && bkKeyS(a.sku) === bkKeyS(b.sku)); } },
+count_records: { need: function(r, inFile){ return wt(inFile ? fI : curI, r.item_id); }, key: function(r, p){ return bkKeyS(p, r.counted_by, Number(r.counted_qty), r.created_at); }, same: function(a, b){ return String(a.created_at) === String(b.created_at) && bkKeyS(a.counted_by) === bkKeyS(b.counted_by); } },
+assets: { need: function(r, inFile){ return wt(inFile ? fW : curW, r.warehouse_id); }, key: function(r, p){ return bkKeyS(p, r.name, r.serial, r.created_at); }, same: function(a, b){ return bkKeyS(a.name) === bkKeyS(b.name); } },
+baselines: { key: function(r){ return bkKeyS(r.sku, r.name, r.warehouse_name, r.year, r.qty); }, same: function(a, b){ return bkKeyS(a.name) === bkKeyS(b.name); } },
+issues: { need: function(r, inFile){ return wt(inFile ? fW : curW, r.warehouse_id); }, key: function(r, p){ return bkKeyS(p, r.title, r.item_name, r.created_at); }, same: function(a, b){ return bkKeyS(a.title) === bkKeyS(b.title); } },
+attendance: { need: function(r, inFile){ return wt(inFile ? fW : curW, r.warehouse_id); }, key: function(r, p){ return bkKeyS(p, r.member_name, r.check_in_at); }, same: function(a, b){ return bkKeyS(a.member_name) === bkKeyS(b.member_name); } }
+};
+BK_RESTORE_S.forEach(function(t){
+var d = defs[t], fr = file[t] || [], cr = cur[t] || [], used = {}, byId = {}, byKey = {};
+var res = { file: fr.length, current: cr.length, missing: [], orphans: 0, different: 0 }, left = [];
+cr.forEach(function(r){ byId[r.id] = r; });
+var hit = function(r, c){ used[c.id] = 1; if (t === "warehouses") fW[r.id] = "w" + c.id; if (t === "items") { fI[r.id] = "i" + c.id; if (String(r.counted_qty) !== String(c.counted_qty) || Number(r.book_qty) !== Number(c.book_qty)) res.different++; } };
+fr.forEach(function(r){
+var c = sameCompany && r.id !== undefined ? byId[r.id] : null;
+if (c && !used[c.id] && d.same(r, c)) hit(r, c); else left.push(r);
+});
+cr.forEach(function(r){ if (used[r.id]) return; var k = d.key(r, d.need ? d.need(r, false) : ""); (byKey[k] = byKey[k] || []).push(r); });
+left.forEach(function(r){
+var p = d.need ? d.need(r, true) : "";
+if (p === null) { res.orphans++; return; }
+var q = byKey[d.key(r, p)];
+if (q && q.length) { hit(r, q.shift()); return; }
+if (t === "warehouses") fW[r.id] = "nw" + r.id;
+if (t === "items") fI[r.id] = "ni" + r.id;
+res.missing.push(r);
+});
+plan[t] = res;
+});
+plan.tok = tok;
+plan.total = BK_RESTORE_S.reduce(function(s, t){ return s + plan[t].missing.length; }, 0);
+return plan;
+}
+async function bkReadCurrentS(cid, onStep){
+var cur = {};
+for (var i = 0; i < BK_RESTORE_S.length; i++){
+if (onStep) onStep(i + 1, BK_RESTORE_S.length, BK_RESTORE_S[i]);
+var r = await bkReadTableS(BK_RESTORE_S[i], cid, false);
+if (r.status !== "ok") throw new Error("ماقدرناش نقرا «" + bkArS(BK_RESTORE_S[i]) + "» من السيرفر، فوقفنا قبل أي تغيير. " + (r.msg || ""));
+cur[BK_RESTORE_S[i]] = r.rows;
+}
+return cur;
+}
+async function askRestore(data){
 if (!hasPerm("backup")) { setMsg(errMsg(new Error("الاستعادة محتاجة صلاحية «النسخ الاحتياطي» — اطلبها من مدير الشركة"))); return; }
-if (!data || !Array.isArray(data.items) || !Array.isArray(data.warehouses)) { setMsg(errMsg(new Error("الملف مش نسخة احتياطية معروفة"))); return; }
-var planS = restorePlanS(data);
-var rowsS = [["الأصناف", planS.cur.items, planS.file.items], ["المخازن", planS.cur.warehouses, planS.file.warehouses], ["الأعضاء", planS.cur.members, planS.file.members], ["سجلات العدّ", planS.cur.count_records, planS.file.count_records]];
-var htmlS = '<h3 style="margin-top:0">⬆️ استعادة نسخة احتياطية — معاينة أول</h3>' +
-'<p class="small" style="font-weight:700;color:var(--warn)">دي معاينة بس — لسه مفيش أي حاجة اتغيّرت في القاعدة.</p>' +
-'<div class="tblwrap"><table><thead><tr><th>الجدول</th><th>الحالي</th><th>من الملف</th></tr></thead><tbody>' +
-rowsS.map(function(r){ return '<tr><td>' + r[0] + '</td><td>' + num(r[1]) + '</td><td><b>' + num(r[2]) + '</b></td></tr>'; }).join("") +
-'</tbody></table></div>' +
-'<p class="small mut">الاستعادة هتمسح كل اللي فوق في الجداول دي وتستبدله بمحتوى الملف.</p>' +
-(planS.warnCount ? '<div class="warnmsg" style="text-align:start"><b>⚠️ تعارضات في الملف (' + num(planS.warnCount) + '):</b><br>' + planS.warnings.map(function(w){ return '• ' + esc(w); }).join("<br>") + (planS.warnCount > planS.warnings.length ? '<br>• وفيه ' + num(planS.warnCount - planS.warnings.length) + ' غيرهم' : '') + '</div><p class="small mut">راجع الملف وصلّحه الأول، أو كمّل وانت عارف.</p>' : '<p class="small" style="color:var(--ok)">✔ مفيش تعارضات ظاهرة في الملف.</p>') +
-'<div class="rowflex"><button type="button" class="danger-btn" onclick="closeModal();doRestoreBackup()">أيوه، امسح واستعيد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>';
-openModal(htmlS);
-window._bk = data;
+var f = bkNormS(data);
+if (!f) { setMsg(errMsg(new Error("الملف مش نسخة احتياطية معروفة"))); return; }
+if (bkBusyS) return; bkBusyS = true;
+try {
+var same = !f.company.code || String(f.company.code).toUpperCase() === String(S.company.code).toUpperCase();
+var plan = bkDiffS(f.tables, await bkReadCurrentS(S.company.id, bkProgressS("بنقارن الملف بالبيانات الحالية")), same);
+var keep = ["signatures", "shop_documents", "shop_payments", "stock_moves"].filter(function(t){ return (f.tables[t] || []).length; });
+var orph = BK_RESTORE_S.reduce(function(s, t){ return s + plan[t].orphans; }, 0);
+window._bk = { file: f, same: same };
+openModal('<h3 style="margin-top:0">♻️ رجّع الناقص من النسخة</h3>' +
+'<p style="font-weight:700">مش هنمسح ولا هنعدّل أي حاجة موجودة. هنضيف الناقص بس.</p>' +
+(Date.parse(f.at) ? '<p class="small mut">النسخة بتاريخ ' + fmtDT(Date.parse(f.at)) + '</p>' : '') +
+(same ? '' : '<div class="warnmsg"><b>⚠️ الملف ده بتاع شركة تانية:</b> ' + esc(f.company.name || f.company.code) + '. لو كمّلت، بياناتها هتتضاف على «' + esc(S.company.name) + '».</div>') +
+(f.complete ? '' : '<div class="warnmsg">⚠️ النسخة دي ناقصة من وقت ما اتاخدت.</div>') +
+'<div class="tblwrap"><table><thead><tr><th>البيانات</th><th>في الملف</th><th>موجود دلوقتي</th><th>هيرجع</th></tr></thead><tbody>' +
+BK_RESTORE_S.filter(function(t){ return plan[t].file || plan[t].current; }).map(function(t){ return '<tr><td>' + bkArS(t) + '</td><td>' + num(plan[t].file) + '</td><td>' + num(plan[t].current) + '</td><td><b>' + num(plan[t].missing.length) + '</b></td></tr>'; }).join("") + '</tbody></table></div>' +
+(plan.items.different ? '<p class="small">فيه ' + num(plan.items.different) + ' صنف كميته في الملف مختلفة عن دلوقتي. هنسيبه زي ما هو دلوقتي.</p>' : '') +
+(orph ? '<p class="small mut">فيه ' + num(orph) + ' سطر في الملف مخزنه أو صنفه مش موجود في الملف، فمش هيرجع.</p>' : '') +
+(plan.members.missing.length ? '<p class="small">الأعضاء اللي هيرجعوا محتاجين رقم سري جديد من تبويب «الفريق»، لأن الأرقام السرية مابتتحفظش في النسخة.</p>' : '') +
+(keep.length ? '<p class="small mut">موجود في الملف ومش بيرجع من هنا: ' + keep.map(function(t){ return bkArS(t) + ' (' + num(f.tables[t].length) + ')'; }).join("، ") + '. احتفظ بالملف وكلّم الدعم لو محتاجهم.</p>' : '') +
+(plan.total ? '<p class="small">قبل ما نبدأ هننزّل نسخة من بياناتك الحالية.</p><div class="rowflex"><button type="button" class="btn" onclick="doRestoreBackup()">رجّع ' + num(plan.total) + ' سطر ناقص</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>'
+: '<p style="font-weight:700">✔ كل اللي ينفع يرجع من الملف موجود بالفعل.</p><div class="rowflex"><button type="button" class="btn" onclick="closeModal()">تمام</button></div>'));
+} catch(e){ closeModal(); setMsg(errMsg(e)); }
+finally { bkBusyS = false; }
 }
 async function restoreBackup(file){
 var data;
 try { data = JSON.parse(await file.text()); } catch(e){ setMsg(errMsg(new Error("الملف مش JSON سليم"))); return; }
-askRestore(data);
+var inp = $("bk-file"); if (inp) inp.value = "";
+await askRestore(data);
+}
+/* إدخال بمجموعات. لو القاعدة ناقصها عمود جديد بيتشال من الصف ويتعاد، وأي خطأ تاني بيوقف */
+async function bkInsertS(table, rows){
+for (var g = 0; g < 25; g++){
+try { return await sbInsert(table, rows); }
+catch(e){
+var m = String((e && (e.sbMsg || e.message)) || "").match(/Could not find the '(\w+)' column|column "?(?:\w+\.)?(\w+)"? (?:of relation|does not exist)/);
+var col = m && (m[1] || m[2]);
+if (!col || !(col in rows[0])) throw e;
+rows = rows.map(function(r){ var x = {}; for (var k in r) if (k !== col) x[k] = r[k]; return x; });
+}
+}
+throw new Error("القاعدة رفضت صفوف «" + bkArS(table) + "»");
 }
 async function doRestoreBackup(){
 if (!hasPerm("backup")) { setMsg(errMsg(new Error("الاستعادة محتاجة صلاحية «النسخ الاحتياطي» — اطلبها من مدير الشركة"))); return; }
-var data = window._bk; window._bk = null; if (!data) return;
-var cid = S.company.id;
+var bk = window._bk; if (!bk || bkBusyS) return;
+bkBusyS = true; window._bk = null;
+var cid = S.company.id, done = 0, started = false;
 try {
-setMsg(okMsg("جارٍ الاستعادة… متعملش تحديث للصفحة"));
-await sbDelete("count_records", { company_id: "eq." + cid });
-await sbDelete("items", { company_id: "eq." + cid });
-await sbDelete("assets", { company_id: "eq." + cid });
-await sbDelete("issues", { company_id: "eq." + cid });
-await sbDelete("baselines", { company_id: "eq." + cid });
-await sbDelete("attendance", { company_id: "eq." + cid });
-await sbDelete("identify_requests", { company_id: "eq." + cid });
-await sbDelete("help_requests", { company_id: "eq." + cid });
-await sbDelete("notices", { company_id: "eq." + cid });
-await sbDelete("members", { company_id: "eq." + cid });
-await sbDelete("warehouses", { company_id: "eq." + cid });
-var whMap = {};
-for (var i = 0; i < data.warehouses.length; i++){
-var w = data.warehouses[i];
-var ins = await sbInsert("warehouses", [{ company_id: cid, name: w.name, location: w.location || "", planned_date: w.planned_date || "", planned_time: w.planned_time || "09:00", planned_items: w.planned_items || 0, sort_order: w.sort_order || 0, status: w.status || "scheduled", work_mode: w.work_mode || "split", started_at: w.started_at || null, created_at: w.created_at || Date.now() }]);
-whMap[w.id] = ins[0].id;
+var safe = await bkBuildS(S.company, false, null, bkProgressS("بناخد نسخة من البيانات الحالية الأول"));
+if (!bkCoreOkS(safe)) throw new Error("ماقدرناش ناخد نسخة أمان من البيانات الحالية، فوقفنا قبل أي تغيير");
+bkDownloadS(safe);
+var plan = bkDiffS(bk.file.tables, { warehouses: safe.tables.warehouses, members: safe.tables.members, items: safe.tables.items, count_records: safe.tables.count_records, assets: safe.tables.assets || [], baselines: safe.tables.baselines || [], issues: safe.tables.issues || [], attendance: safe.tables.attendance || [] }, bk.same);
+["assets", "baselines", "issues", "attendance"].forEach(function(t){ if (!safe.tables[t]) { plan.total -= plan[t].missing.length; plan[t].missing = []; } });
+var step = bkProgressS("♻️ بنرجّع الناقص"), wId = {}, iId = {}, k;
+for (k in plan.tok.warehouses) if (/^w\d/.test(plan.tok.warehouses[k])) wId[k] = Number(plan.tok.warehouses[k].slice(1));
+for (k in plan.tok.items) if (/^i\d/.test(plan.tok.items[k])) iId[k] = Number(plan.tok.items[k].slice(1));
+var divs = {}; (safe.tables.divisions || []).forEach(function(d){ divs[d.id] = 1; });
+var prep = {
+warehouses: function(r, x){ if (x.division_id && !(bk.same && divs[x.division_id])) x.division_id = null; return x; },
+members: function(r){ return { name: r.name, role: r.role, roles: r.roles || "[]", status: r.status || "approved", temporary: r.temporary || 0, title: r.title || "", warehouse_id: r.warehouse_id ? (wId[r.warehouse_id] || null) : null, whatsapp: r.whatsapp || "", created_at: r.created_at || Date.now() }; },
+items: function(r, x){ x.warehouse_id = wId[r.warehouse_id]; x.diff_counterpart_id = null; return x; },
+count_records: function(r, x){ x.item_id = iId[r.item_id]; x.diff_counterpart_id = r.diff_counterpart_id ? (iId[r.diff_counterpart_id] || null) : null; return x; },
+assets: function(r, x){ x.warehouse_id = r.warehouse_id ? wId[r.warehouse_id] : null; return x; },
+issues: function(r, x){ x.warehouse_id = wId[r.warehouse_id]; return x; },
+attendance: function(r, x){ x.warehouse_id = wId[r.warehouse_id]; return x; }
+};
+for (var ti = 0; ti < BK_RESTORE_S.length; ti++){
+var t = BK_RESTORE_S[ti], miss = plan[t].missing;
+for (var s = 0; s < miss.length; s += 200){
+step(done, plan.total, t);
+var part = miss.slice(s, s + 200);
+started = true;
+var ins = await bkInsertS(t, part.map(function(r){
+var x = {}; for (var q in r) x[q] = r[q];
+if (prep[t]) x = prep[t](r, x);
+delete x.id; x.company_id = cid; return x;
+}));
+done += part.length;
+if (t === "warehouses" || t === "items"){
+if (!ins || ins.length !== part.length) throw new Error("السيرفر مارجّعش أرقام الصفوف الجديدة");
+part.forEach(function(r, n){
+if (bkKeyS(ins[n].name) !== bkKeyS(r.name)) throw new Error("ترتيب الصفوف الراجعة مختلف");
+(t === "warehouses" ? wId : iId)[r.id] = ins[n].id;
+});
 }
-for (var m = 0; m < (data.members || []).length; m++){
-var mm = data.members[m];
-await sbInsert("members", [{ company_id: cid, name: mm.name, role: mm.role, roles: mm.roles || "[]", status: mm.status || "approved", temporary: mm.temporary || 0, title: mm.title || "", warehouse_id: mm.warehouse_id ? (whMap[mm.warehouse_id] || null) : null, whatsapp: mm.whatsapp || "", created_at: mm.created_at || Date.now() }]);
 }
-var itemRows = (data.items || []).map(function(it){
-var row = {}; for (var k in it) row[k] = it[k];
-delete row.id; row.company_id = cid; row.warehouse_id = whMap[it.warehouse_id] || null; row.diff_counterpart_id = null;
-return row;
-}).filter(function(r){ return r.warehouse_id; });
-var idMap = {};
-for (var s = 0; s < itemRows.length; s += 200){
-var chunk = itemRows.slice(s, s + 200);
-var insRows;
-try { insRows = await sbInsert("items", chunk); }
-catch(e1){
-var slimChunk = chunk.map(function(r){ var x = {}; for (var k in r) if (["trade_unit", "item_type", "sheet_note", "sheet_serial"].indexOf(k) < 0) x[k] = r[k]; return x; });
-try { insRows = await sbInsert("items", slimChunk); }
-catch(e2){ insRows = await sbInsert("items", slimChunk.map(function(r){ var x = {}; for (var k in r) if (k !== "section") x[k] = r[k]; return x; })); }
 }
-chunk.forEach(function(r, idx){ var old = (data.items || []).find(function(o){ return o.sku === r.sku && o.name === r.name && whMap[o.warehouse_id] === r.warehouse_id; }); if (old) idMap[old.id] = insRows[idx].id; });
-}
-for (var b = 0; b < (data.baselines || []).length; b += 200) await sbInsert("baselines", (data.baselines || []).slice(b, b + 200).map(function(x){ var r = {}; for (var k2 in x) r[k2] = x[k2]; delete r.id; r.company_id = cid; return r; }));
-for (var a = 0; a < (data.assets || []).length; a++){
-var as = data.assets[a]; var ar = {}; for (var k3 in as) ar[k3] = as[k3]; delete ar.id; ar.company_id = cid; ar.warehouse_id = as.warehouse_id ? (whMap[as.warehouse_id] || null) : null;
-await sbInsert("assets", [ar]);
-}
-logAudit("استعادة نسخة احتياطية", "اتستعادت بيانات الشركة من ملف نسخة احتياطية"); await refresh(true); setMsg(okMsg("⬆️ اكتملت الاستعادة — البيانات رجعت زي ما كانت في النسخة"));
-} catch(e){ setMsg(errMsg(e)); }
+var after = bkDiffS(bk.file.tables, await bkReadCurrentS(cid, bkProgressS("بنراجع إن كله رجع")), bk.same);
+closeModal();
+logAudit("استعادة نسخة احتياطية", "رجع " + done + " سطر ناقص من ملف نسخة احتياطية، من غير مسح أي حاجة");
+await refresh(true);
+if (after.total) setMsg(errMsg(new Error("رجع " + done + " سطر، ولسه " + after.total + " ناقصين. افتح نفس الملف تاني وهيكمّل")));
+else setMsg(okMsg("♻️ رجع " + num(done) + " سطر ناقص، واتراجع عليهم. مفيش حاجة اتمسحت"));
+} catch(e){
+closeModal();
+if (started) { try { await refresh(true); } catch(e2){} }
+setMsg(errMsg(new Error((started ? "الاستعادة وقفت في النص بعد " + done + " سطر، ومفيش حاجة اتمسحت. افتح نفس الملف تاني وهيكمّل من مكانه. السبب: " : "") + bkWhyS(e))));
+} finally { bkBusyS = false; }
 }
 function clearAllPrompt(){
 openModal('<h3 style="margin-top:0">🗑️ مسح كل بيانات الشركة؟</h3><p class="mut">هيتمسح كل المخازن والأصناف والعدّات والأعضاء والأصول نهائيًا. اكتب اسم الشركة للتأكيد:</p><input id="clear-confirm" class="inp" placeholder="' + esc(S.company.name) + '" /><div class="rowflex" style="margin-top:12px"><button type="button" class="danger-btn" onclick="doClearAll()">مسح نهائي</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
@@ -45906,28 +46153,19 @@ if (msgEl) msgEl.textContent = "اتنزّل الـ PDF واتفتح واتسا�
 } catch(e){ if (msgEl) msgEl.textContent = ""; setMsg(errMsg(e)); }
 }
 
-/* نسخ احتياطي كامل لشركة من لوحة المالك (V26): بيجمع كل جداول الشركة بهيدر المالك وينزّلها ملف JSON واحد بنفس صيغة نسخ التطبيق (jrd-backup-v1) */
+/* نسخ احتياطي كامل لشركة من لوحة المالك: V259 — كل الجداول، من غير حد ١٠٠٠ سطر، ولو جزء ماتقراش بيتقال */
 async function ownerCompanyBackup(cid){
+if (bkBusyS) return; bkBusyS = true;
 try {
 var comp = (ownerCache && ownerCache.companies || []).find(function(c){ return c.id === cid; });
 if (!comp) { var cr = await obSelect("companies", { select: "*", id: "eq." + cid }); comp = cr[0]; }
 if (!comp) { setMsg(errMsg(new Error("الشركة مش موجودة"))); return; }
-var q = { company_id: "eq." + cid };
-var tbl = function(t, extra){ return obSelect(t, Object.assign({ select: "*" }, q, extra || {})).catch(function(){ return []; }); };
-var parts = await Promise.all([
-tbl("warehouses", { order: "id.asc" }), tbl("items", { order: "id.asc" }), tbl("count_records", { order: "id.asc" }),
-tbl("assets", { order: "id.asc" }), tbl("issues", { order: "id.asc" }), tbl("baselines", { order: "id.asc" }),
-tbl("attendance", { order: "id.asc" }), tbl("identify_requests", { order: "id.asc" }), tbl("help_requests", { order: "id.asc" }),
-tbl("audit_log", { order: "id.asc" }), tbl("divisions", { order: "id.asc" }),
-obSelect("members", { select: "id,company_id,name,role,roles,status,temporary,title,warehouse_id,whatsapp,perm_overrides,division_ids,created_at", company_id: "eq." + cid, order: "id.asc" }).catch(function(){ return []; })
-]);
-var backup = { format: "jrd-backup-v1", exportedAt: new Date().toISOString(), exportedBy: "owner-panel",
-company: { id: comp.id, name: comp.name, code: comp.code, businessType: comp.business_type, accentColor: comp.accent_color },
-warehouses: parts[0], members: parts[11], items: parts[1], countRecords: parts[2], assets: parts[3], issues: parts[4],
-baselines: parts[5], attendance: parts[6], identifyRequests: parts[7], helpRequests: parts[8], audit: parts[9], divisions: parts[10] };
-download("inventory-backup-" + comp.code + "-" + new Date().toISOString().slice(0, 10) + ".json", JSON.stringify(backup, null, 1), "application/json;charset=utf-8");
-setMsg(okMsg("📥 اتنزّل النسخ الاحتياطي الكامل لشركة «" + comp.name + "» — ملف JSON واحد فيه كل بياناتها"));
+var cn = (ownerCache && ownerCache.counts && ownerCache.counts[cid]) || {};
+var b = await bkBuildS(comp, true, { warehouses: cn.w || 0, members: cn.m || 0, items: cn.i || 0, assets: cn.a || 0 }, bkProgressS("📥 نسخة كاملة لشركة «" + comp.name + "»"));
+if (b.complete) bkDownloadS(b);
+bkResultS(b, "ownerCompanyBackup(" + Number(cid) + ")");
 } catch(e){ setMsg(errMsg(e)); }
+finally { bkBusyS = false; }
 }
 /* إشعار دفع عند تفعيل شركة من لوحة المالك: بيتبعت لأجهزة الشركة دي بالذات عبر push-send (all=true) — بيتنفذ بهدوء وميكسرش التفعيل لو الدفع مش متظبط */
 function ownerActivationPushS(companyId, name){
