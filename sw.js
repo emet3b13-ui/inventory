@@ -3,7 +3,7 @@
    هو اللي بيستقبل الـ push وبيعرض الإشعار (عنوان ونص وأيقونة) والضغط عليه بيفتح التطبيق.
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
-var CACHE = "inventory-v114";
+var CACHE = "inventory-v116";
 var CORE = ["./", "./supabase-config.js", "./manifest.json", "./xlsx-0.20.3.full.min.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
