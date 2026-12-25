@@ -3,7 +3,7 @@
    هو اللي بيستقبل الـ push وبيعرض الإشعار (عنوان ونص وأيقونة) والضغط عليه بيفتح التطبيق.
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
-var CACHE = "inventory-v118";
+var CACHE = "inventory-v119";
 var CORE = ["./", "./supabase-config.js", "./manifest.json", "./xlsx-0.20.3.full.min.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
@@ -19,6 +19,7 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
   var url = new URL(e.request.url);
+  if (e.request.headers.has("range") || /\.(mp4|webm)$/i.test(url.pathname)) return; // V264: الفيديو من الشبكة على طول، ومش بيملا ذاكرة الجهاز
   if (url.hostname.indexOf("supabase.co") >= 0) return; // بيانات Supabase دايمًا من الشبكة
   if (url.hostname.indexOf("onesignal.com") >= 0) return; // طلبات OneSignal دايمًا من الشبكة (SDK والدفع)
   if (url.pathname.indexOf("version.json") >= 0) return; // فحص النسخة دايمًا طازج من الشبكة، عمره ما يتكاش
