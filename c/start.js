@@ -1,0 +1,5 @@
+(function(){var c=window.CUST||{},q=new URLSearchParams(location.search),b=(location.pathname.match(/\/s\/([a-z0-9-]{3,40})(\/|$)/)||[])[1]||"",st={get:function(k){try{return localStorage.getItem("inv-cust-"+k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem("inv-cust-"+k,v)}catch(e){}}},ev=null,el=document.getElementById("app");
+if(!c.URL||!c.KEY){el.className="cu";el.innerHTML="<main><h1>الخدمة لسه بتتجهز</h1><p>هتفتح قريب.</p></main>";return}
+var A=InvCust.customer(el,InvCust.http(c.URL,c.KEY),{store:st,brand:b,slug:(q.get("s")||"").toLowerCase(),name:c.NAME,trial:!!(c.TRIAL||q.has("trial")),onShop:function(x){document.title=x.title},install:function(){if(ev){ev.prompt();ev=null}}});
+addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;A.canInstall()});addEventListener("online",function(){A.refresh()});document.addEventListener("visibilitychange",function(){if(!document.hidden)A.refresh()});
+if("serviceWorker"in navigator)navigator.serviceWorker.register("/c/sw.js",{scope:"/c/"}).catch(function(){})})();
