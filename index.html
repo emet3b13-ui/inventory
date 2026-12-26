@@ -54183,7 +54183,7 @@ function rpc(f,a){return InvCust.http(SB_URL,SB_KEY,function(){return baseHeader
 function owner(){try{return !!(adminMode&&ownerPw)}catch(e){return false}}
 function id(){try{return S&&S.company&&!LOCAL_DEMO&&navigator.onLine&&(mySessionToken||owner())?Number(S.company.id):0}catch(e){return 0}}
 function probe(){var c=id(),k=c+(owner()?"o":"m"),n=Date.now();if(!c||(st.k===k&&(st.ok||n<st.next)))return;if(st.k!==k){st={k:k,cid:c,ok:false,n:0,next:0};if(box){box.stop();box=null;el=null}}st.next=n+180000;
-rpc("cu_inbox",{}).then(function(d){if(st.k!==k)return;var was=st.ok;st.ok=owner()||!!(d.shop&&(d.shop.enabled||d.boss));if(st.ok&&!was)render()}).catch(function(){})}
+rpc("cu_inbox",{}).then(function(d){if(st.k!==k)return;var was=st.ok;st.ok=owner()||!!(d.shop&&(d.shop.enabled||d.boss))||!!(d.boss&&modulePortalEnabled());if(st.ok&&!was)render()}).catch(function(){})}
 function html(){setTimeout(function(){var h=document.getElementById("custapp-root");if(!h)return;if(!el){el=document.createElement("div");h.appendChild(el);var bt=S.company.business_type;box=InvCust.inbox(el,rpc,{base:new URL("c/",location.origin+"/").href,title:S.company.name,kind:bt==="pharmacy"?"pharmacy":bt==="gold"?"gold":bt==="company"||bt==="warehouse"||bt==="workshop"?"company":"orders",onNew:function(n){try{if(typeof showToastS==="function")showToastS(n>1?n+" طلبات جديدة من العملاء":"طلب جديد من عميل")}catch(e){}}})}else if(el.parentNode!==h)h.appendChild(el)},0);return '<div id="custapp-root" style="max-width:1200px"></div>'}
 window.CustApp={on:function(){return st.ok&&st.cid===id()},html:html};setInterval(probe,2500)})();
 </script>
