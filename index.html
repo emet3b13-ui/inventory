@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V266-gold-minutes" />
+<meta name="inventory-version" content="V267-full-demo" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6658,7 +6658,7 @@ localStorage (مفتاح inv-local-db-v1) والصور كـ data URL — فال�
 var LOCAL_DEMO = false;
 var LOCAL_COMPANY_ID = 777001;
 var LDB_KEY = "inv-local-db-v1";
-var LDB_TABLES = { backup_records: 1, warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1, company_portal_events: 1, part_codes: 1, part_fitments: 1, part_units: 1, part_orders: 1, part_warranties: 1, part_price_log: 1, pos_tills: 1, pos_shifts: 1, pos_settings: 1, pos_holds: 1, pos_cash_moves: 1, pos_price_log: 1, count_snapshots: 1 };
+var LDB_TABLES = { backup_records: 1, warehouses: 1, members: 1, items: 1, assets: 1, issues: 1, baselines: 1, attendance: 1, signatures: 1, identify_requests: 1, count_records: 1, notices: 1, help_requests: 1, role_permissions: 1, custom_roles: 1, campaign_state: 1, audit_log: 1, companies: 1, divisions: 1, plans: 1, discounts: 1, invoices: 1, reset_requests: 1, item_edit_requests: 1, shop_parties: 1, shop_documents: 1, shop_document_lines: 1, shop_payments: 1, shop_shifts: 1, shop_expenses: 1, gold_rates: 1, gold_gram_moves: 1, gold_treasury_moves: 1, gold_portal_settings: 1, gold_price_log: 1, gold_price_pending: 1, gold_portal_customers: 1, gold_portal_recos: 1, gold_portal_ads: 1, gold_portal_branches: 1, gold_branch_transfers: 1, gold_portal_playlists: 1, gold_portal_episodes: 1, gold_portal_products: 1, gold_portal_requests: 1, stock_moves: 1, company_settings: 1, collection_accounts: 1, api_keys: 1, integration_log: 1, odoo_connections: 1, company_portal_settings: 1, company_portal_products: 1, company_portal_branches: 1, company_portal_customers: 1, company_portal_requests: 1, company_portal_events: 1, part_codes: 1, part_fitments: 1, part_units: 1, part_orders: 1, part_warranties: 1, part_price_log: 1, pos_tills: 1, pos_shifts: 1, pos_settings: 1, pos_holds: 1, pos_cash_moves: 1, pos_price_log: 1, count_snapshots: 1 };
 var LDB = null;
 function ldbDefaults(table){
 switch (table) {
@@ -6758,6 +6758,7 @@ var rv = row[k];
 if (op === "eq") { if (String(rv) !== val && !(rv == null && val === "null")) return false; }
 else if (op === "neq") { if (String(rv) === val) return false; }
 else if (op === "in") { var list = val.replace(/^\(|\)$/g, "").split(","); if (list.indexOf(String(rv)) < 0) return false; }
+else if (op === "gte" || op === "gt" || op === "lte" || op === "lt") { if (rv == null) return false; var nA = Number(rv), nB = Number(val), cA = isNaN(nA) || isNaN(nB) ? String(rv) : nA, cB = isNaN(nA) || isNaN(nB) ? val : nB; if (op === "gte" ? cA < cB : op === "gt" ? cA <= cB : op === "lte" ? cA > cB : cA >= cB) return false; }
 else if (op === "is") { if (val === "null" ? rv != null : String(rv) !== val) return false; }
 }
 return true;
@@ -6863,6 +6864,7 @@ ldbSave();
 return "wrong:" + (5 - mv.pin_attempts);
 }
 if (name === "accept_waitlisted") return 0;
+if (name === "pin_reset_pending") return [];
 if (name === "owner_lock_status") return 0;
 if (name === "claim_member_pin") {
 var m2 = memberById(args.p_member_id);
@@ -6925,7 +6927,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V266-gold-minutes";
+var APP_VERSION = "V267-full-demo";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9535,7 +9537,7 @@ resetCompanyCachesS();
 LOCAL_DEMO = true;
 invActDemoRows = []; invActDemoPresence = {}; invActIdentity = ""; invActViews.inv = null;
 ldbReset();
-var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", phone: "01001234567", address: "١٢ شارع الجلاء، المهندسين، الجيزة", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: bt === "gold" ? 1 : 0, module_parts: bt === "car_parts" ? 1 : 0, module_pos: (["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"].indexOf(bt) >= 0 ? 1 : 0), module_pos_plan: null, company_kind: bt === "gold" ? "gold" : (["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"].indexOf(bt) >= 0 ? "shop" : "company"), created_at: Date.now() };
+var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", phone: "01001234567", address: "١٢ شارع الجلاء، المهندسين، الجيزة", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: 1, demo_full: bt === "gold" ? 0 : 1, module_parts: bt === "car_parts" ? 1 : 0, module_pos: bt === "gold" ? 0 : 1, module_pos_plan: null, company_kind: bt === "gold" ? "gold" : (["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"].indexOf(bt) >= 0 ? "shop" : "company"), created_at: Date.now() };
 ldbLoad().tables.companies = [c];
 ldbSave();
 localStorage.setItem("inv-code", "DEMO");
@@ -9563,7 +9565,7 @@ clearInterval(t); tab = "shop"; if (typeof shopViewS !== "undefined") shopViewS 
 }
 }, 150);
 })();
-setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا. ملحوظة: الديمو المحلي بيخفي تجربة النت والمزامنة بين أجهزة الفريق — دي بتشوفها في شركتك الحقيقية بعد التسجيل والتفعيل."));
+setMsg(okMsg("🧪 أهلًا بيك في الوضع التجريبي — شركة جاهزة ببيانات تجريبية للتجربة بس، وكلها محفوظة على جهازك بس ومش بتتكتب في أي قاعدة بيانات. جرّب العدّ والفروقات والتقارير والتصدير براحتك: بيانات شركتك الحقيقية محفوظة ومش هتتأثر بأي حاجة هنا. ملحوظة: الديمو المحلي بيخفي تجربة النت والمزامنة بين أجهزة الفريق — دي بتشوفها في شركتك الحقيقية بعد التسجيل والتفعيل.") + demoGapHtmlS());
 guestVisitPing();
 } catch(e){ LOCAL_DEMO = false; companyCode = ""; S = null; renderGate(errRetryMsg(e, "enterDemo()")); }
 }
@@ -9575,7 +9577,7 @@ function demoTypeName(bt){ return DEMO_TYPE_NAMES[bt] || DEMO_TYPE_NAMES.company
 /* V263: صفحة الديمو الكاملة: كل نشاط ومعاه اللي هيلاقيه جواه فعلًا، والدوسة بتفتحه على طول */
 var DEMO_CARDS_S = [
 ["other", "cart", "محل أو كاشير", "محلك ومخزنك في نظام واحد", ["بيع وكاشير", "مشتريات وموردين", "عملاء وحسابات", "تقفيل الوردية", "مخزون وجرد", "داشبورد وتقارير"]],
-["company", "clip", "شركة أو مخازن", "مخزنك تحت السيطرة، من العدّ لحد المحضر", ["عدّ من الموبايل", "توزيع المهام", "الفروق بأسبابها", "محضر الجرد", "أصول ثابتة", "تقارير"]],
+["company", "clip", "شركة أو مخازن", "المخازن والجرد والبيع والحسابات في نظام واحد", ["جرد ومحضر", "مخازن وأصناف", "بيع ومشتريات", "عملاء وموردين", "قوائم مالية وأصول", "داشبورد وتقارير"]],
 ["pharmacy", "doc", "صيدلية", "صلاحيات ونواقص قبل ما تبقى مشكلة", ["صلاحيات وتشغيلات", "نواقص وبدايل", "طلبية مقترحة", "روشتات وعلاج شهري", "بيع وكاشير", "داشبورد وتقارير"]],
 ["gold", "crown", "محل دهب", "الجرام والعيار محسوبين صح", ["بيع وشراء وكسر", "أسعار العيارات", "دفتر الموردين بالجرام", "تيكيت الدهب", "تقفيل بالكاش والوزن", "تحليل وتقارير"]],
 ["car_parts", "truck", "قطع غيار", "القطعة الصح من أول بحث", ["أرقام OE وبدايل", "توافق العربيات", "ضمان ومرتجعات", "طلبيات العملاء", "بيع ومشتريات", "داشبورد وتقارير"]],
@@ -9909,9 +9911,176 @@ await sbInsert("shop_expenses", [{
 company_id: cid, shift_id: shift ? shift.id : null, label: "مصروفات تشغيل ديمو",
 amount: bt === "gold" ? 250 : 75, created_by: "منى خالد", created_at: h(1)
 }]);
-} catch(e){ try { console.warn("demo shop seed skipped", e); } catch(e2){} }
+} catch(e){ DEMO_SEED_GAP_S = true; try { console.warn("demo shop seed skipped", e); } catch(e2){} }
+}
+/* V267: باقي بيانات الديمو: شهر كامل من البيع والمشتريات والمصروفات والتحصيل، وأول بيانات في كل شاشة كانت بتفتح فاضية.
+بتتكتب في نسخة الديمو المحلية على جهاز الزائر بس */
+var DEMO_SEED_GAP_S = false;
+function demoGapHtmlS(){ return DEMO_SEED_GAP_S ? '<div class="warnmsg">⚠️ جزء من بيانات الديمو ما اتجهزش، فممكن تلاقي شاشات فاضية. ارجع لصفحة الديمو وافتحه تاني.</div>' : ""; }
+async function seedDemoMoreS(bt, cid, wh1, wh2, now, today, photoKey){
+if (!LOCAL_DEMO) return;
+var T = ldbLoad().tables, H = 3600000, D = 24 * H, by = "منى خالد", gold = bt === "gold";
+var r2 = function(v){ return Math.round(v * 100) / 100; };
+var dayStart = Date.parse(today + "T00:00:00+02:00");
+var at = function(daysAgo, hour){ return dayStart - daysAgo * D + hour * H; };
+var parties = await sbSelect("shop_parties", { company_id: "eq." + cid, order: "id.asc" });
+var cust = parties.filter(function(p){ return p.kind === "customer"; }), sup = parties.filter(function(p){ return p.kind === "supplier"; });
+var coll = await sbSelect("collection_accounts", { company_id: "eq." + cid, order: "id.asc" });
+var its = (await sbSelect("items", { company_id: "eq." + cid, order: "id.asc" })).filter(function(i){ return String(i.origin || "system") === "system"; });
+for (var c0 = 0; c0 < its.length; c0++) if (!Number(its[c0].cost_price) && Number(its[c0].price) > 0) {
+its[c0].cost_price = r2(Number(its[c0].price) * 0.74);
+await sbUpdate("items", { id: "eq." + its[c0].id }, { cost_price: its[c0].cost_price, avg_cost: its[c0].cost_price });
+}
+var goods = its.filter(function(i){ return Number(i.price) > 0 && Number(i.book_qty) > 0; });
+/* من غير عملاء أو أصناف ليها سعر ورصيد مفيش بيع يتزرع: بنعدّي البيع والورديات والمصروفات مع بعض ونقول للزائر، بدل ديمو ناقص في صمت */
+var sells = cust.length > 0 && (gold || goods.length > 0);
+if (!sells) DEMO_SEED_GAP_S = true;
+var shifts = [], docs = [], lines = [], pays = [], exps = [], tre = [];
+var did = 0;
+function add(row, ls){ row.__k = ++did; docs.push(row); ls.forEach(function(l){ l.__k = row.__k; lines.push(l); }); return row; }
+/* وردية مقفولة لكل يوم من آخر أسبوع */
+for (var sd = 7; sells && sd >= 1; sd--) shifts.push({ company_id: cid, number: 8 - sd, opened_by: by, opening_cash: gold ? 5000 : 2000, opened_at: at(sd, 9), closed_by: by, closed_at: at(sd, 21), created_at: at(sd, 9), __d: sd, gold_open_g: gold ? 120 : 0, gold_expected_g: gold ? 120 : 0, gold_counted_g: gold ? 120 : null, gold_diff_g: gold ? 0 : null });
+var price24 = 6771, K = { "24": 1, "21": 21 / 24, "18": 18 / 24 };
+var GN = [["خاتم ذهب عيار 21", "21", 4.2], ["سلسلة ذهب عيار 18", "18", 7.6], ["دبلة ذهب عيار 21", "21", 3.1], ["أسورة ذهب عيار 21", "21", 11.4], ["حلق ذهب عيار 18", "18", 2.8]];
+var bought = {}, room = function(i){ return Math.floor(Number(i.book_qty) / 2) - (bought[i.id] || 0); };
+for (var d = 58; sells && d >= 2; d--) {
+var n = d % 7 === 0 ? 0 : 1 + (d % 3 === 0 ? 1 : 0);
+for (var k = 0; k < n; k++) {
+var when = at(d, 11 + k * 4), cu = cust[(d + k) % cust.length], credit = (d + k) % 5 === 0;
+if (gold) {
+var g = GN[(d + k) % GN.length], rate = r2(price24 * K[g[1]]), cr = r2(rate * 0.98), mk = r2(g[2] * 150), st = r2(g[2] * 10), vat = r2(mk * 0.14), tot = r2(g[2] * rate + mk + st + vat);
+credit = false;
+add({ company_id: cid, warehouse_id: wh1.id, created_by: by, status: "confirmed", note: "بيانات ديمو", kind: "sale", party_id: cu.id, payment_type: "cash", total: tot, paid_amount: tot, created_at: when, gold_day: shopCairoDayS(when), subtotal: tot, discount_total: 0, making_total: mk, stamp_total: st, vat_total: vat, gold_total_g: g[2] },
+[{ company_id: cid, item_id: null, item_name: g[0], sku: "", qty: 1, unit_price: tot, unit_cost: r2(g[2] * cr), gold_gross_g: g[2], gold_stone_g: 0, gold_net_g: g[2], gold_karat: g[1], gold_rate: rate, gold_cost_rate: cr, making_mode: "per_g", making_value: 150, making_amount: mk, stamp_amount: st, vat_rate: 14, vat_amount: vat, line_total: tot, created_at: when }]);
+} else if (goods.length) {
+var pick = [goods[(d * 3 + k) % goods.length], goods[(d * 5 + k + 1) % goods.length]]; if (pick[0] === pick[1]) pick.pop();
+var ls = pick.map(function(it, x){
+var p = Number(it.price), q = Math.max(1, Math.min(Math.round((x ? 700 : 1100) / p) || 1, Math.max(1, Math.floor(Number(it.book_qty) / 8))));
+return { company_id: cid, item_id: it.id, item_name: it.name, sku: it.sku || "", qty: q, unit_price: p, unit_cost: Number(it.cost_price) || 0, discount: 0, tax_rate: 0, tax_amount: 0, unit: it.unit || "قطعة", qty_units: q, created_at: when };
+});
+var t2 = r2(ls.reduce(function(a, l){ return a + l.qty * l.unit_price; }, 0));
+add({ company_id: cid, warehouse_id: wh1.id, created_by: by, status: "confirmed", note: "بيانات ديمو", kind: "sale", party_id: cu.id, payment_type: credit ? "credit" : "cash", total: t2, paid_amount: credit ? 0 : t2, created_at: when, discount_total: 0, tax_total: 0 }, ls);
+/* الآجل القديم اتحصّل بالكامل بعد يوم، فأرصدة العملاء زي ما هي */
+if (credit) pays.push({ company_id: cid, party_id: cu.id, amount: t2, note: "تحصيل فاتورة آجلة", created_by: by, created_at: when + D, collection_account_id: coll.length ? coll[(d + k) % Math.min(2, coll.length)].id : null });
+}
+}
+/* المشتريات ما تعدّيش نص رصيد الصنف في الشهرين، عشان الرصيد القديم ما يطلعش بالسالب */
+var bi = !gold && sup.length && d % 6 === 1 ? goods.slice((d * 2) % goods.length).concat(goods).filter(function(i){ return room(i) >= 1; })[0] : null;
+if (bi) {
+var bc = Number(bi.cost_price) || r2(Number(bi.price) * 0.74), bq = Math.max(1, Math.min(Math.round(1800 / bc), Math.floor(Number(bi.book_qty) / 4), room(bi))), wb = at(d, 10);
+bought[bi.id] = (bought[bi.id] || 0) + bq;
+add({ company_id: cid, warehouse_id: bi.warehouse_id, created_by: by, status: "confirmed", note: "بيانات ديمو", kind: "purchase", party_id: sup[d % sup.length].id, payment_type: "cash", total: r2(bq * bc), paid_amount: r2(bq * bc), created_at: wb, discount_total: 0, tax_total: 0, supplier_invoice_no: "S-" + (2600 + d) },
+[{ company_id: cid, item_id: bi.id, item_name: bi.name, sku: bi.sku || "", qty: bq, unit_price: 0, unit_cost: bc, discount: 0, tax_rate: 0, tax_amount: 0, unit: bi.unit || "قطعة", qty_units: bq, created_at: wb }]);
+}
+}
+if (sells) [[54, "إيجار المكان", gold ? 6000 : 1200], [47, "كهرباء ومياه", 350], [40, "نقل وتوصيل", 240], [30, "إيجار المكان", gold ? 6000 : 1200], [24, "كهرباء ومياه", 380], [18, "نقل وتوصيل", 260], [11, "أكياس وتغليف", 140], [6, "صيانة", 220]].forEach(function(e){ exps.push({ company_id: cid, label: e[1], amount: e[2], created_by: by, created_at: at(e[0], 13) }); });
+var clean = function(o){ var x = {}; for (var q in o) if (q.indexOf("__") !== 0) x[q] = o[q]; return x; };
+var insS = await sbInsert("shop_shifts", shifts.map(clean));
+docs.concat(exps).concat(pays).forEach(function(x){ shifts.forEach(function(s, i){ if (x.created_at >= s.opened_at && x.created_at < s.closed_at) x.shift_id = insS[i].id; }); });
+var insD = await sbInsert("shop_documents", docs.map(clean)), idOf = {};
+docs.forEach(function(x, i){ idOf[x.__k] = insD[i].id; });
+await sbInsert("shop_document_lines", lines.map(function(l){ var x = clean(l); x.document_id = idOf[l.__k]; return x; }));
+if (pays.length) await sbInsert("shop_payments", pays.map(clean));
+await sbInsert("shop_expenses", exps.map(clean));
+/* أرقام الفواتير بترتيب التاريخ، والحركات بتكتب رقم فاتورتها الصح */
+T = ldbLoad().tables; var mine = function(x){ return Number(x.company_id) === Number(cid); };
+/* مشتريات الديمو الأولى كمياتها ثابتة لكل الأنشطة، فكانت أكبر من رصيد بعض الأصناف: بتتقص على قد الصنف */
+if (!gold) T.shop_documents.filter(function(x){ return mine(x) && x.kind === "purchase" && String(x.supplier_invoice_no || "").indexOf("INV-DEMO-") === 0; }).forEach(function(x){
+T.shop_document_lines.filter(function(l){ return l.document_id === x.id; }).forEach(function(l){
+var it = its.filter(function(i){ return i.id === l.item_id; })[0], cap = it ? Math.max(1, Math.floor(Number(it.book_qty) / 4)) : l.qty; if (l.qty <= cap) return;
+var part = x.total ? x.paid_amount / x.total : 0; l.qty = cap; l.qty_units = cap; l.unit_cost = Number(it.cost_price) || l.unit_cost; x.total = r2(cap * l.unit_cost); x.paid_amount = r2(x.total * part);
+});
+});
+var newNo = {}, oldNo = {};
+["sale", "purchase", "return"].forEach(function(kd){
+T.shop_documents.filter(function(x){ return mine(x) && x.kind === kd; }).sort(function(a, b){ return a.created_at - b.created_at; }).forEach(function(x, i){ if (x.number) oldNo[kd + x.number] = i + 1; x.number = i + 1; newNo[x.id] = i + 1; });
+});
+/* حركات المخزون من سطور كل الفواتير، وقبلها رصيد افتتاحي لكل صنف، فمجموع حركات أي صنف = رصيده بالظبط */
+if (!gold) {
+T.stock_moves = T.stock_moves.filter(function(m){ return !mine(m); });
+var docBy = {}, net = {}, mv = [], lbl = { sale: "فاتورة بيع رقم ", purchase: "فاتورة مشتريات رقم ", return: "مرتجع بيع رقم " };
+T.shop_documents.filter(mine).forEach(function(x){ docBy[x.id] = x; });
+T.shop_document_lines.forEach(function(l){
+var x = docBy[l.document_id], it = x && its.filter(function(i){ return i.id === l.item_id; })[0]; if (!it) return;
+var q = x.kind === "sale" ? -Number(l.qty) : Number(l.qty); net[it.id] = (net[it.id] || 0) + q;
+mv.push({ company_id: cid, warehouse_id: it.warehouse_id, item_id: it.id, kind: x.kind, qty: q, unit_cost: Number(l.unit_cost) || 0, ref_type: "shop_document", ref_id: x.id, reason: lbl[x.kind] + x.number, created_by: by, created_at: x.created_at });
+});
+var open = its.filter(function(i){ return Number(i.book_qty) || net[i.id]; }).map(function(i){ return { company_id: cid, warehouse_id: i.warehouse_id, item_id: i.id, kind: "opening", qty: r2(Number(i.book_qty) - (net[i.id] || 0)), unit_cost: Number(i.cost_price) || 0, ref_type: "item", reason: "رصيد افتتاحي", created_by: by, created_at: at(59, 9) }; });
+await sbInsert("stock_moves", open.concat(mv.sort(function(a, b){ return a.created_at - b.created_at; })));
+}
+T.gold_gram_moves.forEach(function(m){ if (mine(m)) m.note = String(m.note || "").replace(/رقم (\d+)/, function(a, o){ return oldNo[m.kind + o] ? "رقم " + oldNo[m.kind + o] : a; }); });
+T.shop_shifts.filter(function(x){ return mine(x) && !x.closed_at; }).forEach(function(x){ x.number = shifts.length + 1; });
+/* الكاشير: درج ووردية مفتوحة، وفواتير النهاردة الكاش عليها */
+if (!gold) {
+var till = (await sbInsert("pos_tills", [{ company_id: cid, name: "درج 1", device_label: "", warehouse_id: wh1.id, active: 1 }]))[0];
+var ps = (await sbInsert("pos_shifts", [{ company_id: cid, till_id: till.id, opened_at: now - 3 * H, opening_cash: 2000, opened_by: by }]))[0];
+T.shop_documents.forEach(function(x){ if (mine(x) && Number(x.created_at) >= now - 3 * H && x.payment_type === "cash" && x.kind !== "purchase") { x.till_id = till.id; x.pos_shift_id = ps.id; } });
+} else {
+var bal = [{ company_id: cid, kind: "opening", amount: 150000, reason: "رصيد افتتاحي للخزينة", ref_type: "opening", created_by: by, created_at: at(59, 9) }];
+T.shop_documents.filter(function(x){ return mine(x) && x.payment_type === "cash"; }).sort(function(a, b){ return a.created_at - b.created_at; }).forEach(function(x){ bal.push({ company_id: cid, kind: x.kind === "return" ? "return" : x.kind, amount: r2(x.kind === "sale" ? x.total : -x.total), reason: (x.kind === "sale" ? "بيع فاتورة رقم " : x.kind === "return" ? "مرتجع رقم " : "شراء مستند رقم ") + x.number, ref_type: "shop_documents", ref_id: x.id, created_by: by, created_at: x.created_at }); });
+T.shop_expenses.filter(mine).forEach(function(x){ bal.push({ company_id: cid, kind: "expense", amount: -x.amount, reason: "مصروف: " + x.label, ref_type: "shop_expenses", ref_id: x.id, created_by: by, created_at: x.created_at }); });
+await sbInsert("gold_treasury_moves", bal.sort(function(a, b){ return a.created_at - b.created_at; }).map(function(x){ return Object.assign({ shift_id: null, ref_id: null }, x); }));
+}
+/* تحصيل الديمو الأول ما يعدّيش المديونية نفسها */
+T.shop_payments.filter(function(x){ return mine(x) && x.note === "تحصيل ديمو"; }).forEach(function(x){ var due = T.shop_documents.filter(function(y){ return mine(y) && y.kind === "sale" && y.payment_type === "credit" && Number(y.party_id) === Number(x.party_id) && Number(y.created_at) > now - 30 * H; }).reduce(function(q, y){ return q + Number(y.total || 0); }, 0); if (due > 0 && x.amount > due) x.amount = r2(due / 2); });
+T.shop_payments.filter(function(x){ return mine(x) && x.note === "دفعة ديمو"; }).forEach(function(x){ var due = T.shop_documents.filter(function(y){ return mine(y) && y.kind === "purchase" && Number(y.party_id) === Number(x.party_id); }).reduce(function(q, y){ return q + Math.max(0, Number(y.total || 0) - Number(y.paid_amount || 0)); }, 0); if (due > 0 && x.amount > due) x.amount = r2(due / 2); });
+/* أرقام الورديات المقفولة بنفس حساب التطبيق: التحصيل بيبان، واللي دخل حساب تحصيل (انستاباي أو محفظة) مش كاش في الدرج */
+var sumOf = function(a, f){ return r2(a.reduce(function(q, x){ return q + f(x); }, 0)); }, isK = function(k){ return function(x){ return x.kind === k; }; };
+T.shop_shifts.filter(function(x){ return mine(x) && x.closed_at; }).forEach(function(s){
+var inS = function(x){ return mine(x) && (gold ? x.shift_id === s.id : x.created_at >= s.opened_at && x.created_at < s.closed_at); };
+var ds = T.shop_documents.filter(inS), sl = ds.filter(isK("sale")), rt = ds.filter(isK("return")), pu = ds.filter(isK("purchase")), ps = T.shop_payments.filter(inS);
+var side = function(k){ return ps.filter(function(x){ return parties.some(function(p){ return p.id === x.party_id && p.kind === k; }); }); };
+var margin = function(a){ return sumOf(a, function(x){ return sumOf(T.shop_document_lines.filter(function(l){ return l.document_id === x.id; }), function(l){ return (l.unit_price - l.unit_cost) * l.qty - (gold ? l.vat_amount : 0); }); }); };
+var tot = function(x){ return x.total; };
+s.sales_count = sl.length; s.sales_total = r2(sumOf(sl, tot) - sumOf(rt, tot)); s.sales_cash = r2(sumOf(sl, shopDocDrawerCashS) - sumOf(rt, shopDocDrawerCashS)); s.sales_credit = r2(sumOf(sl, shopDocCreditS) + sumOf(rt, shopDocCreditS));
+s.purchases_cash = sumOf(pu, shopDocDrawerCashS); s.payments_in = sumOf(side("customer"), function(x){ return x.amount; }); s.payments_out = sumOf(side("supplier"), function(x){ return x.amount; });
+s.expenses_total = sumOf(T.shop_expenses.filter(inS), function(x){ return x.amount; }); s.approx_profit = r2(margin(sl) - margin(rt) - (gold ? 0 : s.expenses_total));
+s.expected_cash = r2(s.opening_cash + s.sales_cash + sumOf(side("customer"), shopPayDrawerCashS) - s.purchases_cash - sumOf(side("supplier"), shopPayDrawerCashS) - s.expenses_total);
+s.counted_cash = s.number === 5 ? r2(s.expected_cash - 15) : s.expected_cash; if (s.number === 5) s.diff_reason = "فكة ناقصة في الدرج";
+if (gold) { s.gold_out_g = sumOf(sl, function(x){ return x.gold_total_g || 0; }); s.gold_expected_g = r2(120 - s.gold_out_g); s.gold_counted_g = s.gold_expected_g; }
+});
+/* حد أدنى للأصناف عشان النواقص تبان */
+if (bt !== "pharmacy" && !gold) for (var m0 = 0; m0 < goods.length; m0++) await sbUpdate("items", { id: "eq." + goods[m0].id }, { min_qty: m0 % 5 === 3 ? Math.ceil(Number(goods[m0].book_qty) * 1.2) : Math.max(1, Math.floor(Number(goods[m0].book_qty) * 0.2)) });
+/* المقارنة بالسنة اللي فاتت */
+if (!T.baselines.filter(mine).length) await sbInsert("baselines", its.filter(function(i){ return i.sku && Number(i.book_qty) > 0; }).slice(0, 6).map(function(i, x){ var q = Number(i.book_qty), b = Math.max(1, Math.round(q * [1.1, 0.9, 1.05, 0.8, 1, 1.2][x])); return { company_id: cid, sku: i.sku, name: i.name, warehouse_name: Number(i.warehouse_id) === Number(wh2.id) ? wh2.name : wh1.name, qty: Math.max(0, b - [1, 0, 2, 0, 1, 0][x]), book_qty: b, year: Number(today.slice(0, 4)) - 1, created_at: now }; }));
+/* طلبات التعريف ومجموعات العدّ */
+var a1 = its[1] || its[0];
+if (a1) await sbInsert("identify_requests", [
+{ company_id: cid, warehouse_id: a1.warehouse_id, photo_blob_key: photoKey || null, note: "لقيته على الرف التاني من غير ملصق", asked_by: "سارة محمود", status: "answered", answer_item_id: a1.id, answer_name: a1.name, answer_sku: a1.sku, answer_location: a1.zone || "", answered_by: by, answered_at: now - 2 * H, created_at: now - 3 * H },
+{ company_id: cid, warehouse_id: wh1.id, photo_blob_key: photoKey || null, note: "كرتونة مقفولة في آخر الممر، مين يعرفها؟", asked_by: "يوسف علي", status: "pending", created_at: now - H }
+]);
+try {
+var idBy = {}; ldbLoad().tables.members.forEach(function(m){ idBy[m.name] = m.id; });
+localStorage.setItem("inv-count-groups:" + cid, JSON.stringify([{ id: 1, name: "فريق الرفوف", members: JSON.stringify([idBy["سارة محمود"], idBy["يوسف علي"]].filter(Boolean)) }]));
+localStorage.removeItem(NOTES_KEY_S + ":" + cid);
+} catch(e){}
+/* صفحة العملاء */
+if (gold) {
+await sbInsert("gold_portal_branches", [{ company_id: cid, name: "الفرع الرئيسي", address: "١٢ شارع الجلاء، المهندسين", phone: "01001234567", whatsapp: "", hours: "كل يوم من 11 ص لحد 10 م", map_url: "", lat: null, lng: null, warehouse_id: wh1.id, sort_order: 1, active: 1, created_by: by, created_at: now }]);
+await sbInsert("gold_portal_recos", [
+{ company_id: cid, title: "دبل الخطوبة عيار 21", body: "موديلات سادة ومحفورة، والمقاس بيتظبط في المحل.", image_url: "", image_key: "", category: "دبل", item_ids: "[]", audience: "all", sort_order: 1, active: 1, expires_at: 0, created_by: by, created_at: now },
+{ company_id: cid, title: "أساور خفيفة", body: "أوزان من 5 جرام، مناسبة للهدايا.", image_url: "", image_key: "", category: "أساور", item_ids: "[]", audience: "all", sort_order: 2, active: 1, expires_at: 0, created_by: by, created_at: now }
+]);
+await sbInsert("gold_portal_products", ["خاتم سوليتير|خواتم|عيار 18 بفص", "أسورة كف|أساور|عيار 21 شغل يدوي", "سلسلة بحلية|سلاسل|عيار 18"].map(function(x, i){ x = x.split("|"); return { company_id: cid, name: x[0], category: x[1], description: x[2], image_url: "", image_key: "", sort_order: i + 1, active: 1, created_by: by, created_at: now }; }));
+} else {
+await sbInsert("company_portal_products", goods.slice(0, 4).map(function(i, x){ return { company_id: cid, name: i.name, category: i.category || "منتجاتنا", specs: "الكود " + (i.sku || "—"), image_url: "", image_key: "", description: "متاح للطلب من الفرع أو بالتوصيل.", sort_order: x + 1, active: 1, created_by: by, created_at: now }; }));
+await sbInsert("company_portal_branches", [
+{ company_id: cid, name: "الفرع الرئيسي", address: "١٢ شارع الجلاء، المهندسين، الجيزة", phone: "01001234567", whatsapp: "", hours: "من 9 ص لحد 10 م", map_url: "", sort_order: 1, active: 1, created_by: by, created_at: now },
+{ company_id: cid, name: "فرع مدينة نصر", address: "شارع عباس العقاد، القاهرة", phone: "01001234568", whatsapp: "", hours: "من 10 ص لحد 11 م", map_url: "", sort_order: 2, active: 1, created_by: by, created_at: now }
+]);
+await sbInsert("company_portal_customers", [
+{ company_id: cid, name: "مهندس طارق عبد الله", phone: "01000000031", email: "", cust_company: "مؤسسة ديمو للمقاولات", verified: 1, created_at: at(9, 14), last_seen_at: at(1, 12) },
+{ company_id: cid, name: "هبة سعيد", phone: "01000000032", email: "", cust_company: "", verified: 1, created_at: at(3, 17), last_seen_at: at(0, 1) }
+]);
+if (bt !== "pharmacy") await sbInsert("company_portal_requests", [
+{ company_id: cid, customer_id: null, name: "مهندس طارق عبد الله", phone: "01000000031", cust_company: "مؤسسة ديمو للمقاولات", subject: "طلب عرض سعر", message: "محتاج عرض سعر لكمية 50 من " + ((goods[0] || {}).name || "المنتج") + "، والتوصيل للجيزة.", photo_data: "", reply: "", status: "new", created_at: now - 4 * H, handled_by: "", handled_at: 0 },
+{ company_id: cid, customer_id: null, name: "هبة سعيد", phone: "01000000032", cust_company: "", subject: "مواعيد الفرع", message: "فرع مدينة نصر شغال الجمعة؟", photo_data: "", reply: "", status: "done", created_at: at(2, 15), handled_by: by, handled_at: at(2, 16) }
+]);
+}
+ldbSave();
 }
 async function seedDemo(){
+DEMO_SEED_GAP_S = false;
 GREG_READY = false; /* زرع الديمو مش «شغل ضيف» — جدار التسجيل الخفيف ما يفتحش من إدخالات الزرع */
 var cid = S.company.id;
 var now = Date.now();
@@ -10005,8 +10174,9 @@ if (!seed) await sbInsert("baselines", [
 { company_id: cid, sku: "MTR-SG90", name: "محرك سيرفو SG90", warehouse_name: "المخزن الرئيسي — المكونات الإلكترونية", qty: 380, book_qty: 420, year: 2025, created_at: now },
 { company_id: cid, sku: "BRD-UNO", name: "لوحة أردوينو أونو", warehouse_name: "المخزن الرئيسي — المكونات الإلكترونية", qty: 230, book_qty: 240, year: 2025, created_at: now }
 ]);
-if (bt === "gold" || (typeof SHOP_BIZ_S !== "undefined" && SHOP_BIZ_S.indexOf(bt) >= 0))
-await seedDemoShopData(bt, cid, wh1.id, items, now, h, today);
+/* V267: الشركة والإلكترونيات كانوا بيبيعوا أول 3 أصناف بقروش (مقاومة ومكثف). الأصناف اللي ليها سعر واضح بتيجي الأول */
+var shopItemsS = !seed ? items.filter(function(i){ return String(i.origin || "system") === "system" && Number(i.price) >= 40; }) : items;
+await seedDemoShopData(bt, cid, wh1.id, shopItemsS, now, h, today);
 if (bt === "car_parts") { try { await partsSeedDemoS(items); } catch(e){ try { console.warn("parts demo seed skipped", e); } catch(e2){} } }
 if (bt === "pharmacy"){
 /* ديمو الصيدلية: طلبا روشتة (واحد جديد بصورة تجريبية وواحد مترد
@@ -10022,6 +10192,7 @@ await sbInsert("company_settings", [{ company_id: cid, settings: { pharma_chroni
 { id: "chdemo2", name: "أستاذ سامح رؤوف", phone: "01234567890", med: "لانتوس سولوستار 100 وحدة/مل", everyDays: 30, lastDate: new Date(now - 18 * 864e5).toLocaleDateString("en-CA"), note: "قلم واحد" }
 ] }, updated_at: now }], { upsert: true, onConflict: "company_id" });
 }
+try { await seedDemoMoreS(bt, cid, wh1, wh2, now, today, demoPhotoKey); } catch(e){ DEMO_SEED_GAP_S = true; try { console.error("demo extra seed", e); } catch(e2){} }
 await sbInsert("attendance", [{ company_id: cid, member_name: "سارة محمود", warehouse_id: wh1.id, check_in_at: h(1), check_out_at: null, lat: null, lng: null, out_lat: null, out_lng: null }]);
 GREG_READY = true;
 }
@@ -10047,7 +10218,7 @@ await seedDemo();
 myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){}
 await loadState();
 render();
-setMsg(okMsg("🔄 اتعاد ضبط الوضع التجريبي لحالته الأصلية على جهازك — مخزنان و٦ أعضاء و١٣ صنفًا جاهزين من جديد."));
+setMsg(okMsg("🔄 اتعاد ضبط الوضع التجريبي لحالته الأصلية على جهازك — مخزنان و٦ أعضاء و١٣ صنفًا جاهزين من جديد.") + demoGapHtmlS());
 return;
 }
 await sbDelete("count_records", { company_id: "eq." + cid });
@@ -13412,7 +13583,7 @@ return null;
 }
 if (homeModeS() !== "simple") return null;
 var list = (adminMode || LOCAL_DEMO || !me) ? null : memberScreenList(me);
-if (isShopBizS()){
+if (isShopBizS() && !(demoFullS() && navLayoutS() !== "shop")){
 var inShopSub = tab === "shop" && shopViewS !== "home";
 var inShopTab = ["products", "reports-hub", "analytics", "settings", "fin", "advice"].indexOf(tab) >= 0;
 if (!inShopSub && !inShopTab) return null;
@@ -28479,7 +28650,9 @@ if (tab === "compare"){ var bf = $("bl-file"); if (bf) bf.addEventListener("chan
    supabase-migration-shop-shifts.sql — لازم يتشغّلوا مرة واحدة بالترتيب ده). ---------- */
 var SHOP_BIZ_S = ["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"];
 var SHOP_OVERDUE_DAYS_S = 7;
-function isShopBizS(){ return !!(S && S.company && SHOP_BIZ_S.indexOf(S.company.business_type) >= 0); }
+/* V267: ديمو الشركة والمخزن والورشة بيفتح كل شاشات النظام. demo_full موجودة على شركة الديمو المحلية بس، والشركات الحقيقية زي ما هي بالحرف */
+function demoFullS(){ return typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO && !!(S && S.company && S.company.demo_full); }
+function isShopBizS(){ return !!(S && S.company && (SHOP_BIZ_S.indexOf(S.company.business_type) >= 0 || demoFullS())); }
 function shopCanOperateS(){ return canCountS() || hasPerm("manageItems"); }
 function shopMoneyS(){ return hasPerm("viewMoney"); }
 var shopViewS = "home";
@@ -30846,7 +31019,7 @@ try {
 var v = localStorage.getItem("inv-home-mode");
 if (v === "simple" || v === "advanced") return v;
 } catch(e){}
-return isShopBizS() ? "simple" : "advanced";
+return isShopBizS() && !(demoFullS() && navLayoutS() !== "shop") ? "simple" : "advanced";
 }
 function setHomeModeS(m){ try { localStorage.setItem("inv-home-mode", m); } catch(e){} render(); }
 function homeModeToggleHtmlS(){
@@ -53634,7 +53807,9 @@ document.addEventListener("DOMContentLoaded",sync);sync();
     rows.push(outItems.length
       ? { e: "📦", t: arCountS(num(outItems.length), "صنف") + " خلص رصيده", s: "دوس تشوفهم وتطلب", b: "شوفهم", act: "goTab('products')" }
       : { e: "📦", t: "مفيش أصناف خلصت", s: "كل الأصناف فيها رصيد", b: "تمام ✓", act: "" });
-    rows.push(creditParties.length
+    rows.push(isShopBizS() && !shopLoadedS && !shopLoadErrS
+      ? { e: "📒", t: "فلوس العملاء", s: "بنحسبها دلوقتي", b: "", act: "" }
+      : creditParties.length
       ? { e: "📒", t: arCountS(num(creditParties.length), "عميل") + " عليهم فلوس", s: (showM ? money(creditTotal) : "فلوس آجلة") + (oldest ? " · أقدمها من " + num(Math.max(0, Math.round((Date.now() - oldest) / 86400000))) + " يوم" : ""), b: "الحسابات", act: "shopDashGoS('accounts')" }
       : { e: "📒", t: "مفيش فلوس عند العملاء", s: "كله متحصّل", b: "تمام ✓", act: "" });
     rows.push(yShift
@@ -53717,7 +53892,12 @@ document.addEventListener("DOMContentLoaded",sync);sync();
         if (!posLoadedS && !posLoadingS){
           try { loadPosDataS().then(function(){ try { if (screenName === "app" && tab === "home") render(); } catch(e){} }); } catch(e){}
         }
-        return dashHtml();
+        /* V267: ديون العملاء على الرئيسية كانت بتتحسب من فواتير الكاشير بس من غير التحصيل، فبتطلع أكبر من شاشة العملاء. دلوقتي بتستنى نفس بيانات شاشة العملاء */
+        if (isShopBizS() && !shopLoadedS && !shopLoadingS && !shopLoadErrS){
+          try { loadShopDataS().then(function(){ try { if (screenName === "app" && tab === "home") render(); } catch(e){} }); } catch(e){}
+        }
+        /* ديمو الشركة بيفضل على رئيسية الشركة المعتادة، والبيع والحسابات في القايمة */
+        if (!(demoFullS() && navLayoutS() !== "shop")) return dashHtml();
       }
     } catch(e){}
     return prevHome.apply(this, arguments);
