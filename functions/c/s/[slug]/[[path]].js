@@ -11,7 +11,10 @@ async function brand(ctx, slug) {
   const r = await fetch(g("URL").replace(/\/$/, "") + "/rest/v1/rpc/cu_brand", { method: "POST", headers: { "Content-Type": "application/json", apikey: g("KEY"), Authorization: "Bearer " + g("KEY") }, body: JSON.stringify({ p_slug: slug }) });
   return r.ok ? r.json() : null;
 }
+const SHOPS_ORIGIN = "https://inventory-customers.pages.dev";
 export async function onRequestGet(ctx) {
+  const here = new URL(ctx.request.url);
+  if (here.origin !== SHOPS_ORIGIN) return Response.redirect(SHOPS_ORIGIN + here.pathname + here.search, 301);
   const slug = String(ctx.params.slug || "").toLowerCase(), path = [].concat(ctx.params.path || []).join("/"), url = new URL(ctx.request.url), root = "/c/s/" + slug + "/";
   if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)) return new Response("not found", { status: 404, headers: SEC });
   if (!path && !url.pathname.endsWith("/")) return Response.redirect(url.origin + root + url.search, 301);
