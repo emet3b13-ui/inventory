@@ -43,10 +43,11 @@
 | في المواصفات | الموجود فعلًا | الحكم | القرار المقترح |
 |---|---|---|---|
 | `warehouses` | `warehouses` — ١٧ صف، مفاتيح bigint، فيها `company_id`, `location`, `division_id` | **موجود** | يُستخدم زي ما هو. `code` فريد يُضاف nullable لو محتاجينه |
-| `products` | `items` — ١٣٠٨ صف، فيها `sku`, `barcode`, `category`, `book_qty`, `min_qty`, `reorder_qty`, `avg_cost`, `expiry_date`, `lead_days`, `is_stock_item` | **موجود** | يُستخدم. الفريد على `(company_id, sku)` و`(company_id, barcode)` |
+| `products` | `items` — ١٣٠٨ صف، فيها `warehouse_id`, `sku`, `barcode`, `category`, `book_qty`, `min_qty`, `reorder_qty`, `avg_cost`, `expiry_date`, `lead_days`, `is_stock_item` | **موجود جزئيًا** | `items` هي الصف المخزني (صنف × مخزن). ناقص كتالوج على مستوى الشركة: جدول `products` جديد + `items.product_id` nullable |
+| `products.sku` فريد في المحل | ٣٣ حالة نفس الـSKU على أكتر من مخزن، وصفر تكرار داخل نفس المخزن، وصفر تكرار باركود | **متعارض** | الفريد على `items` يبقى `(company_id, warehouse_id, sku)`، والـSKU الواحد يتوحّد في `products.sku` |
 | `categories` | مفيش جدول؛ `items.category` و`items.section` نص حر | **ناقص** | جدول `categories` جديد + `items.category_id` nullable (النص القديم يفضل) |
 | `product_batches` | مفيش | **ناقص** | جدول جديد **بـ`warehouse_id`** إجباري (طلب صريح) |
-| `stock_levels` | مفيش؛ الرصيد في `items.book_qty` (والحركات في `stock_moves`) | **متعارض** | **مش هيتعمل جدول موازي** — تكرار الرصيد في مكانين = اختلاف أكيد. الرصيد لكل مخزن يتجمّع من `stock_moves` + رصيد افتتاحي |
+| `stock_levels` | **موجود فعليًا**: `items.warehouse_id` موجود، وكل صف صنف مربوط بمخزن واحد، والرصيد في `items.book_qty` لكل صف (١٣٠٨ صنف، صفر بلا مخزن) | **موجود داخل `items`** | **مش هيتعمل جدول جديد ولا توزيع أرصدة.** الأرقام الحالية تفضل زي ما هي |
 | `stock_movements` | `stock_moves` — موجود وفاضي (٠ صف)، فيه `warehouse_id`, `item_id`, `kind`, `qty`, `unit_cost`, `created_at` | **موجود** | يُستخدم. أي تغيير رصيد يعدي منه في transaction واحدة + مفتاح عدم تكرار |
 | `transfers` / `transfer_items` | مفيش | **ناقص** | جدولين جداد |
 | `suppliers` | `shop_parties` (kind=supplier) | **موجود باسم تاني** | يُستخدم بدل جدول جديد |
@@ -80,23 +81,28 @@
 
 ### ٣.٢ إضافات القاعدة (كلها إضافية — مفيش حذف ولا تعديل عمود موجود)
 ```
-categories(id, company_id, name, parent_id, created_at)        -- جديد
+products(id, company_id, sku, barcode, name_ar, name_en, category_id, unit,
+         cost_method, reorder_point, reorder_qty, lead_time_days, hs_code,
+         is_active, created_at, updated_at)                    -- جديد (كتالوج الشركة)
+items.product_id bigint null                                    -- عمود جديد
 items.category_id bigint null                                   -- عمود جديد
-product_batches(id, company_id, warehouse_id, item_id, batch_no,
+categories(id, company_id, name, parent_id, created_at)         -- جديد
+product_batches(id, company_id, warehouse_id, product_id, batch_no,
                 expiry_date, unit_cost, qty_remaining, created_at)  -- جديد
 pro_settings(company_id pk, screens jsonb, theme text default 'brand',
              cost_method text default 'weighted_avg', updated_at)   -- جديد
-activity_log: + old_data jsonb null, new_data jsonb null        -- أعمدة جديدة
+activity_log: + old_data jsonb null, new_data jsonb null         -- أعمدة جديدة
 ```
 - كل جدول جديد: `company_id` + **RLS** مفعّل + سياسة «نفس الشركة بس».
-- فريد `items`: `(company_id, sku)` و`(company_id, barcode)` — داخل المحل مش في النظام كله.
+- **الرصيد:** `items.book_qty` هو الرصيد لكل (صنف × مخزن) — مفيش جدول `stock_levels` ولا توزيع أرصدة، والأرقام الحالية ما بتتلمسش.
+- **الفريد:** `products(company_id, sku)` و`products(company_id, barcode)` — داخل المحل مش في النظام كله. و`items(company_id, warehouse_id, sku)` (الداتا الحالية بتسمح بده؛ `(company_id, sku)` هيفشل).
 - الحركات: `stock_moves` هي المصدر الوحيد لتغيير الرصيد، ومعاها `client_ref` فريد (مفتاح عدم تكرار). **ممنوع** أي كتابة مباشرة على `items.book_qty` من الشاشات الجديدة.
 
 ### ٣.٣ الـMigration (خطوات التنفيذ عند الموافقة)
 1. **نسخة قياس** قبل أي حاجة: `select count(*), sum(book_qty) from items where company_id = X;` لكل شركة، + أعداد `stock_moves`.
-2. `create table` للجداول الأربعة + الأعمدة الجديدة (nullable، بدون أي backfill إجباري).
+2. `create table` للجداول الجديدة (`products`, `categories`, `product_batches`, `pro_settings`) + الأعمدة الجديدة (nullable، بدون أي backfill إجباري).
 3. تفعيل RLS + سياسات الشركة على الجداول الجديدة.
-4. `create index` على `(company_id, sku)` و`(company_id, barcode)` — **بدون** unique لو فيه تكرار حالي (يتفحص الأول: `select company_id, sku, count(*) ... having count(*) > 1`).
+4. `create unique index` على `products(company_id, sku)` و`products(company_id, barcode)` — الجدول جديد وفاضي، فمفيش تكرار يمنع. وعلى `items` فهرس عادي `(company_id, warehouse_id, sku)` من غير unique.
 5. إدخال صف `pro_settings` لكل شركة موجودة بقيم افتراضية (المفاتيح مقفولة، الثيم `brand`).
 6. التحقق: نفس أعداد وأرصدة الخطوة ١ + `select count(*)` للجداول الجديدة = ٠.
 
@@ -122,11 +128,13 @@ activity_log: + old_data jsonb null, new_data jsonb null        -- أعمدة ج
 
 ## ٥) أسئلة مفتوحة قبل التنفيذ
 
-1. **الرصيد لكل مخزن:** التطبيق الحالي بيحتفظ بالرصيد في `items.book_qty`. هل نعتبر كل صف صنف مربوط بمخزن واحد (الوضع الحالي)، ولا نعمل رصيد لكل (صنف × مخزن)؟ القرار ده بيحدد شكل `stock_levels` والتحويلات.
-2. **الفئة:** جدول `categories` جديد ولا نكتفي بـ`items.category` النصي في المرحلة ١؟
-3. **التكلفة:** Weighted Average في المرحلة ١ (زي ما المواصفات)، وFIFO في المرحلة ٣ — مفيش اعتراض؟
-4. **أوامر الشراء:** جدولين جداد، ولا نوسّع `shop_documents` الموجود (kind=purchase)؟
-5. **الباركود:** فيه `barcode` بالفعل في `items` — هل فيه تكرار حالي يمنع الـunique؟ (يتفحص قبل التنفيذ).
+**مُجاب بالفحص (مش محتاج قرار):** الرصيد لكل مخزن موجود أصلًا — `items.warehouse_id` وكل صف صنف مربوط بمخزن واحد، والرصيد في `items.book_qty`. ١٣٠٨ صنف، صفر بلا مخزن، ٣٣ حالة نفس الـSKU على أكتر من مخزن، صفر تكرار SKU داخل نفس المخزن، صفر تكرار باركود. فالـmigration مش بتلمس أي رصيد.
+
+**قرارات داخل الخطة (إضافية ورا المفتاح، بدون حذف):**
+- **الفئة:** جدول `categories` جديد + `items.category_id` nullable، والنص القديم `items.category` يفضل زي ما هو.
+- **التكلفة:** Weighted Average في المرحلة ١، FIFO في المرحلة ٣ (زي المواصفات).
+- **أوامر الشراء:** جدولين جداد (`purchase_orders`, `purchase_order_items`) والاستلام يكتب حركة في `stock_moves`؛ `shop_documents` القديم ما يتلمسش.
+- **الباركود:** مفيش تكرار حالي، فالـunique على `products` آمن..
 
 ---
 
