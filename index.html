@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V292" />
+<meta name="inventory-version" content="V293" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V292";
+var APP_VERSION = "V293";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -52990,7 +52990,7 @@ function acctJournalHtmlS(){
         '<p class="small mut" style="margin:6px 0">' + esc(acctEntryDayS(ent)) + ' · ' + esc(acctSrcLabelS(ent.source_type)) + ' · ' + esc(ent.created_by || "—") + ' · ' + esc(ent.memo || "") + '</p>' +
         '<div class="tblwrap"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead><tbody>' +
         ls.map(function(l){ return '<tr><td>' + esc(l.code + " · " + l.name) + '</td><td dir="ltr">' + (l.dr ? money(l.dr) : "—") + '</td><td dir="ltr">' + (l.cr ? money(l.cr) : "—") + '</td></tr>'; }).join("") +
-        '</tbody></table></div></div>';
+        '</tbody></table></div>' + acctEntryExtrasHtmlS(ent) + '</div>';
     }
   }
   return html;
@@ -53595,6 +53595,88 @@ async function acctAddCostCenterS(){
 }
 
 /* ===== V292 ACCT6 END ===== */
+/* ===== V293 ACCT7 START ===== */
+/* ============================================================================
+   ACCT V293 — مرفقات على القيد (bucket خاص + روابط موقّعة) ووسم مركز التكلفة
+   ========================================================================== */
+ACCT.att = {}; ACCT.attBusy = false;
+
+async function sbSignedUrlS(bucket, key, secs){
+  var res = await fetch(SB_URL + "/storage/v1/object/sign/" + bucket + "/" + key, {
+    method: "POST", headers: baseHeaders(), body: JSON.stringify({ expiresIn: secs || 600 })
+  });
+  if (!res.ok) throw await apiErr(res, "sign", bucket);
+  var j = await res.json();
+  return SB_URL + "/storage/v1" + j.signedURL;
+}
+async function acctLoadAttS(entryId){
+  try {
+    ACCT.att[entryId] = await sbSelect("acct_entry_attachments", { select: "*", company_id: "eq." + S.company.id, entry_id: "eq." + entryId, order: "uploaded_at.desc" });
+  } catch(e){ ACCT.att[entryId] = []; ACCT.attErr = "جدول المرفقات مش متاح — شغّل ترحيل الحسابات (V291)."; }
+}
+function acctSafeNameS(n){ return String(n || "file").replace(/[^\w.\-\u0600-\u06FF]+/g, "_").slice(0, 80); }
+async function acctUploadAttS(input, entryId){
+  var f = input && input.files && input.files[0];
+  if (!f || ACCT.attBusy) return;
+  if (f.size > 20 * 1024 * 1024){ setMsg(errMsg(new Error("الحد الأقصى للملف ٢٠ ميجا"))); return; }
+  ACCT.attBusy = true;
+  try {
+    var key = S.company.id + "/" + entryId + "/" + Date.now() + "-" + acctSafeNameS(f.name);
+    await sbUpload("acct-files", key, f);
+    await sbRpc("acct_attach_file", { p_company_id: Number(S.company.id), p_entry_id: Number(entryId), p_file_name: f.name,
+      p_mime: f.type || "application/octet-stream", p_byte_size: f.size, p_storage_path: key, p_actor: (me && me.name) || "system" });
+    await acctLoadAttS(entryId);
+    setMsg(okMsg("✅ اترفع المرفق — بيتفتح برابط موقّع صالح ١٠ دقايق"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error("تعذّر رفع المرفق — " + (e && e.message ? e.message : e)))); }
+  finally { ACCT.attBusy = false; }
+}
+async function acctOpenAttS(path){
+  try {
+    var u = await sbSignedUrlS("acct-files", path, 600);
+    window.open(u, "_blank");
+  } catch(e){ setMsg(errMsg(new Error("تعذّر فتح الملف — " + (e && e.message ? e.message : e)))); }
+}
+async function acctTagLineS(lineId, ccId){
+  try {
+    await sbRpc("acct_tag_line", { p_company_id: Number(S.company.id), p_line_id: Number(lineId), p_cost_center_id: ccId ? Number(ccId) : null, p_actor: (me && me.name) || "system" });
+    ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg(ccId ? "✅ اتوسم السطر بمركز التكلفة" : "✅ اتشال وسم مركز التكلفة"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+function acctEntryExtrasHtmlS(ent){
+  if (!ent) return "";
+  var id = Number(ent.id);
+  if (ACCT.att[id] == null && !ACCT.attBusy) { acctLoadAttS(id).then(function(){ if (ACCT.view === "journal") render(); }); }
+  var list = ACCT.att[id] || [];
+  var rawLines = (ACCT.lines || []).filter(function(l){ return String(l.entry_id) === String(ent.id); });
+  var ccOpts = function(sel){
+    var out = '<option value="">بدون مركز</option>';
+    (ACCT.cc || []).forEach(function(c){ out += '<option value="' + Number(c.id) + '"' + (Number(sel) === Number(c.id) ? " selected" : "") + '>' + esc(c.code + " · " + c.name) + '</option>'; });
+    return out;
+  };
+  var tagRows = rawLines.map(function(l){
+    return '<tr><td>' + esc(String(l.account_code) + " · " + acctAccNameS(String(l.account_code))) + '</td>' +
+      '<td dir="ltr">' + (Number(l.debit_minor) ? money(Number(l.debit_minor) / 100) : "—") + '</td>' +
+      '<td dir="ltr">' + (Number(l.credit_minor) ? money(Number(l.credit_minor) / 100) : "—") + '</td>' +
+      '<td><select onchange="acctTagLineS(' + Number(l.id) + ',this.value)" style="min-height:32px">' + ccOpts(l.cost_center_id) + '</select></td></tr>';
+  }).join("");
+  var attRows = list.map(function(a){
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><div style="flex:1"><b class="small">' + esc(a.file_name) + '</b><div class="small mut">' + esc(a.uploaded_by || "") + ' · ' + esc(fmtD(a.uploaded_at)) + ' · ' + Math.round(Number(a.byte_size || 0) / 1024) + ' ك.ب</div></div>' +
+      '<button type="button" class="ghost" style="min-height:30px" onclick="acctOpenAttS(\'' + esc(a.storage_path) + '\')">فتح</button></div>';
+  }).join("");
+  return '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px">' +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><b class="small" style="flex:1">🏷️ مركز التكلفة لكل سطر</b></div>' +
+    '<div class="tblwrap" style="margin-top:6px"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>مركز التكلفة</th></tr></thead><tbody>' + tagRows + '</tbody></table></div>' +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin-top:10px"><b class="small" style="flex:1">📎 المرفقات</b>' +
+    '<label class="ghost" style="min-height:32px;display:inline-flex;align-items:center;padding:0 10px;border:1px solid var(--accent);border-radius:12px;color:var(--accent);font-weight:700;font-size:12px;cursor:pointer">أضف مرفق<input type="file" style="display:none" onchange="acctUploadAttS(this,' + id + ')" /></label></div>' +
+    (ACCT.attErr ? '<p class="warnmsg" style="margin:6px 0 0">' + esc(ACCT.attErr) + '</p>' : "") +
+    (attRows || '<p class="small mut" style="margin:6px 0 0">مفيش مرفقات على القيد ده.</p>') +
+    '<p class="small mut" style="margin:6px 0 0">الملفات محفوظة في حاوية خاصة باسم الشركة، وبتتفتح برابط موقّع صالح ١٠ دقايق — مفيش رابط عام.</p></div>';
+}
+
+/* ===== V293 ACCT7 END ===== */
 function acctRowsS(rows){
   return rows.map(function(r){
     return '<tr' + (r.bold ? ' style="font-weight:800;background:var(--quiet)"' : "") + '><td>' + esc(r.label) + '</td><td dir="ltr" style="text-align:left">' + (r.v == null ? "—" : money(r.v)) + '</td></tr>';
@@ -53714,6 +53796,7 @@ function acctGoS(v){
   if (v === "fa" && !ACCT.faLoaded) acctLoadFaS().then(function(){ render(); });
   if (v === "recurring" && !ACCT.rcLoaded) acctLoadRecurringS().then(function(){ render(); });
   if (v === "costcenter" && !ACCT.ccLoaded) acctLoadCostCentersS().then(function(){ render(); });
+  if (v === "journal" && !ACCT.ccLoaded) acctLoadCostCentersS().then(function(){ render(); });
   render();
 }
 async function acctLoadFaS(){
