@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V277" />
+<meta name="inventory-version" content="V279" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -52660,8 +52660,17 @@ var ACCT_KIND_MAP = { sale: "sale", purchase: "purchase", return: "sale_return",
 async function acctPostDoc(o){
   var args = { p_company_id: Number(S.company.id), p_kind: o.kind, p_source_id: String(o.sourceId), p_date: o.date,
     p_amount_minor: acctMinorS(o.amount), p_cost_minor: o.cost == null ? null : acctMinorS(o.cost),
+    p_vat_minor: acctMinorS(o.vat || 0),
     p_pay_code: o.payCode || "1010", p_actor: (me && me.name) || "system" };
-  return await sbRpc("acct_post_document", args);
+  /* V279: الترحيل بيفصل الضريبة على حساب ٢١١٠/١١٠١. لو الدالة الجديدة لسه مش
+     متشغّلة على القاعدة، بنرجع للقديمة (إجمالي بس) بدل ما الترحيل كله يقف. */
+  try { return await sbRpc("acct_post_document_v2", args); }
+  catch(e){
+    var m = String(e && e.message ? e.message : e);
+    if (!/Could not find the function|PGRST202|does not exist|schema cache/i.test(m)) throw e;
+    delete args.p_vat_minor;
+    return await sbRpc("acct_post_document", args);
+  }
 }
 /* كل مستند/دفعة/مصروف بيتحوّل لحركة محاسبية مرة واحدة. بيرجع تقرير باللي اترحّل واللي فشل. */
 async function acctReconcile(quiet){
@@ -52681,7 +52690,7 @@ async function acctReconcile(quiet){
       var lines = shopDocLinesS(d.id);
       var cost = 0;
       lines.forEach(function(l){ cost += Number(l.qty || 0) * (Number(l.unit_cost || 0) || (itemById(l.item_id) ? itemCostS(itemById(l.item_id)).cost : 0)); });
-      jobs.push({ kind: kind, sourceId: "doc:" + d.id, date: acctCairoDayS(d.created_at), amount: Number(d.total || 0), cost: kind === "purchase" || kind === "purchase_return" ? null : shopRound2S(cost), payCode: payCode(kind, d.payment_type) });
+      jobs.push({ kind: kind, sourceId: "doc:" + d.id, date: acctCairoDayS(d.created_at), amount: Number(d.total || 0), cost: kind === "purchase" || kind === "purchase_return" ? null : shopRound2S(cost), vat: Number(d.vat_total || 0) || Number(d.tax_total || 0), payCode: payCode(kind, d.payment_type) });
     });
     /* المصروفات */
     (shopExpensesS || []).forEach(function(x){
@@ -52810,11 +52819,16 @@ function acctHtmlS(){
   if (!ACCT.accounts.length && !ACCT.loading && !ACCT.err && !ACCT.loadedOnce){ ACCT.loadedOnce = 1; acctLoad(true).then(function(){ if (tab === "acct") render(); }); }
   if (ACCT.accounts.length && !ACCT.autoRan && !ACCT.busy){ ACCT.autoRan = 1; setTimeout(function(){ acctReconcile(true).then(function(){ if (tab === "acct") render(); }); }, 60); }
   if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
+  /* V279: الشاشات الفرعية — قيد يدوي، أرصدة افتتاحية، ضريبة، أصول ثابتة، فترات */
+  if (ACCT.view && ACCT.view !== "home"){
+    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : acctPeriodsHtmlS();
+    return acctSubNavS() + subBody;
+  }
   var mk = ACCT.month || acctMonthKeyS(Date.now());
   var rng = acctMonthRangeS(mk);
   var chk = acctChecksS(rng.from, rng.to);
   var t = chk.totals;
-  var h = '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ والقوائم المالية</h2>' +
+  var h = acctSubNavS() + '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ والقوائم المالية</h2>' +
     '<p class="small mut" style="margin:0 0 6px">كل رقم هنا جاي من قيد مرحّل في الدفتر — مش محسوب بالطرح من شاشة تانية. الفترة: <b>' + esc(mk) + '</b></p>' +
     '<div class="rowflex"><button type="button" class="ghost" onclick="acctReconcile()">🔄 رحّل المستندات الناقصة للدفتر</button>' +
     '<button type="button" class="ghost" onclick="acctLoad(true).then(function(){render()})">تحديث</button><button type="button" class="ghost" onclick="acctTrialExcelS()">ميزان المراجعة Excel</button></div></div>';
@@ -52880,6 +52894,284 @@ function acctHtmlS(){
   return h;
 }
 
+/* ===== V279 ACCT2 START ===== */
+/* ============================================================================
+   ACCT V279 — شاشات الترحيل اليدوي والأرصدة الافتتاحية والضريبة والأصول
+   الثابتة وتقفيل الفترات. كلها بتستخدم الدوال اللي على السيرفر:
+   acct_post_manual / acct_post_document_v2 / acct_close_period / acct_reopen_period
+   ========================================================================== */
+ACCT.fa = []; ACCT.faLoaded = false; ACCT.view = "home"; ACCT.manual = null;
+
+function acctErrTextS(e){
+  var m = String(e && e.message ? e.message : e);
+  if (m.indexOf("finance") >= 0 && m.indexOf("مقفل") >= 0) return "موديول الحسابات (finance) مقفول للشركة دي — لازم يتفعّل من لوحة صاحب التطبيق قبل أي ترحيل. مفيش حاجة اتسجلت.";
+  if (m.indexOf("acct_post_manual") >= 0 || m.indexOf("acct_post_document_v2") >= 0) return "دالة الترحيل لسه مش موجودة على السيرفر — الترحيل المحاسبي محتاج تشغيل ملف supabase-migration-gl-v274.sql. مفيش حاجة اتسجلت.";
+  return m;
+}
+function acctSubNavS(){
+  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["periods","🔒 الفترات"]];
+  return '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">' + items.map(function(it){
+    return '<button type="button" class="ghost" style="min-height:36px;' + (ACCT.view === it[0] ? "background:var(--accent);color:#fff;border-color:var(--accent)" : "") + '" onclick="acctGoS(\'' + it[0] + '\')">' + it[1] + '</button>';
+  }).join("") + '</div>';
+}
+function acctGoS(v){ ACCT.view = v; if (v === "fa" && !ACCT.faLoaded) acctLoadFaS().then(function(){ render(); }); render(); }
+async function acctLoadFaS(){
+  if (!acctOnS()) return;
+  try { ACCT.fa = await sbSelect("fa_assets", { select: "*", company_id: "eq." + S.company.id, order: "id.desc" }); ACCT.faLoaded = true; }
+  catch(e){ ACCT.fa = []; ACCT.faLoaded = true; ACCT.faErr = "جدول الأصول الثابتة مش موجود على السيرفر — شغّل ترحيل الحسابات."; }
+}
+function acctAccountOptionsS(sel){
+  return ACCT.accounts.map(function(a){
+    return '<option value="' + esc(a.code) + '"' + (String(sel) === String(a.code) ? " selected" : "") + '>' + esc(a.code + " · " + a.name_ar) + '</option>';
+  }).join("");
+}
+/* ---------------- قيد يدوي / تسوية ---------------- */
+function acctManualEnsureS(){
+  if (!ACCT.manual) ACCT.manual = { date: acctCairoDayS(Date.now()), memo: "", type: "manual", lines: [{ account: "1010", debit: "", credit: "" }, { account: "3010", debit: "", credit: "" }] };
+  return ACCT.manual;
+}
+function acctManualHtmlS(){
+  var m = acctManualEnsureS();
+  var rows = m.lines.map(function(l, i){
+    return '<tr><td><select onchange="ACCT.manual.lines[' + i + '].account=this.value" style="min-height:36px;width:100%">' + acctAccountOptionsS(l.account) + '</select></td>' +
+      '<td><input type="number" step="any" min="0" value="' + esc(l.debit) + '" onchange="ACCT.manual.lines[' + i + '].debit=this.value;render()" style="width:100%;min-height:36px" /></td>' +
+      '<td><input type="number" step="any" min="0" value="' + esc(l.credit) + '" onchange="ACCT.manual.lines[' + i + '].credit=this.value;render()" style="width:100%;min-height:36px" /></td>' +
+      '<td><button type="button" class="ghost" style="min-height:32px" onclick="ACCT.manual.lines.splice(' + i + ',1);render()">✕</button></td></tr>';
+  }).join("");
+  var dr = 0, cr = 0;
+  m.lines.forEach(function(l){ dr += Number(l.debit) || 0; cr += Number(l.credit) || 0; });
+  var diff = shopRound2S(dr - cr);
+  return '<div class="card"><h3 style="margin-top:0">✍️ قيد يدوي / تسوية</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">القيد لازم يتوازن بالقرش قبل ما يترحّل. أي قيد بيترحّل بيتسجل باسمك ووقته، ومش بيتعدّل بعد كده — التصحيح بقيد عكسي.</p>' +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><label class="small">التاريخ <input type="date" value="' + esc(m.date) + '" onchange="ACCT.manual.date=this.value" style="min-height:36px" /></label>' +
+    '<label class="small">النوع <select onchange="ACCT.manual.type=this.value" style="min-height:36px"><option value="manual"' + (m.type === "manual" ? " selected" : "") + '>قيد يدوي</option><option value="adjusting"' + (m.type === "adjusting" ? " selected" : "") + '>قيد تسوية</option></select></label></div>' +
+    '<label class="small" style="display:block;margin-top:8px">البيان <input type="text" value="' + esc(m.memo) + '" oninput="ACCT.manual.memo=this.value" style="width:100%;min-height:38px" placeholder="مثال: تسوية مخزون افتتاحي" /></label>' +
+    '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="ACCT.manual.lines.push({account:\'1010\',debit:\'\',credit:\'\'});render()">+ سطر</button>' +
+    '<span class="spacer"></span><b class="small">مدين ' + money(dr) + ' · دائن ' + money(cr) + (Math.abs(diff) > 0.005 ? ' · <span style="color:var(--danger)">فرق ' + money(Math.abs(diff)) + '</span>' : ' · <span style="color:var(--ok)">متوازن ✓</span>') + '</b></div>' +
+    '<button type="button" class="btn" style="width:100%;margin-top:10px;' + (Math.abs(diff) > 0.005 ? "opacity:.5" : "") + '" ' + (Math.abs(diff) > 0.005 ? "disabled" : "") + ' onclick="acctManualPostS()">رحّل القيد</button></div>';
+}
+async function acctManualPostS(){
+  var m = acctManualEnsureS();
+  var lines = m.lines.filter(function(l){ return (Number(l.debit) || 0) > 0 || (Number(l.credit) || 0) > 0; }).map(function(l){
+    return { account: l.account, debit_minor: Math.round((Number(l.debit) || 0) * 100), credit_minor: Math.round((Number(l.credit) || 0) * 100) };
+  });
+  if (lines.length < 2){ setMsg(errMsg(new Error("القيد محتاج طرفين على الأقل بمبالغ"))); return; }
+  if (!m.memo.trim()){ setMsg(errMsg(new Error("اكتب بيان القيد — القيد من غير بيان مش هيتقري بعدين"))); return; }
+  try {
+    await sbRpc("acct_post_manual", { p_company_id: Number(S.company.id), p_source_type: m.type, p_source_id: "man-" + Date.now(), p_date: m.date, p_memo: m.memo.trim(), p_lines: lines, p_actor: (me && me.name) || "system" });
+    ACCT.manual = null; ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اترحّل القيد — ظاهر في ميزان المراجعة والقوائم"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+/* ---------------- أرصدة افتتاحية ---------------- */
+function acctOpeningHtmlS(){
+  var b = acctBalancesS(null, null);
+  var rows = ACCT.accounts.filter(function(a){ return a.account_type !== "revenue" && a.account_type !== "expense"; }).map(function(a){
+    var cur = b[a.code] ? b[a.code].bal : 0;
+    return '<tr><td>' + esc(a.code + " · " + a.name_ar) + '</td><td class="small mut">' + esc(acctKindLabelS(a.account_type)) + '</td><td dir="ltr">' + (Math.abs(cur) > 0.005 ? money(cur) : "—") + '</td>' +
+      '<td><input type="number" step="any" value="" placeholder="0" data-open-code="' + esc(a.code) + '" style="width:110px;min-height:34px" /></td></tr>';
+  }).join("");
+  return '<div class="card"><h3 style="margin-top:0">🏁 الأرصدة الافتتاحية</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">اكتب رصيد كل حساب في تاريخ بداية التشغيل. القيد بيتعمل مرة واحدة كقيد افتتاحي، ولازم يتوازن — الشاشة بترفض ترحيل قيد مش متوازن.</p>' +
+    '<div class="tblwrap"><table><thead><tr><th>الحساب</th><th>النوع</th><th>الرصيد الحالي</th><th>الرصيد الافتتاحي</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<label class="small" style="display:block;margin-top:10px">تاريخ الافتتاح <input type="date" id="acct-open-date" value="' + esc(acctCairoDayS(Date.now())) + '" style="min-height:36px" /></label>' +
+    '<button type="button" class="btn" style="width:100%;margin-top:10px" onclick="acctOpeningPostS()">رحّل الأرصدة الافتتاحية</button></div>';
+}
+async function acctOpeningPostS(){
+  var inputs = document.querySelectorAll("[data-open-code]");
+  var lines = [], dr = 0, cr = 0;
+  for (var i = 0; i < inputs.length; i++){
+    var v = Number(inputs[i].value) || 0;
+    if (!v) continue;
+    var code = inputs[i].getAttribute("data-open-code");
+    var a = acctAccByCodeS(code);
+    var isDebitSide = a && (a.account_type === "asset");
+    var minor = Math.round(Math.abs(v) * 100);
+    if (isDebitSide) { lines.push({ account: code, debit_minor: minor, credit_minor: 0 }); dr += minor; }
+    else { lines.push({ account: code, debit_minor: 0, credit_minor: minor }); cr += minor; }
+  }
+  if (lines.length < 2){ setMsg(errMsg(new Error("اكتب رصيدين على الأقل"))); return; }
+  var diff = dr - cr;
+  if (diff !== 0){
+    setMsg(errMsg(new Error("الأرصدة الافتتاحية مش متوازنة: مدين " + money(dr / 100) + " مقابل دائن " + money(cr / 100) + " — الفرق " + money(Math.abs(diff) / 100) + ". ظبط الفرق في حساب رأس المال.")));
+    return;
+  }
+  var d = (document.getElementById("acct-open-date") || {}).value || acctCairoDayS(Date.now());
+  try {
+    await sbRpc("acct_post_manual", { p_company_id: Number(S.company.id), p_source_type: "opening", p_source_id: "opening-" + d, p_date: d, p_memo: "أرصدة افتتاحية " + d, p_lines: lines, p_actor: (me && me.name) || "system" });
+    ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اترحّلت الأرصدة الافتتاحية كقيد واحد متوازن"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+/* ---------------- الضريبة ---------------- */
+function acctVatHtmlS(){
+  var b = acctBalancesS(null, null);
+  var output = b["2110"] ? -b["2110"].bal : 0;   /* ضريبة مبيعات: رصيد دائن */
+  var input = b["1101"] ? b["1101"].bal : 0;     /* ضريبة مشتريات: رصيد مدين */
+  var due = shopRound2S(output - input);
+  var docs = (shopDocsS || []).filter(function(d){ return d.status !== "received" && d.status !== "cancelled"; }).slice(0, 40);
+  var rows = docs.map(function(d){
+    var vat = Number(d.vat_total || 0) || Number(d.tax_total || 0);
+    return '<tr><td dir="ltr">' + esc(d.number || d.id) + '</td><td>' + esc(({ sale: "بيع", return: "مرتجع بيع", purchase: "شراء", purchase_return: "مرتجع شراء" })[d.kind] || d.kind) + '</td><td>' + esc(fmtD(d.created_at)) + '</td><td dir="ltr">' + money(Number(d.total || 0)) + '</td><td dir="ltr">' + (vat ? money(vat) : "—") + '</td></tr>';
+  }).join("");
+  return '<div class="grid g4" style="margin:0 0 10px">' +
+    '<div class="kpi"><b>' + money(output) + '</b><span>ضريبة مبيعات (٢١١٠)</span></div>' +
+    '<div class="kpi"><b>' + money(input) + '</b><span>ضريبة مشتريات (١١٠١)</span></div>' +
+    '<div class="kpi"><b>' + money(due) + '</b><span>المستحق للمصلحة</span></div>' +
+    '<div class="kpi"><b>' + (ACCT.vatPosted ? "مُرحّلة" : "من المستندات") + '</b><span>مصدر الأرقام</span></div></div>' +
+    '<div class="card"><h3 style="margin-top:0">🧾 الضريبة — ملخص لكل مستند</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">الضريبة بتترحّل مع كل مستند على حساب ٢١١٠ (مبيعات) و١١٠١ (مشتريات). الأرقام فوق من القيود المرحّلة؛ الجدول ده من المستندات نفسها للمراجعة.</p>' +
+    (rows ? '<div class="tblwrap"><table><thead><tr><th>رقم</th><th>النوع</th><th>التاريخ</th><th>الإجمالي</th><th>الضريبة</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut small">مفيش مستندات في الفترة.</p>') +
+    '<p class="small mut" style="margin-top:8px">مستند من غير ضريبة بيترحّل من غير سطر ضريبة — مفيش ضريبة بتتخترع.</p></div>';
+}
+/* ---------------- أصول ثابتة ---------------- */
+function acctFaHtmlS(){
+  var list = ACCT.fa || [];
+  var rows = list.map(function(a){
+    var cost = Number(a.cost_minor || 0) / 100, acc = Number(a.accum_dep_minor || 0) / 100;
+    var book = shopRound2S(cost - acc);
+    var monthly = Number(a.life_months) > 0 ? shopRound2S((cost - Number(a.salvage_minor || 0) / 100) / Number(a.life_months)) : 0;
+    return '<tr><td><b>' + esc(a.name) + '</b><div class="small mut">' + esc(a.category || "") + '</div></td><td dir="ltr">' + esc(String(a.purchase_date || "").slice(0, 10)) + '</td><td dir="ltr">' + money(cost) + '</td><td dir="ltr">' + money(acc) + '</td><td dir="ltr"><b>' + money(book) + '</b></td><td dir="ltr">' + money(monthly) + '</td><td>' + (a.status === "disposed" ? '<span class="chip warn">مستبعد</span>' : '<span class="chip ok">شغّال</span>') + '</td>' +
+      '<td>' + (a.status === "disposed" ? "" : '<button type="button" class="ghost" style="min-height:30px" onclick="acctFaDepS(' + a.id + ')">إهلاك شهر</button> <button type="button" class="ghost" style="min-height:30px" onclick="acctFaDisposeS(' + a.id + ')">استبعاد</button>') + '</td></tr>';
+  }).join("");
+  return '<div class="card"><h3 style="margin-top:0">🏗️ الأصول الثابتة</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">كل أصل بيتسجل بتكلفته وتاريخ شرائه وعمره، والإهلاك بيتحسب بالشهر وبيترحّل قيد (مصروف إهلاك ٦٠٢٠ / مجمع إهلاك ١٢٠٢). الاستبعاد بيطلع الأصل من الميزانية بقيمته الدفترية.</p>' +
+    (ACCT.faErr ? '<p class="warnmsg">' + esc(ACCT.faErr) + '</p>' : "") +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><input id="fa-name" placeholder="اسم الأصل" style="min-height:36px;flex:2" />' +
+    '<input id="fa-cost" type="number" step="any" placeholder="التكلفة" style="min-height:36px;width:120px" />' +
+    '<input id="fa-date" type="date" value="' + esc(acctCairoDayS(Date.now())) + '" style="min-height:36px" />' +
+    '<input id="fa-life" type="number" step="1" value="60" placeholder="العمر بالشهور" style="min-height:36px;width:120px" />' +
+    '<button type="button" class="btn" style="min-height:36px" onclick="acctFaAddS()">+ أصل</button></div>' +
+    (rows ? '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>الأصل</th><th>الشراء</th><th>التكلفة</th><th>إهلاك متراكم</th><th>القيمة الدفترية</th><th>إهلاك شهري</th><th>الحالة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut small" style="margin-top:10px">مفيش أصول مسجّلة.</p>') + '</div>';
+}
+async function acctFaAddS(){
+  var name = (document.getElementById("fa-name") || {}).value || "";
+  var cost = Number((document.getElementById("fa-cost") || {}).value) || 0;
+  var date = (document.getElementById("fa-date") || {}).value || acctCairoDayS(Date.now());
+  var life = Number((document.getElementById("fa-life") || {}).value) || 60;
+  if (!name.trim() || cost <= 0){ setMsg(errMsg(new Error("اسم الأصل وتكلفته مطلوبين"))); return; }
+  try {
+    await sbInsert("fa_assets", [{ company_id: S.company.id, name: name.trim(), category: "أثاث ومعدات", cost_minor: Math.round(cost * 100), purchase_date: date, life_months: life, salvage_minor: 0, accum_dep_minor: 0, status: "active", created_at: Date.now() }]);
+    var r = await sbSelect("fa_assets", { select: "*", company_id: "eq." + S.company.id, order: "id.desc", limit: "1" });
+    var a = r && r[0];
+    if (a){
+      await sbRpc("acct_post_manual", { p_company_id: Number(S.company.id), p_source_type: "opening", p_source_id: "fa-buy-" + a.id, p_date: date,
+        p_memo: "شراء أصل ثابت: " + a.name,
+        p_lines: [{ account: "1201", debit_minor: Math.round(cost * 100), credit_minor: 0 }, { account: "1010", debit_minor: 0, credit_minor: Math.round(cost * 100) }],
+        p_actor: (me && me.name) || "system" });
+    }
+    ACCT.faLoaded = false; await acctLoadFaS(); ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اتسجل الأصل واترحّل قيد شرائه"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+async function acctFaDepS(id){
+  var a = (ACCT.fa || []).filter(function(x){ return Number(x.id) === Number(id); })[0];
+  if (!a) return;
+  var cost = Number(a.cost_minor || 0) / 100, salvage = Number(a.salvage_minor || 0) / 100;
+  var monthly = shopRound2S((cost - salvage) / Math.max(Number(a.life_months) || 1, 1));
+  var period = acctMonthKeyS(Date.now());
+  try {
+    await sbRpc("acct_post_manual", { p_company_id: Number(S.company.id), p_source_type: "depreciation", p_source_id: "dep-" + a.id + "-" + period,
+      p_date: acctCairoDayS(Date.now()), p_memo: "إهلاك " + period + " — " + a.name,
+      p_lines: [{ account: "6010", debit_minor: Math.round(monthly * 100), credit_minor: 0 }, { account: "1202", debit_minor: 0, credit_minor: Math.round(monthly * 100) }],
+      p_actor: (me && me.name) || "system" });
+    await sbUpdate("fa_assets", { id: "eq." + a.id, company_id: "eq." + S.company.id }, { accum_dep_minor: Number(a.accum_dep_minor || 0) + Math.round(monthly * 100) });
+    ACCT.faLoaded = false; await acctLoadFaS(); ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اترحّل إهلاك " + period + " للأصل «" + a.name + "»"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+async function acctFaDisposeS(id){
+  var a = (ACCT.fa || []).filter(function(x){ return Number(x.id) === Number(id); })[0];
+  if (!a) return;
+  var val = Number(prompt("قيمة البيع/الاستبعاد (اكتب 0 لو اتهلك تمامًا)", "0"));
+  if (isNaN(val)) return;
+  var cost = Number(a.cost_minor || 0), acc = Number(a.accum_dep_minor || 0), cash = Math.round(val * 100);
+  var book = cost - acc;
+  var lines = [
+    { account: "1202", debit_minor: acc, credit_minor: 0 },
+    { account: "1201", debit_minor: 0, credit_minor: cost }
+  ];
+  if (cash > 0) lines.push({ account: "1010", debit_minor: cash, credit_minor: 0 });
+  var diff = book - cash;
+  if (diff > 0) lines.push({ account: "6010", debit_minor: diff, credit_minor: 0 });
+  else if (diff < 0) lines.push({ account: "4030", debit_minor: 0, credit_minor: -diff });
+  try {
+    await sbRpc("acct_post_manual", { p_company_id: Number(S.company.id), p_source_type: "disposal", p_source_id: "disp-" + a.id,
+      p_date: acctCairoDayS(Date.now()), p_memo: "استبعاد أصل: " + a.name, p_lines: lines, p_actor: (me && me.name) || "system" });
+    await sbUpdate("fa_assets", { id: "eq." + a.id, company_id: "eq." + S.company.id }, { status: "disposed", disposed_at: acctCairoDayS(Date.now()), disposal_value_minor: cash });
+    ACCT.faLoaded = false; await acctLoadFaS(); ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اتسجل استبعاد الأصل بقيمته الدفترية"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+
+/* ---------------- دليل الحسابات ---------------- */
+function acctChartHtmlS(){
+  var rows = ACCT.accounts.map(function(a){
+    var b = acctBalancesS(null, null)[a.code];
+    return '<tr><td dir="ltr">' + esc(a.code) + '</td><td>' + esc(a.name_ar) + '</td><td class="small mut">' + esc(acctKindLabelS(a.account_type)) + '</td><td dir="ltr">' + (b && Math.abs(b.bal) > 0.005 ? money(b.bal) : "—") + '</td><td>' + (a.is_active === false ? '<span class="chip warn">موقوف</span>' : '<span class="chip ok">شغّال</span>') + '</td></tr>';
+  }).join("");
+  var types = [["asset","أصول"],["liability","التزامات"],["equity","حقوق ملكية"],["revenue","إيرادات"],["expense","مصروفات"]];
+  return '<div class="card"><h3 style="margin-top:0">📚 دليل الحسابات</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">أي حساب جديد بيبقى متاح للترحيل فورًا. الحساب اللي عليه حركة مينفعش يتشال — بيتوقف بدل ما يتمسح، عشان القيود القديمة تفضل مفهومة.</p>' +
+    (rows ? '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>الرصيد</th><th>الحالة</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut small">دليل الحسابات فاضي — دوس «رحّل المستندات الناقصة» مرة أو أضف حساب.</p>') +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin-top:10px"><input id="acc-code" placeholder="الكود (٤ أرقام)" style="min-height:36px;width:130px" />' +
+    '<input id="acc-name" placeholder="اسم الحساب" style="min-height:36px;flex:2" />' +
+    '<select id="acc-type" style="min-height:36px">' + types.map(function(t){ return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join("") + '</select>' +
+    '<button type="button" class="btn" style="min-height:36px" onclick="acctChartAddS()">+ حساب</button></div></div>';
+}
+async function acctChartAddS(){
+  var code = ((document.getElementById("acc-code") || {}).value || "").trim();
+  var name = ((document.getElementById("acc-name") || {}).value || "").trim();
+  var type = ((document.getElementById("acc-type") || {}).value || "expense");
+  if (!/^[0-9]{3,6}$/.test(code)){ setMsg(errMsg(new Error("كود الحساب لازم أرقام (٣ لـ ٦ خانات)"))); return; }
+  if (!name){ setMsg(errMsg(new Error("اكتب اسم الحساب"))); return; }
+  if (acctAccByCodeS(code)){ setMsg(errMsg(new Error("الكود " + code + " مستخدم بالفعل"))); return; }
+  try {
+    await sbInsert("acct_accounts", [{ company_id: S.company.id, code: code, name_ar: name, account_type: type, is_active: true }]);
+    ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اتضاف الحساب " + code + " — " + name));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+
+/* ---------------- الفترات ---------------- */
+function acctPeriodsHtmlS(){
+  var list = (ACCT.periods || []).slice().sort(function(a, b){ return String(b.period).localeCompare(String(a.period)); });
+  var rows = list.map(function(p){
+    return '<tr><td dir="ltr">' + esc(p.period) + '</td><td>' + (p.status === "open" ? '<span class="chip ok">مفتوحة</span>' : p.status === "closed" ? '<span class="chip">مقفولة</span>' : '<span class="chip warn">مقفولة نهائيًا</span>') + '</td>' +
+      '<td class="small mut">' + esc(p.closed_by || "") + (p.closed_at ? " · " + esc(fmtD(p.closed_at)) : "") + '</td>' +
+      '<td>' + (p.status === "open" ? '<button type="button" class="ghost" style="min-height:30px" onclick="acctClosePeriodS(\'' + esc(p.period) + '\')">اقفل</button>' : '<button type="button" class="ghost" style="min-height:30px" onclick="acctReopenPeriodS(\'' + esc(p.period) + '\')">أعد الفتح</button>') + '</td></tr>';
+  }).join("");
+  return '<div class="card"><h3 style="margin-top:0">🔒 الفترات المحاسبية</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">قفل الفترة بيمنع أي قيد جديد فيها، وإعادة الفتح لازم يكون معاها سبب مكتوب وبتتسجل في سجل التدقيق. الأرباح المقفولة بتترحّل لحساب الأرباح المرحّلة ٣٠٢٠.</p>' +
+    (rows ? '<div class="tblwrap"><table><thead><tr><th>الفترة</th><th>الحالة</th><th>مين قفلها</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut small">مفيش فترات لسه — أول قيد بيرحّل بيفتح فترته لوحده.</p>') + '</div>';
+}
+async function acctClosePeriodS(period){
+  try {
+    await sbRpc("acct_close_period", { p_company_id: Number(S.company.id), p_period: period, p_actor: (me && me.name) || "system" });
+    ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اتقفلت فترة " + period));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+async function acctReopenPeriodS(period){
+  var reason = prompt("سبب إعادة فتح الفترة " + period + " (مطلوب ومكتوب)");
+  if (!reason || !reason.trim()){ setMsg(errMsg(new Error("إعادة الفتح محتاجة سبب مكتوب"))); return; }
+  try {
+    await sbRpc("acct_reopen_period", { p_company_id: Number(S.company.id), p_period: period, p_actor: (me && me.name) || "system", p_reason: reason.trim() });
+    ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اتفتحت فترة " + period + " — السبب متسجل"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+
+/* ===== V279 ACCT2 END ===== */
 </script>
 <!-- INVENTORY-MODULES-V104:START -->
 <style>
