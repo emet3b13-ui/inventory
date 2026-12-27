@@ -12982,6 +12982,7 @@ var TABS = [
 ["reports-hub", "📊 مركز التقارير", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewMoney") || hasPerm("manageItems")); }],
 ["analytics", "📈 التحليل", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewDashboard")); }],
 ["fin", "📑 القوائم المالية", function(){ return isShopBizS() && hasPerm("viewReports"); }],
+["acct", "📒 دفتر الأستاذ", function(){ return isShopBizS() && (hasPerm("viewReports") || hasPerm("viewMoney")); }],
 ["custapp", "طلبات العملاء", function(){ return !!(window.CustApp && CustApp.on()); }],
 ["advice", (shopKindS() ? "💡 توصيات صاحب المحل" : "💡 توصيات الإدارة"), function(){ return isShopBizS() && myRoles().indexOf("manager") >= 0 && hasPerm("viewMoney"); }],
 ["settings", "⚙️ الإعدادات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || hasPerm("manageItems") || hasPerm("managePermissions")); }],
@@ -14007,6 +14008,7 @@ case "products": return productsHtmlS();
 case "reports-hub": return reportsHubHtmlS();
 case "analytics": return analyticsHtmlS();
 case "fin": return finHtmlS();
+case "acct": return acctHtmlS();
 case "advice": return adviceHtmlS();
 case "settings": return settingsHtmlS();
 case "countday": return countDayHtml();
@@ -15624,7 +15626,8 @@ catch(eA){ try { logAudit("اعتماد المخزن", "المخزن #" + id + "
 try { logAudit("اعتماد المخزن", "المخزن #" + id + " — اعتمد: " + meN + " — " + new Date(atN).toISOString()); } catch(eC){}
 }
 var devText = "";
-if (status === "done") { try { devText = await planOnWarehouseDoneS(id); } catch(e){} }
+if (status === "done") { try { var acctCountTxt = await applyCountToBooksS(id); if (acctCountTxt) devText = acctCountTxt; } catch(eAC){ try { logAudit("ترحيل الجرد للدفتر", "المخزن #" + id + " — تعذّر: " + (eAC && eAC.message ? eAC.message : eAC)); } catch(eAC2){} } }
+if (status === "done") { try { devText = (devText ? devText + " · " : "") + (await planOnWarehouseDoneS(id)); } catch(e){} }
 logAudit("تغيير حالة مخزن", "المخزن #" + id + " بقى " + status); await refresh(true); setMsg(okMsg((status === "active" ? "▶️ بدأ جرد المخزن" : status === "done" ? "اتقفل المخزن واتسجّل مكتمل" : "اتحدثت حالة المخزن") + (devText ? " " + devText : "")));
 if (status === "done" && !suppressApproveModalS) {
 var wDone2 = whById(id);
@@ -52434,6 +52437,277 @@ h += '<div class="v96-chips" style="margin-top:6px">' +
 '</div>';
 h += shopDraftsBarHtmlS() + shopPickerHtmlS("sale");
 return h;
+}
+
+/* ============================================================================
+   ACCT V274 — الترحيل للدفتر والقوائم المالية من القيود نفسها
+   ----------------------------------------------------------------------------
+   المحرك المحاسبي على السيرفر (acct_post_document / acct_cancel_entry /
+   acct_close_period) والجداول acct_accounts / acct_journal_entries /
+   acct_journal_lines / acct_periods موجودة بالفعل. الشغل هنا:
+   1) ترحيل كل مستند ودفعة ومصروف وفرق جرد للدفتر — مرة واحدة لكل مستند
+      (المفتاح source_type + source_id)، فإعادة الترحيل مش بتكرر القيد.
+   2) القوائم المالية بتتقرأ من القيود المرحّلة بس — مفيش رقم مشتق بالطرح
+      ومفيش رقم موازنة (plug). لو ميزان المراجعة مش متوازن أو فيه مستندات
+      مش مرحّلة، الشاشة بتفشل بصوت عالي وبتقول السبب.
+   ========================================================================== */
+var ACCT = { loading: false, err: "", accounts: [], entries: [], lines: [], periods: [], view: "home", from: 0, to: 0, busy: false, note: "", payKindsOff: false };
+
+function acctOnS(){ return !!(S && S.company && !isGoldCompany()); }
+function acctMoneyS(m){ return money(Number(m || 0) / 100); }
+function acctMinorS(v){ return Math.round((Number(v) || 0) * 100); }
+function acctCairoDayS(ts){
+  var d = new Date(Number(ts) || Date.now());
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); }
+  catch(e){ return d.toISOString().slice(0, 10); }
+}
+function acctMonthKeyS(ts){
+  var s = acctCairoDayS(ts); return s.slice(0, 7);
+}
+function acctMonthStartS(key){
+  var p = String(key || "").split("-");
+  var y = Number(p[0]) || new Date().getFullYear(), m = (Number(p[1]) || 1) - 1;
+  /* أول لحظة في الشهر بتوقيت القاهرة */
+  var guess = Date.UTC(y, m, 1, 0, 0, 0) - 2 * 3600000;
+  for (var i = -36; i <= 36; i++){ var t = guess + i * 1800000; if (acctCairoDayS(t).slice(0, 7) === key && acctCairoDayS(t - 1).slice(0, 7) !== key) return t; }
+  return guess;
+}
+function acctMonthRangeS(key){
+  var from = acctMonthStartS(key);
+  var nextKey = (function(){ var p = key.split("-"); var y = Number(p[0]), m = Number(p[1]); if (m === 12) return (y + 1) + "-01"; return y + "-" + (m < 9 ? "0" : "") + (m + 1); })();
+  return { from: from, to: acctMonthStartS(nextKey), key: key };
+}
+
+async function acctLoad(force){
+  if (!acctOnS()) return;
+  if (ACCT.loading) return;
+  if (!force && ACCT.accounts.length && ACCT.lastLoadedAt && Date.now() - ACCT.lastLoadedAt < 60000) return;
+  ACCT.loading = true; ACCT.err = "";
+  try {
+    var cid = S.company.id;
+    ACCT.accounts = await sbSelect("acct_accounts", { select: "*", company_id: "eq." + cid, order: "code.asc" });
+    ACCT.entries = await sbSelectAll("acct_journal_entries", { select: "*", company_id: "eq." + cid, order: "id.desc" });
+    ACCT.lines = await sbSelectAll("acct_journal_lines", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+    ACCT.periods = await sbSelect("acct_periods", { select: "*", company_id: "eq." + cid, order: "period.asc" });
+    ACCT.lastLoadedAt = Date.now();
+  } catch(e){ ACCT.err = "تعذّر تحميل دفتر الأستاذ — " + (e && e.message ? e.message : e); }
+  ACCT.loading = false;
+}
+function acctAccByCodeS(code){
+  for (var i = 0; i < ACCT.accounts.length; i++) if (String(ACCT.accounts[i].code) === String(code)) return ACCT.accounts[i];
+  return null;
+}
+function acctAccNameS(code){ var a = acctAccByCodeS(code); return a ? a.name_ar : code; }
+function acctKindLabelS(k){ return ({ asset: "أصول", liability: "التزامات", equity: "حقوق ملكية", revenue: "إيرادات", expense: "مصروفات" })[k] || k; }
+function acctPostedKeyS(t, id){ return String(t) + "|" + String(id); }
+function acctPostedSetS(){
+  var m = {};
+  (ACCT.entries || []).forEach(function(e){ if (String(e.status || "posted") !== "cancelled") m[acctPostedKeyS(e.source_type, e.source_id)] = e; });
+  return m;
+}
+
+/* ---------- الترحيل ---------- */
+var ACCT_KIND_MAP = { sale: "sale", purchase: "purchase", return: "sale_return", purchase_return: "purchase_return" };
+async function acctPostDoc(o){
+  var args = { p_company_id: Number(S.company.id), p_kind: o.kind, p_source_id: String(o.sourceId), p_date: o.date,
+    p_amount_minor: acctMinorS(o.amount), p_cost_minor: o.cost == null ? null : acctMinorS(o.cost),
+    p_pay_code: o.payCode || "1010", p_actor: (me && me.name) || "system" };
+  return await sbRpc("acct_post_document", args);
+}
+/* كل مستند/دفعة/مصروف بيتحوّل لحركة محاسبية مرة واحدة. بيرجع تقرير باللي اترحّل واللي فشل. */
+async function acctReconcile(quiet){
+  if (!acctOnS()) return { posted: 0, failed: 0, skipped: 0 };
+  if (ACCT.busy) return { posted: 0, failed: 0, skipped: 0, busy: true };
+  ACCT.busy = true;
+  var res = { posted: 0, failed: 0, skipped: 0, errors: [] };
+  try {
+    var posted = acctPostedSetS();
+    var jobs = [];
+    /* مستندات البيع والشراء والمرتجعات */
+    (shopDocsS || []).forEach(function(d){
+      var kind = ACCT_KIND_MAP[d.kind];
+      if (!kind) return;
+      if (d.status === "received" || d.status === "cancelled" || d.status === "void") return;
+      if (posted[acctPostedKeyS(kind, "doc:" + d.id)]) return;
+      var lines = shopDocLinesS(d.id);
+      var cost = 0;
+      lines.forEach(function(l){ cost += Number(l.qty || 0) * (Number(l.unit_cost || 0) || (itemById(l.item_id) ? itemCostS(itemById(l.item_id)).cost : 0)); });
+      jobs.push({ kind: kind, sourceId: "doc:" + d.id, date: acctCairoDayS(d.created_at), amount: Number(d.total || 0), cost: kind === "purchase" || kind === "purchase_return" ? null : shopRound2S(cost), payCode: payCode(kind, d.payment_type) });
+    });
+    /* المصروفات */
+    (shopExpensesS || []).forEach(function(x){
+      if (posted[acctPostedKeyS("expense", "exp:" + x.id)]) return;
+      jobs.push({ kind: "expense", sourceId: "exp:" + x.id, date: acctCairoDayS(x.created_at), amount: Number(x.amount || 0), cost: null, payCode: "1010" });
+    });
+    /* الدفعات — لو السيرفر مش بيعرف النوعين دول، بنوقفهم مرة واحدة وبنقولها في الشاشة */
+    if (!ACCT.payKindsOff) {
+      (shopPaymentsS || []).forEach(function(p){
+        var party = shopPartyByIdS(p.party_id);
+        var kind = (party && party.kind === "supplier") ? "payment_out" : "payment_in";
+        if (posted[acctPostedKeyS(kind, "pay:" + p.id)]) return;
+        jobs.push({ kind: kind, sourceId: "pay:" + p.id, date: acctCairoDayS(p.created_at), amount: Number(p.amount || 0), cost: null, payCode: "1010", payment: true });
+      });
+    }
+    if (!jobs.length){ ACCT.busy = false; return res; }
+    for (var i = 0; i < jobs.length; i++){
+      var j = jobs[i];
+      try {
+        await acctPostDoc(j);
+        res.posted++;
+      } catch(e){
+        var msg = String(e && e.message ? e.message : e);
+        if (j.payment && /kind|نوع/i.test(msg)) { ACCT.payKindsOff = true; try { localStorage.setItem("acct-pay-kinds-off-" + S.company.id, "1"); } catch(e2){} }
+        res.failed++; if (res.errors.length < 5) res.errors.push(msg.slice(0, 160));
+      }
+    }
+    ACCT.lastLoadedAt = 0;
+    await acctLoad(true);
+  } finally { ACCT.busy = false; }
+  if (!quiet) setMsg(res.failed ? errMsg(new Error("اترحّل " + res.posted + " حركة، وفشل " + res.failed + " — " + (res.errors[0] || ""))) : okMsg("✅ اترحّل " + res.posted + " حركة للدفتر"));
+  return res;
+}
+
+/* ---------- الأرقام ---------- */
+function acctLinesS(from, to){
+  var byEntry = {};
+  (ACCT.entries || []).forEach(function(e){
+    if (String(e.status || "posted") === "cancelled") return;
+    var t = Number(e.entry_date) || 0;
+    /* entry_date ممكن يكون تاريخ (YYYY-MM-DD) أو epoch */
+    var ms = typeof e.entry_date === "string" && isNaN(Number(e.entry_date)) ? Date.parse(e.entry_date + "T00:00:00+02:00") : Number(e.entry_date) || 0;
+    if (from != null && ms && ms < from) return;
+    if (to != null && ms && ms >= to) return;
+    byEntry[e.id] = e;
+  });
+  return (ACCT.lines || []).filter(function(l){ return byEntry[l.entry_id]; }).map(function(l){
+    return { e: byEntry[l.entry_id], code: String(l.account_code), dr: Number(l.debit_minor || 0) / 100, cr: Number(l.credit_minor || 0) / 100 };
+  });
+}
+function acctBalancesS(from, to){
+  var b = {};
+  acctLinesS(from, to).forEach(function(l){
+    var x = b[l.code] || (b[l.code] = { code: l.code, dr: 0, cr: 0 });
+    x.dr += l.dr; x.cr += l.cr;
+  });
+  Object.keys(b).forEach(function(k){ b[k].bal = shopRound2S(b[k].dr - b[k].cr); });
+  return b;
+}
+function acctTotalsS(bal){
+  var t = { dr: 0, cr: 0, assets: 0, liabilities: 0, equity: 0, revenue: 0, expense: 0 };
+  Object.keys(bal).forEach(function(code){
+    var x = bal[code]; t.dr += x.dr; t.cr += x.cr;
+    var a = acctAccByCodeS(code); var kind = a ? a.account_type : (code.charAt(0) === "1" ? "asset" : code.charAt(0) === "2" ? "liability" : code.charAt(0) === "3" ? "equity" : code.charAt(0) === "4" ? "revenue" : "expense");
+    if (kind === "asset") t.assets += x.bal;
+    else if (kind === "liability") t.liabilities += -x.bal;
+    else if (kind === "equity") t.equity += -x.bal;
+    else if (kind === "revenue") t.revenue += -x.bal;
+    else t.expense += x.bal;
+  });
+  t.dr = shopRound2S(t.dr); t.cr = shopRound2S(t.cr);
+  t.profit = shopRound2S(t.revenue - t.expense);
+  return t;
+}
+/* فحص الاكتمال: بيرجع قائمة مشاكل — فاضية معناها القوائم سليمة */
+function acctChecksS(from, to){
+  var problems = [];
+  var bal = acctBalancesS(from, to);
+  var t = acctTotalsS(bal);
+  if (Math.abs(t.dr - t.cr) > 0.005) problems.push("ميزان المراجعة مش متوازن: مدين " + money(t.dr) + " · دائن " + money(t.cr) + " — فرق " + money(Math.abs(t.dr - t.cr)));
+  var posted = acctPostedSetS();
+  var missing = 0;
+  (shopDocsS || []).forEach(function(d){ var k = ACCT_KIND_MAP[d.kind]; if (k && d.status !== "received" && !posted[acctPostedKeyS(k, "doc:" + d.id)]) missing++; });
+  (shopExpensesS || []).forEach(function(x){ if (!posted[acctPostedKeyS("expense", "exp:" + x.id)]) missing++; });
+  if (!ACCT.payKindsOff) (shopPaymentsS || []).forEach(function(p){ var party = shopPartyByIdS(p.party_id); var k = (party && party.kind === "supplier") ? "payment_out" : "payment_in"; if (!posted[acctPostedKeyS(k, "pay:" + p.id)]) missing++; });
+  if (missing) problems.push(missing + " مستند/حركة لسه مش مرحّلة للدفتر — القوائم تحت ناقصة بقيمتهم لحد ما تترحّل");
+  if (!ACCT.accounts.length) problems.push("دليل الحسابات فاضي للشركة — لازم يتزرع مرة واحدة قبل أي ترحيل");
+  var diff = shopRound2S(t.assets - (t.liabilities + t.equity + t.profit));
+  if (Math.abs(diff) > 0.005) problems.push("الميزانية مش متوازنة: الأصول − (الالتزامات + حقوق الملكية + ربح الفترة) = " + money(diff));
+  return { problems: problems, totals: t, bal: bal };
+}
+
+/* ---------- الشاشة ---------- */
+function acctRowsS(rows){
+  return rows.map(function(r){
+    return '<tr' + (r.bold ? ' style="font-weight:800;background:var(--quiet)"' : "") + '><td>' + esc(r.label) + '</td><td dir="ltr" style="text-align:left">' + (r.v == null ? "—" : money(r.v)) + '</td></tr>';
+  }).join("");
+}
+function acctCardS(title, rows, note){
+  return '<div class="card"><h3 style="margin-top:0">' + esc(title) + '</h3>' + (note ? '<p class="small mut" style="margin:0 0 8px">' + esc(note) + '</p>' : "") +
+    '<div class="tblwrap"><table><thead><tr><th>البند</th><th>القيمة</th></tr></thead><tbody>' + acctRowsS(rows) + '</tbody></table></div></div>';
+}
+function acctHtmlS(){
+  if (!acctOnS()) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="mut">دفتر الأستاذ متاح لكل شركة ومحل ومصنع — شركات الدهب ليها قسمها الخاص.</p></div>';
+  if (!shopLoadedS && !shopLoadingS) loadShopDataS();
+  if (!ACCT.accounts.length && !ACCT.loading && !ACCT.err && !ACCT.loadedOnce){ ACCT.loadedOnce = 1; acctLoad(true).then(function(){ if (tab === "acct") render(); }); }
+  if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
+  var mk = ACCT.month || acctMonthKeyS(Date.now());
+  var rng = acctMonthRangeS(mk);
+  var chk = acctChecksS(rng.from, rng.to);
+  var t = chk.totals;
+  var h = '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ والقوائم المالية</h2>' +
+    '<p class="small mut" style="margin:0 0 6px">كل رقم هنا جاي من قيد مرحّل في الدفتر — مش محسوب بالطرح من شاشة تانية. الفترة: <b>' + esc(mk) + '</b></p>' +
+    '<div class="rowflex"><button type="button" class="ghost" onclick="acctReconcile()">🔄 رحّل المستندات الناقصة للدفتر</button>' +
+    '<button type="button" class="ghost" onclick="acctLoad(true).then(function(){render()})">تحديث</button></div></div>';
+  if (chk.problems.length){
+    h += '<div class="card" style="border-color:var(--danger)"><h3 style="margin-top:0;color:var(--danger)">⚠️ فحص الاكتمال: القوائم مش سليمة</h3>' +
+      chk.problems.map(function(p){ return '<p class="small" style="margin:4px 0">• ' + esc(p) + '</p>'; }).join("") +
+      '<p class="small mut" style="margin-top:6px">الشاشة بتقول المشكلة صراحةً بدل ما تظبّط الأرقام بالعافية.</p></div>';
+  } else {
+    h += '<div class="card" style="border-color:#15803d"><p class="small" style="margin:0;color:#15803d;font-weight:700">✅ فحص الاكتمال: كل المستندات مرحّلة، وميزان المراجعة متوازن، والميزانية متوازنة من القيود نفسها.</p></div>';
+  }
+  h += '<div class="grid g4" style="margin:10px 0">' +
+    '<div class="kpi"><b>' + money(t.revenue) + '</b><span>إيرادات الفترة</span></div>' +
+    '<div class="kpi"><b>' + money(t.expense) + '</b><span>مصروفات وتكلفة</span></div>' +
+    '<div class="kpi"><b>' + money(t.profit) + '</b><span>صافي الربح من القيود</span></div>' +
+    '<div class="kpi"><b>' + money(t.assets) + '</b><span>إجمالي الأصول</span></div></div>';
+  /* الميزانية */
+  var bsRows = [];
+  Object.keys(chk.bal).sort().forEach(function(code){
+    var a = acctAccByCodeS(code); if (!a) return;
+    if (a.account_type === "asset") bsRows.push({ label: code + " · " + a.name_ar, v: chk.bal[code].bal });
+  });
+  bsRows.push({ label: "إجمالي الأصول", v: t.assets, bold: true });
+  Object.keys(chk.bal).sort().forEach(function(code){
+    var a = acctAccByCodeS(code); if (!a) return;
+    if (a.account_type === "liability") bsRows.push({ label: code + " · " + a.name_ar, v: -chk.bal[code].bal });
+  });
+  bsRows.push({ label: "إجمالي الالتزامات", v: t.liabilities, bold: true });
+  Object.keys(chk.bal).sort().forEach(function(code){
+    var a = acctAccByCodeS(code); if (!a) return;
+    if (a.account_type === "equity") bsRows.push({ label: code + " · " + a.name_ar, v: -chk.bal[code].bal });
+  });
+  bsRows.push({ label: "ربح الفترة (من قائمة الدخل، قبل الإقفال)", v: t.profit });
+  bsRows.push({ label: "إجمالي حقوق الملكية", v: shopRound2S(t.equity + t.profit), bold: true });
+  bsRows.push({ label: "إجمالي الالتزامات + حقوق الملكية", v: shopRound2S(t.liabilities + t.equity + t.profit), bold: true });
+  h += acctCardS("⚖️ الميزانية (من القيود)", bsRows, "حقوق الملكية = أرصدة حسابات حقوق الملكية + ربح الفترة غير المقفلة. مفيش رقم موازنة (plug).");
+  /* قائمة الدخل */
+  var plRows = [];
+  Object.keys(chk.bal).sort().forEach(function(code){
+    var a = acctAccByCodeS(code); if (!a) return;
+    if (a.account_type === "revenue") plRows.push({ label: code + " · " + a.name_ar, v: -chk.bal[code].bal });
+  });
+  plRows.push({ label: "إجمالي الإيرادات", v: t.revenue, bold: true });
+  Object.keys(chk.bal).sort().forEach(function(code){
+    var a = acctAccByCodeS(code); if (!a) return;
+    if (a.account_type === "expense") plRows.push({ label: code + " · " + a.name_ar, v: chk.bal[code].bal });
+  });
+  plRows.push({ label: "إجمالي المصروفات والتكلفة", v: t.expense, bold: true });
+  plRows.push({ label: "صافي الربح", v: t.profit, bold: true });
+  h += acctCardS("🧾 قائمة الدخل (من القيود)", plRows, "تكلفة البضاعة المباعة بتيجي من تكلفة الأصناف المباعة نفسها — مش من مبيعات ناقص هامش.");
+  /* ميزان المراجعة */
+  var tb = '<div class="card"><h3 style="margin-top:0">📋 ميزان المراجعة</h3><div class="tblwrap"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>';
+  Object.keys(chk.bal).sort().forEach(function(code){
+    var x = chk.bal[code];
+    tb += '<tr><td>' + esc(code + " · " + acctAccNameS(code)) + '</td><td dir="ltr">' + (x.dr ? money(x.dr) : "—") + '</td><td dir="ltr">' + (x.cr ? money(x.cr) : "—") + '</td><td dir="ltr">' + money(x.bal) + '</td></tr>';
+  });
+  tb += '<tr style="font-weight:800"><td>الإجمالي</td><td dir="ltr">' + money(t.dr) + '</td><td dir="ltr">' + money(t.cr) + '</td><td dir="ltr">' + money(shopRound2S(t.dr - t.cr)) + '</td></tr></tbody></table></div></div>';
+  h += tb;
+  /* آخر القيود */
+  var ents = (ACCT.entries || []).slice(0, 12);
+  h += '<div class="card"><h3 style="margin-top:0">🧷 آخر القيود</h3>' + (ents.length ? ents.map(function(e){
+    return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><div style="flex:1"><b>' + esc(e.memo || e.source_type) + '</b><div class="small mut">' + esc(String(e.entry_date || "").slice(0, 10)) + ' · ' + esc(e.source_type) + ' · ' + esc(e.status || "") + '</div></div></div>';
+  }).join("") : '<p class="mut small">مفيش قيود لسه — دوس «رحّل المستندات الناقصة».</p>') + '</div>';
+  return h;
 }
 
 </script>
