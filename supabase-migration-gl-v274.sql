@@ -215,10 +215,58 @@ $$;
 
 grant execute on function public.acct_reopen_period(bigint, text, text, text) to anon, authenticated;
 
+
+-- ---------------------------------------------------------------- 5) seed the chart of accounts
+-- Today acct_accounts is empty for every real company and anon has no INSERT on it, so nothing
+-- can post at all. This seeds the same accounts the app already assumes (CHART in the client),
+-- idempotently, and is safe to call once per company.
+create or replace function public.acct_seed_chart(p_company_id bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_added integer := 0;
+  r record;
+begin
+  for r in select * from (values
+      ('1010','الخزينة','asset'),
+      ('1020','البنك','asset'),
+      ('1030','مقاصة بطاقات','asset'),
+      ('1100','عملاء','asset'),
+      ('1101','ضريبة قيمة مضافة — مشتريات','asset'),
+      ('1200','المخزون بالتكلفة','asset'),
+      ('1201','أصول ثابتة بالتكلفة','asset'),
+      ('1202','مجمع إهلاك الأصول الثابتة','asset'),
+      ('2010','موردون','liability'),
+      ('2110','ضريبة مستحقة','liability'),
+      ('3010','رأس المال','equity'),
+      ('3020','أرباح مرحّلة','equity'),
+      ('4010','مبيعات','revenue'),
+      ('4030','فائض جرد','revenue'),
+      ('4090','مرتجعات مبيعات','revenue'),
+      ('5010','تكلفة البضاعة المباعة','expense'),
+      ('6010','مصروفات تشغيل','expense'),
+      ('6020','عجز جرد / هالك مخزون','expense')
+  ) as t(code, name_ar, account_type)
+  loop
+    insert into acct_accounts (company_id, code, name_ar, account_type, is_active)
+    values (p_company_id, r.code, r.name_ar, r.account_type, 1)
+    on conflict do nothing;
+    if found then v_added := v_added + 1; end if;
+  end loop;
+  return jsonb_build_object('added', v_added);
+end;
+$$;
+
+grant execute on function public.acct_seed_chart(bigint) to anon, authenticated;
+
 commit;
 
 -- Rollback (drops only what this file added; the ledger tables and rows stay):
 --   drop function if exists public.acct_post_document_v2(bigint,text,text,date,bigint,bigint,bigint,text,text);
 --   drop function if exists public.acct_post_manual(bigint,text,text,date,text,jsonb,text);
 --   drop function if exists public.acct_reopen_period(bigint,text,text,text);
+--   drop function if exists public.acct_seed_chart(bigint);
 --   drop table if exists public.fa_assets;
