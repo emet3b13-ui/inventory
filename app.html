@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V288" />
+<meta name="inventory-version" content="V289" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V288";
+var APP_VERSION = "V289";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -53641,13 +53641,59 @@ function acctOpeningHtmlS(){
   var rows = ACCT.accounts.filter(function(a){ return a.account_type !== "revenue" && a.account_type !== "expense"; }).map(function(a){
     var cur = b[a.code] ? b[a.code].bal : 0;
     return '<tr><td>' + esc(a.code + " · " + a.name_ar) + '</td><td class="small mut">' + esc(acctKindLabelS(a.account_type)) + '</td><td dir="ltr">' + (Math.abs(cur) > 0.005 ? money(cur) : "—") + '</td>' +
-      '<td><input type="number" step="any" value="" placeholder="0" data-open-code="' + esc(a.code) + '" style="width:110px;min-height:34px" /></td></tr>';
+      '<td><input type="number" step="any" value="' + esc((ACCT.openVals && ACCT.openVals[a.code] != null) ? ACCT.openVals[a.code] : "") + '" placeholder="0" data-open-code="' + esc(a.code) + '" style="width:110px;min-height:34px" /></td></tr>';
   }).join("");
   return '<div class="card"><h3 style="margin-top:0">🏁 الأرصدة الافتتاحية</h3>' +
-    '<p class="small mut" style="margin:0 0 8px">اكتب رصيد كل حساب في تاريخ بداية التشغيل. القيد بيتعمل مرة واحدة كقيد افتتاحي، ولازم يتوازن — الشاشة بترفض ترحيل قيد مش متوازن.</p>' +
+    '<p class="small mut" style="margin:0 0 8px">اكتب رصيد كل حساب في تاريخ بداية التشغيل. <b>الموجب مدين والسالب دائن</b> — يعني الخزينة ٥٠٠٠ و«مجمع الإهلاك» −٢٠٠٠ ورأس المال −٣٠٠٠. القيد بيتعمل مرة واحدة كقيد افتتاحي، ولازم يتوازن؛ الشاشة بترفض ترحيل قيد مش متوازن.</p>' +
+    '<div class="rowflex" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><button type="button" class="ghost" style="min-height:34px" onclick="acctOpenTemplateS()">تنزيل قالب Excel</button>' +
+    '<label class="ghost" style="min-height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--accent);border-radius:12px;color:var(--accent);font-weight:700;font-size:12px;cursor:pointer">استيراد من Excel<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="acctOpenImportS(this.files[0])" /></label></div>' +
     '<div class="tblwrap"><table><thead><tr><th>الحساب</th><th>النوع</th><th>الرصيد الحالي</th><th>الرصيد الافتتاحي</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<label class="small" style="display:block;margin-top:10px">تاريخ الافتتاح <input type="date" id="acct-open-date" value="' + esc(acctCairoDayS(Date.now())) + '" style="min-height:36px" /></label>' +
     '<button type="button" class="btn" style="width:100%;margin-top:10px" onclick="acctOpeningPostS()">رحّل الأرصدة الافتتاحية</button></div>';
+}
+
+/* V289: قالب أرصدة افتتاحية + استيرادها من Excel (موجب مدين وسالب دائن) */
+ACCT.openVals = ACCT.openVals || {};
+function acctOpenTemplateS(){
+  try {
+    if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — حدّث الصفحة"))); return; }
+    var rows = ACCT.accounts.filter(function(a){ return a.account_type !== "revenue" && a.account_type !== "expense"; })
+      .map(function(a){ return [a.code, a.name_ar, acctKindLabelS(a.account_type), ""]; });
+    styledWorkbookDownload([{ name: "أرصدة افتتاحية", headers: ["كود الحساب", "اسم الحساب", "النوع", "الرصيد (+ مدين / − دائن)"], widths: [14, 34, 14, 26], rows: rows, totalRow: null }], "قالب-أرصدة-افتتاحية.xlsx");
+    setMsg(okMsg("اتنزّل القالب — املأ عمود الرصيد وارفعه تاني"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+async function acctOpenImportS(file){
+  if (!file) return;
+  try {
+    var wb = await readWorkbook(file);
+    var ws = wb.Sheets[wb.SheetNames[0]];
+    var grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+    var byCode = {}, byName = {};
+    ACCT.accounts.forEach(function(a){ byCode[String(a.code)] = a.code; byName[String(a.name_ar).trim()] = a.code; });
+    var vals = {}, unmatched = [], matched = 0;
+    grid.forEach(function(row, idx){
+      if (!row || !row.length) return;
+      var c0 = String(row[0] == null ? "" : row[0]).trim();
+      var c1 = String(row[1] == null ? "" : row[1]).trim();
+      var amtRaw = row[3] != null && row[3] !== "" ? row[3] : row[2];
+      if (idx === 0 && /كود|code/i.test(c0)) return;
+      var amt = Number(String(amtRaw).replace(/,/g, "").replace(/[^\d.\-]/g, ""));
+      if (!c0 && !c1) return;
+      if (!amt) return;
+      var code = byCode[c0] || byName[c1] || byName[c0] || null;
+      if (!code){ unmatched.push(c0 || c1); return; }
+      vals[code] = shopRound2S((Number(vals[code]) || 0) + amt);
+      matched++;
+    });
+    if (!matched){ setMsg(errMsg(new Error("ملقيتش أي صف فيه كود حساب معروف ومبلغ — نزّل القالب واملأه"))); return; }
+    ACCT.openVals = vals;
+    var dr = 0, cr = 0;
+    Object.keys(vals).forEach(function(k){ var v = Number(vals[k]) || 0; if (v > 0) dr += v; else cr += -v; });
+    dr = shopRound2S(dr); cr = shopRound2S(cr);
+    render();
+    setMsg(okMsg("اتقري " + matched + " سطر — مدين " + money(dr) + " ودائن " + money(cr) + (Math.abs(dr - cr) > 0.005 ? " (فرق " + money(Math.abs(dr - cr)) + "، ظبطه قبل الترحيل)" : " (متوازن)") + (unmatched.length ? " · " + unmatched.length + " سطر مش معروف" : "")));
+  } catch(e){ setMsg(errMsg(new Error("تعذّرت قراءة الملف — " + (e && e.message ? e.message : e)))); }
 }
 async function acctOpeningPostS(){
   var inputs = document.querySelectorAll("[data-open-code]");
@@ -53656,10 +53702,9 @@ async function acctOpeningPostS(){
     var v = Number(inputs[i].value) || 0;
     if (!v) continue;
     var code = inputs[i].getAttribute("data-open-code");
-    var a = acctAccByCodeS(code);
-    var isDebitSide = a && (a.account_type === "asset");
     var minor = Math.round(Math.abs(v) * 100);
-    if (isDebitSide) { lines.push({ account: code, debit_minor: minor, credit_minor: 0 }); dr += minor; }
+    /* V289: الإشارة بتحدد الطرف — موجب مدين، سالب دائن (كده ١٢٠٢ مجمع الإهلاك بيتقري صح) */
+    if (v > 0) { lines.push({ account: code, debit_minor: minor, credit_minor: 0 }); dr += minor; }
     else { lines.push({ account: code, debit_minor: 0, credit_minor: minor }); cr += minor; }
   }
   if (lines.length < 2){ setMsg(errMsg(new Error("اكتب رصيدين على الأقل"))); return; }
