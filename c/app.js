@@ -233,7 +233,7 @@ function factsH(x){var a=[],n=s.items&&s.items.items?s.items.items.length:0;
 /* ---------- صفحة المحل ---------- */
 V.shop=function(){var x=s.shop,b="",bar="",k=x.kind,u;var act=s.mine.filter(function(r){return r.slug===x.slug&&live(r)});
  b+=strip(x)+(k==="booking"?"":act.slice(0,2).map(lcard).join(""))+factsH(x);if(x.slogan||x.about)b+="<p>"+E(x.slogan||x.about)+"</p>";
- if(k==="booking")return hero()+"<main>"+b+bookH()+err()+posts()+contact()+"</main>"+bookF();
+ if(k==="booking")return hero()+"<main>"+b+bookH()+err()+instRow()+posts()+contact()+"</main>"+bookF();
  if(k==="pharmacy")b+='<div class="g2"><div class="file" style="min-height:6rem;flex-direction:column;background:var(--ac);color:var(--on);border:0"><input type="file" accept="image/*" data-c="photo" aria-label="'+L("صوّر الروشتة","Photograph the prescription")+'">'+ic("cam",27)+L("صوّر الروشتة","Send a prescription")+'</div><button class="op c" style="min-height:6rem;display:grid;place-items:center;align-content:center;gap:.4rem" data-a="ask">'+ic("chat",27)+L("اسأل الصيدلي","Ask the pharmacist")+"</button></div>";
  if(k==="gold")b+=goldH();
  if((u=usual())&&!cN())b+='<div class="k"><div class="bar"><div><b class="tt">'+L("طلبك المعتاد","Your usual order")+'</b><p class="m">'+E(u.lines.slice(0,3).map(function(l){return l.name}).join(L("، ",", "))+(u.lines.length>3?" +"+(u.lines.length-3):""))+"</p></div>"+'<button class="bt sm" data-a="again|'+U(u.id)+'" '+(s.busy?"disabled":"")+">"+L("هاته تاني","Get it again")+"</button></div></div>";
