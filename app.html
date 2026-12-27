@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V308" />
+<meta name="inventory-version" content="V309" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V308";
+var APP_VERSION = "V309";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -24904,10 +24904,13 @@ var docs = await sbSelectAll("shop_documents", { select: "*", company_id: "eq." 
 var lines = await sbSelectAll("shop_document_lines", { select: "*", company_id: "eq." + cid, order: "id.asc" });
 var payments = await sbSelectAll("shop_payments", { select: "*", company_id: "eq." + cid, order: "id.desc" });
 var shifts = await sbSelectAll("shop_shifts", { select: "*", company_id: "eq." + cid, order: "id.asc" });
+var posShiftsRows = [];
+try { if (typeof modulePosOnS === "function" && modulePosOnS()) posShiftsRows = await sbSelectAll("pos_shifts", { select: "*", company_id: "eq." + cid, order: "id.desc" }); } catch(eP){ posShiftsRows = []; }
 var expenses = await sbSelectAll("shop_expenses", { select: "*", company_id: "eq." + cid, order: "id.desc" });
 if (gen !== cacheGenS) return;  
 shopPartiesS = parties; shopDocsS = docs; shopLinesS = lines;
 shopPaymentsS = payments; shopShiftsS = shifts; shopExpensesS = expenses;
+posShiftsS = posShiftsRows;
 shopLoadedS = true; shopForCompanyS = cid; shopLoadErrS = "";
 } catch(e) {
 if (gen !== cacheGenS) return;
@@ -24924,7 +24927,25 @@ function shopRound2S(n){ return Math.round((Number(n) || 0) * 100) / 100; }
  
 function shopSumS(arr, f){ return shopRound2S(arr.reduce(function(s, x){ return s + f(x); }, 0)); }
  
+/* الدرج هو المصدر: لو فيه وردية كاشير مفتوحة، هي وردية المحل المفتوحة.
+   لو مفيش درج مستخدم في الشركة، بنرجع لورديات المحل زي الأول (مفيش تغيير لهم). */
+function posShiftAsShopS(p){
+return { __pos: true, pos_id: Number(p.id), id: "pos-" + p.id, number: Number(p.number || 0),
+opened_by: p.opened_by || "", opening_cash: Number(p.opening_cash) || 0, opened_at: new Date(p.opened_at).getTime(),
+closed_by: p.closed_by || "", closed_at: p.closed_at ? new Date(p.closed_at).getTime() : null,
+counted_cash: p.counted_cash != null ? Number(p.counted_cash) : null,
+expected_cash: p.expected_cash != null ? Number(p.expected_cash) : null,
+diff_reason: p.diff_reason || "", sales_cash: Number(p.sales_cash) || 0, sales_credit: Number(p.sales_credit) || 0,
+till_id: Number(p.till_id) || 0 };
+}
+function shopOpenPosShiftS(){
+if (typeof posShiftsS === "undefined" || !posShiftsS) return null;
+for (var i = 0; i < posShiftsS.length; i++) if (!posShiftsS[i].closed_at) return posShiftsS[i];
+return null;
+}
 function shopOpenShiftS(){
+var p = shopOpenPosShiftS();
+if (p) return posShiftAsShopS(p);
 for (var i = 0; i < shopShiftsS.length; i++) if (!shopShiftsS[i].closed_at) return shopShiftsS[i];
 return null;
 }
@@ -24939,6 +24960,18 @@ return h < 12 ? "الصباح" : h < 17 ? "الظهر" : "المساء";
 }
  
 function shopShiftOutS(shift){
+if (shift && shift.__pos) {
+var docsP = (typeof posDocsS !== "undefined" && posDocsS ? posDocsS : []).filter(function(d){ return Number(d.pos_shift_id) === Number(shift.pos_id) && !d.voided_at && d.status !== "voided" && d.kind === "sale"; });
+var totP = shopRound2S(docsP.reduce(function(a, d){ return a + (Number(d.total) || 0); }, 0));
+var expP = shift.expected_cash != null ? Number(shift.expected_cash) : shopRound2S(Number(shift.opening_cash || 0) + Number(shift.sales_cash || 0));
+return { id: shift.id, pos_id: shift.pos_id, number: shift.number, openedBy: shift.opened_by, openedAt: shift.opened_at,
+openingCash: Number(shift.opening_cash || 0), closedBy: shift.closed_by, closedAt: shift.closed_at,
+countedCash: shift.counted_cash, expectedCash: expP,
+diff: (!shift.closed_at && shift.counted_cash != null) ? shopRound2S(Number(shift.counted_cash) - expP) : (shift.closed_at && shift.counted_cash != null ? shopRound2S(Number(shift.counted_cash) - expP) : null),
+diffReason: shift.diff_reason || "", dayIndex: 1, periodName: shopPeriodNameS(shift),
+salesCount: docsP.length, salesTotal: totP, salesCash: Number(shift.sales_cash) || 0, salesCredit: Number(shift.sales_credit) || 0,
+purchasesCash: 0, expensesTotal: 0, paymentsIn: 0, paymentsOut: 0, approxProfit: 0, fromDrawer: true };
+}
 var live = !shift.closed_at;
 var sum = live ? shopPeriodSummaryS(Number(shift.opened_at) || 0, Date.now() + 1) : null;
 var g = function(liveVal, snapVal){ return live ? liveVal : Number(snapVal || 0); };
@@ -26676,6 +26709,13 @@ reason = rEl ? String(rEl.value || "").trim() : "";
 if (!reason) { setMsg(errMsg(new Error("فيه فرق كاش " + diff + " ج بين المفروض في الدرج (" + expected + " ج) واللي اتعدّ (" + counted + " ج) — اكتب سبب الفرق الأول، الفرق بيتسجل بسببه زي فرق الجرد بالظبط"))); return; }
 }
 try {
+if (shift.__pos) {
+  var rP = await sbRpc("pos_close_shift", { p_shift_id: shift.pos_id, p_counted_cash: counted, p_diff_reason: reason });
+  await logAudit("تقفيل وردية — الدرج", "وردية " + so.periodName + " — المفروض " + expected + " ج — اتعدّ " + counted + " ج — الفرق " + diff + " ج" + (reason ? " — السبب: " + reason : "") + " — بواسطة " + me.name);
+  shopLoadedS = false; await loadShopDataS();
+  setMsg(okMsg("✅ اتقفلت وردية الدرج" + (Number(rP && rP.diff) ? " بفرق " + money(rP.diff) + " وسببه متسجل" : " من غير فرق")));
+  return;
+}
 await sbUpdate("shop_shifts", { id: "eq." + shift.id, company_id: "eq." + S.company.id }, {
 closed_by: me.name, closed_at: Date.now(), counted_cash: counted, expected_cash: expected, diff_reason: reason,
 sales_count: so.salesCount, sales_total: so.salesTotal, sales_cash: so.salesCash, sales_credit: so.salesCredit,
