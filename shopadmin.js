@@ -4,7 +4,8 @@
 (function () {
   "use strict";
   var VIEWS = [["morning", "☀️ لوحة الصبح"], ["pulse", "📈 نبض المحل"], ["live", "🔴 مراقبة حيّة"]];
-  var ST = { slug: "", boss: false, view: "", data: null, reqs: null, loading: 0, err: "", timer: null, days: 30 };
+  var ST = { slug: "", boss: false, view: "", data: null, reqs: null, loading: 0, err: "", timer: null, days: 30, tried: 0, demo: false };
+  var DEMO_BADGE = "أرقام تجريبية";
 
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   function view() { if (!ST.view) ST.view = ls("shopadm:view") || "morning"; return ST.view; }
@@ -17,12 +18,50 @@
   function hm(iso) { try { return new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)); } catch (e) { return ""; } }
   function isToday(iso) { try { return cairoDay(new Date(iso)) === todayStr(); } catch (e) { return false; } }
 
-  function render() { try { if (typeof render === "function") render(); } catch (e) {} }
+  /* الرسم: بينده دالة الرسم بتاعة التطبيق. لازم window.render بالاسم الكامل —
+     الدالة المحلية اللي كانت هنا كانت بتنده نفسها (نفس الاسم) فالتاب ما كانش بيتحدّث. */
+  function paint() { try { if (typeof window !== "undefined" && typeof window.render === "function") window.render(); } catch (e) {} }
+
+  /* أرقام نموذجية للوضع التجريبي — عشان صاحب المحل يشوف شكل الشاشات وأرقامها
+     وهو بيجرّب. مفيش أي رقم منها بيتحسب هنا، ومفيش أي حاجة منها بتوصل السيرفر. */
+  function demoStats() {
+    var days = [];
+    for (var i = 29; i >= 0; i--) {
+      var d = new Date(); d.setDate(d.getDate() - i);
+      days.push({ d: cairoDay(d), n: 3 + ((i * 7) % 6) });
+    }
+    return {
+      demo: true, days: ST.days, theme: "warm", style: "hero",
+      visits: 126, requests: 38, customers_new: 14, customers_returning: 9, customers_total: 23,
+      visits_by_day: days,
+      visits_by_hour: [{ h: 10, n: 6 }, { h: 11, n: 9 }, { h: 12, n: 4 }, { h: 13, n: 3 }, { h: 16, n: 7 }, { h: 17, n: 11 }, { h: 18, n: 14 }, { h: 19, n: 8 }, { h: 20, n: 5 }, { h: 21, n: 2 }],
+      by_kind: { order: 22, booking: 16 },
+      by_status: { new: 11, accepted: 9, done: 16, cancelled: 2 },
+      top_items: [{ name: "لبن جهينة ١ لتر", n: 9 }, { name: "أرز مصري ١ كيلو", n: 6 }, { name: "زيت عافية ١ لتر", n: 4 }],
+      top_services: [{ name: "قص شعر", n: 8 }, { name: "حلاقة دقن", n: 5 }, { name: "تنظيف بشرة", n: 3 }],
+      money: { orders: 22, bookings: 16, orders_total: 4820, bookings_total: 2640 },
+      stars: 4.6, reviews: 11
+    };
+  }
+  function demoReqs() {
+    var now = Date.now(), out = [];
+    var seeds = [["order", "طلب توصيل", "أحمد سعيد", 25, "new"], ["booking", "قص شعر", "محمود كامل", 95, "new"],
+      ["order", "طلب توصيل", "سارة علي", 190, "accepted"], ["booking", "حلاقة دقن", "خالد فتحي", 300, "done"],
+      ["order", "طلب من الفرع", "منى حسن", 1450, "new"]];
+    seeds.forEach(function (x) {
+      out.push({ kind: x[0], service: x[1], staff: x[2], status: x[4], created_at: new Date(now - x[3] * 60000).toISOString() });
+    });
+    return out;
+  }
 
   async function load() {
     if (ST.loading) return;
     ST.loading++; ST.err = "";
-    render();
+    paint();
+    if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) {
+      ST.demo = true; ST.slug = "demo"; ST.data = demoStats(); ST.reqs = demoReqs();
+      ST.loading = Math.max(0, ST.loading - 1); ST.tried = 1; paint(); return;
+    }
     try {
       if (!ST.slug) {
         var ib = await sbRpc("cu_inbox", {});
@@ -31,10 +70,12 @@
       }
       if (ST.slug) ST.data = await sbRpc("cu_shop_stats", { p_slug: ST.slug, p_days: ST.days });
     } catch (e) {
-      ST.err = (e && e.message) ? e.message : "معرفناش نجيب الأرقام";
+      /* رسالة للمستخدم بالعربي بس — مفيش أسماء دوال ولا كلام تقني */
+      ST.err = "مش قادرين نجيب أرقام المحل دلوقتي. جرّب «تحديث» بعد شوية، ولو كمّلت مشكلة كلّم الدعم.";
     }
     ST.loading = Math.max(0, ST.loading - 1);
-    render();
+    ST.tried = 1;
+    paint();
   }
 
   function liveTick() {
@@ -42,7 +83,7 @@
     if (document.hidden) return;
     if (view() !== "live") return;
     if (!ST.slug) return;
-    sbRpc("cu_shop_stats", { p_slug: ST.slug, p_days: ST.days }).then(function (d) { ST.data = d; render(); }).catch(function () {});
+    sbRpc("cu_shop_stats", { p_slug: ST.slug, p_days: ST.days }).then(function (d) { ST.data = d; paint(); }).catch(function () {});
   }
   function ensureTimer() {
     if (ST.timer) return;
@@ -52,7 +93,7 @@
     });
   }
 
-  window.shopAdmView = function (v) { ST.view = v; ls("shopadm:view", v); render(); };
+  window.shopAdmView = function (v) { ST.view = v; ls("shopadm:view", v); paint(); };
   window.shopAdmReload = function () { ST.data = null; ST.reqs = null; ST.slug = ""; load(); };
 
   function segHtml() {
@@ -132,8 +173,14 @@
       }).join("") : '<p class="small mut">مفيش حركة لسه.</p>') + '</div>';
   }
 
+  function demoNote() {
+    if (!ST.demo) return "";
+    return '<div class="card" style="border:2px dashed var(--ac,#c2410c);background:transparent"><div class="rowflex" style="gap:8px;align-items:center"><span class="chip" style="background:var(--ac,#c2410c);color:#fff;font-weight:800">أرقام تجريبية</span><b>دي أرقام نموذجية عشان تشوف شكل الشاشة</b></div>' +
+      '<div class="small mut" style="margin-top:6px">أرقام محل حقيقي بتظهر بعد ما تفتح صفحة المحل في شركتك — نفس الشاشات بالظبط.</div></div>';
+  }
+
   function hubHtml() {
-    var slug = ST.slug || "";
+    var slug = ST.demo ? "" : (ST.slug || "");
     var link = slug ? "https://inventory-customers.pages.dev/c/s/" + slug + "/" : "";
     return '<div class="card"><b>صفحة المحل</b>' +
       '<div class="small mut" style="margin:6px 0">' + (slug ? "الرابط: <bdi>" + esc(link) + "</bdi>" : "الصفحة لسه ما اتفتحتش للمحل ده.") + '</div>' +
@@ -170,8 +217,8 @@
     sbRpc("cu_look_set", args).then(function (r) {
       if (ST.data) { ST.data.theme = r.theme; ST.data.style = r.style; }
       if (typeof setMsg === "function") setMsg('<div class="ok">اتحفظ ✓</div>');
-      render();
-    }).catch(function (e) { if (typeof setMsg === "function") setMsg(errMsg(e)); });
+      paint();
+    }).catch(function () { if (typeof setMsg === "function") setMsg('<div class="err">مش قادرين نحفظ الاختيار دلوقتي — جرّب تاني.</div>'); });
   };
 
   window.shopAdminHtmlS = function () {
@@ -179,6 +226,9 @@
     var d = ST.data;
     var body = "";
     if (ST.err) body = '<div class="card"><b>مش قادرين نجيب أرقام المحل</b><p class="small mut">' + esc(ST.err) + '</p><button type="button" class="ghost" onclick="shopAdmReload()">جرّب تاني</button></div>';
+    else if (!d && ST.tried) body = '<div class="card"><b>مفيش صفحة مربوطة بالمحل ده</b><p class="small mut">الأرقام بتظهر لما يكون للمحل صفحة عملاء. تقدر تفتحها من «المحتوى والأسعار» أو من إعدادات المحل.</p>' +
+      (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO ? '<p class="small mut">وضع تجريبي: أرقام صفحة المحل بتتقرا من السيرفر، فمش بتظهر جوه الديمو.</p>' : '') +
+      '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><button type="button" class="ghost" onclick="goTab(\'shop\')">افتح المحل</button><button type="button" class="ghost" onclick="shopAdmReload()">جرّب تاني</button></div></div>';
     else if (!d) body = '<div class="card"><span class="mut">بنحمّل الأرقام…</span></div>';
     else {
       var v = view();
@@ -188,7 +238,7 @@
     return '<div class="rowflex" style="justify-content:space-between;align-items:center;margin-bottom:8px">' +
       '<div><h2 style="margin:0">🏪 إدارة المحلات</h2><div class="small mut">كل حاجة عن صفحة المحل، وأرقامها الحقيقية</div></div>' +
       '<button type="button" class="ghost" onclick="shopAdmReload()">🔄 تحديث</button></div>' +
-      segHtml() + body;
+      segHtml() + demoNote() + body;
   };
 
   try {

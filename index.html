@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V303" />
+<meta name="inventory-version" content="V304" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -2690,6 +2690,17 @@ if (savedToastTimer) clearTimeout(savedToastTimer);
 savedToastTimer = setTimeout(function(){ el.classList.remove("on"); }, 3000);
 }
  
+/* تشيل أي اسم دالة أو جدول أو كلمة تقنية من أي رسالة قبل ما تظهر للمستخدم.
+   الرسالة الأصلية بتتسجل في الكونسول للسؤال والدعم، مش بتتعرض على الشاشة. */
+function plainArS(t){
+var s0 = String(t == null ? "" : t);
+s0 = s0.replace(/[A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]*/g, " ");
+s0 = s0.replace(/\b(?:supabase|rpc|jwt|pgrst[0-9]*|null|undefined|json|jsonb|error|failed|fetch|insert|select|update|delete|function|localstorage)\b/gi, " ");
+s0 = s0.replace(/\s*[:：]\s*(?=$|[.،!؟\n])/g, " ");
+s0 = s0.replace(/\s{2,}/g, " ").replace(/\s+([.،!؟])/g, "$1").trim();
+if (!s0) s0 = "حصلت مشكلة مؤقتة — جرّب تاني بعد شوية.";
+return s0;
+}
 function friendlyErrText(e){
 var raw = e && e.message ? String(e.message) : String(e || "");
 var m = raw.replace(/^خطأ من Supabase \(\d+\):\s*/, "");
@@ -2701,7 +2712,7 @@ if (/صلاحية مرفوضة من قاعدة البيانات/.test(m)) return
 if (/غير موجودة — اتأكد إن ملف/.test(m)) return "جزء من بيانات الخادم مش متاح دلوقتي — بلّغ صاحب التطبيق.";
 if (/jwt|PGRST301|token.*(expired|invalid)/i.test(m)) return "جلستك انتهت — حدّث الصفحة وادخل من جديد.";
 var opAnyS = (e && e.sbOp) || sbOpLabelFreshS();
-if (/[؀-ۿ]/.test(m)) { if (/^(تعذّر|🔒|⛔)/.test(m) || (opAnyS && m.indexOf(opAnyS) === 0)) return m; return (opAnyS ? "تعذّر " + opAnyS + " — " : "") + m; }
+if (/[؀-ۿ]/.test(m)) { try { if (/[A-Za-z_]{3,}/.test(m)) lastAppErrorS = raw.slice(0, 300); } catch(e4){} var arS = plainArS(m); if (/^(تعذّر|🔒|⛔)/.test(arS) || (opAnyS && arS.indexOf(opAnyS) === 0)) return arS; return (opAnyS ? "تعذّر " + opAnyS + " — " : "") + arS; }
 if (/is not defined|is not a function|Cannot read propert|Cannot set propert|undefined is not an object|null is not an object/i.test(m)) {
  
 try { lastAppErrorS = raw.slice(0, 200); } catch(e2){}
@@ -2720,15 +2731,16 @@ try { lastAppErrorS = raw.slice(0, 200); } catch(e2){}
 var stM = raw.match(/Supabase \((\d{3})\)/);
 return "الخادم رفض العملية" + (stM ? " (خطأ " + stM[1] + ")" : "") + " — جرّب تاني بعد شوية، ولو اتكررت بلّغ صاحب التطبيق.";
 }
-return m;
+return plainArS(m);
 }
 function errRawTextS(e){ return e && e.message ? String(e.message) : String(e || ""); }
 function errMsg(e){
 var main = friendlyErrText(e);
 var raw = errRawTextS(e);
  
-var showRaw = raw && raw !== main && (/[A-Za-z]{4,}/.test(raw) || raw.length > main.length + 40);
-return '<div class="err">' + esc(main) + (showRaw ? '<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700">تفاصيل للمشرف</summary><div dir="ltr" style="text-align:left;font-size:12.5px;word-break:break-word;margin-top:4px">' + esc(raw.slice(0, 600)) + '</div></details>' : "") + '</div>';
+/* التفاصيل التقنية بتتسجل في الكونسول للسؤال والدعم — مش بتتعرض للمستخدم */
+try { if (raw && raw !== main) console.warn("[app]", raw.slice(0, 600)); } catch(e5){}
+return '<div class="err">' + esc(main) + '</div>';
 }
  
 function errRetryMsg(e, fnCall){ return '<div class="err">' + esc(friendlyErrText(e)) + '<div style="margin-top:8px"><button type="button" class="ghost" onclick="' + fnCall + '">🔁 جرّب تاني</button></div></div>'; }
@@ -3486,6 +3498,92 @@ d.tables.members.push(nm);
 ldbSave();
 return nm.id;
 }
+
+/* ===== الوضع التجريبي: تنفيذ محلي للعمليات اللي الزائر بيجرّبها بنفسه =====
+   كل ده على جهاز الزائر بس — مفيش أي كتابة على السيرفر. */
+function demoLinesTotal(lines, invDisc){
+var gross = 0, disc = 0;
+(lines || []).forEach(function(l){ var q = Number(l.qty) || 0, pr = Number(l.price) || 0, ld = Number(l.line_discount) || 0; gross += q * pr; disc += ld; });
+var total = Math.max(0, gross - disc - (Number(invDisc) || 0));
+return { gross: gross, disc: disc, total: total };
+}
+function demoSupervisorName(id){
+for (var i = 0; i < d.tables.members.length; i++) if (String(d.tables.members[i].id) === String(id)) return d.tables.members[i].name || "المشرف";
+return "المشرف";
+}
+if (name === "pos_sale" || name === "pos_sale_v2") {
+var tS = demoLinesTotal(args.p_lines, args.p_invoice_discount);
+var seqS = Number(d.seq.pos_invoice) || 0; seqS = seqS + 1; d.seq.pos_invoice = seqS;
+var paidS = Number(args.p_paid) || 0;
+var shiftS = null;
+for (var si = 0; si < d.tables.pos_shifts.length; si++) if (d.tables.pos_shifts[si].company_id === cid && !d.tables.pos_shifts[si].closed_at) { shiftS = d.tables.pos_shifts[si]; break; }
+if (shiftS) {
+var isCredit = String(args.p_pay_method || "") === "credit";
+if (isCredit) shiftS.sales_credit = (Number(shiftS.sales_credit) || 0) + tS.total;
+else shiftS.sales_cash = (Number(shiftS.sales_cash) || 0) + tS.total;
+shiftS.expected_cash = (Number(shiftS.opening_cash) || 0) + (Number(shiftS.sales_cash) || 0) + (Number(shiftS.cash_in) || 0) - (Number(shiftS.cash_out) || 0);
+}
+ldbSave();
+return { invoice_seq: seqS, number: "D-" + seqS, total: tS.total, discount_total: tS.disc + (Number(args.p_invoice_discount) || 0), tax_total: 0,
+paid: paidS, change: Math.max(0, paidS - tS.total), sold_out_of_stock: [], client_ref: args.p_client_ref || null };
+}
+if (name === "pos_void_sale") return { approved_by: demoSupervisorName(args.p_supervisor_id), voided: true };
+if (name === "pos_cash_move") {
+var mvShift = null;
+for (var mi = 0; mi < d.tables.pos_shifts.length; mi++) if (String(d.tables.pos_shifts[mi].id) === String(args.p_shift_id)) { mvShift = d.tables.pos_shifts[mi]; break; }
+if (mvShift) {
+var amt = Number(args.p_amount) || 0;
+if (String(args.p_kind) === "in") mvShift.cash_in = (Number(mvShift.cash_in) || 0) + amt;
+else mvShift.cash_out = (Number(mvShift.cash_out) || 0) + amt;
+mvShift.expected_cash = (Number(mvShift.opening_cash) || 0) + (Number(mvShift.sales_cash) || 0) + (Number(mvShift.cash_in) || 0) - (Number(mvShift.cash_out) || 0);
+}
+ldbSave();
+return { approved_by: demoSupervisorName(args.p_supervisor_id), amount: Number(args.p_amount) || 0 };
+}
+if (name === "pos_close_shift") {
+var csShift = null;
+for (var ci = 0; ci < d.tables.pos_shifts.length; ci++) if (String(d.tables.pos_shifts[ci].id) === String(args.p_shift_id)) { csShift = d.tables.pos_shifts[ci]; break; }
+var expC = csShift ? (Number(csShift.opening_cash) || 0) + (Number(csShift.sales_cash) || 0) + (Number(csShift.cash_in) || 0) - (Number(csShift.cash_out) || 0) : 0;
+var countedC = Number(args.p_counted_cash) || 0;
+if (csShift) { csShift.closed_at = Date.now(); csShift.closing_cash = countedC; csShift.expected_cash = expC; csShift.closed_by = (me && me.name) || ""; csShift.diff_reason = args.p_diff_reason || ""; }
+ldbSave();
+return { shift_id: csShift ? csShift.id : null, opening_cash: csShift ? Number(csShift.opening_cash) || 0 : 0, sales_cash: csShift ? Number(csShift.sales_cash) || 0 : 0,
+sales_credit: csShift ? Number(csShift.sales_credit) || 0 : 0, cash_in: csShift ? Number(csShift.cash_in) || 0 : 0, cash_out: csShift ? Number(csShift.cash_out) || 0 : 0,
+expected_cash: expC, counted_cash: countedC, diff: countedC - expC, closed_at: Date.now() };
+}
+if (name === "pos_quick_add_item") {
+var qid = Number(d.seq.items) || 1; d.seq.items = qid + 1;
+var qit = { id: qid, company_id: cid, warehouse_id: null, name: args.p_name || "صنف جديد", sku: args.p_barcode || "NEW-" + qid, barcode: args.p_barcode || "", unit: "قطعة", book_qty: 0, zone: "", price: Number(args.p_price) || 0, origin: "quick", assigned_to: "", created_at: Date.now() };
+var qdefs = ldbDefaults("items"); for (var qk in qdefs) if (qit[qk] === undefined) qit[qk] = qdefs[qk];
+d.tables.items.push(qit); ldbSave();
+return { id: qid, name: qit.name, sku: qit.sku, price: qit.price };
+}
+if (name === "cu_inbox") {
+return { shop: { slug: "demo-shop", kind: "orders", enabled: 1 }, boss: true,
+requests: [
+{ id: 1, kind: "order", status: "new", service: "طلب توصيل", staff: "أحمد سعيد", created_at: new Date(Date.now() - 25 * 60000).toISOString(), total: 180 },
+{ id: 2, kind: "booking", status: "new", service: "قص شعر", staff: "محمود كامل", created_at: new Date(Date.now() - 95 * 60000).toISOString(), total: 0 },
+{ id: 3, kind: "order", status: "accepted", service: "طلب توصيل", staff: "سارة علي", created_at: new Date(Date.now() - 190 * 60000).toISOString(), total: 240 },
+{ id: 4, kind: "booking", status: "done", service: "حلاقة دقن", staff: "خالد فتحي", created_at: new Date(Date.now() - 300 * 60000).toISOString(), total: 0 },
+{ id: 5, kind: "order", status: "new", service: "طلب من الفرع", staff: "منى حسن", created_at: new Date(Date.now() - 1450 * 60000).toISOString(), total: 95 }
+] };
+}
+if (name === "cu_shop_stats") {
+var dayRows = [];
+for (var di = 29; di >= 0; di--) { var dd = new Date(); dd.setDate(dd.getDate() - di); dayRows.push({ d: new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(dd), n: 3 + ((di * 7) % 6) }); }
+return { demo: true, days: Number(args.p_days) || 30, visits: 126, requests: 38, customers_new: 14, customers_returning: 9, customers_total: 23,
+visits_by_day: dayRows, visits_by_hour: [{ h: 10, n: 6 }, { h: 11, n: 9 }, { h: 12, n: 4 }, { h: 13, n: 3 }, { h: 16, n: 7 }, { h: 17, n: 11 }, { h: 18, n: 14 }, { h: 19, n: 8 }, { h: 20, n: 5 }, { h: 21, n: 2 }],
+by_kind: { order: 22, booking: 16 }, by_status: { new: 11, accepted: 9, done: 16, cancelled: 2 },
+top_items: [{ name: "لبن جهينة ١ لتر", n: 9 }, { name: "أرز مصري ١ كيلو", n: 6 }, { name: "زيت عافية ١ لتر", n: 4 }],
+top_services: [{ name: "قص شعر", n: 8 }, { name: "حلاقة دقن", n: 5 }, { name: "تنظيف بشرة", n: 3 }],
+money: { orders: 22, bookings: 16, orders_total: 4820, bookings_total: 2640 }, stars: 4.6, reviews: 11, theme: "warm", style: "hero" };
+}
+if (name === "cu_look") return { theme: (d.demoLook && d.demoLook.theme) || "warm", style: (d.demoLook && d.demoLook.style) || "hero" };
+if (name === "cu_look_set") {
+d.demoLook = { theme: args.p_theme || (d.demoLook && d.demoLook.theme) || "warm", style: args.p_style || (d.demoLook && d.demoLook.style) || "hero" };
+ldbSave();
+return { theme: d.demoLook.theme, style: d.demoLook.style };
+}
 throw new Error("دالة غير متاحة في الوضع التجريبي المحلي: " + name);
 }
 function ldbStoreBlob(key, file){
@@ -3503,7 +3601,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V303";
+var APP_VERSION = "V304";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -3906,9 +4004,41 @@ var FULL_ACCESS_ROLES = ["chairman", "manager", "supervisor"];
 function firstMemberS(){
   try {
     if (!S || !S.members) return null;
-    var list = S.members.filter(function(x){ return x.status !== "rejected" && Number(x.temporary) !== 1; });
+    /* أول عضو معتمد = صاحب كل الصلاحيات. الطلبات المعلّقة (pending) ما بتلغيش
+       القاعدة: قبل كده كانت بتتحسب معاه، فأول ما حد يطلب انضمام كان أول عضو
+       بيفقد صلاحياته ومحدش يقدر يوافق على الطلب. */
+    var list = S.members.filter(function(x){ return x.status === "approved" && Number(x.temporary) !== 1; });
     return list.length === 1 ? list[0] : null;
   } catch(e){ return null; }
+}
+/* اسم الشخص اللي طلب الانضمام بيروح له فعلًا — عشان الرسالة تسمّي حد موجود */
+function approverNameS(){
+  try {
+    var list = (S && S.members ? S.members : (typeof gateLightS !== "undefined" && gateLightS && gateLightS.members ? gateLightS.members : [])).filter(function(x){ return x.status === "approved" && Number(x.temporary) !== 1; });
+    if (!list.length) return "";
+    if (list.length === 1) return list[0].name || "";
+    var mgr = null, full = null;
+    for (var i = 0; i < list.length; i++) {
+      if (!mgr && memberRoles(list[i]).indexOf("manager") >= 0) mgr = list[i];
+      if (!full && hasFullAccessS(list[i])) full = list[i];
+    }
+    return (mgr || full || list[0]).name || "";
+  } catch(e){ return ""; }
+}
+function approverLabelS(){
+  var n = approverNameS();
+  return n ? ("«" + n + "»") : "مشرف الجرد";
+}
+/* لو محدش عنده صلاحية الاعتماد بطبيعته، أعلى عضو معتمد بيشوف الطلبات ويوافق */
+function soleApproverS(){
+  try {
+    var list = (S && S.members ? S.members : []).filter(function(x){ return x.status === "approved" && Number(x.temporary) !== 1; });
+    if (!list.length || !me) return false;
+    if (list.length === 1) return String(list[0].id) === String(me.id);
+    if (hasPerm("approveMembers")) return false;
+    var top = list.slice().sort(function(a, b){ return memberRoles(b).length - memberRoles(a).length; })[0];
+    return !!(top && String(top.id) === String(me.id));
+  } catch(e){ return false; }
 }
 function isFirstMemberS(m){
   m = m || (typeof me !== "undefined" ? me : null);
@@ -7437,7 +7567,7 @@ var m = pj.member;
 var approvedN = S.members.filter(function(x){ return x.status === "approved"; }).length;
 return '<div class="card" style="border:2px solid var(--accent);text-align:center;padding:22px 16px"><div style="font-size:44px">⏳</div>' +
 '<h2 style="margin:8px 0">✅ اتبعت طلب انضمامك</h2>' +
-'<p style="font-size:17px;line-height:1.9;margin:6px 0">طلب انضمامك باسم <b>«' + esc(m.name) + '»</b> بدور <b>' + esc(rolesLabel(m)) + '</b> اتبعت لمشرف الجرد — مستني موافقته.</p>' +
+'<p style="font-size:17px;line-height:1.9;margin:6px 0">طلب انضمامك باسم <b>«' + esc(m.name) + '»</b> بدور <b>' + esc(rolesLabel(m)) + '</b> اتبعت لـ' + esc(approverLabelS()) + ' — مستني موافقته.</p>' +
 '<p class="mut">بعد الموافقة ارجع بنفس كود الشركة، اختار اسمك من القائمة، وعيّن رقمك السري (PIN) بتاعك — من غير موافقة المشرف مفيش دخول.</p>' +
 '<div class="rowflex" style="justify-content:center;margin-top:14px"><button type="button" class="btn" onclick="refreshJoinStatus()">🔄 تحديث الحالة</button>' +
 '<button type="button" class="ghost" onclick="clearPendingJoin();renderPicker()">اطلب باسم تاني</button>' +
@@ -7626,14 +7756,14 @@ pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في �
 }
 }
 pickCard += '</div>';
-var joinCardHtml = '<div class="card" id="join-card" style="border:2px solid var(--accent)"><div style="background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:-4px -4px 10px"><b style="font-size:17px">🙋 انضم لفريق الشركة</b><div class="small mut">أول مرة تدخل بالكود ده؟ املأ بياناتك واطلب الانضمام — مشرف الجرد يوافق عليك، وبعدها تدخل باسمك ورقمك السري.</div></div>' +
+var joinCardHtml = '<div class="card" id="join-card" style="border:2px solid var(--accent)"><div style="background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:-4px -4px 10px"><b style="font-size:17px">🙋 انضم لفريق الشركة</b><div class="small mut">أول مرة تدخل بالكود ده؟ املأ بياناتك واطلب الانضمام — ' + esc(approverLabelS()) + ' يوافق عليك، وبعدها تدخل باسمك ورقمك السري.</div></div>' +
 '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
 '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("join-role", null, true) + '</div>' +
 '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
 '<label class="lbl" for="join-photo">صورتك الشخصية (اختيارية — بتظهر جنب اسمك في «أنت مين؟» والفريق وسجل العدّ والحضور، وبتتضغط تلقائيًا قبل الرفع)</label><input id="join-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" />' +
-'<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لمشرف الجرد للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
+'<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لـ' + esc(approverLabelS()) + ' للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
 '<div style="margin-top:10px"><button type="button" class="btn" onclick="joinTeam()">طلب الانضمام</button></div>' +
-'<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة أو الرفض — من غير موافقته مفيش دخول، وبعد الموافقة اختار اسمك من القائمة فوق وعيّن رقمك السري الجديد.</p></div>';
+'<p class="small mut">طلبك بيظهر لـ' + esc(approverLabelS()) + ' في تبويب «الفريق» للموافقة أو الرفض — من غير موافقته مفيش دخول، وبعد الموافقة اختار اسمك من القائمة فوق وعيّن رقمك السري الجديد.</p></div>';
 if (approved.length){ h += pickCard; h += joinCardHtml; } else { h += joinCardHtml; h += pickCard; }
 h += '<div class="rowflex">' + (approved.length ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') + '<button type="button" class="danger-btn" onclick="exitCompany()">خروج من الشركة</button></div>';
 }
@@ -7754,14 +7884,14 @@ pickCard += '<p class="warnmsg">لسه مفيش أعضاء معتمدين في �
 }
 pickCard += '</div>';
  
-var joinCardHtml = '<div class="card" id="join-card" style="border:2px solid var(--accent)"><div style="background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:-4px -4px 10px"><b style="font-size:17px">🙋 انضم لفريق الشركة</b><div class="small mut">أول مرة تدخل بالكود ده؟ املأ بياناتك واطلب الانضمام — مشرف الجرد يوافق عليك، وبعدها تدخل باسمك ورقمك السري.</div></div>' +
+var joinCardHtml = '<div class="card" id="join-card" style="border:2px solid var(--accent)"><div style="background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin:-4px -4px 10px"><b style="font-size:17px">🙋 انضم لفريق الشركة</b><div class="small mut">أول مرة تدخل بالكود ده؟ املأ بياناتك واطلب الانضمام — ' + esc(approverLabelS()) + ' يوافق عليك، وبعدها تدخل باسمك ورقمك السري.</div></div>' +
 '<label class="lbl" for="join-name">اسمك</label><input id="join-name" class="inp" maxlength="60" />' +
 '<label class="lbl">الدور اللي بتطلبه (تقدر تختار أكتر من دور — الدور النهائي بيحدده المشرف عند الموافقة)</label><div>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:14px"><input type="checkbox" class="big join-role" value="' + r + '"' + (r === "counter" ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("join-role", null, true) + '</div>' +
 '<label class="lbl" for="join-wa">رقم واتساب (اختياري — للإشعارات)</label><input id="join-wa" class="inp" dir="ltr" maxlength="25" />' +
 '<label class="lbl" for="join-photo">صورتك الشخصية (اختيارية — بتظهر جنب اسمك في «أنت مين؟» والفريق وسجل العدّ والحضور، وبتتضغط تلقائيًا قبل الرفع)</label><input id="join-photo" type="file" accept="image/jpeg,image/png,image/webp" class="inp" />' +
-'<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لمشرف الجرد للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
+'<p class="small" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:700;border-radius:10px;padding:8px 10px">🔑 من غير رقم سري دلوقتي: طلبك بيروح لـ' + esc(approverLabelS()) + ' للموافقة، وبعد ما يوافق هتختار اسمك وتعيّن رقمك السري (PIN) الجديد وتأكّده بنفسك — والدخول مقفول لحد ما تعيّنه.</p>' +
 '<div style="margin-top:10px"><button type="button" class="btn" onclick="joinTeam()">طلب الانضمام</button></div>' +
-'<p class="small mut">طلبك بيظهر لمشرف الجرد في تبويب «الفريق» للموافقة أو الرفض — من غير موافقته مفيش دخول، وبعد الموافقة اختار اسمك من القائمة فوق وعيّن رقمك السري الجديد.</p></div>';
+'<p class="small mut">طلبك بيظهر لـ' + esc(approverLabelS()) + ' في تبويب «الفريق» للموافقة أو الرفض — من غير موافقته مفيش دخول، وبعد الموافقة اختار اسمك من القائمة فوق وعيّن رقمك السري الجديد.</p></div>';
 if (approved.length){ h += pickCard; h += joinCardHtml; } else { h += joinCardHtml; h += pickCard; }
 h += '<div class="rowflex">' + (approved.length ? "" : '<button type="button" class="ghost" onclick="enterBootstrap()">الدخول بوضع الإعداد (من غير اسم)</button>') + '<button type="button" class="danger-btn" onclick="exitCompany()">خروج من الشركة</button></div>';
 }
@@ -20103,7 +20233,7 @@ h += '<div class="card" style="border-color:var(--warn)"><h3>🔑 طلبات إ�
 if (pending.length && !hideMembersGold){
 h += '<div class="card" style="border-color:var(--warn)"><h3>🙋 طلبات انضمام مستنية الموافقة (' + pending.length + ')</h3><p class="small mut" style="margin-top:0">الدور اللي العضو اختاره وقت التسجيل طلب بس — الدور النهائي هو اللي تحدده هنا عند الموافقة (عدّل الاختيارات قبل ما تدوس موافقة).</p>' + pending.map(function(m){
 var mroles = memberRoles(m);
-return '<div data-member-id="' + m.id + '" style="border-bottom:1px solid var(--border);padding:8px 0"><div class="rowflex">' + avatarHtml(m, 32) + '<b>' + esc(m.name) + '</b><span class="chip">طلب: ' + esc(rolesLabel(m)) + '</span><span class="small mut">' + esc(m.whatsapp) + ' · طلب في ' + fmtDT(m.created_at) + '</span><span class="spacer"></span>' + (hasPerm("approveMembers") ? '<button type="button" class="btn" onclick="approveMember(' + m.id + ')">موافقة</button><button type="button" class="ghost" onclick="removeMember(' + m.id + ')">رفض</button>' : '<span class="small mut">الموافقة من مشرف الجرد</span>') + '</div>' +
+return '<div data-member-id="' + m.id + '" style="border-bottom:1px solid var(--border);padding:8px 0"><div class="rowflex">' + avatarHtml(m, 32) + '<b>' + esc(m.name) + '</b><span class="chip">طلب: ' + esc(rolesLabel(m)) + '</span><span class="small mut">' + esc(m.whatsapp) + ' · طلب في ' + fmtDT(m.created_at) + '</span><span class="spacer"></span>' + (hasPerm("approveMembers") || soleApproverS() ? '<button type="button" class="btn" onclick="approveMember(' + m.id + ')">موافقة</button><button type="button" class="ghost" onclick="removeMember(' + m.id + ')">رفض</button>' : '<span class="small mut">الموافقة من ' + esc(approverLabelS()) + '</span>') + '</div>' +
 (hasPerm("approveMembers") ? '<div style="margin-top:6px"><span class="small mut">الدور النهائي: </span>' + goldRoleList().map(function(r){ return '<label class="switchrow" style="display:inline-flex;border:0;margin-inline-end:12px"><input type="checkbox" class="big ap-role-' + m.id + '" value="' + r + '"' + (mroles.indexOf(r) >= 0 ? " checked" : "") + ' /> ' + goldRoleLabel(r) + '</label>'; }).join("") + customRoleChecksHtml("ap-role-" + m.id, mroles, true) + '</div>' : "") + '</div>';
 }).join("") + '</div>';
 }
