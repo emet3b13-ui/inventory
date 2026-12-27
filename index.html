@@ -54498,6 +54498,35 @@ function probe(){var k=who(),c=id(),n=Date.now();if(st.k&&st.k!==k)clearBox();if
 rpc("cu_inbox",{}).then(function(d){if(st.k!==k||who()!==k)return;var was=st.ok;st.ok=owner()||!!(d.shop&&(d.shop.enabled||d.boss))||!!(d.boss&&modulePortalEnabled());if(st.ok&&!was)render()}).catch(function(){})}
 function html(){if(st.k&&st.k!==who())clearBox();setTimeout(function(){var h=document.getElementById("custapp-root");if(!h||!who())return;if(!el){el=document.createElement("div");h.appendChild(el);var bt=S.company.business_type;box=InvCust.inbox(el,rpc,{base:"https://inventory-customers.pages.dev/c/",title:S.company.name,kind:bt==="pharmacy"?"pharmacy":bt==="gold"?"gold":bt==="company"||bt==="warehouse"||bt==="workshop"?"company":"orders",onNew:function(n){try{if(typeof showToastS==="function")showToastS(n>1?n+" طلبات جديدة من العملاء":"طلب جديد من عميل")}catch(e){}}})}else if(el.parentNode!==h)h.appendChild(el)},0);return '<div id="custapp-root" style="max-width:1200px"></div>'}
 window.CustApp={on:function(){var k=who();if(st.k&&st.k!==k)clearBox();return!!(st.ok&&st.k===k&&st.cid===id())},html:html};setInterval(probe,2500)})();
+/* ---------- تسوية الدفتري على المعدود لحظة اعتماد المخزن ----------
+   مبدأ محمود: مفيش عدّ متسجل يضيع. اللي بيتغيّر هو book_qty بس (بيبقى = counted_qty)،
+   وسجل العدّ وcount_records والمعدود نفسه بيفضلوا زي ما هما. وكل فرق بيتكتب حركة مخزون
+   بتكلفة الوحدة. */
+async function applyCountToBooksS(whId){
+if (!S || !S.company) return "";
+try {
+var done = await sbSelect("stock_moves", { select: "id", company_id: "eq." + S.company.id, ref_type: "eq.count", ref_id: "eq." + whId, limit: "1" });
+if (done && done.length) return "";
+} catch(e0){}
+var items = await sbSelectAll("items", { select: "*", company_id: "eq." + S.company.id, warehouse_id: "eq." + whId });
+var moves = [], n = 0;
+for (var i = 0; i < items.length; i++){
+var it = items[i];
+if (it.counted_qty == null) continue;
+var d = shopRound2S(Number(it.counted_qty) - Number(it.book_qty));
+if (!d) continue;
+moves.push({ company_id: S.company.id, warehouse_id: whId, item_id: it.id, kind: "count", qty: d, unit_cost: itemCostS(it).cost,
+ref_type: "count", ref_id: whId, reason: "تسوية جرد — اعتماد المخزن", created_by: (me && me.name) || "", created_at: Date.now() });
+await sbUpdate("items", { id: "eq." + it.id, company_id: "eq." + S.company.id }, { book_qty: Number(it.counted_qty) });
+it.book_qty = Number(it.counted_qty);
+n++;
+}
+for (var k = 0; k < moves.length; k += 200) await sbInsert("stock_moves", moves.slice(k, k + 200));
+if (n){ try { logAudit("تسوية الجرد", "المخزن #" + whId + " — اترحّل " + n + " صنف من المعدود للدفتري (سجلات العدّ والمعدود زي ما هي)"); } catch(e1){} }
+try { if (acctOnS()) await acctReconcile(true); } catch(e2){}
+return n ? "واتسوّى الدفتري على المعدود في " + n + " صنف" : "";
+}
+
 </script>
 <!-- V269 CUSTOMERS:END -->
 </body>
