@@ -8,6 +8,9 @@ var TH="warm";
 function thGet(sl){try{return localStorage.getItem("th:"+sl)||"warm"}catch(e){return "warm"}}
 function thSet(sl,t){try{localStorage.setItem("th:"+sl,t)}catch(e){}TH=t;var d=document.querySelector(".cu");if(d)d.className="cu th-"+t}
 window.cuTheme=thSet;
+/* شكل المحل واتجاه صفحته بقوا محفوظين لكل محل في الداتا — بنقراهم أول ما الصفحة تفتح */
+var LOOK="hero";
+async function look(sl){try{var r=await rpc("cu_look",{p_slug:sl});if(!r)return;if(r.style)LOOK=r.style;if(!THP&&r.theme&&r.theme!==TH){TH=r.theme;try{localStorage.setItem("th:"+sl,r.theme)}catch(e){}var d=document.querySelector(".cu");if(d)d.className="cu th-"+TH;}}catch(e){}}
 /* ?theme=night|warm|chic|graphic — معاينة سريعة من لينك على الموبايل */
 var THQ=new URLSearchParams(location.search).get("theme");
 var THP=(THQ&&/^(warm|night|chic|graphic)$/.test(THQ))?THQ:"";
@@ -109,7 +112,7 @@ async function refreshSeen(){var L0=s.seen.slice(0,8).filter(function(x){var y=s
 function typing(){var a=document.activeElement;return!!(a&&el.contains(a)&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)&&a.type!=="file")}
 async function open(slug,p){slug=String(slug);s.items=null;s.cat="";s.iq="";s.f={day:0,note:"",when:"",miss:"call"};s.sl=null;var had=s.shops[slug];
  if(had){s.shop=had;go("shop",p,s.v==="load")}
- try{var x=await loadShop(slug,!!had);s.shop=x;TH=THP||thGet(x.slug);if(!had)go("shop",p,s.v==="load");if(o.onShop)o.onShop(x);var y=s.seen.filter(function(z){return z.slug===slug})[0];s.seen=[y].concat(s.seen.filter(function(z){return z.slug!==slug}));P("seen",s.seen.slice(0,30));
+ try{var x=await loadShop(slug,!!had);s.shop=x;TH=THP||thGet(x.slug);look(x.slug);if(!had)go("shop",p,s.v==="load");if(o.onShop)o.onShop(x);var y=s.seen.filter(function(z){return z.slug===slug})[0];s.seen=[y].concat(s.seen.filter(function(z){return z.slug!==slug}));P("seen",s.seen.slice(0,30));
   s.f.delivery=x.delivery;if(x.kind==="booking"){if(x.services.length===1)s.f.service=x.services[0].id;if(s.f.service)slots(1)}else list(0);R()}
  catch(e){if(!had||!e.net){s.shop=null;s.err=serr(e.message);s.v=s.br?"closed":s.seen.length?"home":"start";hist=[];R()}else R()}}
 async function slots(auto){if(!s.f.service){s.sl=null;return R()}var k=++iv.s,x=s.shop;s.sl=null;s.near=null;R();
