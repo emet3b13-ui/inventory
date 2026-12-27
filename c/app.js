@@ -2,7 +2,12 @@
    لو ملف customers-v271.sql لسه ما اتشغّلش، المميزات اللي محتاجاه بتختفي والباقي يفضل شغال. */
 (function(){"use strict";
 /* ---------- أدوات ---------- */
-var LG="ar";function L(a,e){return LG==="en"?e:a}
+var LG="ar";
+/* ستايل صفحة المحل: دافي (الحالي) / ليلي / حيادي شيك — الافتراضي دافي عشان كل محل قديم يفضل زي ما هو */
+var TH="warm";
+function thGet(sl){try{return localStorage.getItem("th:"+sl)||"warm"}catch(e){return "warm"}}
+function thSet(sl,t){try{localStorage.setItem("th:"+sl,t)}catch(e){}TH=t;R()}
+window.cuTheme=thSet;function L(a,e){return LG==="en"?e:a}
 function E(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function U(v){return encodeURIComponent(String(v==null?"":v))}function DU(v){try{return decodeURIComponent(v)}catch(e){return v}}
 function priced(i){return!!i&&Number(i.price)>0}
@@ -99,7 +104,7 @@ async function refreshSeen(){var L0=s.seen.slice(0,8).filter(function(x){var y=s
 function typing(){var a=document.activeElement;return!!(a&&el.contains(a)&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)&&a.type!=="file")}
 async function open(slug,p){slug=String(slug);s.items=null;s.cat="";s.iq="";s.f={day:0,note:"",when:"",miss:"call"};s.sl=null;var had=s.shops[slug];
  if(had){s.shop=had;go("shop",p,s.v==="load")}
- try{var x=await loadShop(slug,!!had);s.shop=x;if(!had)go("shop",p,s.v==="load");if(o.onShop)o.onShop(x);var y=s.seen.filter(function(z){return z.slug===slug})[0];s.seen=[y].concat(s.seen.filter(function(z){return z.slug!==slug}));P("seen",s.seen.slice(0,30));
+ try{var x=await loadShop(slug,!!had);s.shop=x;TH=thGet(x.slug);if(!had)go("shop",p,s.v==="load");if(o.onShop)o.onShop(x);var y=s.seen.filter(function(z){return z.slug===slug})[0];s.seen=[y].concat(s.seen.filter(function(z){return z.slug!==slug}));P("seen",s.seen.slice(0,30));
   s.f.delivery=x.delivery;if(x.kind==="booking"){if(x.services.length===1)s.f.service=x.services[0].id;if(s.f.service)slots(1)}else list(0);R()}
  catch(e){if(!had||!e.net){s.shop=null;s.err=serr(e.message);s.v=s.br?"closed":s.seen.length?"home":"start";hist=[];R()}else R()}}
 async function slots(auto){if(!s.f.service){s.sl=null;return R()}var k=++iv.s,x=s.shop;s.sl=null;s.near=null;R();
@@ -347,7 +352,7 @@ V.acc=function(){var a=s.acc&&s.acc[s.ac],x=s.shops[s.ac]||s.seen.filter(functio
 var SHOPV={shop:1,item:1,cart:1,ask:1};
 function R(){idCheck();if(s.v==="scan"&&scan)return;var a=document.activeElement,k=a&&el.contains(a)&&a.dataset?a.dataset.f||(a.dataset.a?"@"+a.dataset.a:null):null,p=k&&k[0]!=="@"&&a.selectionStart,sc=[].map.call(el.querySelectorAll(".chs"),function(c){return c.scrollLeft});
  if(SHOPV[s.v]&&!s.shop)s.v=s.br?"load":"home";
- document.documentElement.classList.toggle("big",s.big);el.className="cu";el.dir=LG==="en"?"ltr":"rtl";el.lang=LG;document.documentElement.lang=LG;document.documentElement.dir=el.dir;
+ document.documentElement.classList.toggle("big",s.big);el.className="cu th-"+(TH||"warm");el.dir=LG==="en"?"ltr":"rtl";el.lang=LG;document.documentElement.lang=LG;document.documentElement.dir=el.dir;
  var th=SHOPV[s.v]?s.shop:s.v==="req"?s.shops[(s.mine.filter(function(z){return z.id===Number(s.id)})[0]||{}).slug]:s.v==="acc"?s.shops[s.ac]:s.br?s.shops[s.br]:null;el.setAttribute("style",th?theme(th):"");
  var h=(V[s.v]||V.home)();el.innerHTML=(s.off?'<div class="ofl" role="status">'+L("مفيش إنترنت. ده آخر حاجة اتحفظت.","You're offline. Showing what was saved.")+"</div>":"")+h+(s.trial?'<div class="trial">'+L("تجربة تصميم، الطلبات مش حقيقية","Design trial, orders aren't real")+"</div>":"");
  var c2=el.querySelectorAll(".chs");if(c2.length===sc.length)[].forEach.call(c2,function(c,i){c.scrollLeft=sc[i]});
