@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V280" />
+<meta name="inventory-version" content="V281" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -52672,6 +52672,9 @@ async function acctPostDoc(o){
     p_pay_code: o.payCode || "1010", p_actor: (me && me.name) || "system" };
   /* V279: الترحيل بيفصل الضريبة على حساب ٢١١٠/١١٠١. لو الدالة الجديدة لسه مش
      متشغّلة على القاعدة، بنرجع للقديمة (إجمالي بس) بدل ما الترحيل كله يقف. */
+  /* V281: المستند اللي مفيش عليه ضريبة بيرحّل بالدالة القديمة زي ما كان بالظبط —
+     الدالة الجديدة بتكتب سطر ضريبة بقيمة صفر، وده سطر مالوش لازمة في الدفتر. */
+  if (!(acctMinorS(o.vat || 0) > 0)) { delete args.p_vat_minor; return await sbRpc("acct_post_document", args); }
   try { return await sbRpc("acct_post_document_v2", args); }
   catch(e){
     var m = String(e && e.message ? e.message : e);
