@@ -6,7 +6,7 @@ var LG="ar";
 /* ستايل صفحة المحل: دافي (الحالي) / ليلي / حيادي شيك — الافتراضي دافي عشان كل محل قديم يفضل زي ما هو */
 var TH="warm";
 function thGet(sl){try{return localStorage.getItem("th:"+sl)||"warm"}catch(e){return "warm"}}
-function thSet(sl,t){try{localStorage.setItem("th:"+sl,t)}catch(e){}TH=t;R()}
+function thSet(sl,t){try{localStorage.setItem("th:"+sl,t)}catch(e){}TH=t;var d=document.querySelector(".cu");if(d)d.className="cu th-"+t}
 window.cuTheme=thSet;function L(a,e){return LG==="en"?e:a}
 function E(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function U(v){return encodeURIComponent(String(v==null?"":v))}function DU(v){try{return decodeURIComponent(v)}catch(e){return v}}
