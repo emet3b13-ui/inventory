@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V282" />
+<meta name="inventory-version" content="V284" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -52647,6 +52647,18 @@ function acctMonthRangeS(key){
   return { from: from, to: acctMonthStartS(nextKey), key: key };
 }
 
+
+async function acctSeedChartS(){
+  try {
+    await sbRpc("acct_seed_chart", { p_company_id: Number(S.company.id) });
+    ACCT.lastLoadedAt = 0;
+    await acctLoad(true);
+    if (tab === "acct") render();
+  } catch(e){
+    ACCT.err = "دليل الحسابات فاضي ومقدرناش نزرعه — " + (e && e.message ? e.message : e);
+    render();
+  }
+}
 async function acctLoad(force){
   if (!acctOnS()) return;
   if (ACCT.loading) return;
@@ -52865,6 +52877,10 @@ function acctHtmlS(){
   if (!acctOnS()) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="mut">دفتر الأستاذ متاح لكل شركة ومحل ومصنع — شركات الدهب ليها قسمها الخاص.</p></div>';
   if (!shopLoadedS && !shopLoadingS) loadShopDataS();
   if (!ACCT.accounts.length && !ACCT.loading && !ACCT.err && !ACCT.loadedOnce){ ACCT.loadedOnce = 1; acctLoad(true).then(function(){ if (tab === "acct") render(); }); }
+  /* V284: شركة مفتوح لها موديول الحسابات ودفترها لسه من غير دليل حسابات — من غير
+     دليل مفيش ترحيل ولا شاشة تنفع. بنزرع الدليل مرة واحدة (18 حساب، إضافة بس،
+     ومن غير تكرار) بدل ما المستخدم يقف قدام شاشة فاضية. */
+  if (!ACCT.accounts.length && ACCT.loadedOnce && !ACCT.loading && !ACCT.err && !ACCT.seedTried){ ACCT.seedTried = 1; acctSeedChartS(); }
   if (ACCT.accounts.length && !ACCT.autoRan && !ACCT.busy){ ACCT.autoRan = 1; setTimeout(function(){ acctReconcile(true).then(function(){ if (tab === "acct") render(); }); }, 60); }
   if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
   /* V279: الشاشات الفرعية — قيد يدوي، أرصدة افتتاحية، ضريبة، أصول ثابتة، فترات */
