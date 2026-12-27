@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V319" />
+<meta name="inventory-version" content="V320" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V319";
+var APP_VERSION = "V320";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -23882,7 +23882,9 @@ function smartLoad(force){
   if (SMART_ST.tried && !force) return;
   SMART_ST.loading = 1; SMART_ST.err = ""; render();
   sbRpc("smart_inputs", { p_days: 30 }).then(function(d){
-    SMART_ST.data = d || {}; SMART_ST.loading = 0; SMART_ST.tried = 1; smartCompute(); render();
+    SMART_ST.data = d || {}; SMART_ST.loading = 0; SMART_ST.tried = 1;
+    try { smartCompute(); } catch (e) { SMART_ST.res = { fc: [], exp: [], rev: [], credit: [], itemsCount: 0, invCount: 0 }; SMART_ST.calcErr = "في بيانات في المحل مش قادرين نحسبها دلوقتي — الأرقام اللي تحت ناقصة."; }
+    render();
   }).catch(function(){
     SMART_ST.loading = 0; SMART_ST.tried = 1;
     SMART_ST.err = "مش قادرين نجيب بيانات المحل دلوقتي. جرّب تاني بعد شوية.";
@@ -23896,10 +23898,10 @@ function smartCompute(){
   var fc = items.map(function(it){
     return { it: it, f: SC.forecast({ stock: Number(it.stock) || 0, dailySales: (it.daily || []).map(Number), leadDays: Number(it.lead) || 2 }) };
   }).filter(function(x){ return x.f && x.f.status && x.f.status !== "no-data"; });
-  var exp = SC.expiring(items.filter(function(it){ return it.expiry; }).map(function(it){
+  var exp = SC.expiring(items.filter(function(it){ return it.expiry && /^\d{4}-\d{2}-\d{2}/.test(String(it.expiry)); }).map(function(it){
     return { id: it.id, name: it.name, qty: Number(it.stock) || 0, cost: Number(it.cost) || 0, expiry: it.expiry };
   }), new Date(), 30);
-  var rev = SC.reviewCases(inv.map(function(v){
+  var rev = SC.reviewCases(inv.filter(function(v){ return isFinite(Number(v.at)); }).map(function(v){
     return { id: v.id, user: v.user || "", at: new Date(Number(v.at)).toISOString(), total: Number(v.total) || 0, discount: Number(v.discount) || 0, cancelled: !!v.cancelled };
   }));
   var credit = cr.map(function(p){
