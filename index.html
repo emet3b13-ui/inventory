@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V275" />
+<meta name="inventory-version" content="V276" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V275";
+var APP_VERSION = "V276";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -43430,7 +43430,7 @@ var d = ownerCache, q = hdNormS(ownerCoQS);
 var list = d.companies.filter(function(c){ var st = ownerCoStateS(c)[0]; if (ownerCoFS === "wait" && st !== "wait") return false; if (ownerCoFS === "trial" && st !== "trial" && st !== "exp") return false; if (ownerCoFS === "on" && st !== "on") return false;
 return !q || hdNormS([c.name, c.code, c.contact_phone, c.contact_email].join(" ")).indexOf(q) >= 0 || (d.members || []).some(function(m){ return Number(m.company_id) === Number(c.id) && hdNormS(m.name).indexOf(q) >= 0; }); });
 return list.length ? list.map(function(c){ var cc = d.counts[c.id] || { w: 0, m: 0, i: 0 }, st = ownerCoStateS(c);
-return '<button type="button" class="ow-co" id="owner-company-row-' + c.id + '" onclick="ownerGoS(&#39;companies&#39;,' + c.id + ')"><span class="ow-n"><b>' + esc(c.name) + '</b><small><bdi dir="ltr">' + esc(c.code) + '</bdi>، ' + esc(planInfo(c).def.label) + '</small></span><span class="ow-c">' + num(cc.m) + ' عضو</span><span class="ow-c">' + num(cc.w) + ' مخزن</span><span class="ow-c">' + num(cc.i) + ' صنف</span>' + (jardOffForS(c) ? '<span class="ow-c">من غير جرد</span>' : '<span class="ow-c"></span>') + '<span class="ow-st ' + st[0] + '">' + st[1] + '</span></button>'; }).join("") : '<p class="mut">مفيش شركة بالاسم ده.</p>';
+return '<button type="button" class="ow-co" id="owner-company-row-' + c.id + '" onclick="ownerGoS(&#39;companies&#39;,' + c.id + ')"><span class="ow-n"><b>' + esc(c.name) + '</b><small><b class="chip" style="font-family:ui-monospace,Menlo,monospace;font-weight:700"><bdi dir="ltr">' + esc(c.code) + '</bdi></b> ' + esc(planInfo(c).def.label) + '</small></span><span class="ow-c">' + num(cc.m) + ' عضو</span><span class="ow-c">' + num(cc.w) + ' مخزن</span><span class="ow-c">' + num(cc.i) + ' صنف</span>' + (jardOffForS(c) ? '<span class="ow-c">من غير جرد</span>' : '<span class="ow-c"></span>') + '<span class="ow-st ' + st[0] + '">' + st[1] + '</span></button>'; }).join("") : '<p class="mut">مفيش شركة بالاسم ده.</p>';
 }
 function ownerCoFindS(v){ ownerCoQS = v; var r = $("ow-co-list"); if (r) r.innerHTML = ownerCoRowsS(); }
 function ownerCoFilterS(f){ ownerCoFS = f; renderOwnerPanel(); }
@@ -43440,6 +43440,47 @@ var n = { all: d.companies.length, on: 0, trial: 0, wait: 0 }; d.companies.forEa
 return '<div class="card" id="owner-companies-card"><input class="inp" type="search" aria-label="دوّر على شركة أو عضو" placeholder="دوّر على شركة أو عضو أو كود أو تليفون" value="' + esc(ownerCoQS) + '" oninput="ownerCoFindS(this.value)" /><div class="nv-strip on" style="margin-top:12px">' +
 [["all", "الكل"], ["on", "شغالة"], ["trial", "تجربة"], ["wait", "مستنية تفعيل"]].map(function(f){ return '<button type="button" class="nv-chip' + (ownerCoFS === f[0] ? " on" : "") + '" onclick="ownerCoFilterS(&#39;' + f[0] + '&#39;)">' + f[1] + ' ' + num(n[f[0]]) + '</button>'; }).join("") + '</div><div id="ow-co-list">' + ownerCoRowsS() + '</div></div>';
 }
+/* كود الشركة في اللوحة: ظاهر جنب كل شركة، وتعديله بخطوتين — القديم والجديد جنب بعض وتحذير صريح قبل الحفظ،
+   لأن كل اللي داخل بالكود القديم هيتقفل وأي باركود مطبوع بالكود القديم هيبقى مش شغال */
+var ownerCodeEditS = 0, ownerCodeDraftS = "";
+function ownerCodeNormS(v){ return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24); }
+function ownerCodeCardS(c){
+var editing = Number(ownerCodeEditS) === Number(c.id), cur = String(c.code || "");
+if (!editing) {
+return '<h3>كود الشركة</h3><div class="ow-row"><span><b dir="ltr" style="font-family:ui-monospace,Menlo,monospace;font-size:20px">' + esc(cur) + '</b><small>ده الكود اللي الفريق بيدخل بيه الشركة، والباركود المطبوع بيتبني عليه.</small></span>' +
+(cur === "DEMO" ? '<span class="chip">الشركة التجريبية — الكود ثابت</span>' : '<button type="button" class="ghost" onclick="ownerCodeEditStart(' + c.id + ')">✏️ تعديل الكود</button>') + '</div>';
+}
+return '<h3>تعديل كود الشركة</h3><div class="grid g2"><div class="kpi"><b dir="ltr" style="font-family:ui-monospace,Menlo,monospace">' + esc(cur) + '</b><span>الكود الحالي</span></div><div class="kpi"><b id="ow-code-preview" dir="ltr" style="font-family:ui-monospace,Menlo,monospace">' + esc(ownerCodeDraftS || "—") + '</b><span>الكود الجديد</span></div></div>' +
+'<div class="rowflex" style="margin-top:10px"><input id="ow-code-new" class="inp" dir="ltr" autocomplete="off" maxlength="24" style="flex:1;font-family:ui-monospace,Menlo,monospace;text-transform:uppercase" aria-label="الكود الجديد" value="' + esc(ownerCodeDraftS) + '" oninput="ownerCodeDraft(this.value)" /><button type="button" class="btn" onclick="ownerCodeSaveS(' + c.id + ')">تأكيد تغيير الكود</button><button type="button" class="ghost" onclick="ownerCodeCancel()">إلغاء</button></div>' +
+'<p class="small" style="color:var(--danger);font-weight:700;margin-top:10px">⚠️ بعد الحفظ الكود القديم (' + esc(cur) + ') بيقف فورًا: أي عضو أو جهاز لسه داخل بيه مش هيعرف يدخل لحد ما يكتب الكود الجديد، وأي باركود مطبوع بالكود القديم يبقى مش شغال. راجع القديم والجديد فوق قبل التأكيد.</p><p id="ow-code-msg" class="small" role="status" style="font-weight:700"></p>';
+}
+function ownerCodeEditStart(cid){ ownerCodeEditS = Number(cid); ownerCodeDraftS = ""; renderOwnerPanel(); }
+function ownerCodeCancel(){ ownerCodeEditS = 0; ownerCodeDraftS = ""; renderOwnerPanel(); }
+function ownerCodeDraft(v){ ownerCodeDraftS = ownerCodeNormS(v); var inp = $("ow-code-new"); if (inp && inp.value !== ownerCodeDraftS) inp.value = ownerCodeDraftS; var pv = $("ow-code-preview"); if (pv) pv.textContent = ownerCodeDraftS || "—"; }
+async function ownerCodeSaveS(cid){
+var c = ownerCache && ownerCache.companies.find(function(x){ return Number(x.id) === Number(cid); });
+var msg = $("ow-code-msg"); var say = function(t){ if (msg) msg.textContent = t; };
+if (!c) return;
+var oldCode = String(c.code || ""), newCode = ownerCodeNormS(ownerCodeDraftS);
+if (oldCode === "DEMO") { say("كود الشركة التجريبية ثابت — مينفعش يتغير."); return; }
+if (newCode.length < 3) { say("الكود الجديد قصير — ٣ حروف أو أرقام على الأقل."); return; }
+if (newCode === oldCode) { say("الكود الجديد هو نفسه القديم — غيّره الأول."); return; }
+if ((ownerCache.companies || []).some(function(x){ return Number(x.id) !== Number(cid) && String(x.code || "").toUpperCase() === newCode; })) { say("الكود ده مستخدم لشركة تانية — اختار كود مختلف."); return; }
+say("جارٍ الحفظ…");
+try {
+var dup = await obSelect("companies", { select: "id,name", code: "eq." + newCode, limit: "1" });
+if (dup && dup.length) { say("الكود ده مستخدم لشركة «" + (dup[0].name || dup[0].id) + "» — اختار كود مختلف."); return; }
+await obUpdate("companies", { id: "eq." + cid }, { code: newCode });
+var chk = (await obSelect("companies", { select: "id,code", id: "eq." + cid }))[0];
+if (!chk || String(chk.code).toUpperCase() !== newCode) throw new Error("السيرفر ما أكدش حفظ الكود");
+c.code = chk.code;
+ownerCodeEditS = 0; ownerCodeDraftS = "";
+try { await obAudit(cid, "تغيير كود الشركة (صاحب التطبيق)", "من " + oldCode + " إلى " + newCode); } catch(e){}
+renderOwnerPanel(); setMsg(okMsg("✅ اتغير كود «" + esc(c.name) + "» من " + oldCode + " لـ " + newCode + " — أي حد داخل بالكود القديم لازم يكتب الجديد"));
+} catch(e){
+say("ما اتحفظش: " + (/duplicate|unique/i.test(String(e && e.message)) ? "الكود مستخدم بالفعل لشركة تانية" : (e && e.message ? e.message : String(e))));
+}
+}
 function ownerCoPageS(c, d){
 var inf = planInfo(c), cc = d.counts[c.id] || { w: 0, m: 0, i: 0, a: 0 }, st = ownerCoStateS(c), demo = c.code === "DEMO", on = Number(c.active) === 1, ov = companyScreensS(c);
 var ds = applicableDiscountsS(c.id, inf.plan), jOff = jardOffForS(c);
@@ -43447,6 +43488,7 @@ var k = function(v, l){ return '<div class="kpi"><b>' + v + '</b><span>' + l + '
 return '<div class="card" id="owner-companies-card"><div class="ow-row"><span><b class="ow-st ' + st[0] + '">' + st[1] + '</b><small>' + (c.contact_phone || c.contact_email ? "تواصل: " + [c.contact_phone, c.contact_email].filter(Boolean).map(function(x){ return '<bdi dir="ltr">' + esc(x) + '</bdi>'; }).join("، ") : "مفيش بيانات تواصل") + '</small></span>' +
 '<span class="rowflex"><button type="button" class="btn" onclick="adminEnterPrompt(' + c.id + ')">ادخل الشركة</button><button type="button" class="' + (on ? "danger-btn" : "btn") + '" onclick="ownerToggleActive(' + c.id + ',' + (on ? 0 : 1) + ')">' + (on ? "وقّف الشركة" : "فعّل الشركة") + '</button></span></div>' +
 '<div class="grid g4" style="margin-top:12px">' + k(num(cc.m), "أعضاء") + k(num(cc.w), "مخازن") + k(num(cc.i), "أصناف") + k(num(cc.a), "أصول") + '</div></div>' +
+'<div class="card" id="ow-code-card">' + ownerCodeCardS(c) + '</div>' +
 '<div class="ow-2"><div class="card"><h3>الباقة</h3><div class="rowflex"><select id="ow-plan-' + c.id + '" class="inp" style="flex:1" aria-label="الباقة">' + planOptionsHtml(inf.plan) + '</select><button type="button" class="btn" onclick="ownerSetPlan(' + c.id + ')">احفظ</button></div>' +
 (ds.length ? '<p class="small">خصم شغال: ' + ds.map(function(x){ return x.kind === "percent" ? num(x.value) + "%" : num(x.value) + " ج"; }).join("، ") + '</p>' : "") + (Number(c.founders) === 1 ? '<p class="small">من العرض التأسيسي (180 يوم)</p>' : "") +
 '<div class="rowflex" style="margin-top:10px"><button type="button" class="ghost" onclick="ownerOpenInvoices(' + c.id + ')">الفواتير</button><button type="button" class="ghost" onclick="ownerToggleGrandfather(' + c.id + ')">' + (Number(c.plan_grandfathered) === 1 ? "إلغاء الحقوق المحفوظة" : "حفظ الحقوق: كل المزايا مفتوحة") + '</button></div></div>' +
