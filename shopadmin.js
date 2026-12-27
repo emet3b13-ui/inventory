@@ -31,7 +31,7 @@
       days.push({ d: cairoDay(d), n: 3 + ((i * 7) % 6) });
     }
     return {
-      demo: true, days: ST.days, theme: "warm", style: "hero",
+      demo: true, days: ST.days, theme: "warm", style: "hero", monthly: 0,
       visits: 126, requests: 38, customers_new: 14, customers_returning: 9, customers_total: 23,
       visits_by_day: days,
       visits_by_hour: [{ h: 10, n: 6 }, { h: 11, n: 9 }, { h: 12, n: 4 }, { h: 13, n: 3 }, { h: 16, n: 7 }, { h: 17, n: 11 }, { h: 18, n: 14 }, { h: 19, n: 8 }, { h: 20, n: 5 }, { h: 21, n: 2 }],
@@ -79,6 +79,9 @@
         ST.reqs = (ib && ib.requests) || [];
       }
       if (ST.slug) ST.data = await sbRpc("cu_shop_stats", { p_slug: ST.slug, p_days: ST.days });
+      if (ST.slug && ST.data) {
+        try { var fl = await sbRpc("cu_shop_flags", { p_slug: ST.slug }); if (fl) ST.data.monthly = fl.monthly; } catch (e) {}
+      }
     } catch (e) {
       /* رسالة للمستخدم بالعربي بس — مفيش أسماء دوال ولا كلام تقني */
       ST.err = "مش قادرين نجيب أرقام المحل دلوقتي. جرّب «تحديث» بعد شوية، ولو كمّلت مشكلة كلّم الدعم.";
@@ -221,6 +224,20 @@
       }).join("") + '</div></div>';
   }
 
+  function monthlyToggleHtml(d) {
+    var on = Number(d && d.monthly) === 1;
+    return '<div class="card"><b>العلاج الشهري</b><div class="small mut" style="margin:6px 0">فعّله لو المحل بيبيع علاج شهري — بيظهر للعميل في صفحة المحل كوسم، ومش بيظهر خالص لو مقفول.</div>' +
+      '<button type="button" class="' + (on ? "btn" : "ghost") + '" style="min-height:52px" onclick="shopAdmSetMonthly(' + (on ? 0 : 1) + ')">' + (on ? "مفعّل ✓ — اقفله" : "مقفول — فعّله") + '</button></div>';
+  }
+
+  window.shopAdmSetMonthly = function (on) {
+    sbRpc("cu_look_set", { p_slug: ST.slug, p_monthly: Number(on) ? 1 : 0 }).then(function (r) {
+      if (ST.data) ST.data.monthly = r.monthly;
+      if (typeof setMsg === "function") setMsg('<div class="ok">اتحفظ ✓</div>');
+      paint();
+    }).catch(function () { if (typeof setMsg === "function") setMsg('<div class="err">مش قادرين نحفظ الاختيار دلوقتي — جرّب تاني.</div>'); });
+  };
+
   window.shopAdmSetLook = function (theme, style) {
     var args = { p_slug: ST.slug };
     if (theme) args.p_theme = theme;
@@ -245,7 +262,7 @@
     else {
       var v = view();
       body = (v === "morning" ? morningView(d) : v === "pulse" ? pulseView(d) : liveView(d));
-      body += hubHtml() + themePickerHtml(d) + stylePickerHtml(d);
+      body += hubHtml() + themePickerHtml(d) + stylePickerHtml(d) + monthlyToggleHtml(d);
     }
     return '<div class="rowflex" style="justify-content:space-between;align-items:center;margin-bottom:8px">' +
       '<div><h2 style="margin:0">🏪 إدارة المحلات</h2><div class="small mut">كل حاجة عن صفحة المحل، وأرقامها الحقيقية</div></div>' +

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V317" />
+<meta name="inventory-version" content="V318" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V317";
+var APP_VERSION = "V318";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9276,6 +9276,7 @@ return k === "shop" ? "shop" : k === "gold" ? "gold" : "stocktake";
 var stocktakeNavOpenS = false;
 var TABS = [
 ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || canCountS(); }],
+["smart", "🧠 مدير التشغيل", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || hasPerm("viewReports")); }],
 ["goldmodule", "💎 قسم الحسابات", function(){ return goldAccountsOn(); }],
 ["pharmamodule", "💊 قسم الصيدلية", function(){ return pharmacyModuleOn(); }],
 ["shop", (shopKindS() ? "🏪 المحل" : "🏢 الحسابات والمبيعات"), function(){ return isShopBizS() && (canCountS() || hasPerm("manageItems") || hasPerm("viewReports") || hasPerm("viewMoney")); }],
@@ -9307,7 +9308,7 @@ var TABS = [
 ["help", "📖 التعليمات", function(){ return true; }]
 ];
  
-var TAB_TR = { home: ["🏠", "لوحة المتابعة"], shop: ["🏪", "المحل"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], coportal: ["🌐", "صفحة العملاء"], perms: ["🔐", "الصلاحيات"], screens: ["🖥️", "شاشات الأعضاء"], log: ["📜", "السجل"], help: ["📖", "التعليمات"], goldmodule: ["💎", "قسم الحسابات"], pharmamodule: ["💊", "Pharmacy module"], products: ["📦", "المنتجات"], "reports-hub": ["📊", "مركز التقارير"], analytics: ["📈", "التحليل"], fin: ["📑", "القوائم المالية"], advice: ["💡", "توصيات صاحب المحل"], settings: ["⚙️", "الإعدادات"], pos: ["🛒", "الكاشير"] };
+var TAB_TR = { home: ["🏠", "لوحة المتابعة"], smart: ["🧠", "مدير التشغيل"], shop: ["🏪", "المحل"], countday: ["🗓️", "يوم الجرد"], count: ["🧮", "العدّ"], distribute: ["🎯", "التوزيع"], requests: ["📸", "طلبات التعريف"], warehouses: ["🏭", "المخازن والأصناف"], team: ["👥", "الفريق"], assets: ["🗄️", "الأصول"], compare: ["📊", "المقارنة السنوية"], reports: ["📋", "التقرير النهائي"], market: ["📈", "أسعار الذهب"], zakat: ["🕌", "حاسبة الزكاة"], company: ["🏢", "الشركة"], coportal: ["🌐", "صفحة العملاء"], perms: ["🔐", "الصلاحيات"], screens: ["🖥️", "شاشات الأعضاء"], log: ["📜", "السجل"], help: ["📖", "التعليمات"], goldmodule: ["💎", "قسم الحسابات"], pharmamodule: ["💊", "Pharmacy module"], products: ["📦", "المنتجات"], "reports-hub": ["📊", "مركز التقارير"], analytics: ["📈", "التحليل"], fin: ["📑", "القوائم المالية"], advice: ["💡", "توصيات صاحب المحل"], settings: ["⚙️", "الإعدادات"], pos: ["🛒", "الكاشير"] };
  
 var SHOP_SCREEN_IDS = { home: "shop", sale: "shopsale", buy: "shopbuy", products: "products", accounts: "shopaccounts", numbers: "reports-hub", reports: "reports-hub", close: "shopclose", parts: "shopparts", scan: "shop", qcount: "shop" };
 function memberScreenList(m){
@@ -10270,6 +10271,7 @@ case "home": return homeHtml();
 case "goldmodule": return goldModuleHtml();
 case "pharmamodule": return pharmaModuleHtml();
 case "shop": return shopHtml();
+case "smart": return smartHtml();
 case "pos": return posHtml();
 case "products": return productsHtmlS();
 case "reports-hub": return reportsHubHtmlS();
@@ -23870,6 +23872,85 @@ v.push(full ? 3 : p.viewReports ? 1 : 0, full ? 3 : p.managePermissions || p.man
 return '<tr><td><b>' + esc(r.n) + '</b>' + (r.c ? '<br /><span class="small mut">دور خاص بشركتك</span>' : "") + '</td>' + v.map(function(x){ return '<td>' + chip(x) + '</td>'; }).join("") + '<td>' + (MONEY_ROLES.indexOf(r.k) >= 0 ? "أيوه" : "لأ") + '</td></tr>'; }).join("") + '</tbody></table></div><p class="small mut">الملخص ده محسوب من الصلاحيات التفصيلية اللي تحت. ولعضو بعينه استخدم «شاشات الأعضاء».</p></div>';
 }
  
+/* ---------- مدير التشغيل: ملخص الصبح (المرحلة ١) ----------
+   كل رقم هنا محسوب من smart-core على بيانات المحل نفسها، وكل كارت معاه مصدره.
+   لو البيانات قليلة بنقول «البيانات لسه قليلة» بدل ما نخترع رقم. */
+var SMART_ST = { data: null, loading: 0, err: "", tried: 0, res: null };
+function smartCoreS(){ return (typeof window !== "undefined" && window.SMART_CORE) ? window.SMART_CORE : null; }
+function smartLoad(force){
+  if (SMART_ST.loading) return;
+  if (SMART_ST.tried && !force) return;
+  SMART_ST.loading = 1; SMART_ST.err = ""; render();
+  sbRpc("smart_inputs", { p_days: 30 }).then(function(d){
+    SMART_ST.data = d || {}; SMART_ST.loading = 0; SMART_ST.tried = 1; smartCompute(); render();
+  }).catch(function(){
+    SMART_ST.loading = 0; SMART_ST.tried = 1;
+    SMART_ST.err = "مش قادرين نجيب بيانات المحل دلوقتي. جرّب تاني بعد شوية.";
+    render();
+  });
+}
+function smartCompute(){
+  var SC = smartCoreS(), d = SMART_ST.data || {};
+  if (!SC) { SMART_ST.res = null; return; }
+  var items = d.items || [], inv = d.invoices || [], cr = d.credit || [];
+  var fc = items.map(function(it){
+    return { it: it, f: SC.forecast({ stock: Number(it.stock) || 0, dailySales: (it.daily || []).map(Number), leadDays: Number(it.lead) || 2 }) };
+  }).filter(function(x){ return x.f && x.f.status && x.f.status !== "no-data"; });
+  var exp = SC.expiring(items.filter(function(it){ return it.expiry; }).map(function(it){
+    return { id: it.id, name: it.name, qty: Number(it.stock) || 0, cost: Number(it.cost) || 0, expiry: it.expiry };
+  }), new Date(), 30);
+  var rev = SC.reviewCases(inv.map(function(v){
+    return { id: v.id, user: v.user || "", at: new Date(Number(v.at)).toISOString(), total: Number(v.total) || 0, discount: Number(v.discount) || 0, cancelled: !!v.cancelled };
+  }));
+  var credit = cr.map(function(p){
+    return { party: p.party, r: SC.creditRisk({ history: p.history || [], balance: Number(p.balance) || 0, avgInvoice: 0 }) };
+  });
+  SMART_ST.res = { fc: fc, exp: exp, rev: rev, credit: credit, itemsCount: items.length, invCount: inv.length };
+}
+function smartCardS(title, body, sourceTab, sourceLabel){
+  return '<div class="card"><h3 style="margin-top:0">' + title + '</h3>' + body +
+    (sourceTab ? '<div class="rowflex" style="margin-top:10px"><button type="button" class="ghost" onclick="goTab(\'' + sourceTab + '\')">' + (sourceLabel || "افتح المصدر") + '</button></div>' : "") + '</div>';
+}
+function smartHtml(){
+  if (!SMART_ST.tried && !SMART_ST.loading) setTimeout(function(){ smartLoad(); }, 30);
+  if (SMART_ST.err) return '<div class="card"><h2 style="margin-top:0">🧠 مدير التشغيل</h2><p class="warnmsg">' + esc(SMART_ST.err) + '</p><button type="button" class="btn" onclick="smartLoad(true)">جرّب تاني</button></div>';
+  if (!smartCoreS()) return '<div class="card"><h2 style="margin-top:0">🧠 مدير التشغيل</h2><p class="mut">بنحمّل المحرك…</p></div>';
+  if (SMART_ST.loading || !SMART_ST.res) { setTimeout(function(){ if (!SMART_ST.res && SMART_ST.tried) smartCompute(); }, 200); return '<div class="card"><h2 style="margin-top:0">🧠 مدير التشغيل</h2><p class="mut">بنحسب أرقام النهاردة…</p></div>'; }
+  var R = SMART_ST.res, h = '<div class="card hero"><h2 style="margin-top:0">🧠 صباح الخير — قرارات النهاردة</h2><p class="small">كل رقم هنا من حركة المحل نفسه، ومصدره مفتوح بدوسة. اللي بياناته قليلة بنقول عليه كده.</p></div>';
+  var decisions = 0;
+  var order = R.fc.filter(function(x){ return x.f.status === "order-now"; }).sort(function(a,b){ return a.f.daysLeft - b.f.daysLeft; })[0];
+  if (order && decisions < 3) {
+    decisions++;
+    h += smartCardS("١) اطلب " + esc(order.it.name),
+      '<p style="margin:0 0 6px">فاضل <b>' + N(order.f.daysLeft) + '</b> يوم على ما يخلص (بيع ' + N(order.f.perDay) + ' ' + esc(order.it.unit || "") + ' في اليوم). اطلب <b>' + N(order.f.orderQty) + '</b>.</p><p class="small mut" style="margin:0">من آخر ٣٠ يوم بيع مسجّل على التطبيق.</p>',
+      "warehouses", "افتح المخازن والأصناف");
+  }
+  if (R.exp.length && decisions < 3) {
+    decisions++;
+    var val = R.exp.reduce(function(a,b){ return a + b.value; }, 0);
+    h += smartCardS("٢) " + R.exp.length + " صنف قرب ينتهي",
+      '<p style="margin:0 0 6px">أقربهم: <b>' + esc(R.exp[0].name || "") + '</b> — فاضل ' + N(R.exp[0].days) + ' يوم. قيمة اللي على وشك: <b>' + EG(val) + '</b>.</p><p class="small mut" style="margin:0">من تاريخ الصلاحية المسجّل على الصنف.</p>',
+      "warehouses", "افتح المخزون");
+  }
+  if (R.rev.length && decisions < 3) {
+    decisions++;
+    h += smartCardS("٣) " + R.rev.length + " حالة تستحق المراجعة",
+      '<p style="margin:0">فواتير خصمها عالي أو إلغاءات متكررة — للمدير المصرح له بس، وبدليل مش باتهام.</p>',
+      "log", "افتح السجل");
+  }
+  if (!decisions) h += '<div class="card"><h3 style="margin-top:0">مفيش قرارات النهاردة</h3><p class="mut" style="margin:0">' + (R.itemsCount ? "مفيش صنف محتاج طلب ولا حاجة قربت تنتهي، ومفيش حالات مراجعة في آخر ٣٠ يوم." : "لسه مفيش أصناف مسجّلة على المحل، فمفيش حاجة نحسبها.") + '</p></div>';
+  var fcOk = R.fc.filter(function(x){ return x.f.status === "overstock" || x.f.status === "ok"; });
+  h += '<div class="card"><h3 style="margin-top:0">📉 التنبؤ بالنفاد</h3>' +
+    (R.fc.length ? '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>المخزون</th><th>بيع/يوم</th><th>فاضل</th><th>اطلب</th></tr></thead><tbody>' +
+      R.fc.slice(0,12).map(function(x){ return '<tr><td>' + esc(x.it.name) + '</td><td>' + N(x.it.stock) + '</td><td>' + N(x.f.perDay) + '</td><td>' + (x.f.status === "overstock" ? "أكتر من ٩٠ يوم" : N(x.f.daysLeft) + " يوم") + '</td><td>' + (x.f.orderQty ? N(x.f.orderQty) : "—") + '</td></tr>'; }).join("") +
+      '</tbody></table></div><p class="small mut">أقل من ١٤ يوم تاريخ بيع = «البيانات لسه قليلة»، فالصنف مش ظاهر هنا.</p>' : '<p class="mut" style="margin:0">البيانات لسه قليلة — محتاجين ١٤ يوم بيع على الأقل لكل صنف.</p>') + '</div>';
+  h += '<div class="card"><h3 style="margin-top:0">⏳ الصلاحية والهالك</h3>' +
+    (R.exp.length ? '<p style="margin:0 0 6px">' + R.exp.length + ' صنف بينتهي خلال ٣٠ يوم، وقيمتهم بالتكلفة <b>' + EG(R.exp.reduce(function(a,b){return a+b.value;},0)) + '</b>.</p><ul style="margin:0;padding-inline-start:18px">' + R.exp.slice(0,8).map(function(b){ return '<li>' + esc(b.name || ("#" + b.id)) + ' — ' + N(b.days) + ' يوم · ' + EG(b.value) + '</li>'; }).join("") + '</ul>' : '<p class="mut" style="margin:0">مفيش أصناف مسجّل لها تاريخ صلاحية بينتهي خلال ٣٠ يوم.</p>') + '</div>';
+  h += '<div class="card"><h3 style="margin-top:0">💰 مخاطر الآجل</h3>' +
+    (R.credit.length ? '<p class="mut" style="margin:0">' + (R.credit[0].r.level === "unknown" ? "مش عارف — محتاجين ٣ فواتير آجل مقفولة على الأقل لكل عميل قبل ما نقدر نحكم." : R.credit.length + " عميل على الآجل.") + '</p>' : '<p class="mut" style="margin:0">مفيش عملاء على الآجل بحد ائتمان مسجّل.</p>') + '</div>';
+  h += '<p class="small mut" style="text-align:center">المرحلة ١ من غير أي موديلات — قواعد بس، فمفيش أي تكلفة ذكاء اصطناعي.</p>';
+  return h;
+}
 function permsHtml(){ return founderLockNoteS() + roleSummaryHtmlS() + permsTableHtmlS(); }
 function permsTableHtmlS(){
 var canEdit = hasPerm("managePermissions");
@@ -51355,5 +51436,11 @@ return n ? "واتسوّى الدفتري على المعدود في " + n + " �
 </script>
 
 <script defer src="shopadmin.js"></script>
+<script type="module">
+/* محرك مدير التشغيل: منطق صافي من غير شبكة — بيشتغل هنا زي ما بيشتغل في اختباراته */
+import * as SC from "./smart/smart-core.js";
+window.SMART_CORE = SC;
+try { if (typeof window.render === "function") window.render(); } catch (e) {}
+</script>
 </body>
 </html>
