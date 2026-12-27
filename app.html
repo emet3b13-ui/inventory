@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V287" />
+<meta name="inventory-version" content="V288" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V287";
+var APP_VERSION = "V288";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -53338,6 +53338,138 @@ async function acctDepRunS(){
 }
 
 /* ===== V286 ACCT4 END ===== */
+/* ===== V288 ACCT5 START ===== */
+/* ============================================================================
+   ACCT V288 — إقفال السنة (قيد إقفال بيرحّل الربح لحساب ٣٠٢٠) + إقرار الضريبة الشهري
+   ========================================================================== */
+/* ---------------- إقفال السنة ---------------- */
+function acctYearOfS(day){ return String(day || acctCairoDayS(Date.now())).slice(0, 4); }
+function acctCloseYearPreviewS(year){
+  var from = Date.parse(year + "-01-01T00:00:00+02:00");
+  var to = Date.parse((Number(year) + 1) + "-01-01T00:00:00+02:00");
+  var bal = acctBalancesS(from, to);
+  var lines = [], rev = 0, exp = 0;
+  Object.keys(bal).sort().forEach(function(code){
+    var a = acctAccByCodeS(code); if (!a) return;
+    var v = bal[code].bal;              /* مدين موجب */
+    if (a.account_type === "revenue" && Math.abs(v) > 0.005){ lines.push({ code: code, dr: shopRound2S(-v), cr: 0 }); rev += -v; }
+    if (a.account_type === "expense" && Math.abs(v) > 0.005){ lines.push({ code: code, dr: 0, cr: shopRound2S(v) }); exp += v; }
+  });
+  var profit = shopRound2S(rev - exp);
+  if (Math.abs(profit) > 0.005){
+    if (profit > 0) lines.push({ code: "3020", dr: 0, cr: profit });
+    else lines.push({ code: "3020", dr: shopRound2S(-profit), cr: 0 });
+  }
+  return { lines: lines, revenue: shopRound2S(rev), expense: shopRound2S(exp), profit: profit, from: from, to: to };
+}
+function acctCloseYearHtmlS(){
+  var year = ACCT.closeYear || acctYearOfS();
+  var pv = acctCloseYearPreviewS(year);
+  var posted = acctPostedSetS();
+  var already = posted[acctPostedKeyS("closing", "close-" + year)];
+  var rows = pv.lines.map(function(l){ return '<tr><td>' + esc(l.code + " · " + acctAccNameS(l.code)) + '</td><td dir="ltr">' + (l.dr ? money(l.dr) : "—") + '</td><td dir="ltr">' + (l.cr ? money(l.cr) : "—") + '</td></tr>'; }).join("");
+  var totalDr = pv.lines.reduce(function(s, l){ return s + l.dr; }, 0);
+  var totalCr = pv.lines.reduce(function(s, l){ return s + l.cr; }, 0);
+  return '<div class="card"><h3 style="margin-top:0">🔚 إقفال السنة</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">قيد واحد بيقفل كل حسابات الإيرادات والمصروفات للسنة، وبيرحّل الصافي لحساب الأرباح المرحّلة ٣٠٢٠. بعد كده السنة بتتقفل والفترات بتتقفل معاها.</p>' +
+    '<div class="rowflex" style="gap:6px;flex-wrap:wrap"><label class="small">السنة <input type="number" step="1" value="' + esc(year) + '" onchange="ACCT.closeYear=this.value;render()" style="min-height:34px;width:100px" /></label>' +
+    (already ? '<span class="chip ok">اتعمل إقفال للسنة دي</span>' : "") + '</div>' +
+    '<div class="grid g4" style="margin:10px 0"><div class="kpi"><b>' + money(pv.revenue) + '</b><span>إيرادات السنة</span></div>' +
+    '<div class="kpi"><b>' + money(pv.expense) + '</b><span>مصروفات وتكلفة</span></div>' +
+    '<div class="kpi"><b>' + money(pv.profit) + '</b><span>الصافي المرحّل لـ ٣٠٢٠</span></div>' +
+    '<div class="kpi"><b>' + money(shopRound2S(totalDr - totalCr)) + '</b><span>فرق القيد (لازم صفر)</span></div></div>' +
+    (rows ? '<div class="tblwrap"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead><tbody>' + rows +
+      '<tr style="font-weight:800"><td>الإجمالي</td><td dir="ltr">' + money(totalDr) + '</td><td dir="ltr">' + money(totalCr) + '</td></tr></tbody></table></div>' : '<p class="mut small">مفيش أرصدة إيرادات أو مصروفات في السنة دي.</p>') +
+    '<button type="button" class="btn" style="width:100%;margin-top:10px" ' + (already || !pv.lines.length ? "disabled" : "") + ' onclick="acctCloseYearS()">رحّل قيد الإقفال' + (already ? " (متعمل بالفعل)" : "") + '</button>' +
+    '<p class="small mut" style="margin-top:8px">الإقفال مش بيمسح أي قيد — بيضيف قيد واحد بس، وممكن تلغيه بقيد عكسي لو اتعمل بالغلط.</p></div>';
+}
+async function acctCloseYearS(){
+  var year = ACCT.closeYear || acctYearOfS();
+  var pv = acctCloseYearPreviewS(year);
+  if (!pv.lines.length){ setMsg(errMsg(new Error("مفيش أرصدة تقفلها"))); return; }
+  var dr = pv.lines.reduce(function(s, l){ return s + l.dr; }, 0), cr = pv.lines.reduce(function(s, l){ return s + l.cr; }, 0);
+  if (Math.abs(dr - cr) > 0.005){ setMsg(errMsg(new Error("قيد الإقفال مش متوازن — " + money(dr) + " مقابل " + money(cr)))); return; }
+  try {
+    await sbRpc("acct_post_manual", { p_company_id: Number(S.company.id), p_source_type: "closing", p_source_id: "close-" + year,
+      p_date: year + "-12-31", p_memo: "إقفال سنة " + year + " — ترحيل صافي الربح " + money(pv.profit) + " لحساب الأرباح المرحّلة",
+      p_lines: pv.lines.map(function(l){ return { account: l.code, debit_minor: Math.round(l.dr * 100), credit_minor: Math.round(l.cr * 100) }; }),
+      p_actor: (me && me.name) || "system" });
+    ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اترحّل قيد إقفال " + year + " — الصافي " + money(pv.profit) + " على حساب ٣٠٢٠"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+/* ---------------- إقرار الضريبة الشهري ---------------- */
+function acctVatReturnHtmlS(){
+  var mk = ACCT.vatMonth || acctMonthKeyS(Date.now());
+  var rng = acctMonthRangeS(mk);
+  var ls = acctLinesS(rng.from, rng.to);
+  var out = 0, inp = 0;
+  ls.forEach(function(l){
+    if (l.code === "2110") out += l.cr - l.dr;
+    if (l.code === "1101") inp += l.dr - l.cr;
+  });
+  out = shopRound2S(out); inp = shopRound2S(inp);
+  var net = shopRound2S(out - inp);
+  var docs = (shopDocsS || []).filter(function(d){
+    var ms = Number(d.created_at) || 0;
+    if (!(ms >= rng.from && ms < rng.to)) return false;
+    return d.status !== "received" && d.status !== "cancelled" && d.status !== "void";
+  });
+  var sales = 0, salesVat = 0, purch = 0, purchVat = 0;
+  docs.forEach(function(d){
+    var v = Number(d.vat_total || 0) || Number(d.tax_total || 0);
+    if (d.kind === "sale"){ sales += Number(d.total || 0) - v; salesVat += v; }
+    if (d.kind === "purchase"){ purch += Number(d.total || 0) - v; purchVat += v; }
+  });
+  var docRows = docs.filter(function(d){ return d.kind === "sale" || d.kind === "purchase"; }).slice(0, 60).map(function(d){
+    var v = Number(d.vat_total || 0) || Number(d.tax_total || 0);
+    return '<tr><td dir="ltr">' + esc(d.number || d.id) + '</td><td>' + esc(d.kind === "sale" ? "بيع" : "شراء") + '</td><td dir="ltr">' + esc(acctCairoDayS(d.created_at)) + '</td><td dir="ltr">' + money(Number(d.total || 0) - v) + '</td><td dir="ltr">' + (v ? money(v) : "—") + '</td></tr>';
+  }).join("");
+  return '<div class="card"><h3 style="margin-top:0">🧾 إقرار الضريبة</h3>' +
+    '<div class="rowflex" style="gap:6px;flex-wrap:wrap"><label class="small">الشهر <input type="month" value="' + esc(mk) + '" onchange="ACCT.vatMonth=this.value;render()" style="min-height:34px" /></label>' +
+    '<button type="button" class="ghost" style="min-height:34px" onclick="acctVatReturnExcelS()">Excel</button></div>' +
+    '<div class="grid g4" style="margin:10px 0">' +
+    '<div class="kpi"><b>' + money(out) + '</b><span>ضريبة مبيعات (٢١١٠)</span></div>' +
+    '<div class="kpi"><b>' + money(inp) + '</b><span>ضريبة مشتريات (١١٠١)</span></div>' +
+    '<div class="kpi bad"><b>' + money(net) + '</b><span>الصافي المستحق</span></div>' +
+    '<div class="kpi"><b>' + esc(mk) + '</b><span>الفترة</span></div></div>' +
+    '<div class="tblwrap"><table><thead><tr><th>البند</th><th>من الدفتر</th><th>من المستندات</th></tr></thead><tbody>' +
+    '<tr><td>مبيعات غير شاملة الضريبة</td><td dir="ltr">—</td><td dir="ltr">' + money(sales) + '</td></tr>' +
+    '<tr><td>ضريبة المبيعات</td><td dir="ltr">' + money(out) + '</td><td dir="ltr">' + money(salesVat) + '</td></tr>' +
+    '<tr><td>مشتريات غير شاملة الضريبة</td><td dir="ltr">—</td><td dir="ltr">' + money(purch) + '</td></tr>' +
+    '<tr><td>ضريبة المشتريات</td><td dir="ltr">' + money(inp) + '</td><td dir="ltr">' + money(purchVat) + '</td></tr>' +
+    '<tr style="font-weight:800"><td>الصافي المستحق</td><td dir="ltr">' + money(net) + '</td><td dir="ltr">' + money(shopRound2S(salesVat - purchVat)) + '</td></tr>' +
+    '</tbody></table></div>' +
+    '<p class="small mut" style="margin:8px 0 0">عمود الدفتر هو اللي بيتقدم بيه. لو الرقمين مختلفين، السبب المعتاد إن فيه مستند لسه مش مرحّل — شاشة «القوائم» بتقول كام واحد.</p></div>' +
+    (docRows ? '<div class="card"><h3 style="margin-top:0">مستندات الشهر</h3><div class="tblwrap"><table><thead><tr><th>رقم</th><th>النوع</th><th>التاريخ</th><th>قبل الضريبة</th><th>الضريبة</th></tr></thead><tbody>' + docRows + '</tbody></table></div></div>' : "");
+}
+function acctVatReturnExcelS(){
+  try {
+    if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — حدّث الصفحة"))); return; }
+    var mk = ACCT.vatMonth || acctMonthKeyS(Date.now());
+    var rng = acctMonthRangeS(mk);
+    var ls = acctLinesS(rng.from, rng.to);
+    var out = 0, inp = 0;
+    ls.forEach(function(l){ if (l.code === "2110") out += l.cr - l.dr; if (l.code === "1101") inp += l.dr - l.cr; });
+    out = shopRound2S(out); inp = shopRound2S(inp);
+    var rows = [["الفترة", mk], ["ضريبة المبيعات (٢١١٠)", out], ["ضريبة المشتريات (١١٠١)", inp], ["الصافي المستحق", shopRound2S(out - inp)]];
+    var docs = (shopDocsS || []).filter(function(d){
+      var ms = Number(d.created_at) || 0;
+      return ms >= rng.from && ms < rng.to && (d.kind === "sale" || d.kind === "purchase") && d.status !== "cancelled" && d.status !== "void";
+    }).map(function(d){
+      var v = Number(d.vat_total || 0) || Number(d.tax_total || 0);
+      return [String(d.number || d.id), d.kind === "sale" ? "بيع" : "شراء", acctCairoDayS(d.created_at), shopRound2S(Number(d.total || 0) - v), v];
+    });
+    styledWorkbookDownload([
+      { name: "إقرار الضريبة " + mk, headers: ["البند", "القيمة"], widths: [40, 18], rows: rows, totalRow: null },
+      { name: "مستندات الشهر", headers: ["رقم", "النوع", "التاريخ", "قبل الضريبة", "الضريبة"], widths: [14, 10, 14, 16, 14], rows: docs, totalRow: null }
+    ], "إقرار-الضريبة-" + mk + ".xlsx");
+    setMsg(okMsg("اتصدّر إقرار الضريبة لشهر " + mk));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+
+/* ===== V288 ACCT5 END ===== */
 function acctRowsS(rows){
   return rows.map(function(r){
     return '<tr' + (r.bold ? ' style="font-weight:800;background:var(--quiet)"' : "") + '><td>' + esc(r.label) + '</td><td dir="ltr" style="text-align:left">' + (r.v == null ? "—" : money(r.v)) + '</td></tr>';
@@ -53359,7 +53491,7 @@ function acctHtmlS(){
   if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
   /* V279: الشاشات الفرعية — قيد يدوي، أرصدة افتتاحية، ضريبة، أصول ثابتة، فترات */
   if (ACCT.view && ACCT.view !== "home"){
-    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : ACCT.view === "journal" ? acctJournalHtmlS() : ACCT.view === "account" ? acctAccountHtmlS() : ACCT.view === "audit" ? acctAuditHtmlS() : ACCT.view === "aging" ? acctAgingHtmlS() : ACCT.view === "party" ? acctPartyHtmlS() : acctPeriodsHtmlS();
+    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : ACCT.view === "journal" ? acctJournalHtmlS() : ACCT.view === "account" ? acctAccountHtmlS() : ACCT.view === "audit" ? acctAuditHtmlS() : ACCT.view === "aging" ? acctAgingHtmlS() : ACCT.view === "party" ? acctPartyHtmlS() : ACCT.view === "vatreturn" ? acctVatReturnHtmlS() : ACCT.view === "closeyear" ? acctCloseYearHtmlS() : acctPeriodsHtmlS();
     return acctSubNavS() + subBody;
   }
   var mk = ACCT.month || acctMonthKeyS(Date.now());
@@ -53447,7 +53579,7 @@ function acctErrTextS(e){
   return m;
 }
 function acctSubNavS(){
-  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["journal","📄 القيود"],["account","🔎 كشف حساب"],["audit","👤 مين رحّل"],["aging","⏳ المديونيات"],["periods","🔒 الفترات"]];
+  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["journal","📄 القيود"],["account","🔎 كشف حساب"],["audit","👤 مين رحّل"],["aging","⏳ المديونيات"],["vatreturn","🧾 إقرار الضريبة"],["closeyear","🔚 إقفال السنة"],["periods","🔒 الفترات"]];
   return '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">' + items.map(function(it){
     return '<button type="button" class="ghost" style="min-height:36px;' + (ACCT.view === it[0] ? "background:var(--accent);color:#fff;border-color:var(--accent)" : "") + '" onclick="acctGoS(\'' + it[0] + '\')">' + it[1] + '</button>';
   }).join("") + '</div>';
