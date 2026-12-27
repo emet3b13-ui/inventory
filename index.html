@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V321" />
+<meta name="inventory-version" content="V322" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V321";
+var APP_VERSION = "V322";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -23875,6 +23875,8 @@ return '<tr><td><b>' + esc(r.n) + '</b>' + (r.c ? '<br /><span class="small mut"
 /* ---------- مدير التشغيل: ملخص الصبح (المرحلة ١) ----------
    كل رقم هنا محسوب من smart-core على بيانات المحل نفسها، وكل كارت معاه مصدره.
    لو البيانات قليلة بنقول «البيانات لسه قليلة» بدل ما نخترع رقم. */
+function smartNum(v){ return Number(v||0).toLocaleString("en-US",{maximumFractionDigits:2}); }
+function smartEgp(v){ return smartNum(v)+" ج"; }
 var SMART_ST = { data: null, loading: 0, err: "", tried: 0, res: null };
 function smartCoreS(){ return (typeof window !== "undefined" && window.SMART_CORE) ? window.SMART_CORE : null; }
 function smartLoad(force){
@@ -23925,14 +23927,14 @@ function smartHtml(){
   if (order && decisions < 3) {
     decisions++;
     h += smartCardS("١) اطلب " + esc(order.it.name),
-      '<p style="margin:0 0 6px">فاضل <b>' + N(order.f.daysLeft) + '</b> يوم على ما يخلص (بيع ' + N(order.f.perDay) + ' ' + esc(order.it.unit || "") + ' في اليوم). اطلب <b>' + N(order.f.orderQty) + '</b>.</p><p class="small mut" style="margin:0">من آخر ٣٠ يوم بيع مسجّل على التطبيق.</p>',
+      '<p style="margin:0 0 6px">فاضل <b>' + smartNum(order.f.daysLeft) + '</b> يوم على ما يخلص (بيع ' + smartNum(order.f.perDay) + ' ' + esc(order.it.unit || "") + ' في اليوم). اطلب <b>' + smartNum(order.f.orderQty) + '</b>.</p><p class="small mut" style="margin:0">من آخر ٣٠ يوم بيع مسجّل على التطبيق.</p>',
       "warehouses", "افتح المخازن والأصناف");
   }
   if (R.exp.length && decisions < 3) {
     decisions++;
     var val = R.exp.reduce(function(a,b){ return a + b.value; }, 0);
     h += smartCardS("٢) " + R.exp.length + " صنف قرب ينتهي",
-      '<p style="margin:0 0 6px">أقربهم: <b>' + esc(R.exp[0].name || "") + '</b> — فاضل ' + N(R.exp[0].days) + ' يوم. قيمة اللي على وشك: <b>' + EG(val) + '</b>.</p><p class="small mut" style="margin:0">من تاريخ الصلاحية المسجّل على الصنف.</p>',
+      '<p style="margin:0 0 6px">أقربهم: <b>' + esc(R.exp[0].name || "") + '</b> — فاضل ' + smartNum(R.exp[0].days) + ' يوم. قيمة اللي على وشك: <b>' + smartEgp(val) + '</b>.</p><p class="small mut" style="margin:0">من تاريخ الصلاحية المسجّل على الصنف.</p>',
       "warehouses", "افتح المخزون");
   }
   if (R.rev.length && decisions < 3) {
@@ -23945,10 +23947,10 @@ function smartHtml(){
   var fcOk = R.fc.filter(function(x){ return x.f.status === "overstock" || x.f.status === "ok"; });
   h += '<div class="card"><h3 style="margin-top:0">📉 التنبؤ بالنفاد</h3>' +
     (R.fc.length ? '<div class="tblwrap"><table><thead><tr><th>الصنف</th><th>المخزون</th><th>بيع/يوم</th><th>فاضل</th><th>اطلب</th></tr></thead><tbody>' +
-      R.fc.slice(0,12).map(function(x){ return '<tr><td>' + esc(x.it.name) + '</td><td>' + N(x.it.stock) + '</td><td>' + N(x.f.perDay) + '</td><td>' + (x.f.status === "overstock" ? "أكتر من ٩٠ يوم" : N(x.f.daysLeft) + " يوم") + '</td><td>' + (x.f.orderQty ? N(x.f.orderQty) : "—") + '</td></tr>'; }).join("") +
+      R.fc.slice(0,12).map(function(x){ return '<tr><td>' + esc(x.it.name) + '</td><td>' + smartNum(x.it.stock) + '</td><td>' + smartNum(x.f.perDay) + '</td><td>' + (x.f.status === "overstock" ? "أكتر من ٩٠ يوم" : smartNum(x.f.daysLeft) + " يوم") + '</td><td>' + (x.f.orderQty ? smartNum(x.f.orderQty) : "—") + '</td></tr>'; }).join("") +
       '</tbody></table></div><p class="small mut">أقل من ١٤ يوم تاريخ بيع = «البيانات لسه قليلة»، فالصنف مش ظاهر هنا.</p>' : '<p class="mut" style="margin:0">البيانات لسه قليلة — محتاجين ١٤ يوم بيع على الأقل لكل صنف.</p>') + '</div>';
   h += '<div class="card"><h3 style="margin-top:0">⏳ الصلاحية والهالك</h3>' +
-    (R.exp.length ? '<p style="margin:0 0 6px">' + R.exp.length + ' صنف بينتهي خلال ٣٠ يوم، وقيمتهم بالتكلفة <b>' + EG(R.exp.reduce(function(a,b){return a+b.value;},0)) + '</b>.</p><ul style="margin:0;padding-inline-start:18px">' + R.exp.slice(0,8).map(function(b){ return '<li>' + esc(b.name || ("#" + b.id)) + ' — ' + N(b.days) + ' يوم · ' + EG(b.value) + '</li>'; }).join("") + '</ul>' : '<p class="mut" style="margin:0">مفيش أصناف مسجّل لها تاريخ صلاحية بينتهي خلال ٣٠ يوم.</p>') + '</div>';
+    (R.exp.length ? '<p style="margin:0 0 6px">' + R.exp.length + ' صنف بينتهي خلال ٣٠ يوم، وقيمتهم بالتكلفة <b>' + smartEgp(R.exp.reduce(function(a,b){return a+b.value;},0)) + '</b>.</p><ul style="margin:0;padding-inline-start:18px">' + R.exp.slice(0,8).map(function(b){ return '<li>' + esc(b.name || ("#" + b.id)) + ' — ' + smartNum(b.days) + ' يوم · ' + smartEgp(b.value) + '</li>'; }).join("") + '</ul>' : '<p class="mut" style="margin:0">مفيش أصناف مسجّل لها تاريخ صلاحية بينتهي خلال ٣٠ يوم.</p>') + '</div>';
   h += '<div class="card"><h3 style="margin-top:0">💰 مخاطر الآجل</h3>' +
     (R.credit.length ? '<p class="mut" style="margin:0">' + (R.credit[0].r.level === "unknown" ? "مش عارف — محتاجين ٣ فواتير آجل مقفولة على الأقل لكل عميل قبل ما نقدر نحكم." : R.credit.length + " عميل على الآجل.") + '</p>' : '<p class="mut" style="margin:0">مفيش عملاء على الآجل بحد ائتمان مسجّل.</p>') + '</div>';
   h += '<p class="small mut" style="text-align:center">المرحلة ١ من غير أي موديلات — قواعد بس، فمفيش أي تكلفة ذكاء اصطناعي.</p>';
