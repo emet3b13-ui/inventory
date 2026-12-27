@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V274" />
+<meta name="inventory-version" content="V275" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V274";
+var APP_VERSION = "V275";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -6966,7 +6966,7 @@ var BUSINESS_TYPES = [
 ["company", "🏭 شركة / مصنع"], ["supermarket", "🛒 سوبر ماركت"], ["clothing", "👕 ملابس"],
 ["warehouse", "🏬 مخزن عام"], ["car_parts", "🚗 قطع غيار سيارات"], ["pharmacy", "💊 صيدلية"],
 ["electronics", "🔌 محل إلكترونيات"], ["home_goods", "🏠 أدوات منزلية"], ["food_store", "🥫 محل مواد غذائية"],
-["workshop", "🔧 ورشة"], ["gold", "💍 محل ذهب وفضة"], ["other", "📦 أخرى"]
+["workshop", "🔧 ورشة"], ["salon", "✂️ صالون وخدمات"], ["gold", "💍 محل ذهب وفضة"], ["other", "📦 أخرى"]
 ];
 function bizLabel(k){ for (var i = 0; i < BUSINESS_TYPES.length; i++) if (BUSINESS_TYPES[i][0] === k) return BUSINESS_TYPES[i][1]; return k; }
 /* وحدات القياس الشائعة بالإنجليزي — الوحدة اللي المستخدم كتبها بنفسه بتفضل زي ما هي */
@@ -9552,7 +9552,7 @@ resetCompanyCachesS();
 LOCAL_DEMO = true;
 invActDemoRows = []; invActDemoPresence = {}; invActIdentity = ""; invActViews.inv = null;
 ldbReset();
-var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", phone: "01001234567", address: "١٢ شارع الجلاء، المهندسين، الجيزة", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: 1, demo_full: bt === "gold" ? 0 : 1, module_parts: bt === "car_parts" ? 1 : 0, module_pos: bt === "gold" ? 0 : 1, module_pos_plan: null, company_kind: bt === "gold" ? "gold" : (["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"].indexOf(bt) >= 0 ? "shop" : "company"), created_at: Date.now() };
+var c = { id: LOCAL_COMPANY_ID, name: demoTypeName(bt), code: "DEMO", phone: "01001234567", address: "١٢ شارع الجلاء، المهندسين، الجيزة", business_type: bt, show_public: 0, accent_color: "#ea580c", active: 1, plan: "business", trial_ends_at: null, help_recipients: "[]", expiry_alert_days: 0, module_accounts: bt === "gold" ? 1 : 0, module_inventory: 1, module_portal: 1, demo_full: bt === "gold" ? 0 : 1, module_parts: bt === "car_parts" ? 1 : 0, module_pos: bt === "gold" ? 0 : 1, module_pos_plan: null, company_kind: bt === "gold" ? "gold" : (["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "salon", "other"].indexOf(bt) >= 0 ? "shop" : "company"), created_at: Date.now() };
 ldbLoad().tables.companies = [c];
 ldbSave();
 localStorage.setItem("inv-code", "DEMO");
@@ -9586,8 +9586,8 @@ guestVisitPing();
 }
 /* ---------- الوضع التجريبي لكل نوع نشاط (V25): شاشة اختيار «جرّب التطبيق حسب نشاطك» + بذرة عينة مناسبة لكل نوع ---------- */
 var demoType = "company";
-var DEMO_TYPE_NAMES = { company: "شركة الأفق — وضع تجريبي", supermarket: "سوبر ماركت الأفق — وضع تجريبي", clothing: "محلات الأفق للملابس — وضع تجريبي", warehouse: "مخزن الأفق — وضع تجريبي", car_parts: "الأفق لقطع غيار السيارات — وضع تجريبي", pharmacy: "صيدلية الأفق — وضع تجريبي", electronics: "إلكترونيات الأفق — وضع تجريبي", home_goods: "الأفق للأدوات المنزلية — وضع تجريبي", food_store: "الأفق للمواد الغذائية — وضع تجريبي", workshop: "ورشة الأفق — وضع تجريبي", gold: "محل الأفق للذهب والمجوهرات — وضع تجريبي", other: "شركة الأفق — وضع تجريبي" };
-var DEMO_TYPE_DESCS = { company: "جرّد مصنع أو شركة — مكوّنات ومنتجات تامة الصنع", supermarket: "مواد غذائية وسلع سوبر ماركت سريعة الحركة", clothing: "ملابس بمقاسات وألوان", warehouse: "مخزن عام منظم بمناطق", car_parts: "قطع غيار سيارات بأرقام OEM وموديلات", pharmacy: "أدوية بأسماء تجارية وتشغيلات وصلاحية", electronics: "أجهزة ومكوّنات إلكترونية", home_goods: "أدوات منزلية وأجهزة صغيرة", food_store: "مواد غذائية بالجملة والقطاعي", workshop: "ورشة — عدّة وقطع صيانة", gold: "محل ذهب وفضة — عيارات وأوزان بالجرام", other: "أي نشاط تاني — أصناف عامة" };
+var DEMO_TYPE_NAMES = { company: "شركة الأفق — وضع تجريبي", supermarket: "سوبر ماركت الأفق — وضع تجريبي", clothing: "محلات الأفق للملابس — وضع تجريبي", warehouse: "مخزن الأفق — وضع تجريبي", car_parts: "الأفق لقطع غيار السيارات — وضع تجريبي", pharmacy: "صيدلية الأفق — وضع تجريبي", electronics: "إلكترونيات الأفق — وضع تجريبي", home_goods: "الأفق للأدوات المنزلية — وضع تجريبي", food_store: "الأفق للمواد الغذائية — وضع تجريبي", workshop: "ورشة الأفق — وضع تجريبي", salon: "صالون الأفق — وضع تجريبي", gold: "محل الأفق للذهب والمجوهرات — وضع تجريبي", other: "شركة الأفق — وضع تجريبي" };
+var DEMO_TYPE_DESCS = { company: "جرّد مصنع أو شركة — مكوّنات ومنتجات تامة الصنع", supermarket: "مواد غذائية وسلع سوبر ماركت سريعة الحركة", clothing: "ملابس بمقاسات وألوان", warehouse: "مخزن عام منظم بمناطق", car_parts: "قطع غيار سيارات بأرقام OEM وموديلات", pharmacy: "أدوية بأسماء تجارية وتشغيلات وصلاحية", electronics: "أجهزة ومكوّنات إلكترونية", home_goods: "أدوات منزلية وأجهزة صغيرة", food_store: "مواد غذائية بالجملة والقطاعي", workshop: "ورشة — عدّة وقطع صيانة", salon: "صالون وخدمات — منتجات للبيع ومخزون بيتعدّ", gold: "محل ذهب وفضة — عيارات وأوزان بالجرام", other: "أي نشاط تاني — أصناف عامة" };
 function demoTypeName(bt){ return DEMO_TYPE_NAMES[bt] || DEMO_TYPE_NAMES.company; }
 /* V263: صفحة الديمو الكاملة: كل نشاط ومعاه اللي هيلاقيه جواه فعلًا، والدوسة بتفتحه على طول */
 var DEMO_CARDS_S = [
@@ -9596,7 +9596,8 @@ var DEMO_CARDS_S = [
 ["pharmacy", "doc", "صيدلية", "صلاحيات ونواقص قبل ما تبقى مشكلة", ["صلاحيات وتشغيلات", "نواقص وبدايل", "طلبية مقترحة", "روشتات وعلاج شهري", "بيع وكاشير", "داشبورد وتقارير"]],
 ["gold", "crown", "محل دهب", "الجرام والعيار محسوبين صح", ["بيع وشراء وكسر", "أسعار العيارات", "دفتر الموردين بالجرام", "تيكيت الدهب", "تقفيل بالكاش والوزن", "تحليل وتقارير"]],
 ["car_parts", "truck", "قطع غيار", "القطعة الصح من أول بحث", ["أرقام OE وبدايل", "توافق العربيات", "ضمان ومرتجعات", "طلبيات العملاء", "بيع ومشتريات", "داشبورد وتقارير"]],
-["supermarket", "box", "سوبر ماركت", "رف وكاشير ومخزن بيتكلموا مع بعض", ["بيع سريع وكاشير", "أصناف بالوزن", "صلاحيات", "مشتريات وموردين", "مخزون وجرد", "داشبورد وتقارير"]]
+["supermarket", "box", "سوبر ماركت", "رف وكاشير ومخزن بيتكلموا مع بعض", ["بيع سريع وكاشير", "أصناف بالوزن", "صلاحيات", "مشتريات وموردين", "مخزون وجرد", "داشبورد وتقارير"]],
+["salon", "cal", "صالون وخدمات", "منتجات وخدمات ومخزون وجرد في نظام واحد", ["بيع وكاشير", "منتجات وخدمات", "مخزون وجرد", "عملاء وحسابات", "تقفيل الوردية", "داشبورد وتقارير"]]
 ];
 function renderDemoPicker(){
 screenName = "demopicker";
@@ -9659,6 +9660,17 @@ mk({n:"شراب قطن — دستة", s:"CL-SOC-12", q:100, p:120, z:"A", a:SA, 
 mk({n:"كاب", s:"CL-CAP", q:45, p:180, z:"A", a:SA, w:2, c:45, cb:SA, m:"manual", ch:2}),
 mk({n:"بلوزة حرير", s:"CL-BL-S", q:20, p:560, z:"B", a:KA, sz:"S", cl:"بيج"}),
 mk({n:"شورت رياضي", s:"CL-SHORT-M", q:28, p:300, z:"C", a:YO, sz:"M", cl:"رمادي"}) ] },
+salon: { wh1: { name: "مخزن الصالون الرئيسي", loc: "خلف الكاشير" }, wh2: { name: "مخزن مستلزمات الخدمة", loc: "غرفة الأدوات" }, items: [
+mk({n:"شامبو شعر 400 مل", s:"SL-SH400", q:48, p:180, z:"A", a:SA, c:46, cb:SA, m:"manual", dr:"نقص زجاجتين — استخدام في الخدمة", ph:1, ch:2}),
+mk({n:"بلسم شعر 400 مل", s:"SL-COND400", q:36, p:195, z:"A", a:SA, c:36, cb:SA, m:"manual", ch:2}),
+mk({n:"صبغة شعر — أسود طبيعي", s:"SL-DYE-BLK", q:60, p:120, z:"B", a:KA, c:62, cb:KA, m:"manual", dr:"زيادة علبتين — استلام لم يُسجل", ch:1}),
+mk({n:"صبغة شعر — بني", s:"SL-DYE-BRN", q:45, p:120, z:"B", a:KA, fm:1}),
+mk({n:"مقص حلاقة", s:"SL-SCIS", q:8, p:650, z:"C", a:YO, c:8, cb:YO, m:"manual", ch:1}),
+mk({n:"ماكينة حلاقة", s:"SL-CLIP", q:5, p:1450, z:"C", a:YO}),
+mk({n:"فرشاة صبغة", s:"SL-BRUSH", q:30, p:35, z:"A", a:SA, w:2}),
+mk({n:"منشفة قطن", s:"SL-TOWEL", q:40, p:90, z:"A", a:SA, w:2, c:40, cb:SA, m:"manual", ch:2}),
+mk({n:"جل تصفيف 250 مل", s:"SL-GEL250", q:25, p:110, z:"B", a:KA, w:2}),
+mk({n:"سبراي مثبت 300 مل", s:"SL-SPRAY300", q:20, p:140, z:"B", a:KA, w:2}) ] },
 warehouse: { wh1: { name: "المخزن الرئيسي — منطقة A", loc: "العنبر الأول" }, wh2: { name: "مخزن التغليف", loc: "العنبر الثاني" }, items: [
 mk({n:"كرتونة تغليف كبيرة", s:"WH-BOX-L", q:500, p:12, z:"A", a:SA, c:495, cb:SA, m:"manual", dr:"تلف ٥ كراتين من المطر", ph:1, ch:2}),
 mk({n:"شريط لاصق شفاف", s:"WH-TAPE", q:300, p:15, z:"A", a:SA, c:300, cb:SA, m:"manual", ch:2}),
@@ -28671,7 +28683,7 @@ if (tab === "compare"){ var bf = $("bl-file"); if (bf) bf.addEventListener("chan
    الجداول: shop_parties / shop_documents / shop_document_lines / shop_payments / shop_shifts /
    shop_expenses + items.cost_price (الترحيلان supabase-migration-shop.sql وبعده
    supabase-migration-shop-shifts.sql — لازم يتشغّلوا مرة واحدة بالترتيب ده). ---------- */
-var SHOP_BIZ_S = ["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "other"];
+var SHOP_BIZ_S = ["supermarket", "pharmacy", "clothing", "car_parts", "electronics", "food_store", "home_goods", "salon", "other"];
 var SHOP_OVERDUE_DAYS_S = 7;
 /* V267: ديمو الشركة والمخزن والورشة بيفتح كل شاشات النظام. demo_full موجودة على شركة الديمو المحلية بس، والشركات الحقيقية زي ما هي بالحرف */
 function demoFullS(){ return typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO && !!(S && S.company && S.company.demo_full); }
