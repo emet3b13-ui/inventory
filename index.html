@@ -52679,6 +52679,26 @@ function acctChecksS(from, to){
   return { problems: problems, totals: t, bal: bal };
 }
 
+function acctTrialExcelS(){
+try {
+if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — اتأكد من اتصال الإنترنت وحدّث الصفحة"))); return; }
+var mk = ACCT.month || acctMonthKeyS(Date.now());
+var rng = acctMonthRangeS(mk);
+var chk = acctChecksS(rng.from, rng.to);
+var rows = Object.keys(chk.bal).sort().map(function(code){
+var x = chk.bal[code];
+return [code, acctAccNameS(code), acctKindLabelS((acctAccByCodeS(code) || {}).account_type || ""), shopRound2S(x.dr), shopRound2S(x.cr), shopRound2S(x.bal)];
+});
+var t = chk.totals;
+rows.push(["", "الإجمالي", "", t.dr, t.cr, shopRound2S(t.dr - t.cr)]);
+var notes = chk.problems.length ? chk.problems : ["فحص الاكتمال سليم: كل المستندات مرحّلة وميزان المراجعة متوازن"];
+styledWorkbookDownload([
+{ name: "ميزان المراجعة " + mk, headers: ["الكود", "الحساب", "النوع", "مدين", "دائن", "الرصيد"], widths: [10, 34, 12, 16, 16, 16], rows: rows, totalRow: null },
+{ name: "فحص الاكتمال", headers: ["الملاحظة"], widths: [90], rows: notes.map(function(n){ return [n]; }), totalRow: null }
+], "ميزان-المراجعة-" + mk + ".xlsx");
+setMsg(okMsg("اتصدّر ميزان المراجعة — نفس أرقام الشاشة"));
+} catch(e){ setMsg(errMsg(e)); }
+}
 /* ---------- الشاشة ---------- */
 function acctRowsS(rows){
   return rows.map(function(r){
@@ -52693,6 +52713,7 @@ function acctHtmlS(){
   if (!acctOnS()) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="mut">دفتر الأستاذ متاح لكل شركة ومحل ومصنع — شركات الدهب ليها قسمها الخاص.</p></div>';
   if (!shopLoadedS && !shopLoadingS) loadShopDataS();
   if (!ACCT.accounts.length && !ACCT.loading && !ACCT.err && !ACCT.loadedOnce){ ACCT.loadedOnce = 1; acctLoad(true).then(function(){ if (tab === "acct") render(); }); }
+  if (ACCT.accounts.length && !ACCT.autoRan && !ACCT.busy){ ACCT.autoRan = 1; setTimeout(function(){ acctReconcile(true).then(function(){ if (tab === "acct") render(); }); }, 60); }
   if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
   var mk = ACCT.month || acctMonthKeyS(Date.now());
   var rng = acctMonthRangeS(mk);
@@ -52701,7 +52722,7 @@ function acctHtmlS(){
   var h = '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ والقوائم المالية</h2>' +
     '<p class="small mut" style="margin:0 0 6px">كل رقم هنا جاي من قيد مرحّل في الدفتر — مش محسوب بالطرح من شاشة تانية. الفترة: <b>' + esc(mk) + '</b></p>' +
     '<div class="rowflex"><button type="button" class="ghost" onclick="acctReconcile()">🔄 رحّل المستندات الناقصة للدفتر</button>' +
-    '<button type="button" class="ghost" onclick="acctLoad(true).then(function(){render()})">تحديث</button></div></div>';
+    '<button type="button" class="ghost" onclick="acctLoad(true).then(function(){render()})">تحديث</button><button type="button" class="ghost" onclick="acctTrialExcelS()">ميزان المراجعة Excel</button></div></div>';
   if (chk.problems.length){
     h += '<div class="card" style="border-color:var(--danger)"><h3 style="margin-top:0;color:var(--danger)">⚠️ فحص الاكتمال: القوائم مش سليمة</h3>' +
       chk.problems.map(function(p){ return '<p class="small" style="margin:4px 0">• ' + esc(p) + '</p>'; }).join("") +
