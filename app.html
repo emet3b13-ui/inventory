@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V290" />
+<meta name="inventory-version" content="V292" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V290";
+var APP_VERSION = "V292";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -53473,6 +53473,128 @@ function acctVatReturnExcelS(){
 }
 
 /* ===== V288 ACCT5 END ===== */
+/* ===== V292 ACCT6 START ===== */
+/* ============================================================================
+   ACCT V292 — القيود المتكررة ومراكز التكلفة (شاشات على الجداول الجديدة)
+   ========================================================================== */
+ACCT.rc = []; ACCT.rcLoaded = false; ACCT.rcDraft = null;
+ACCT.cc = []; ACCT.ccLoaded = false;
+
+async function acctLoadRecurringS(){
+  try {
+    ACCT.rc = await sbSelect("acct_recurring_entries", { select: "*", company_id: "eq." + S.company.id, order: "next_run_date.asc" });
+    ACCT.rcErr = "";
+  } catch(e){ ACCT.rc = []; ACCT.rcErr = "جدول القيود المتكررة مش متاح — شغّل ترحيل الحسابات (V291)."; }
+  ACCT.rcLoaded = true;
+}
+async function acctLoadCostCentersS(){
+  try {
+    ACCT.cc = await sbSelect("cost_centers", { select: "*", company_id: "eq." + S.company.id, order: "code.asc" });
+    ACCT.ccErr = "";
+  } catch(e){ ACCT.cc = []; ACCT.ccErr = "جدول مراكز التكلفة مش متاح — شغّل ترحيل الحسابات (V291)."; }
+  ACCT.ccLoaded = true;
+}
+function acctFreqLabelS(f){ return ({ monthly: "شهري", quarterly: "كل ٣ شهور", yearly: "سنوي" })[f] || f; }
+function acctRecurringEnsureS(){
+  if (!ACCT.rcDraft) ACCT.rcDraft = { name: "", memo: "", freq: "monthly", date: acctCairoDayS(Date.now()), lines: [{ account: "6010", debit: "", credit: "" }, { account: "1010", debit: "", credit: "" }] };
+  return ACCT.rcDraft;
+}
+function acctRecurringHtmlS(){
+  var list = ACCT.rc || [];
+  var period = acctMonthKeyS(Date.now());
+  var rows = list.map(function(r){
+    var posted = String(r.last_posted_period || "") === period;
+    return '<tr><td><b>' + esc(r.name) + '</b><div class="small mut">' + esc(r.memo || "") + '</div></td>' +
+      '<td class="small">' + esc(acctFreqLabelS(r.frequency)) + '</td>' +
+      '<td dir="ltr" class="small">' + esc(String(r.next_run_date || "").slice(0, 10)) + '</td>' +
+      '<td class="small">' + (posted ? '<span class="chip ok">اترحّل ' + esc(period) + '</span>' : (r.last_posted_period ? esc(r.last_posted_period) : "—")) + '</td>' +
+      '<td>' + (r.is_active ? '<span class="chip ok">شغّال</span>' : '<span class="chip warn">موقوف</span>') + '</td>' +
+      '<td><button type="button" class="ghost" style="min-height:30px" ' + (posted || !r.is_active ? "disabled" : "") + ' onclick="acctRunRecurringS(' + Number(r.id) + ')">ارحّل ' + esc(period) + '</button>' +
+      ' <button type="button" class="ghost" style="min-height:30px" onclick="acctToggleRecurringS(' + Number(r.id) + ',' + (r.is_active ? "false" : "true") + ')">' + (r.is_active ? "إيقاف" : "تشغيل") + '</button></td></tr>';
+  }).join("");
+  var d = acctRecurringEnsureS();
+  var lineRows = d.lines.map(function(l, i){
+    return '<tr><td><select onchange="ACCT.rcDraft.lines[' + i + '].account=this.value" style="min-height:34px;width:100%">' + acctAccountOptionsS(l.account) + '</select></td>' +
+      '<td><input type="number" step="any" value="' + esc(l.debit) + '" onchange="ACCT.rcDraft.lines[' + i + '].debit=this.value;render()" style="width:100%;min-height:34px" /></td>' +
+      '<td><input type="number" step="any" value="' + esc(l.credit) + '" onchange="ACCT.rcDraft.lines[' + i + '].credit=this.value;render()" style="width:100%;min-height:34px" /></td>' +
+      '<td><button type="button" class="ghost" style="min-height:30px" onclick="ACCT.rcDraft.lines.splice(' + i + ',1);render()">✕</button></td></tr>';
+  }).join("");
+  var dr = 0, cr = 0; d.lines.forEach(function(l){ dr += Number(l.debit) || 0; cr += Number(l.credit) || 0; });
+  var diff = shopRound2S(dr - cr);
+  return '<div class="card"><h3 style="margin-top:0">🔁 القيود المتكررة</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">قيد ثابت (إيجار، راتب، إهلاك…) بيتحفظ مرة واحدة وبيترحّل شهر بشهر بزر. نفس الفترة مش بتترحّل مرتين.</p>' +
+    (ACCT.rcErr ? '<p class="warnmsg">' + esc(ACCT.rcErr) + '</p>' : "") +
+    (rows ? '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>التكرار</th><th>الاستحقاق</th><th>آخر ترحيل</th><th>الحالة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut small">مفيش قيود متكررة لسه.</p>') + '</div>' +
+    '<div class="card"><h3 style="margin-top:0">قيد متكرر جديد</h3>' +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><input placeholder="الاسم (مثال: إيجار المخزن)" value="' + esc(d.name) + '" onchange="ACCT.rcDraft.name=this.value" style="min-height:36px;flex:2" />' +
+    '<select onchange="ACCT.rcDraft.freq=this.value" style="min-height:36px"><option value="monthly"' + (d.freq === "monthly" ? " selected" : "") + '>شهري</option><option value="quarterly"' + (d.freq === "quarterly" ? " selected" : "") + '>كل ٣ شهور</option><option value="yearly"' + (d.freq === "yearly" ? " selected" : "") + '>سنوي</option></select>' +
+    '<input type="date" value="' + esc(d.date) + '" onchange="ACCT.rcDraft.date=this.value" style="min-height:36px" /></div>' +
+    '<input placeholder="البيان" value="' + esc(d.memo) + '" onchange="ACCT.rcDraft.memo=this.value" style="width:100%;min-height:36px;margin-top:8px" />' +
+    '<div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th></th></tr></thead><tbody>' + lineRows + '</tbody></table></div>' +
+    '<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="ACCT.rcDraft.lines.push({account:\'1010\',debit:\'\',credit:\'\'});render()">+ سطر</button>' +
+    '<span class="spacer"></span><b class="small">مدين ' + money(dr) + ' · دائن ' + money(cr) + (Math.abs(diff) > 0.005 ? ' · <span style="color:var(--danger)">فرق ' + money(Math.abs(diff)) + '</span>' : ' · <span style="color:var(--ok)">متوازن ✓</span>') + '</b></div>' +
+    '<button type="button" class="btn" style="width:100%;margin-top:10px;' + (Math.abs(diff) > 0.005 ? "opacity:.5" : "") + '" ' + (Math.abs(diff) > 0.005 ? "disabled" : "") + ' onclick="acctSaveRecurringS()">احفظ القيد المتكرر</button></div>';
+}
+async function acctSaveRecurringS(){
+  var d = acctRecurringEnsureS();
+  if (!d.name.trim()){ setMsg(errMsg(new Error("اكتب اسم القيد المتكرر"))); return; }
+  var lines = d.lines.filter(function(l){ return (Number(l.debit) || 0) > 0 || (Number(l.credit) || 0) > 0; })
+    .map(function(l){ return { code: l.account, debit: Math.round((Number(l.debit) || 0) * 100), credit: Math.round((Number(l.credit) || 0) * 100) }; });
+  if (lines.length < 2){ setMsg(errMsg(new Error("القيد محتاج طرفين"))); return; }
+  var dr = 0, cr = 0; lines.forEach(function(l){ dr += l.debit; cr += l.credit; });
+  if (dr !== cr){ setMsg(errMsg(new Error("القيد مش متوازن"))); return; }
+  try {
+    await sbInsert("acct_recurring_entries", [{ company_id: S.company.id, name: d.name.trim(), memo: d.memo.trim(),
+      lines: JSON.stringify(lines), frequency: d.freq, next_run_date: d.date, is_active: true,
+      created_by: (me && me.name) || "", created_at: Date.now(), updated_at: Date.now() }]);
+    ACCT.rcDraft = null; ACCT.rcLoaded = false; await acctLoadRecurringS();
+    setMsg(okMsg("✅ اتحفظ القيد المتكرر — تقدر ترحّله من القائمة"));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+async function acctRunRecurringS(id){
+  var period = acctMonthKeyS(Date.now());
+  try {
+    await sbRpc("acct_run_recurring", { p_company_id: Number(S.company.id), p_recurring_id: Number(id), p_period: period, p_actor: (me && me.name) || "system" });
+    ACCT.rcLoaded = false; await acctLoadRecurringS(); ACCT.lastLoadedAt = 0; await acctLoad(true);
+    setMsg(okMsg("✅ اترحّل القيد المتكرر لشهر " + period));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+async function acctToggleRecurringS(id, on){
+  try {
+    await sbUpdate("acct_recurring_entries", { id: "eq." + id, company_id: "eq." + S.company.id }, { is_active: !!on, updated_at: Date.now() });
+    ACCT.rcLoaded = false; await acctLoadRecurringS();
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+/* ---------------- مراكز التكلفة ---------------- */
+function acctCostCentersHtmlS(){
+  var list = ACCT.cc || [];
+  var rows = list.map(function(c){
+    return '<tr><td dir="ltr">' + esc(c.code) + '</td><td>' + esc(c.name) + '</td><td>' + (c.is_active ? '<span class="chip ok">شغّال</span>' : '<span class="chip warn">موقوف</span>') + '</td></tr>';
+  }).join("");
+  return '<div class="card"><h3 style="margin-top:0">🏷️ مراكز التكلفة</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">مراكز التكلفة بتتعرّف هنا. <b>ملاحظة صريحة:</b> ربط القيد بمركز تكلفة محتاج تعديل في دالة الترحيل — العمود موجود في الدفتر لكن الترحيل لسه مش بيسأل عنه، فالشاشة دي بتجهّز المراكز لحد ما الربط يتضاف.</p>' +
+    (ACCT.ccErr ? '<p class="warnmsg">' + esc(ACCT.ccErr) + '</p>' : "") +
+    (rows ? '<div class="tblwrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الحالة</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut small">مفيش مراكز تكلفة لسه.</p>') +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap;margin-top:10px"><input id="cc-code" placeholder="الكود" style="min-height:36px;width:110px" />' +
+    '<input id="cc-name" placeholder="اسم المركز (مثال: فرع المعادي)" style="min-height:36px;flex:2" />' +
+    '<button type="button" class="btn" style="min-height:36px" onclick="acctAddCostCenterS()">+ مركز</button></div></div>';
+}
+async function acctAddCostCenterS(){
+  var code = ((document.getElementById("cc-code") || {}).value || "").trim();
+  var name = ((document.getElementById("cc-name") || {}).value || "").trim();
+  if (!code || !name){ setMsg(errMsg(new Error("الكود والاسم مطلوبين"))); return; }
+  try {
+    await sbInsert("cost_centers", [{ company_id: S.company.id, code: code, name: name, is_active: true, created_at: Date.now() }]);
+    ACCT.ccLoaded = false; await acctLoadCostCentersS();
+    setMsg(okMsg("✅ اتضاف مركز التكلفة " + code));
+    render();
+  } catch(e){ setMsg(errMsg(new Error(acctErrTextS(e)))); }
+}
+
+/* ===== V292 ACCT6 END ===== */
 function acctRowsS(rows){
   return rows.map(function(r){
     return '<tr' + (r.bold ? ' style="font-weight:800;background:var(--quiet)"' : "") + '><td>' + esc(r.label) + '</td><td dir="ltr" style="text-align:left">' + (r.v == null ? "—" : money(r.v)) + '</td></tr>';
@@ -53494,7 +53616,7 @@ function acctHtmlS(){
   if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
   /* V279: الشاشات الفرعية — قيد يدوي، أرصدة افتتاحية، ضريبة، أصول ثابتة، فترات */
   if (ACCT.view && ACCT.view !== "home"){
-    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : ACCT.view === "journal" ? acctJournalHtmlS() : ACCT.view === "account" ? acctAccountHtmlS() : ACCT.view === "audit" ? acctAuditHtmlS() : ACCT.view === "aging" ? acctAgingHtmlS() : ACCT.view === "party" ? acctPartyHtmlS() : ACCT.view === "vatreturn" ? acctVatReturnHtmlS() : ACCT.view === "closeyear" ? acctCloseYearHtmlS() : acctPeriodsHtmlS();
+    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : ACCT.view === "journal" ? acctJournalHtmlS() : ACCT.view === "account" ? acctAccountHtmlS() : ACCT.view === "audit" ? acctAuditHtmlS() : ACCT.view === "aging" ? acctAgingHtmlS() : ACCT.view === "party" ? acctPartyHtmlS() : ACCT.view === "vatreturn" ? acctVatReturnHtmlS() : ACCT.view === "recurring" ? acctRecurringHtmlS() : ACCT.view === "costcenter" ? acctCostCentersHtmlS() : ACCT.view === "closeyear" ? acctCloseYearHtmlS() : acctPeriodsHtmlS();
     return acctSubNavS() + subBody;
   }
   var mk = ACCT.month || acctMonthKeyS(Date.now());
@@ -53582,12 +53704,18 @@ function acctErrTextS(e){
   return m;
 }
 function acctSubNavS(){
-  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["journal","📄 القيود"],["account","🔎 كشف حساب"],["audit","👤 مين رحّل"],["aging","⏳ المديونيات"],["vatreturn","🧾 إقرار الضريبة"],["closeyear","🔚 إقفال السنة"],["periods","🔒 الفترات"]];
+  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["journal","📄 القيود"],["account","🔎 كشف حساب"],["audit","👤 مين رحّل"],["aging","⏳ المديونيات"],["vatreturn","🧾 إقرار الضريبة"],["recurring","🔁 قيود متكررة"],["costcenter","🏷️ مراكز التكلفة"],["closeyear","🔚 إقفال السنة"],["periods","🔒 الفترات"]];
   return '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">' + items.map(function(it){
     return '<button type="button" class="ghost" style="min-height:36px;' + (ACCT.view === it[0] ? "background:var(--accent);color:#fff;border-color:var(--accent)" : "") + '" onclick="acctGoS(\'' + it[0] + '\')">' + it[1] + '</button>';
   }).join("") + '</div>';
 }
-function acctGoS(v){ ACCT.view = v; if (v === "fa" && !ACCT.faLoaded) acctLoadFaS().then(function(){ render(); }); render(); }
+function acctGoS(v){
+  ACCT.view = v;
+  if (v === "fa" && !ACCT.faLoaded) acctLoadFaS().then(function(){ render(); });
+  if (v === "recurring" && !ACCT.rcLoaded) acctLoadRecurringS().then(function(){ render(); });
+  if (v === "costcenter" && !ACCT.ccLoaded) acctLoadCostCentersS().then(function(){ render(); });
+  render();
+}
 async function acctLoadFaS(){
   if (!acctOnS()) return;
   try { ACCT.fa = await sbSelect("fa_assets", { select: "*", company_id: "eq." + S.company.id, order: "id.desc" }); ACCT.faLoaded = true; }
