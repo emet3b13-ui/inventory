@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V284" />
+<meta name="inventory-version" content="V285" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V284";
+var APP_VERSION = "V285";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -52864,6 +52864,234 @@ async function repairChairmanAdminS(){
   } catch(e){ lastAppErrorS = "chairman repair: " + (e && e.message ? e.message : e); }
 }
 
+/* ===== V285 ACCT3 START ===== */
+/* ============================================================================
+   ACCT V285 — القيود وكشف الحساب وتقرير مين رحّل إيه + تصدير Excel للقوائم والضريبة
+   كله قراءة من القيود المرحّلة نفسها، ومن غير أي جدول جديد.
+   ========================================================================== */
+ACCT.jf = { from: "", to: "", code: "", user: "", src: "" };
+ACCT.open = null;
+ACCT.acc = { code: "", from: "", to: "" };
+
+function acctEntryMsS(e){
+  var d = e && e.entry_date;
+  if (d == null) return Number(e && e.created_at) || 0;
+  if (typeof d === "string" && isNaN(Number(d))) return Date.parse(d + "T00:00:00+02:00") || 0;
+  return Number(d) || 0;
+}
+function acctEntryDayS(e){
+  var ms = acctEntryMsS(e);
+  if (!ms) return "—";
+  return acctCairoDayS(ms);
+}
+function acctLiveEntriesS(){
+  return (ACCT.entries || []).filter(function(e){ return String(e.status || "posted") !== "cancelled"; });
+}
+function acctEntryTotalsS(){
+  var m = {};
+  (ACCT.lines || []).forEach(function(l){
+    var x = m[l.entry_id] || (m[l.entry_id] = { dr: 0, cr: 0, n: 0 });
+    x.dr += Number(l.debit_minor || 0) / 100;
+    x.cr += Number(l.credit_minor || 0) / 100;
+    x.n++;
+  });
+  return m;
+}
+function acctEntryLinesS(id){
+  return (ACCT.lines || []).filter(function(l){ return String(l.entry_id) === String(id); })
+    .map(function(l){ return { code: String(l.account_code), name: acctAccNameS(String(l.account_code)), dr: Number(l.debit_minor || 0) / 100, cr: Number(l.credit_minor || 0) / 100 }; });
+}
+function acctRangeMsS(from, to){
+  return {
+    from: from ? Date.parse(from + "T00:00:00+02:00") : null,
+    to: to ? Date.parse(to + "T23:59:59+02:00") : null
+  };
+}
+/* ---------------- القيود: قائمة كاملة بفلترة ---------------- */
+function acctJournalFilteredS(){
+  var f = ACCT.jf, r = acctRangeMsS(f.from, f.to);
+  return acctLiveEntriesS().filter(function(e){
+    var ms = acctEntryMsS(e);
+    if (r.from && ms && ms < r.from) return false;
+    if (r.to && ms && ms > r.to) return false;
+    if (f.user && String(e.created_by || "") !== f.user) return false;
+    if (f.src && String(e.source_type || "") !== f.src) return false;
+    if (f.code){
+      var has = (ACCT.lines || []).some(function(l){ return String(l.entry_id) === String(e.id) && String(l.account_code) === f.code; });
+      if (!has) return false;
+    }
+    return true;
+  }).sort(function(a, b){ return acctEntryMsS(b) - acctEntryMsS(a); });
+}
+function acctJournalHtmlS(){
+  var f = ACCT.jf;
+  var users = {}, srcs = {};
+  acctLiveEntriesS().forEach(function(e){ if (e.created_by) users[e.created_by] = 1; if (e.source_type) srcs[e.source_type] = 1; });
+  var rows = acctJournalFilteredS();
+  var tot = acctEntryTotalsS();
+  var shown = rows.slice(0, 200);
+  var html = '<div class="card"><h3 style="margin-top:0">📄 القيود</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">كل قيد مرحّل، بفلترة بالتاريخ والحساب واللي رحّله. دوس على أي قيد تشوف سطوره.</p>' +
+    '<div class="rowflex" style="gap:6px;flex-wrap:wrap">' +
+    '<label class="small">من <input type="date" value="' + esc(f.from) + '" onchange="ACCT.jf.from=this.value;render()" style="min-height:34px" /></label>' +
+    '<label class="small">إلى <input type="date" value="' + esc(f.to) + '" onchange="ACCT.jf.to=this.value;render()" style="min-height:34px" /></label>' +
+    '<select onchange="ACCT.jf.code=this.value;render()" style="min-height:34px"><option value="">كل الحسابات</option>' + acctAccountOptionsS(f.code) + '</select>' +
+    '<select onchange="ACCT.jf.user=this.value;render()" style="min-height:34px"><option value="">كل المستخدمين</option>' + Object.keys(users).map(function(u){ return '<option value="' + esc(u) + '"' + (f.user === u ? " selected" : "") + '>' + esc(u) + '</option>'; }).join("") + '</select>' +
+    '<select onchange="ACCT.jf.src=this.value;render()" style="min-height:34px"><option value="">كل الأنواع</option>' + Object.keys(srcs).map(function(s){ return '<option value="' + esc(s) + '"' + (f.src === s ? " selected" : "") + '>' + esc(acctSrcLabelS(s)) + '</option>'; }).join("") + '</select>' +
+    '<button type="button" class="ghost" style="min-height:34px" onclick="ACCT.jf={from:\'\',to:\'\',code:\'\',user:\'\',src:\'\'};render()">مسح الفلتر</button>' +
+    '<button type="button" class="ghost" style="min-height:34px" onclick="acctJournalExcelS()">Excel</button></div>' +
+    '<p class="small mut" style="margin:8px 0 0">' + rows.length + ' قيد' + (rows.length > 200 ? ' — ظاهر أول ٢٠٠، والتصدير بيشمل الكل' : '') + '</p></div>';
+  if (!rows.length) return html + '<div class="card"><p class="mut small" style="margin:0">مفيش قيود بالفلتر ده.</p></div>';
+  html += '<div class="card"><div class="tblwrap"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>النوع</th><th>اللي رحّله</th><th>مدين</th><th>دائن</th></tr></thead><tbody>' +
+    shown.map(function(e){
+      var t = tot[e.id] || { dr: 0, cr: 0 };
+      return '<tr style="cursor:pointer" onclick="ACCT.open=' + Number(e.id) + ';render()"><td dir="ltr">' + esc(acctEntryDayS(e)) + '</td><td>' + esc(e.memo || "—") + '</td><td class="small mut">' + esc(acctSrcLabelS(e.source_type)) + '</td><td class="small">' + esc(e.created_by || "—") + '</td><td dir="ltr">' + money(t.dr) + '</td><td dir="ltr">' + money(t.cr) + '</td></tr>';
+    }).join("") + '</tbody></table></div></div>';
+  if (ACCT.open){
+    var ent = acctLiveEntriesS().filter(function(e){ return Number(e.id) === Number(ACCT.open); })[0];
+    if (ent){
+      var ls = acctEntryLinesS(ent.id);
+      html += '<div class="card" style="border-color:var(--accent)"><div class="rowflex"><h3 style="margin:0;flex:1">🧷 قيد #' + esc(String(ent.id)) + '</h3><button type="button" class="ghost" style="min-height:32px" onclick="ACCT.open=null;render()">إغلاق</button></div>' +
+        '<p class="small mut" style="margin:6px 0">' + esc(acctEntryDayS(ent)) + ' · ' + esc(acctSrcLabelS(ent.source_type)) + ' · ' + esc(ent.created_by || "—") + ' · ' + esc(ent.memo || "") + '</p>' +
+        '<div class="tblwrap"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead><tbody>' +
+        ls.map(function(l){ return '<tr><td>' + esc(l.code + " · " + l.name) + '</td><td dir="ltr">' + (l.dr ? money(l.dr) : "—") + '</td><td dir="ltr">' + (l.cr ? money(l.cr) : "—") + '</td></tr>'; }).join("") +
+        '</tbody></table></div></div>';
+    }
+  }
+  return html;
+}
+function acctSrcLabelS(s){
+  return ({ sale: "بيع", purchase: "شراء", sale_return: "مرتجع بيع", purchase_return: "مرتجع شراء", expense: "مصروف", payment_in: "تحصيل", payment_out: "دفعة", count: "تسوية جرد", manual: "قيد يدوي", adjusting: "قيد تسوية", opening: "افتتاحي", depreciation: "إهلاك", disposal: "استبعاد", closing: "إقفال" })[s] || (s || "—");
+}
+/* ---------------- كشف حساب ---------------- */
+function acctOpenAccountS(code){ ACCT.acc.code = String(code); ACCT.view = "account"; render(); }
+function acctAccountStatementS(code, from, to){
+  var r = acctRangeMsS(from, to);
+  var ent = {};
+  acctLiveEntriesS().forEach(function(e){ ent[e.id] = e; });
+  var rows = (ACCT.lines || []).filter(function(l){ return String(l.account_code) === String(code) && ent[l.entry_id]; })
+    .map(function(l){
+      var e = ent[l.entry_id];
+      return { ms: acctEntryMsS(e), e: e, dr: Number(l.debit_minor || 0) / 100, cr: Number(l.credit_minor || 0) / 100 };
+    }).sort(function(a, b){ return a.ms - b.ms || Number(a.e.id) - Number(b.e.id); });
+  var opening = 0;
+  rows = rows.filter(function(x){
+    if (r.from && x.ms && x.ms < r.from){ opening += x.dr - x.cr; return false; }
+    if (r.to && x.ms && x.ms > r.to) return false;
+    return true;
+  });
+  var run = opening;
+  rows.forEach(function(x){ run = shopRound2S(run + x.dr - x.cr); x.bal = run; });
+  return { opening: shopRound2S(opening), rows: rows, closing: shopRound2S(run) };
+}
+function acctAccountHtmlS(){
+  var a = ACCT.acc;
+  if (!a.code && ACCT.accounts.length) a.code = ACCT.accounts[0].code;
+  if (!a.code) return '<div class="card"><p class="mut small" style="margin:0">دليل الحسابات فاضي.</p></div>';
+  var st = acctAccountStatementS(a.code, a.from, a.to);
+  var acc = acctAccByCodeS(a.code) || {};
+  var html = '<div class="card"><h3 style="margin-top:0">🔎 كشف حساب</h3>' +
+    '<div class="rowflex" style="gap:6px;flex-wrap:wrap">' +
+    '<select onchange="ACCT.acc.code=this.value;render()" style="min-height:34px">' + acctAccountOptionsS(a.code) + '</select>' +
+    '<label class="small">من <input type="date" value="' + esc(a.from) + '" onchange="ACCT.acc.from=this.value;render()" style="min-height:34px" /></label>' +
+    '<label class="small">إلى <input type="date" value="' + esc(a.to) + '" onchange="ACCT.acc.to=this.value;render()" style="min-height:34px" /></label>' +
+    '<button type="button" class="ghost" style="min-height:34px" onclick="acctAccountExcelS()">Excel</button></div>' +
+    '<div class="grid g4" style="margin:10px 0"><div class="kpi"><b>' + money(st.opening) + '</b><span>رصيد افتتاحي للفترة</span></div>' +
+    '<div class="kpi"><b>' + money(st.closing) + '</b><span>رصيد آخر الفترة</span></div>' +
+    '<div class="kpi"><b>' + esc(String(st.rows.length)) + '</b><span>حركة</span></div>' +
+    '<div class="kpi"><b>' + esc(acctKindLabelS(acc.account_type || "")) + '</b><span>نوع الحساب</span></div></div></div>';
+  if (!st.rows.length) return html + '<div class="card"><p class="mut small" style="margin:0">مفيش حركة على الحساب في الفترة دي.</p></div>';
+  html += '<div class="card"><div class="tblwrap"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>' +
+    st.rows.map(function(x){
+      return '<tr style="cursor:pointer" onclick="ACCT.open=' + Number(x.e.id) + ';ACCT.view=\'journal\';render()"><td dir="ltr">' + esc(acctEntryDayS(x.e)) + '</td><td class="small">' + esc(x.e.memo || acctSrcLabelS(x.e.source_type)) + '</td><td dir="ltr">' + (x.dr ? money(x.dr) : "—") + '</td><td dir="ltr">' + (x.cr ? money(x.cr) : "—") + '</td><td dir="ltr"><b>' + money(x.bal) + '</b></td></tr>';
+    }).join("") +
+    '<tr style="font-weight:800"><td colspan="4">الرصيد آخر الفترة</td><td dir="ltr">' + money(st.closing) + '</td></tr></tbody></table></div></div>';
+  return html;
+}
+/* ---------------- مين رحّل إيه ---------------- */
+function acctAuditHtmlS(){
+  var tot = acctEntryTotalsS();
+  var by = {};
+  acctLiveEntriesS().forEach(function(e){
+    var u = e.created_by || "غير معروف";
+    var x = by[u] || (by[u] = { n: 0, dr: 0, last: 0 });
+    x.n++; x.dr += (tot[e.id] ? tot[e.id].dr : 0);
+    x.last = Math.max(x.last, acctEntryMsS(e));
+  });
+  var rows = Object.keys(by).sort(function(a, b){ return by[b].n - by[a].n; });
+  var recent = acctLiveEntriesS().slice().sort(function(a, b){ return acctEntryMsS(b) - acctEntryMsS(a); }).slice(0, 40);
+  return '<div class="card"><h3 style="margin-top:0">👤 مين رحّل إيه</h3>' +
+    '<p class="small mut" style="margin:0 0 8px">كل قيد مسجّل باسم اللي رحّله ووقته — من القيود نفسها، مش من سجل منفصل.</p>' +
+    (rows.length ? '<div class="tblwrap"><table><thead><tr><th>المستخدم</th><th>عدد القيود</th><th>إجمالي المدين</th><th>آخر قيد</th></tr></thead><tbody>' +
+      rows.map(function(u){ return '<tr><td>' + esc(u) + '</td><td dir="ltr">' + by[u].n + '</td><td dir="ltr">' + money(by[u].dr) + '</td><td dir="ltr">' + esc(by[u].last ? acctCairoDayS(by[u].last) : "—") + '</td></tr>'; }).join("") +
+      '</tbody></table></div>' : '<p class="mut small" style="margin:0">مفيش قيود لسه.</p>') + '</div>' +
+    '<div class="card"><h3 style="margin-top:0">آخر القيود بالتفصيل</h3><div class="tblwrap"><table><thead><tr><th>التاريخ</th><th>المستخدم</th><th>النوع</th><th>البيان</th></tr></thead><tbody>' +
+    recent.map(function(e){ return '<tr><td dir="ltr">' + esc(acctEntryDayS(e)) + '</td><td>' + esc(e.created_by || "—") + '</td><td class="small mut">' + esc(acctSrcLabelS(e.source_type)) + '</td><td class="small">' + esc(e.memo || "") + '</td></tr>'; }).join("") +
+    '</tbody></table></div>' +
+    '<button type="button" class="ghost" style="margin-top:8px" onclick="acctJournalExcelS()">تصدير كل القيود Excel</button></div>';
+}
+/* ---------------- تصدير Excel ---------------- */
+function acctJournalExcelS(){
+  try {
+    if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — حدّث الصفحة"))); return; }
+    var rows = acctJournalFilteredS();
+    var data = [];
+    rows.forEach(function(e){
+      acctEntryLinesS(e.id).forEach(function(l){
+        data.push([acctEntryDayS(e), e.memo || "", acctSrcLabelS(e.source_type), e.created_by || "", l.code, l.name, l.dr, l.cr]);
+      });
+    });
+    styledWorkbookDownload([
+      { name: "القيود", headers: ["التاريخ", "البيان", "النوع", "اللي رحّله", "كود الحساب", "الحساب", "مدين", "دائن"], widths: [12, 40, 14, 18, 10, 30, 14, 14], rows: data, totalRow: null }
+    ], "القيود-" + acctCairoDayS(Date.now()) + ".xlsx");
+    setMsg(okMsg("اتصدّر " + data.length + " سطر من " + rows.length + " قيد"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function acctAccountExcelS(){
+  try {
+    if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — حدّث الصفحة"))); return; }
+    var a = ACCT.acc, st = acctAccountStatementS(a.code, a.from, a.to);
+    var data = st.rows.map(function(x){ return [acctEntryDayS(x.e), x.e.memo || acctSrcLabelS(x.e.source_type), x.e.created_by || "", x.dr, x.cr, x.bal]; });
+    styledWorkbookDownload([
+      { name: "كشف حساب " + a.code, headers: ["التاريخ", "البيان", "المستخدم", "مدين", "دائن", "الرصيد"], widths: [12, 40, 18, 14, 14, 14], rows: data, totalRow: ["", "الرصيد آخر الفترة", "", "", "", st.closing] }
+    ], "كشف-حساب-" + a.code + "-" + acctCairoDayS(Date.now()) + ".xlsx");
+    setMsg(okMsg("اتصدّر كشف الحساب"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function acctStatementsExcelS(){
+  try {
+    if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — حدّث الصفحة"))); return; }
+    var mk = ACCT.month || acctMonthKeyS(Date.now());
+    var rng = acctMonthRangeS(mk);
+    var chk = acctChecksS(rng.from, rng.to);
+    var t = chk.totals;
+    var bs = [], pl = [];
+    Object.keys(chk.bal).sort().forEach(function(code){
+      var a = acctAccByCodeS(code); if (!a) return;
+      var v = chk.bal[code].bal;
+      if (a.account_type === "asset") bs.push([code, a.name_ar, shopRound2S(v)]);
+      else if (a.account_type === "liability") bs.push([code, a.name_ar, shopRound2S(-v)]);
+      else if (a.account_type === "equity") bs.push([code, a.name_ar, shopRound2S(-v)]);
+      if (a.account_type === "revenue") pl.push([code, a.name_ar, shopRound2S(-v)]);
+      if (a.account_type === "expense") pl.push([code, a.name_ar, shopRound2S(v)]);
+    });
+    bs.push(["", "إجمالي الأصول", t.assets]);
+    bs.push(["", "إجمالي الالتزامات", t.liabilities]);
+    bs.push(["", "حقوق الملكية + ربح الفترة", shopRound2S(t.equity + t.profit)]);
+    pl.push(["", "إجمالي الإيرادات", t.revenue]);
+    pl.push(["", "إجمالي المصروفات والتكلفة", t.expense]);
+    pl.push(["", "صافي الربح", t.profit]);
+    styledWorkbookDownload([
+      { name: "الميزانية " + mk, headers: ["الكود", "البند", "القيمة"], widths: [10, 40, 16], rows: bs, totalRow: null },
+      { name: "قائمة الدخل " + mk, headers: ["الكود", "البند", "القيمة"], widths: [10, 40, 16], rows: pl, totalRow: null },
+      { name: "فحص الاكتمال", headers: ["الملاحظة"], widths: [90], rows: (chk.problems.length ? chk.problems : ["سليم: كل المستندات مرحّلة وميزان المراجعة متوازن"]).map(function(x){ return [x]; }), totalRow: null }
+    ], "القوائم-" + mk + ".xlsx");
+    setMsg(okMsg("اتصدّرت القوائم — نفس أرقام الشاشة"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function acctGoJournalS(){ ACCT.view = "journal"; render(); }
+
+/* ===== V285 ACCT3 END ===== */
 function acctRowsS(rows){
   return rows.map(function(r){
     return '<tr' + (r.bold ? ' style="font-weight:800;background:var(--quiet)"' : "") + '><td>' + esc(r.label) + '</td><td dir="ltr" style="text-align:left">' + (r.v == null ? "—" : money(r.v)) + '</td></tr>';
@@ -52885,7 +53113,7 @@ function acctHtmlS(){
   if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
   /* V279: الشاشات الفرعية — قيد يدوي، أرصدة افتتاحية، ضريبة، أصول ثابتة، فترات */
   if (ACCT.view && ACCT.view !== "home"){
-    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : acctPeriodsHtmlS();
+    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : ACCT.view === "journal" ? acctJournalHtmlS() : ACCT.view === "account" ? acctAccountHtmlS() : ACCT.view === "audit" ? acctAuditHtmlS() : acctPeriodsHtmlS();
     return acctSubNavS() + subBody;
   }
   var mk = ACCT.month || acctMonthKeyS(Date.now());
@@ -52895,7 +53123,7 @@ function acctHtmlS(){
   var h = acctSubNavS() + '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ والقوائم المالية</h2>' +
     '<p class="small mut" style="margin:0 0 6px">كل رقم هنا جاي من قيد مرحّل في الدفتر — مش محسوب بالطرح من شاشة تانية. الفترة: <b>' + esc(mk) + '</b></p>' +
     '<div class="rowflex"><button type="button" class="ghost" onclick="acctReconcile()">🔄 رحّل المستندات الناقصة للدفتر</button>' +
-    '<button type="button" class="ghost" onclick="acctLoad(true).then(function(){render()})">تحديث</button><button type="button" class="ghost" onclick="acctTrialExcelS()">ميزان المراجعة Excel</button></div></div>';
+    '<button type="button" class="ghost" onclick="acctLoad(true).then(function(){render()})">تحديث</button><button type="button" class="ghost" onclick="acctTrialExcelS()">ميزان المراجعة Excel</button><button type="button" class="ghost" onclick="acctStatementsExcelS()">القوائم Excel</button><button type="button" class="ghost" onclick="acctGoJournalS()">كل القيود</button></div></div>';
   if (chk.problems.length){
     h += '<div class="card" style="border-color:var(--danger)"><h3 style="margin-top:0;color:var(--danger)">⚠️ فحص الاكتمال: القوائم مش سليمة</h3>' +
       chk.problems.map(function(p){ return '<p class="small" style="margin:4px 0">• ' + esc(p) + '</p>'; }).join("") +
@@ -52946,7 +53174,7 @@ function acctHtmlS(){
   var tb = '<div class="card"><h3 style="margin-top:0">📋 ميزان المراجعة</h3><div class="tblwrap"><table><thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>';
   Object.keys(chk.bal).sort().forEach(function(code){
     var x = chk.bal[code];
-    tb += '<tr><td>' + esc(code + " · " + acctAccNameS(code)) + '</td><td dir="ltr">' + (x.dr ? money(x.dr) : "—") + '</td><td dir="ltr">' + (x.cr ? money(x.cr) : "—") + '</td><td dir="ltr">' + money(x.bal) + '</td></tr>';
+    tb += '<tr><td><button type="button" class="ghost" style="min-height:28px;padding:2px 6px" onclick="acctOpenAccountS(&quot;' + esc(code) + '&quot;)">' + esc(code + " · " + acctAccNameS(code)) + '</button></td><td dir="ltr">' + (x.dr ? money(x.dr) : "—") + '</td><td dir="ltr">' + (x.cr ? money(x.cr) : "—") + '</td><td dir="ltr">' + money(x.bal) + '</td></tr>';
   });
   tb += '<tr style="font-weight:800"><td>الإجمالي</td><td dir="ltr">' + money(t.dr) + '</td><td dir="ltr">' + money(t.cr) + '</td><td dir="ltr">' + money(shopRound2S(t.dr - t.cr)) + '</td></tr></tbody></table></div></div>';
   h += tb;
@@ -52973,7 +53201,7 @@ function acctErrTextS(e){
   return m;
 }
 function acctSubNavS(){
-  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["periods","🔒 الفترات"]];
+  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["journal","📄 القيود"],["account","🔎 كشف حساب"],["audit","👤 مين رحّل"],["periods","🔒 الفترات"]];
   return '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">' + items.map(function(it){
     return '<button type="button" class="ghost" style="min-height:36px;' + (ACCT.view === it[0] ? "background:var(--accent);color:#fff;border-color:var(--accent)" : "") + '" onclick="acctGoS(\'' + it[0] + '\')">' + it[1] + '</button>';
   }).join("") + '</div>';
