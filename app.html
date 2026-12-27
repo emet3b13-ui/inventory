@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V278";
+var APP_VERSION = "V283";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9873,6 +9873,8 @@ var k = items.indexOf(it); if (k < 0) k = 0;
 return Math.round(Number(it.price || 0) * DEMO_COST_F[k % DEMO_COST_F.length] * 100) / 100;
 }
 for (var ci = 0; ci < items.length; ci++) {
+/* (V283) الإضافة الجديدة في الديمو بتبقى من غير تكلفة زي الحقيقي بالظبط */
+if (items[ci].origin === "found_new") continue;
 var cp = demoCostOf(items[ci]);
 if (cp > 0) await sbUpdate("items", { id: "eq." + items[ci].id, company_id: "eq." + cid }, { cost_price: cp, avg_cost: cp });
 }
@@ -21612,7 +21614,7 @@ var existingCpS = null;
 freshCpS.forEach(function(x){ if (!existingCpS && itemNameKeyS(x.name, x.unit) === cpKeyS) existingCpS = x; });
 var newItemS = existingCpS;
 if (!newItemS){
-var cpRowS = { company_id: S.company.id, warehouse_id: it.warehouse_id, name: name, sku: "", unit: unit, book_qty: 0, price: 0, zone: "", section: "", item_type: "", origin: "found_new", assigned_to: "", counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_pending: 0, counted_at: null, created_at: Date.now(), sheet_note: "اتضاف بصفر دفتري من اختيار الصنف المقابل في عدّ «" + it.name + "»" };
+var cpRowS = { company_id: S.company.id, warehouse_id: it.warehouse_id, name: name, sku: "", unit: unit, book_qty: 0, price: 0, cost_price: 0, avg_cost: 0, zone: "", section: "", item_type: "", origin: "found_new", assigned_to: "", counted_qty: null, counted_by: "", method: null, weight_note: "", diff_reason: "", diff_pending: 0, counted_at: null, created_at: Date.now(), sheet_note: "اتضاف بصفر دفتري من اختيار الصنف المقابل في عدّ «" + it.name + "»" };
 var insCpS;
 try { insCpS = await sbInsert("items", [cpRowS]); }
 catch(eIns){ if (!/sheet_note/.test(String(eIns && eIns.message || eIns))) throw eIns; delete cpRowS.sheet_note; insCpS = await sbInsert("items", [cpRowS]); }
@@ -23704,7 +23706,7 @@ try { logAudit("كمية تانية لصنف موجود ومش متسجل ➕", 
 await refresh(true); setMsg(okMsg("➕ الصنف ده كان متسجل قبل كده في قائمة الأصناف، فالكمية اتضافت عليه على طول: «" + existingFoundS.name + "» بقى " + num(mergedQtyS) + " " + unit + " — ولو لقيت كمية تانية ابحث عنه باسمه هيظهرلك."));
 return;
 }
-var foundRowS = { company_id: S.company.id, warehouse_id: warehouseId, name: name, sku: "", unit: unit, book_qty: 0, price: 0, zone: "", section: inheritTypeS, item_type: inheritTypeS, origin: kind, assigned_to: "", counted_qty: qty, counted_by: me ? me.name : "", method: "manual", weight_note: "", diff_reason: "", diff_pending: 0, counted_at: Date.now(), created_at: Date.now(), sheet_note: noteS };
+var foundRowS = { company_id: S.company.id, warehouse_id: warehouseId, name: name, sku: "", unit: unit, book_qty: 0, price: 0, cost_price: 0, avg_cost: 0, zone: "", section: inheritTypeS, item_type: inheritTypeS, origin: kind, assigned_to: "", counted_qty: qty, counted_by: me ? me.name : "", method: "manual", weight_note: "", diff_reason: "", diff_pending: 0, counted_at: Date.now(), created_at: Date.now(), sheet_note: noteS };
 try { await sbInsert("items", [foundRowS]); }
 catch(eIns){ if (!/sheet_note/.test(String(eIns && eIns.message || eIns))) throw eIns; delete foundRowS.sheet_note; await sbInsert("items", [foundRowS]); }
 try { logAudit(kind === "found_new" ? "صنف وُجد بالجرد — اضافة جديدة" : "صنف وُجد بالجرد — لم يتم الإضافة", "«" + name + "»: " + num(qty) + " " + unit + " — اتضاف لقائمة أصناف المخزن أوتوماتيك" + (noteS ? " — ملاحظة: " + noteS : "")); } catch(eA){}
@@ -26746,7 +26748,7 @@ var rows = [WAREHOUSE_COUNT_HEADERS_S.slice()];
 wi.forEach(function(i){
 var bookQty = Number(i.book_qty || 0);
 var closeValue = Number(i.close_value || 0) > 0 ? Number(i.close_value || 0) : bookQty * Number(i.price || 0);
-var unitCost = bookQty > 0 ? closeValue / bookQty : Number(i.price || 0);
+var unitCost = i.origin === "found_new" ? Number(itemCostS(i).cost) : (bookQty > 0 ? closeValue / bookQty : Number(i.price || 0));
 var counted = i.counted_qty != null ? Number(i.counted_qty) : null;
 var diff = counted === null ? null : r3(counted - bookQty);
 var surplus = diff !== null && diff > 0 && i.origin !== "found_skip" ? diff : "";
@@ -26846,7 +26848,7 @@ rows.push([]);
 rows.push(HEAD);
 function dataRow(serial, i, closingQty){
 var counted = i.counted_qty != null ? Number(i.counted_qty) : "";
-var unitCost = closingQty > 0 ? (Number(i.close_value || 0) / closingQty) : Number(i.price || 0);
+var unitCost = i.origin === "found_new" ? Number(itemCostS(i).cost) : (closingQty > 0 ? (Number(i.close_value || 0) / closingQty) : Number(i.price || 0));
 var surplus = "", surplusVal = "", shortage = "", shortageVal = "";
 if (counted !== ""){ var d = Number(counted) - closingQty; if (d > 0) { surplus = d; surplusVal = Math.round(d * unitCost * 100) / 100; } else if (d < 0) { shortage = -d; shortageVal = Math.round(-d * unitCost * 100) / 100; } }
 var note = i.diff_reason || "";
@@ -26866,7 +26868,8 @@ r[1] = "اضافة جديدة";
 r[14] = ((r[14] || "") + " · كود الصنف: " + i.sku + " · وصل أثناء الجرد" + (i.arrival_permit_no ? " بإذن إضافة رقم " + i.arrival_permit_no : "") + (i.arrived_date ? " بتاريخ " + i.arrived_date : "")).trim();
 } else {
 var qty = i.counted_qty != null ? Number(i.counted_qty) : 0;
-r = [idx + 1, "اضافة جديدة", i.name, i.unit, 0, 0, 0, 0, 0, 0, 0, 0, qty, i.zone || "", i.diff_reason || "", i.counted_at ? fmtD(i.counted_at) : "", qty, SM ? Math.round(qty * Number(itemCostS(i).cost || 0) * 100) / 100 : "", "", "", SM ? Number(itemCostS(i).cost || 0) : ""];
+var _ac = Number(itemCostS(i).cost) || 0; /* (V283) الإضافة من غير تكلفة = صفر صريح، ومفيش سعر بيع بديل */
+r = [idx + 1, "اضافة جديدة", i.name, i.unit, 0, 0, 0, 0, 0, 0, 0, 0, qty, i.zone || "", ((i.diff_reason || "") + (_ac > 0 ? "" : " · من غير تكلفة مسجّلة — اتقيمت بصفر")).trim(), i.counted_at ? fmtD(i.counted_at) : "", qty, SM ? Math.round(qty * _ac * 100) / 100 : "", "", "", SM ? _ac : ""];
 }
 rows.push(r);
 });
@@ -31077,6 +31080,15 @@ for (var k3 in patch) item[k3] = patch[k3];
    ولو غايب سعر البيع — والمصدر بيتقال على الشاشة وفي التقارير */
 function itemCostS(it){
 if (!it) return { cost: 0, src: "مفيش تكلفة مسجّلة" };
+/* (V283 — طلب محمود ٢٠٢٧-١٢-٢٧) «أي إضافة جديدة بتبقى افتراضيًا بصفر لحد ما أنا
+   أحط التكلفة»: صنف اتسجل أثناء الجرد ومش موجود في السيستم (origin=found_new)
+   تكلفته صفر لحد ما تكتبها بنفسك من شاشة المحضر — مفيش سعر بيع ولا آخر سعر
+   شراء ولا متوسط تكلفة ولا أي بديل بيتحسب مكانها. الرقم اللي بتكتبه هو الوحيد. */
+if (it.origin === "found_new") {
+var fc = Number(it.cost_price);
+if (fc > 0) return { cost: fc, src: "التكلفة المسجّلة للإضافة الجديدة" };
+return { cost: 0, src: "من غير تكلفة مسجّلة" };
+}
 if (Number(it.avg_cost) > 0) return { cost: Number(it.avg_cost), src: "متوسط التكلفة المتحرك" };
 if (Number(it.cost_price) > 0) return { cost: Number(it.cost_price), src: "آخر سعر شراء (متوسط التكلفة لسه ماتسجلش)" };
 if (Number(it.price) > 0) return { cost: Number(it.price), src: "سعر البيع (مفيش تكلفة شراء مسجّلة)" };
