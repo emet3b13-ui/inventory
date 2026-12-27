@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var VIEWS = [["morning", "☀️ لوحة الصبح"], ["pulse", "📈 نبض المحل"], ["live", "🔴 مراقبة حيّة"]];
-  var ST = { slug: "", boss: false, view: "", data: null, reqs: null, loading: 0, err: "", timer: null, days: 30, tried: 0, demo: false };
+  var ST = { slug: "", boss: false, view: "", data: null, reqs: null, loading: 0, err: "", timer: null, days: 30, tried: 0, demo: false, startedAt: 0 };
   var DEMO_BADGE = "أرقام تجريبية";
 
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
@@ -54,13 +54,23 @@
     return out;
   }
 
+  /* حارس التحميل: لو أول تحميل علّق (سباق مع الجلسة مثلًا) الشاشة ما تفضلش
+     واقفة على «بنحمّل الأرقام…» للأبد — بنفكّها ونعيد المحاولة لوحدنا. */
+  function loadWatchdog() {
+    if (!ST.loading) { ST.startedAt = 0; return; }
+    if (!ST.startedAt) { ST.startedAt = Date.now(); return; }
+    if (Date.now() - ST.startedAt < 9000) return;
+    ST.loading = 0; ST.startedAt = 0;
+    if (!ST.data) { ST.slug = ""; ST.reqs = null; ST.tried = 0; ST.err = ""; }
+  }
+
   async function load() {
     if (ST.loading) return;
-    ST.loading++; ST.err = "";
+    ST.loading++; ST.startedAt = Date.now(); ST.err = "";
     paint();
     if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) {
       ST.demo = true; ST.slug = "demo"; ST.data = demoStats(); ST.reqs = demoReqs();
-      ST.loading = Math.max(0, ST.loading - 1); ST.tried = 1; paint(); return;
+      ST.loading = Math.max(0, ST.loading - 1); ST.startedAt = 0; ST.tried = 1; paint(); return;
     }
     try {
       if (!ST.slug) {
@@ -74,6 +84,7 @@
       ST.err = "مش قادرين نجيب أرقام المحل دلوقتي. جرّب «تحديث» بعد شوية، ولو كمّلت مشكلة كلّم الدعم.";
     }
     ST.loading = Math.max(0, ST.loading - 1);
+    ST.startedAt = 0;
     ST.tried = 1;
     paint();
   }
@@ -222,6 +233,7 @@
   };
 
   window.shopAdminHtmlS = function () {
+    loadWatchdog();
     if (!ST.slug && !ST.loading && !ST.err) { setTimeout(load, 30); ensureTimer(); }
     var d = ST.data;
     var body = "";
