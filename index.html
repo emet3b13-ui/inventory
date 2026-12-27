@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V310" />
+<meta name="inventory-version" content="V311" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V310";
+var APP_VERSION = "V311";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -33559,7 +33559,7 @@ var h = '<div class="card"><div class="rowflex"><h3 style="margin:0;flex:1">🏧
 (showM ? '<span class="chip">الرصيد الحالي: <b>' + money(goldTreasuryBalance()) + '</b></span>' : '<span class="chip">المبالغ مخفية عن دورك</span>') + '</div>' +
 '<p class="small mut">الكاش بس اللي بيتحرك هنا: بيع وتحصيل كاش يزوّد، شراء ودفع ومصروفات تنقّص. الفيزا والتحويل لحساب مش بيلمسوا الخزينة.</p>';
 if (goldTreasuryMig){
-h += '<p class="err">ترحيل الخزينة لسه متشغّلش — شغّل supabase-migration-gold-treasury.sql مرة واحدة في SQL Editor في Supabase وبعدين حدّث الصفحة.</p>' +
+h += '<p class="err">الخزينة لسه مش متفعّلة — كلّم الدعم يفعّلها وبعدين حدّث الصفحة.</p>' +
 '<button type="button" class="ghost gold-touch" onclick="download(\'supabase-migration-gold-treasury.sql\', GOLD_TREASURY_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف ترحيل الخزينة</button>';
 }
 if (goldCanTreasury() && showM){
@@ -34372,7 +34372,7 @@ if (tab === "pharmamodule" && pharmaView === "rx") render();
 function pharmaRxHtml(){
 if (pharmaRxRows === null){ pharmaRxLoad(); return '<div class="card"><p class="mut" style="margin:0">⏳ جارٍ تحميل طلبات الروشتات…</p></div>'; }
 var h = '<div class="card"><h3 style="margin-top:0">📸 طلبات الروشتات' + pharmaDemoChip() + '</h3><p class="small mut" style="margin:0">العملاء بيبعتوا صورة الروشتة من صفحة عملاء الصيدلية — راجع الصورة ورد عليهم بالسعر والبديل المتاح، والرد بيظهر للعميل في «طلباتي» على صفحته.</p></div>';
-if (pharmaRxMig) h += '<div class="card"><p class="err" style="margin:0">تعذّر تحميل الطلبات — غالبًا ترحيل صفحة عملاء الشركات (supabase-migration-company-portal.sql) أو ترحيل الصيدلية (supabase-migration-pharmacy.sql) لسه متشغّلش.</p></div>';
+if (pharmaRxMig) h += '<div class="card"><p class="err" style="margin:0">تعذّر تحميل الطلبات — غالبًا جزء من الخادم لسه مش متفعّل. كلّم الدعم يفعّله وبعدين جرّب تاني.</p></div>';
 if (!pharmaRxRows.length) return h + '<div class="card"><p class="mut" style="margin:0">مفيش طلبات روشتات وصلت لحد دلوقتي — أول ما عميل يبعت روشتة من صفحة الصيدلية هتظهر هنا.</p></div>';
 h += pharmaRxRows.map(function(r){
 var st = r.status === "replied" ? '<span class="chip ok">💬 اترد عليه</span>' : r.status === "done" ? '<span class="chip ok">✅ تم</span>' : '<span class="chip warn">🆕 جديد</span>';
@@ -34759,7 +34759,7 @@ function coPortalHtml(){
  
 if (modulePortalEnabled() && !portalSettingsAllowedS()) return portalHomeCardHtml() + '<p class="small mut" style="margin:8px 2px 0;line-height:1.8">إعدادات صفحة العملاء للمشرف بس — دوس الزر اللي فوق وهتفتح لك صفحة العملاء زي ما العميل شايفها بالظبط.</p>';
 if (!modulePortalEnabled()) return '<div class="card"><h2 style="margin-top:0">🌐 صفحة العملاء</h2><p class="mut">قسم صفحة العملاء مقفول لشركتكم — تفعيله بيتم من لوحة صاحب التطبيق، وبعدها هتقدروا تدير محتوى صفحتكم من هنا.</p></div>';
-if (coPortal.mig) return '<div class="card"><h2 style="margin-top:0">🌐 صفحة العملاء</h2><p class="err">شاشة صفحة العملاء محتاجة ترحيل قاعدة البيانات: محتاج تفعيل من الدعم، وانشر دالة company-portal، وبعدين حدّث الصفحة. باقي التطبيق شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn" onclick="coPortal.loaded=false;coPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost" onclick="download(\'supabase-migration-company-portal.sql\', COMPANY_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
+if (coPortal.mig) return '<div class="card"><h2 style="margin-top:0">🌐 صفحة العملاء</h2><p class="err">شاشة صفحة العملاء محتاجة ترحيل قاعدة البيانات: محتاج تفعيل من الدعم، وبعدين حدّث الصفحة. باقي التطبيق شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn" onclick="coPortal.loaded=false;coPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost" onclick="download(\'supabase-migration-company-portal.sql\', COMPANY_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
 if (!coPortal.loaded) return '<div class="card"><div class="skel" style="height:22px;width:45%"></div><div class="skel" style="height:44px;margin-top:14px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل إعدادات صفحة العملاء…</p></div>';
 var st = coPortal.settings || cpSettingsDefault();
 var url = portalJoinUrlFor(S.company.code);
@@ -34835,7 +34835,7 @@ return '<div style="border:1px solid var(--border);border-radius:14px;padding:10
  
 h += '<div class="card"><h3 style="margin-top:0">👥 عملاء الصفحة المسجّلون (' + num(coPortal.customers.length) + ')</h3>' +
 '<p class="small mut" style="margin:0 0 8px;line-height:1.8">🧾 زرار «سجل النشاط» بيوريك خط كل عميل الزمني جوه صفحة عملاء شركتكم بس: فتحات الصفحة، المنتجات اللي شافها، طلبات عروض الأسعار والدعم، وتسجيله — تصرفات جوه التطبيق بس، مفيش أي تتبع برّه التطبيق.</p>' +
-(coPortal.eventsMig ? '<p class="err">سجل الأحداث محتاج ترحيل قاعدة البيانات: شغّل ملف <button type="button" class="linkbtn" style="font-weight:800" onclick="download(\'supabase-migration-portal-events.sql\', PORTAL_EVENTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ supabase-migration-portal-events.sql</button> مرة واحدة في SQL Editor — لحد ما يتشغّل، السجل بيعرض التسجيل والطلبات المحفوظة بس.</p>' : '') +
+(coPortal.eventsMig ? '<p class="err">سجل الأحداث محتاج تفعيل من الدعم <button type="button" class="linkbtn" style="font-weight:800" onclick="download(\'supabase-migration-portal-events.sql\', PORTAL_EVENTS_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف التفعيل</button> — لحد ما يتفعّل، السجل بيعرض التسجيل والطلبات المحفوظة بس.</p>' : '') +
 (coPortal.customers.length ? '<div class="tblwrap"><table><thead><tr><th>الاسم</th><th>الموبايل</th><th>شركة العميل</th><th>الإيميل</th><th>اتسجل</th><th>النشاط</th></tr></thead><tbody>' + coPortal.customers.map(function(cu){
 var open = Number(coPortal.timelineFor) === Number(cu.id);
 var row = '<tr><td><b>' + esc(cu.name) + '</b></td><td dir="ltr">' + esc(cu.phone) + '</td><td>' + esc(cu.cust_company || "—") + '</td><td dir="ltr">' + esc(cu.email || "—") + '</td><td class="small mut">' + esc(portalTimeStr(cu.created_at)) + '</td><td><button type="button" class="ghost" onclick="coPortalTimelineToggle(' + cu.id + ')">🧾 ' + (open ? 'إخفاء السجل' : 'سجل النشاط') + '</button></td></tr>';
@@ -35059,7 +35059,7 @@ if (tab === "goldmodule" && goldView === "goldportal") render();
 }
 function goldPortalGateHtml(){
 goldPortalLoad(false);
-if (goldPortal.mig) return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><h2 style="margin-top:0">🌐 بوابة العملاء</h2><p class="err">شاشة البوابة محتاجة ترحيل قاعدة البيانات: محتاج تفعيل من الدعم، وانشر دالة gold-portal، وبعدين حدّث الصفحة. باقي قسم الحسابات شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn gold-touch" onclick="goldPortal.loaded=false;goldPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost gold-touch" onclick="download(\'supabase-migration-gold-portal.sql\', GOLD_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
+if (goldPortal.mig) return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><h2 style="margin-top:0">🌐 بوابة العملاء</h2><p class="err">شاشة البوابة محتاجة ترحيل قاعدة البيانات: محتاج تفعيل من الدعم، وبعدين حدّث الصفحة. باقي قسم الحسابات شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn gold-touch" onclick="goldPortal.loaded=false;goldPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost gold-touch" onclick="download(\'supabase-migration-gold-portal.sql\', GOLD_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
 return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><div class="skel" style="height:22px;width:45%"></div><div class="skel" style="height:44px;margin-top:14px"></div><div class="skel" style="height:44px;margin-top:10px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل إعدادات البوابة…</p></div>';
 }
 function goldPortalHtml(){
