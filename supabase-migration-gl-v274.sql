@@ -34,6 +34,9 @@ begin
 
   v_net := p_amount_minor - v_vat;
 
+  insert into acct_periods (company_id, period, status) values (p_company_id, to_char(p_date, 'YYYY-MM'), 'open')
+    on conflict do nothing;
+
   insert into acct_journal_entries (company_id, source_type, source_id, entry_date, status, memo, period, created_by, created_at)
   values (p_company_id, p_kind, p_source_id, p_date, 'posted',
           p_kind || ' ' || p_source_id || ' — ' || v_actor,
@@ -111,6 +114,9 @@ begin
   if v_dr <> v_cr then
     raise exception 'القيد مش متوازن: مدين % مقابل دائن %', v_dr, v_cr;
   end if;
+
+  insert into acct_periods (company_id, period, status) values (p_company_id, to_char(p_date, 'YYYY-MM'), 'open')
+    on conflict do nothing;
 
   insert into acct_journal_entries (company_id, source_type, source_id, entry_date, status, memo, period, created_by, created_at)
   values (p_company_id, p_source_type, p_source_id, p_date, 'posted', coalesce(p_memo, ''),
