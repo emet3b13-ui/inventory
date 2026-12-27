@@ -22,7 +22,9 @@ self.addEventListener("fetch", function (e) {
   if (e.request.headers.has("range") || /\.(mp4|webm)$/i.test(url.pathname)) return; // V264: الفيديو من الشبكة على طول، ومش بيملا ذاكرة الجهاز
   if (url.hostname.indexOf("supabase.co") >= 0) return; // بيانات Supabase دايمًا من الشبكة
   if (url.hostname.indexOf("onesignal.com") >= 0) return; // طلبات OneSignal دايمًا من الشبكة (SDK والدفع)
-  if (url.pathname.indexOf("version.json") >= 0) return; // فحص النسخة دايمًا طازج من الشبكة، عمره ما يتكاش
+  if (url.pathname.indexOf("version.json") >= 0) return;
+  /* صفحة Inventory Pro مستقلة — ما بتعديش من الـSW عشان ما تترجعش index.html من الكاش */
+  if (url.pathname === "/pro.html" || url.pathname === "/pro") return; // فحص النسخة دايمًا طازج من الشبكة، عمره ما يتكاش
   /* تنقّل الصفحات (فتح التطبيق): سباق سريع بين الشبكة والكاش —
      لو الشبكة ردّت في ٩٠٠ms بنفتح بالنسخة المنشورة الجديدة على طول، ولو بطيئة
      بنفتح فورًا من آخر نسخة محفوظة (فتح لحظي بدل شاشة فاضية لحد ٣٫٥ ثانية زي قبل كده)
