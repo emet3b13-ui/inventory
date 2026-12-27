@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V314" />
+<meta name="inventory-version" content="V316" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V314";
+var APP_VERSION = "V316";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -4045,6 +4045,31 @@ function soleApproverS(){
     return !!(top && String(top.id) === String(me.id));
   } catch(e){ return false; }
 }
+/* المؤسس = أول عضو معتمد في الشركة (أقدم created_at، ولو اتساوى فالأصغر id).
+   القاعدة دي محطوطة كمان على الخادم (company_founder)، والواجهة بتقراها من نفس البيانات
+   عشان تعرض السطر المقفول وتفتح له إدارة الأعضاء مهما كان دوره. */
+function founderMemberIdS(){
+  try {
+    var list = (S && S.members ? S.members : []).filter(function(x){ return x.status === "approved"; });
+    var best = null;
+    for (var i = 0; i < list.length; i++){
+      var m = list[i];
+      var raw = Number(m.created_at);
+      var t = (m.created_at == null || !isFinite(raw) || raw <= 0) ? Infinity : raw;
+      if (!best || t < best.t || (t === best.t && Number(m.id) < Number(best.id))) best = { id: Number(m.id), t: t };
+    }
+    return best ? best.id : null;
+  } catch(e){ return null; }
+}
+function isFounderS(m){
+  m = m || (typeof me !== "undefined" ? me : null);
+  var fid = founderMemberIdS();
+  return !!(fid && m && Number(m.id) === fid);
+}
+function founderLockNoteS(){
+  if (!isFounderS()) return "";
+  return '<div class="card" style="border-color:var(--accent)"><h3 style="margin-top:0">🔒 أنت أول عضو في الشركة</h3><p style="margin:0 0 6px">أنت أول عضو في الشركة — إدارة الأعضاء مقفولة عليك.</p><p class="small mut" style="margin:0">«إدارة الأعضاء» و«اعتماد الأعضاء» شغالين معاك دائمًا: مهما كان دورك، ومهما انضم أعضاء بعدك، ومينفعش حد يشيلهم منك ولا تقفلهم على نفسك. باقي الصلاحيات بتتحدد بدورك زي أي عضو.</p></div>';
+}
 function isFirstMemberS(m){
   m = m || (typeof me !== "undefined" ? me : null);
   var f = firstMemberS();
@@ -4085,7 +4110,7 @@ out.viewAudit = adminMode ? true : false;
 return out;
 }
  
-function memberEffPerms(m, noFullAccess){ var o = memberEffPermsRaw(m, noFullAccess); o.viewMoney = canSeeMoney(m); return o; }
+function memberEffPerms(m, noFullAccess){ var o = memberEffPermsRaw(m, noFullAccess); if (isFounderS(m)){ o.manageMembers = true; o.approveMembers = true; } o.viewMoney = canSeeMoney(m); return o; }
  
 var PAUSE_ROLES_S = ["manager", "counter", "tech_engineer", "supervisor"];
 function canPauseS(){
@@ -9275,7 +9300,7 @@ var TABS = [
 ["zakat", "🕌 حاسبة الزكاة", function(){ return zakatCanSee(); }],
 ["company", "🏢 الشركة", function(){ if (isGoldCompany()) return isGoldManager() || (adminMode && !adminRole) || bootstrapMode; return hasPerm("viewAudit") || hasPerm("backup") || hasPerm("viewDashboard"); }],
 ["coportal", "🌐 صفحة العملاء", function(){ return !isGoldCompany() && modulePortalEnabled() && (hasPerm("manageItems") || hasPerm("viewDashboard")); }],
-["perms", "🔐 الصلاحيات", function(){ if (isGoldCompany()) return isGoldManager(); return hasPerm("managePermissions"); }],
+["perms", "🔐 الصلاحيات", function(){ if (isFounderS()) return true; if (isGoldCompany()) return isGoldManager(); return hasPerm("managePermissions"); }],
 ["screens", "🖥️ شاشات الأعضاء", function(){ return !isGoldCompany() && canEditScreensS(); }],
 ["log", "🧭 سجل النشاط", invActAllowed],
 ["pos", "🛒 الكاشير", function(){ if (modulePosOnS()) return hasPerm("pos_sell") || hasPerm("pos_shift") || hasPerm("pos_reports") || hasPerm("pos_cost"); return !isGoldCompany() && isShopBizS() && (hasPerm("viewDashboard") || canCountS()); }],
@@ -20321,6 +20346,7 @@ return '<tr><td>' + avatarHtmlByName(a.member_name, 26) + ' ' + esc(a.member_nam
 }).join("") + '</tbody></table></div>' : '<p class="mut small">مفيش تسجيلات حضور.</p>';
 h += '</div>';
 }
+h = founderLockNoteS() + h;
 return h;
 }
 async function approveMember(id){
@@ -23844,7 +23870,7 @@ v.push(full ? 3 : p.viewReports ? 1 : 0, full ? 3 : p.managePermissions || p.man
 return '<tr><td><b>' + esc(r.n) + '</b>' + (r.c ? '<br /><span class="small mut">دور خاص بشركتك</span>' : "") + '</td>' + v.map(function(x){ return '<td>' + chip(x) + '</td>'; }).join("") + '<td>' + (MONEY_ROLES.indexOf(r.k) >= 0 ? "أيوه" : "لأ") + '</td></tr>'; }).join("") + '</tbody></table></div><p class="small mut">الملخص ده محسوب من الصلاحيات التفصيلية اللي تحت. ولعضو بعينه استخدم «شاشات الأعضاء».</p></div>';
 }
  
-function permsHtml(){ return roleSummaryHtmlS() + permsTableHtmlS(); }
+function permsHtml(){ return founderLockNoteS() + roleSummaryHtmlS() + permsTableHtmlS(); }
 function permsTableHtmlS(){
 var canEdit = hasPerm("managePermissions");
 var gold = isGoldCompany();
