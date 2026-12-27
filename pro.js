@@ -74,10 +74,10 @@
       '<div class="pro-card" style="margin-top:12px"><b>أول ١٠ أصناف محتاجة انتباه</b>' +
         (rows.filter(function (r) { return r.status !== "ok"; }).slice(0, 10).map(function (r) {
           return '<div class="pro-row"><span>' + esc(r.name) + ' <span class="pro-mut">· ' + esc(r.warehouse || "") + '</span></span>' +
-            '<span class="pro-badge ' + (r.status === "out" ? "pro-bad" : "pro-warn") + '">' + (r.status === "out" ? "نافد" : "منخفض") + ' <bdi class="pro-num">' + n(r.qty) + '</bdi></span></div>';
+            '<span class="pro-badge ' + (r.status === "out" ? "pro-bad" : "pro-warn") + '">' + (Number(r.qty) < 0 ? "رصيد بالسالب" : r.status === "out" ? "نافد" : "منخفض") + ' <bdi class="pro-num">' + n(r.qty) + '</bdi></span></div>';
         }).join("") || '<div class="pro-empty">مفيش أصناف محتاجة انتباه — كل الأصناف فوق حد إعادة الطلب.</div>') +
       '</div>' +
-      '<p class="pro-mut" style="font-size:12px;margin-top:8px">الرسم الشهري وتنبيهات إعادة الطلب بيوصلوا في نفس المرحلة بعد ما تتراكم حركات.</p>';
+      '<p class="pro-mut" style="font-size:12px;margin-top:8px">كل رقم فوق من أرصدة الأصناف نفسها (الكمية × متوسط التكلفة) — مفيش رقم محسوب هنا. الرسم الشهري وتنبيهات إعادة الطلب بيوصلوا بعد ما تتراكم حركات.</p>';
     return shell(body);
   }
 
@@ -100,7 +100,7 @@
           return '<tr onclick="ProUI.openItem(' + r.id + ')" style="cursor:pointer"><td>' + esc(r.name) + '</td><td class="pro-num">' + esc(r.sku || "—") + '</td><td>' + esc(r.warehouse || "—") + '</td>' +
             '<td class="pro-num">' + n(r.qty) + '</td><td class="pro-num">' + n(r.reorder) + '</td>' +
             (ST.ctx.can_cost ? '<td class="pro-num">' + eg(r.cost) + '</td><td class="pro-num">' + eg(r.value) + '</td>' : "") +
-            '<td><span class="pro-badge ' + (r.status === "out" ? "pro-bad" : r.status === "low" ? "pro-warn" : "pro-ok") + '">' + (r.status === "out" ? "نافد" : r.status === "low" ? "منخفض" : "متاح") + '</span></td></tr>';
+            '<td><span class="pro-badge ' + (r.status === "out" ? "pro-bad" : r.status === "low" ? "pro-warn" : "pro-ok") + '">' + (Number(r.qty) < 0 ? "سالب" : r.status === "out" ? "نافد" : r.status === "low" ? "منخفض" : "متاح") + '</span></td></tr>';
         }).join("") || '<tr><td colspan="8"><div class="pro-empty">مفيش أصناف مطابقة للفلتر ده.</div></td></tr>') +
       '</tbody></table></div>' +
       '<p class="pro-mut" style="font-size:12px;margin-top:8px">التكلفة والقيمة بيظهروا حسب صلاحية العضو — أمين المخزن ما بيشوفهمش.</p>';
