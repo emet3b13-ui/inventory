@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V306" />
+<meta name="inventory-version" content="V307" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V306";
+var APP_VERSION = "V307";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -50320,7 +50320,10 @@ document.addEventListener("DOMContentLoaded",sync);sync();
   }
   function callSale(payload, clientRef){
     var args = payload;
-    if (guardKnown() && clientRef) { args = JSON.parse(JSON.stringify(payload)); args.p_client_ref = clientRef; }
+    /* p_client_ref إجباري في الدالة الجديدة على السيرفر — قبل كده كان بيتبعت بس لو
+       الفحص المخزّن قال إن الشكل الجديد موجود، فأول فاتورة في جلسة جديدة كانت بترجع
+       «الدالة مش موجودة» والسيرفر ما بيسجّلش الفاتورة. */
+    if (clientRef) { args = JSON.parse(JSON.stringify(payload)); args.p_client_ref = clientRef; }
     return sbRpc("pos_sale_v2", args);
   }
   window.posCallSaleS = callSale;
