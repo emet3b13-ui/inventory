@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V285" />
+<meta name="inventory-version" content="V286" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V285";
+var APP_VERSION = "V286";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -53092,6 +53092,220 @@ function acctStatementsExcelS(){
 function acctGoJournalS(){ ACCT.view = "journal"; render(); }
 
 /* ===== V285 ACCT3 END ===== */
+/* ===== V286 ACCT4 START ===== */
+/* ============================================================================
+   ACCT V286 — كشف حساب وأعمار مديونية للعملاء والموردين من المستندات والدفعات،
+   مربوط بالدفتر (1100 عملاء / 2010 موردون)، + تشغيل إهلاك الشهر لكل سجل الأصول.
+   ========================================================================== */
+ACCT.aging = { kind: "customer", days: 30 };
+
+function acctPartyKindS(){ return ACCT.aging.kind === "supplier" ? "supplier" : "customer"; }
+function acctPartyDocSignS(d){
+  /* العميل: فاتورة بيع بتزوّد المديونية، مرتجع بيع بيقلّلها.
+     المورد: فاتورة شراء بتزوّد اللي علينا، مرتجع شراء بيقلّله. */
+  var k = String(d.kind || "");
+  if (ACCT.aging.kind === "customer") return k === "sale" ? 1 : k === "return" ? -1 : 0;
+  return k === "purchase" ? 1 : k === "purchase_return" ? -1 : 0;
+}
+function acctPartyDocMsS(d){
+  if (d.due_date){
+    var ms = Date.parse(String(d.due_date) + "T00:00:00+02:00");
+    if (ms) return ms;
+  }
+  return Number(d.created_at) || 0;
+}
+/* أعمار المديونية: كل مستند آجل لسه مفتوح، مقسّم على عمره من تاريخ الاستحقاق */
+function acctAgingRowsS(){
+  var rows = [];
+  (shopDocsS || []).forEach(function(d){
+    var sign = acctPartyDocSignS(d);
+    if (!sign) return;
+    if (d.status === "received" || d.status === "cancelled" || d.status === "void" || d.status === "historical") return;
+    var credit = shopRound2S(Number(d.total || 0) - shopDocCashS(d));
+    if (Math.abs(credit) < 0.005) return;
+    var p = shopPartyByIdS(d.party_id);
+    rows.push({ doc: d, party: p, partyName: p ? p.name : "بدون طرف", ms: acctPartyDocMsS(d), amt: shopRound2S(credit * sign) });
+  });
+  /* الدفعات: بتقلّل الأقدم الأول (FIFO) — نفس منطق أي كشف حساب */
+  var pays = (shopPaymentsS || []).filter(function(p){
+    var party = shopPartyByIdS(p.party_id);
+    if (!party) return false;
+    if (ACCT.aging.kind === "supplier") return party.kind === "supplier";
+    return party.kind !== "supplier";
+  }).sort(function(a, b){ return Number(a.created_at) - Number(b.created_at); });
+  rows.sort(function(a, b){ return a.ms - b.ms; });
+  pays.forEach(function(p){
+    var left = Number(p.amount || 0);
+    if (left <= 0) return;
+    for (var i = 0; i < rows.length && left > 0.004; i++){
+      if (!rows[i].party || rows[i].party.id !== p.party_id) continue;
+      if (rows[i].amt <= 0) continue;
+      var use = Math.min(rows[i].amt, left);
+      rows[i].amt = shopRound2S(rows[i].amt - use);
+      left = shopRound2S(left - use);
+    }
+  });
+  return rows.filter(function(r){ return r.amt > 0.004; });
+}
+function acctAgingBucketsS(ms, nowMs){
+  var ageDays = Math.floor((nowMs - ms) / 86400000);
+  if (ageDays <= 0) return "current";
+  if (ageDays <= 30) return "d30";
+  if (ageDays <= 60) return "d60";
+  if (ageDays <= 90) return "d90";
+  return "d90p";
+}
+function acctAgingSummaryS(){
+  var now = Date.now(), rows = acctAgingRowsS();
+  var b = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0, total: 0 };
+  var byParty = {};
+  rows.forEach(function(r){
+    var k = acctAgingBucketsS(r.ms, now);
+    b[k] = shopRound2S(b[k] + r.amt);
+    b.total = shopRound2S(b.total + r.amt);
+    var p = byParty[r.partyName] || (byParty[r.partyName] = { name: r.partyName, current: 0, d30: 0, d60: 0, d90: 0, d90p: 0, total: 0 });
+    p[k] = shopRound2S(p[k] + r.amt); p.total = shopRound2S(p.total + r.amt);
+  });
+  return { buckets: b, parties: byParty, rows: rows };
+}
+function acctAgingHtmlS(){
+  var s = acctAgingSummaryS();
+  var isCust = ACCT.aging.kind !== "supplier";
+  var ledgerCode = isCust ? "1100" : "2010";
+  var b = acctBalancesS(null, null)[ledgerCode];
+  var ledgerBal = b ? shopRound2S(-b.bal) : 0;
+  var names = Object.keys(s.parties).sort(function(x, y){ return s.parties[y].total - s.parties[x].total; });
+  var html = '<div class="card"><h3 style="margin-top:0">⏳ أعمار المديونية</h3>' +
+    '<div class="rowflex" style="gap:6px;flex-wrap:wrap">' +
+    '<button type="button" class="' + (isCust ? "btn" : "ghost") + '" style="min-height:34px" onclick="ACCT.aging.kind=\'customer\';render()">عملاء</button>' +
+    '<button type="button" class="' + (!isCust ? "btn" : "ghost") + '" style="min-height:34px" onclick="ACCT.aging.kind=\'supplier\';render()">موردون</button>' +
+    '<button type="button" class="ghost" style="min-height:34px" onclick="acctAgingExcelS()">Excel</button></div>' +
+    '<div class="grid g4" style="margin:10px 0">' +
+    '<div class="kpi"><b>' + money(s.buckets.total) + '</b><span>إجمالي المستحق (من المستندات)</span></div>' +
+    '<div class="kpi"><b>' + money(ledgerBal) + '</b><span>رصيد ' + ledgerCode + ' في الدفتر</span></div>' +
+    '<div class="kpi"><b>' + money(s.buckets.d90 + s.buckets.d90p) + '</b><span>متأخر أكثر من ٩٠ يوم</span></div>' +
+    '<div class="kpi"><b>' + money(shopRound2S(s.buckets.total - ledgerBal)) + '</b><span>فرق المستندات عن الدفتر</span></div></div>' +
+    '<p class="small mut" style="margin:0">الأرقام من المستندات والدفعات نفسها؛ الفرق عن الدفتر معناه إن فيه مستند لسه مش مرحّل، أو دفعة اتسجلت في الدفتر مش في المستندات.</p></div>';
+  html += '<div class="card"><h3 style="margin-top:0">التوزيع</h3><div class="tblwrap"><table><thead><tr><th>البند</th><th>المبلغ</th></tr></thead><tbody>' +
+    [["غير مستحق بعد", s.buckets.current], ["متأخر ١–٣٠ يوم", s.buckets.d30], ["متأخر ٣١–٦٠", s.buckets.d60], ["متأخر ٦١–٩٠", s.buckets.d90], ["أكثر من ٩٠", s.buckets.d90p]].map(function(r){
+      return '<tr><td>' + esc(r[0]) + '</td><td dir="ltr">' + money(r[1]) + '</td></tr>';
+    }).join("") + '<tr style="font-weight:800"><td>الإجمالي</td><td dir="ltr">' + money(s.buckets.total) + '</td></tr></tbody></table></div></div>';
+  if (!names.length) return html + '<div class="card"><p class="mut small" style="margin:0">مفيش مديونية مفتوحة للطرف ده.</p></div>';
+  html += '<div class="card"><h3 style="margin-top:0">حسب الطرف</h3><div class="tblwrap"><table><thead><tr><th>الطرف</th><th>حالي</th><th>١–٣٠</th><th>٣١–٦٠</th><th>٦١–٩٠</th><th>+٩٠</th><th>الإجمالي</th></tr></thead><tbody>' +
+    names.map(function(n){
+      var p = s.parties[n];
+      return '<tr style="cursor:pointer" data-n="' + esc(p.name) + '" onclick="acctPartyStatementS(this.getAttribute(\'data-n\'))"><td>' + esc(p.name) + '</td><td dir="ltr">' + money(p.current) + '</td><td dir="ltr">' + money(p.d30) + '</td><td dir="ltr">' + money(p.d60) + '</td><td dir="ltr">' + money(p.d90) + '</td><td dir="ltr">' + money(p.d90p) + '</td><td dir="ltr"><b>' + money(p.total) + '</b></td></tr>';
+    }).join("") + '</tbody></table></div></div>';
+  return html;
+}
+/* كشف حساب طرف: كل مستند ودفعة بالترتيب مع رصيد جاري */
+function acctPartyRowsS(partyId){
+  var rows = [];
+  (shopDocsS || []).forEach(function(d){
+    if (d.party_id !== partyId) return;
+    if (d.status === "received" || d.status === "cancelled" || d.status === "void") return;
+    var sign = acctPartyDocSignS(d);
+    if (!sign) return;
+    rows.push({ ms: Number(d.created_at) || 0, label: (acctSrcLabelS(d.kind === "sale" ? "sale" : d.kind === "purchase" ? "purchase" : d.kind === "return" ? "sale_return" : "purchase_return")) + " #" + (d.number || d.id), dr: sign > 0 ? Number(d.total || 0) : 0, cr: sign < 0 ? Number(d.total || 0) : 0 });
+  });
+  (shopPaymentsS || []).forEach(function(p){
+    if (p.party_id !== partyId) return;
+    rows.push({ ms: Number(p.created_at) || 0, label: "دفعة" + (p.note ? " — " + p.note : ""), dr: 0, cr: Number(p.amount || 0) });
+  });
+  rows.sort(function(a, b){ return a.ms - b.ms; });
+  var run = 0;
+  rows.forEach(function(r){ run = shopRound2S(run + r.dr - r.cr); r.bal = run; });
+  return rows;
+}
+function acctPartyStatementS(name){
+  ACCT.aging.name = name;
+  ACCT.view = "party";
+  render();
+}
+function acctPartyHtmlS(){
+  var name = ACCT.aging.name || "";
+  var party = null;
+  (shopPartiesS || []).forEach(function(p){ if (p.name === name && ((ACCT.aging.kind === "supplier") === (p.kind === "supplier"))) party = p; });
+  if (!party) (shopPartiesS || []).forEach(function(p){ if (p.name === name) party = p; });
+  if (!party) return '<div class="card"><p class="mut small" style="margin:0">الطرف مش موجود.</p></div>';
+  var rows = acctPartyRowsS(party.id);
+  var bal = shopRound2S(Number(party.opening_balance || 0) + rows.reduce(function(s, r){ return s + r.dr - r.cr; }, 0));
+  var html = '<div class="card"><div class="rowflex"><h3 style="margin:0;flex:1">🧾 كشف حساب — ' + esc(party.name) + '</h3>' +
+    '<button type="button" class="ghost" style="min-height:32px" onclick="ACCT.view=\'aging\';render()">رجوع</button>' +
+    '<button type="button" class="ghost" style="min-height:32px" onclick="acctPartyExcelS()">Excel</button></div>' +
+    '<p class="small mut" style="margin:6px 0 0">رصيد افتتاحي ' + money(Number(party.opening_balance || 0)) + ' · الرصيد الحالي <b>' + money(bal) + '</b></p></div>';
+  if (!rows.length) return html + '<div class="card"><p class="mut small" style="margin:0">مفيش حركات على الطرف ده.</p></div>';
+  html += '<div class="card"><div class="tblwrap"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead><tbody>' +
+    rows.map(function(r){
+      return '<tr><td dir="ltr">' + esc(acctCairoDayS(r.ms)) + '</td><td class="small">' + esc(r.label) + '</td><td dir="ltr">' + (r.dr ? money(r.dr) : "—") + '</td><td dir="ltr">' + (r.cr ? money(r.cr) : "—") + '</td><td dir="ltr"><b>' + money(r.bal) + '</b></td></tr>';
+    }).join("") + '</tbody></table></div></div>';
+  return html;
+}
+function acctAgingExcelS(){
+  try {
+    if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — حدّث الصفحة"))); return; }
+    var s = acctAgingSummaryS();
+    var names = Object.keys(s.parties).sort(function(x, y){ return s.parties[y].total - s.parties[x].total; });
+    var rows = names.map(function(n){ var p = s.parties[n]; return [p.name, p.current, p.d30, p.d60, p.d90, p.d90p, p.total]; });
+    rows.push(["الإجمالي", s.buckets.current, s.buckets.d30, s.buckets.d60, s.buckets.d90, s.buckets.d90p, s.buckets.total]);
+    var detail = s.rows.map(function(r){ return [r.partyName, r.doc.number || r.doc.id, acctSrcLabelS(r.doc.kind === "sale" ? "sale" : r.doc.kind === "purchase" ? "purchase" : r.doc.kind === "return" ? "sale_return" : "purchase_return"), acctCairoDayS(r.ms), r.amt]; });
+    styledWorkbookDownload([
+      { name: "أعمار المديونية", headers: ["الطرف", "حالي", "١-٣٠", "٣١-٦٠", "٦١-٩٠", "+٩٠", "الإجمالي"], widths: [30, 14, 14, 14, 14, 14, 16], rows: rows, totalRow: null },
+      { name: "المستندات المفتوحة", headers: ["الطرف", "المستند", "النوع", "التاريخ", "المتبقي"], widths: [30, 14, 14, 14, 14], rows: detail, totalRow: null }
+    ], "أعمار-المديونية-" + (ACCT.aging.kind === "supplier" ? "موردين" : "عملاء") + "-" + acctCairoDayS(Date.now()) + ".xlsx");
+    setMsg(okMsg("اتصدّرت أعمار المديونية"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+function acctPartyExcelS(){
+  try {
+    if (!window.XLSXS){ setMsg(errMsg(new Error("مكتبة Excel لسه ماحملتش — حدّث الصفحة"))); return; }
+    var name = ACCT.aging.name || "";
+    var party = null;
+    (shopPartiesS || []).forEach(function(p){ if (p.name === name) party = p; });
+    if (!party) return;
+    var rows = acctPartyRowsS(party.id).map(function(r){ return [acctCairoDayS(r.ms), r.label, r.dr, r.cr, r.bal]; });
+    styledWorkbookDownload([
+      { name: "كشف حساب", headers: ["التاريخ", "البيان", "مدين", "دائن", "الرصيد"], widths: [14, 40, 14, 14, 14], rows: rows, totalRow: null }
+    ], "كشف-حساب-" + name + "-" + acctCairoDayS(Date.now()) + ".xlsx");
+    setMsg(okMsg("اتصدّر كشف حساب الطرف"));
+  } catch(e){ setMsg(errMsg(e)); }
+}
+/* ---------------- تشغيل إهلاك الشهر لكل السجل مرة واحدة ---------------- */
+async function acctDepRunS(){
+  if (ACCT.depBusy) return;
+  var list = (ACCT.fa || []).filter(function(a){ return a.status !== "disposed"; });
+  if (!list.length){ setMsg(errMsg(new Error("مفيش أصول مسجّلة تشتغل عليها"))); return; }
+  var period = acctMonthKeyS(Date.now());
+  var posted = acctPostedSetS();
+  var todo = list.filter(function(a){ return !posted[acctPostedKeyS("depreciation", "dep-" + a.id + "-" + period)]; });
+  if (!todo.length){ setMsg(okMsg("إهلاك " + period + " متسجل بالفعل لكل الأصول")); return; }
+  var okCount = 0, fails = [];
+  ACCT.depBusy = true;
+  try {
+    for (var i = 0; i < todo.length; i++){
+      var a = todo[i];
+      var cost = Number(a.cost_minor || 0) / 100, salvage = Number(a.salvage_minor || 0) / 100;
+      var monthly = shopRound2S((cost - salvage) / Math.max(Number(a.life_months) || 1, 1));
+      var acc = Number(a.accum_dep_minor || 0) / 100;
+      if (monthly <= 0) continue;
+      if (acc + monthly > cost - salvage + 0.005) monthly = shopRound2S(cost - salvage - acc);
+      if (monthly <= 0) continue;
+      try {
+        await sbRpc("acct_post_manual", { p_company_id: Number(S.company.id), p_source_type: "depreciation", p_source_id: "dep-" + a.id + "-" + period,
+          p_date: acctCairoDayS(Date.now()), p_memo: "إهلاك " + period + " — " + a.name,
+          p_lines: [{ account: "6010", debit_minor: Math.round(monthly * 100), credit_minor: 0 }, { account: "1202", debit_minor: 0, credit_minor: Math.round(monthly * 100) }],
+          p_actor: (me && me.name) || "system" });
+        await sbUpdate("fa_assets", { id: "eq." + a.id, company_id: "eq." + S.company.id }, { accum_dep_minor: Number(a.accum_dep_minor || 0) + Math.round(monthly * 100) });
+        okCount++;
+      } catch(e){ if (fails.length < 3) fails.push(a.name + ": " + acctErrTextS(e)); }
+    }
+    ACCT.faLoaded = false; await acctLoadFaS(); ACCT.lastLoadedAt = 0; await acctLoad(true);
+  } finally { ACCT.depBusy = false; }
+  setMsg(fails.length ? errMsg(new Error("اترحّل إهلاك " + okCount + " أصل، وفشل " + fails.length + " — " + fails[0])) : okMsg("✅ اترحّل إهلاك " + period + " لـ " + okCount + " أصل"));
+  render();
+}
+
+/* ===== V286 ACCT4 END ===== */
 function acctRowsS(rows){
   return rows.map(function(r){
     return '<tr' + (r.bold ? ' style="font-weight:800;background:var(--quiet)"' : "") + '><td>' + esc(r.label) + '</td><td dir="ltr" style="text-align:left">' + (r.v == null ? "—" : money(r.v)) + '</td></tr>';
@@ -53113,7 +53327,7 @@ function acctHtmlS(){
   if (ACCT.err) return '<div class="card"><h2 style="margin-top:0">📒 دفتر الأستاذ</h2><p class="err">' + esc(ACCT.err) + '</p><div class="rowflex"><button type="button" class="btn" onclick="acctLoad(true).then(function(){render()})">🔄 إعادة المحاولة</button></div></div>';
   /* V279: الشاشات الفرعية — قيد يدوي، أرصدة افتتاحية، ضريبة، أصول ثابتة، فترات */
   if (ACCT.view && ACCT.view !== "home"){
-    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : ACCT.view === "journal" ? acctJournalHtmlS() : ACCT.view === "account" ? acctAccountHtmlS() : ACCT.view === "audit" ? acctAuditHtmlS() : acctPeriodsHtmlS();
+    var subBody = ACCT.view === "manual" ? acctManualHtmlS() : ACCT.view === "opening" ? acctOpeningHtmlS() : ACCT.view === "vat" ? acctVatHtmlS() : ACCT.view === "fa" ? acctFaHtmlS() : ACCT.view === "chart" ? acctChartHtmlS() : ACCT.view === "journal" ? acctJournalHtmlS() : ACCT.view === "account" ? acctAccountHtmlS() : ACCT.view === "audit" ? acctAuditHtmlS() : ACCT.view === "aging" ? acctAgingHtmlS() : ACCT.view === "party" ? acctPartyHtmlS() : acctPeriodsHtmlS();
     return acctSubNavS() + subBody;
   }
   var mk = ACCT.month || acctMonthKeyS(Date.now());
@@ -53201,7 +53415,7 @@ function acctErrTextS(e){
   return m;
 }
 function acctSubNavS(){
-  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["journal","📄 القيود"],["account","🔎 كشف حساب"],["audit","👤 مين رحّل"],["periods","🔒 الفترات"]];
+  var items = [["home","📊 القوائم"],["manual","✍️ قيد يدوي"],["opening","🏁 أرصدة افتتاحية"],["vat","🧾 الضريبة"],["fa","🏗️ أصول ثابتة"],["chart","📚 دليل الحسابات"],["journal","📄 القيود"],["account","🔎 كشف حساب"],["audit","👤 مين رحّل"],["aging","⏳ المديونيات"],["periods","🔒 الفترات"]];
   return '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">' + items.map(function(it){
     return '<button type="button" class="ghost" style="min-height:36px;' + (ACCT.view === it[0] ? "background:var(--accent);color:#fff;border-color:var(--accent)" : "") + '" onclick="acctGoS(\'' + it[0] + '\')">' + it[1] + '</button>';
   }).join("") + '</div>';
@@ -53337,7 +53551,7 @@ function acctFaHtmlS(){
     '<input id="fa-cost" type="number" step="any" placeholder="التكلفة" style="min-height:36px;width:120px" />' +
     '<input id="fa-date" type="date" value="' + esc(acctCairoDayS(Date.now())) + '" style="min-height:36px" />' +
     '<input id="fa-life" type="number" step="1" value="60" placeholder="العمر بالشهور" style="min-height:36px;width:120px" />' +
-    '<button type="button" class="btn" style="min-height:36px" onclick="acctFaAddS()">+ أصل</button></div>' +
+    '<button type="button" class="btn" style="min-height:36px" onclick="acctFaAddS()">+ أصل</button><button type="button" class="btn" style="min-height:36px" onclick="acctDepRunS()">تشغيل إهلاك الشهر لكل السجل</button></div>' +
     (rows ? '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>الأصل</th><th>الشراء</th><th>التكلفة</th><th>إهلاك متراكم</th><th>القيمة الدفترية</th><th>إهلاك شهري</th><th>الحالة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="mut small" style="margin-top:10px">مفيش أصول مسجّلة.</p>') + '</div>';
 }
 async function acctFaAddS(){
