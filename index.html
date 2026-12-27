@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V304" />
+<meta name="inventory-version" content="V305" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -2694,7 +2694,9 @@ savedToastTimer = setTimeout(function(){ el.classList.remove("on"); }, 3000);
    الرسالة الأصلية بتتسجل في الكونسول للسؤال والدعم، مش بتتعرض على الشاشة. */
 function plainArS(t){
 var s0 = String(t == null ? "" : t);
+s0 = s0.replace(/[A-Za-z0-9]*[-_.][A-Za-z0-9._-]*/g, " ");
 s0 = s0.replace(/[A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]*/g, " ");
+s0 = s0.replace(/\b(?:migration|postgres|postgresql|sql|editor|supabase)\b/gi, " ");
 s0 = s0.replace(/\b(?:supabase|rpc|jwt|pgrst[0-9]*|null|undefined|json|jsonb|error|failed|fetch|insert|select|update|delete|function|localstorage)\b/gi, " ");
 s0 = s0.replace(/\s*[:：]\s*(?=$|[.،!؟\n])/g, " ");
 s0 = s0.replace(/\s{2,}/g, " ").replace(/\s+([.،!؟])/g, "$1").trim();
@@ -3132,7 +3134,7 @@ if (!chkRows || !chkRows[0] || chkRows[0].photo !== key) throw new Error("photo-
 }
 logAudit("📷 صورة شخصية لعضو", (S.members.find(function(x){ return x.id === id; }) || {}).name || "");
 await refresh(true); setMsg(okMsg("📷 اتحفظت الصورة الشخصية"));
-} catch(e){ setMsg(errMsg(new Error("تعذّر حفظ الصورة — لو قاعدة البيانات لسه مترحّلتش، شغّل ملف supabase-migration-member-photo.sql مرة واحدة في Supabase SQL Editor وبعدين جرّب تاني"))); }
+} catch(e){ setMsg(errMsg(new Error("تعذّر حفظ الصورة — لو قاعدة البيانات لسه مترحّلتش، محتاج تفعيل من الدعمفي Supabase SQL Editor وبعدين جرّب تاني"))); }
 }
 async function removeMemberPhoto(id){
 try {
@@ -3601,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V304";
+var APP_VERSION = "V305";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -14897,6 +14899,7 @@ return '<tr><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td><b>
 var whDoubleTouchedS = false;
 function whDivChangedS(){ if (whDoubleTouchedS) return; var sel = $("wh-div"); var el = $("wh-double"); if (!el) return; var d = sel ? (S.divisions || []).find(function(x){ return x.id === Number(sel.value); }) : null; el.value = sectorDoubleDefaultS(d ? d.name : ""); }
 async function addWarehouse(){
+if (S && S.company && Number(S.company.module_inventory) === 0) { setMsg(errMsg(new Error("المخازن مش مفعّلة في باقة شركتك — فعّلها من إعدادات الباقة الأول"))); return; }
 if (!canAddWarehouseS()) { setMsg(errMsg(new Error("إضافة مخزن جديد محتاجة صلاحية «إضافة مخزن جديد» مفعّلة لدورك — بتتفعّل من شاشة الأدمن (صلاحيات الأدوار)"))); return; }
 var name = val("wh-name").trim();
 if (!name) { setMsg(errMsg(new Error("اكتب اسم المخزن"))); return; }
@@ -14921,7 +14924,10 @@ var typedD = Number(val("wh-double"));
 newWh.double_threshold = (!whDoubleTouchedS || !(typedD > 0)) ? sectorDoubleDefaultS(divName) : Math.round(typedD);
 try { await sbInsert("warehouses", [newWh]); } catch(eIns){ var hadOpt = false; if (newWh.division_id) { delete newWh.division_id; hadOpt = true; } if ("double_threshold" in newWh) { delete newWh.double_threshold; hadOpt = true; } if (hadOpt) { await sbInsert("warehouses", [newWh]); } else throw eIns; }
 whDoubleTouchedS = false;
-logAudit("إضافة مخزن", "«" + name + "»" + (divName ? " — " + divisionWord() + " «" + divName + "»" : "") + " — ضافه «" + (me ? me.name : "وضع الإعداد") + "»" + (iAmDivMgr2 ? " (مدير مخازن القطاع)" : "")); await refresh(true); setMsg(okMsg("🏭 اتضاف مخزن «" + name + "» واتجدول"));
+logAudit("إضافة مخزن", "«" + name + "»" + (divName ? " — " + divisionWord() + " «" + divName + "»" : "") + " — ضافه «" + (me ? me.name : "وضع الإعداد") + "»" + (iAmDivMgr2 ? " (مدير مخازن القطاع)" : "")); await refresh(true);
+/* ما بنقولش «اتضاف» غير لما المخزن يبان فعلًا في القائمة */
+var landed = (S.warehouses || []).some(function(w){ return String(w.name || "").trim() === name; });
+setMsg(landed ? okMsg("🏭 اتضاف مخزن «" + name + "» واتجدول") : errMsg(new Error("المخزن «" + name + "» ما اتضافش — جرّب تاني، ولو اتكرر كلّم الدعم")));
 } catch(e){ setMsg(errMsg(e)); }
 }
 async function saveWhDouble(id){
@@ -14935,7 +14941,7 @@ w.double_threshold = v;
 logAudit("حدّ العدّ بعدّادين 🔂", "مخزن «" + w.name + "»: الحدّ بقى " + v + " جنيه (سعر الوحدة × الكمية الدفترية)");
 await refresh(true); render();
 setMsg(okMsg("🔂 اتحفظ حدّ العدّ بعدّادين لمخزن «" + w.name + "»: " + num(v) + " جنيه"));
-} catch(e){ setMsg(errMsg(new Error("ماتحفظش — غالبًا ترحيل V36 لسه متشغّلش: شغّل ملف supabase-migration-v36.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+} catch(e){ setMsg(errMsg(new Error("ماتحفظش — غالبًا ترحيل V36 لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 async function deleteWarehouse(id){
 var w = whById(id);
@@ -14958,7 +14964,7 @@ if (dupeB){ setMsg(errMsg(new Error("الباركود ده مربوط أصلًا
 }
 try {
 try { await sbInsert("items", [row]); }
-catch(e1){ var slim = {}; var GF = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode","metal_type","karat","item_kind","condition","location_kind","weight_book_g","weight_counted_g","stone_weight_g","carat_weight","carat_counted","stone_count","stone_type","certificate","price_per_gram","price_per_carat","gold_needs_confirm", "section"]; for (var k2 in row) if (GF.indexOf(k2) < 0) slim[k2] = row[k2]; await sbInsert("items", [slim]); await refresh(true); renderItemsOnly(); setMsg(errMsg(new Error("اتضاف الصنف من غير حقول النشاط والباركود وحقول الذهب — شغّل ترحيل supabase-migration-activity-fields.sql أو supabase-migration-gold-fields.sql مرة واحدة في قاعدة البيانات عشان الحقول دي تتحفظ."))); return; }
+catch(e1){ var slim = {}; var GF = ["batch_no","production_date","needs_fridge","controlled_drug","vital_drug","min_qty","compat_alt","serial_no","warranty_months","barcode","metal_type","karat","item_kind","condition","location_kind","weight_book_g","weight_counted_g","stone_weight_g","carat_weight","carat_counted","stone_count","stone_type","certificate","price_per_gram","price_per_carat","gold_needs_confirm", "section"]; for (var k2 in row) if (GF.indexOf(k2) < 0) slim[k2] = row[k2]; await sbInsert("items", [slim]); await refresh(true); renderItemsOnly(); setMsg(errMsg(new Error("اتضاف الصنف من غير حقول النشاط والباركود وحقول الذهب — محتاج تفعيل من الدعمأو supabase-migration-gold-fields.sql مرة واحدة في قاعدة البيانات عشان الحقول دي تتحفظ."))); return; }
 var whA = whById(whSel);
 alog("item_add", "أضاف صنف «" + name + "»" + (whA ? " في مخزن «" + whA.name + "»" : ""));
 await refresh(true); renderItemsOnly(); setMsg(okMsg("📦 اتضاف صنف «" + name + "»"));
@@ -22825,7 +22831,7 @@ S.company.double_count_enabled = next ? 1 : 0;
 logAudit("إعداد العدّ المزدوج 🔂", next ? "اتفعّل العدّ المزدوج الإجباري للأصناف الغالية (حسب حدّ كل مخزن)" : "اتقفل العدّ المزدوج الإجباري بالسعر — مفيش صنف هيتطلب عدّادين عشان قيمته (الدهب/الفضة يفضلوا بعدّادين دايمًا)");
 await refresh(true); render();
 setMsg(okMsg(next ? "🔂 اتفعّل العدّ المزدوج — بيتنفذ على العدّات الجديدة من دلوقتي" : "اتقفل العدّ المزدوج — العدّات الجديدة مش هتتطلب عدّادين عشان القيمة"));
-} catch(e){ setMsg(errMsg(new Error("ماتحفظش — غالبًا ترحيل V36 لسه متشغّلش: شغّل ملف supabase-migration-v36.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+} catch(e){ setMsg(errMsg(new Error("ماتحفظش — غالبًا ترحيل V36 لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")"))); }
 }
  
 function setSoundPrefS(key, checked){
@@ -23698,7 +23704,7 @@ logAudit("تعديل شاشات عضو", m.name + " — " + note);
 render();
 setMsg(okMsg("✅ " + note + " — على «" + esc(m.name) + "» بس، وزمايله في نفس الدور زي ما هم"));
 } catch(e){
-setMsg(errMsg(new Error("ماتحفظش — غالبًا عمود الصلاحيات الفردية (perm_overrides) لسه مش متشغّل في قاعدة البيانات: شغّل ملف supabase-migration-member-perms.sql مرة واحدة من SQL Editor في Supabase وجرّب تاني. (" + (e && e.message ? e.message : e) + ")")));
+setMsg(errMsg(new Error("ماتحفظش — غالبًا عمود الصلاحيات الفردية (perm_overrides) لسه مش متشغّل في قاعدة البيانات: محتاج تفعيل من الدعممن SQL Editor في Supabase وجرّب تاني. (" + (e && e.message ? e.message : e) + ")")));
 }
 }
 function screensGuardS(mid){
@@ -24905,7 +24911,7 @@ shopPaymentsS = payments; shopShiftsS = shifts; shopExpensesS = expenses;
 shopLoadedS = true; shopForCompanyS = cid; shopLoadErrS = "";
 } catch(e) {
 if (gen !== cacheGenS) return;
-shopLoadErrS = "تعذّر تحميل بيانات المحل — غالبًا ترحيلات وضع المحل لسه متشغّلتش: شغّل ملف supabase-migration-shop.sql وبعده supabase-migration-shop-shifts.sql مرة واحدة في SQL Editor في Supabase وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
+shopLoadErrS = "تعذّر تحميل بيانات المحل — غالبًا ترحيلات وضع المحل لسه متشغّلتش: محتاج تفعيل من الدعم حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
 }
 shopLoadingS = false;
 ensurePartsDataS();
@@ -30650,7 +30656,7 @@ tips.push("قارن صافي الفيزا والتحويلات في الميزا
 }
 if (gold && goldTreasuryMig) {
 risks.push("رصيد خزينة المحل مش داخل الميزانية لأن ترحيل الخزينة لسه متشغّلش — الأصول ناقصة بقيمة الكاش اللي في الخزينة.");
-tips.push("شغّل ملف supabase-migration-gold-treasury.sql مرة واحدة في SQL Editor في Supabase، وبعدين حط الرصيد الافتتاحي للخزينة من الإعدادات.");
+tips.push("محتاج تفعيل من الدعم، وبعدين حط الرصيد الافتتاحي للخزينة من الإعدادات.");
 }
 return { risks: risks, strengths: strengths, tips: tips };
 }
@@ -31219,7 +31225,7 @@ if (!posTillIdS || !posTillByIdS(posTillIdS)) { var act = posTillsS.filter(funct
 posLoadedS = true; posForCompanyS = cid; posLoadErrS = "";
 } catch(e) {
 if (gen !== cacheGenS) return;
-posLoadErrS = "تعذّر تحميل بيانات الكاشير — غالبًا ترحيل الكاشير لسه متشغّلش: شغّل ملف supabase-migration-pos.sql مرة واحدة في SQL Editor في Supabase وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
+posLoadErrS = "تعذّر تحميل بيانات الكاشير — غالبًا ترحيل الكاشير لسه متشغّلش: محتاج تفعيل من الدعم حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
 }
 posLoadingS = false;
 if (tab === "pos") render();
@@ -31476,9 +31482,14 @@ if (!name){ setMsg(errMsg(new Error("اكتب اسم العميل"))); return; }
 try {
 var rows = await sbInsert("shop_parties", { company_id: S.company.id, kind: "customer", name: name, phone: phone, created_at: Date.now() });
 var p = rows && rows.length ? rows[0] : null;
-if (p){ posPartiesS.push(p); posPartyIdS = p.id; }
+/* القائمة بتتقرا من السيرفر تاني بدل ما نفترض إن الصف اللي رجع هو نفسه اللي في القائمة —
+   قبل كده لو الإضافة ما رجعتش صف، الرسالة كانت بتقول اتضاف والعميل ما كانش بيظهر. */
+posLoadedS = false;
+try { await loadPosDataS(); } catch(eR){}
+if (!p) { for (var pi = 0; pi < posPartiesS.length; pi++) if (String(posPartiesS[pi].name || "").trim() === name && String(posPartiesS[pi].phone || "").trim() === phone) { p = posPartiesS[pi]; break; } }
+if (p){ posPartyIdS = p.id; }
 posNewCustS = false;
-setMsg(okMsg("✅ اتضاف العميل «" + name + "»"));
+setMsg(p ? okMsg("✅ اتضاف العميل «" + name + "» واتختار") : errMsg(new Error("العميل «" + name + "» ما ظهرش في القائمة — جرّب تحدّد الشاشة وتضيفه تاني")));
 render();
 } catch(e){ setMsg(errMsg(e)); }
 }
@@ -33352,7 +33363,7 @@ goldLoaded = true; goldForCompany = cid; goldLoadErr = "";
 } catch(e) {
 if (gen !== cacheGenS) return;
 goldLoaded = false; goldForCompany = cid;
-goldLoadErr = "تعذّر تحميل بيانات قسم الحسابات — غالبًا ترحيل محل الدهب لسه متشغّلش: شغّل ملف supabase-migration-gold-shop.sql مرة واحدة في SQL Editor في Supabase (بعد ترحيلي وضع المحل) وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
+goldLoadErr = "تعذّر تحميل بيانات قسم الحسابات — غالبًا ترحيل محل الدهب لسه متشغّلش: محتاج تفعيل من الدعم (بعد ترحيلي وضع المحل) وبعدين حدّث الصفحة. (" + (e && e.message ? e.message : e) + ")";
 }
 goldLoading = false;
 if (tab === "goldmodule" || tab === "reports") render();
@@ -34685,7 +34696,7 @@ function coPortalHtml(){
  
 if (modulePortalEnabled() && !portalSettingsAllowedS()) return portalHomeCardHtml() + '<p class="small mut" style="margin:8px 2px 0;line-height:1.8">إعدادات صفحة العملاء للمشرف بس — دوس الزر اللي فوق وهتفتح لك صفحة العملاء زي ما العميل شايفها بالظبط.</p>';
 if (!modulePortalEnabled()) return '<div class="card"><h2 style="margin-top:0">🌐 صفحة العملاء</h2><p class="mut">قسم صفحة العملاء مقفول لشركتكم — تفعيله بيتم من لوحة صاحب التطبيق، وبعدها هتقدروا تدير محتوى صفحتكم من هنا.</p></div>';
-if (coPortal.mig) return '<div class="card"><h2 style="margin-top:0">🌐 صفحة العملاء</h2><p class="err">شاشة صفحة العملاء محتاجة ترحيل قاعدة البيانات: شغّل ملف supabase-migration-company-portal.sql مرة واحدة في SQL Editor في Supabase، وانشر دالة company-portal، وبعدين حدّث الصفحة. باقي التطبيق شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn" onclick="coPortal.loaded=false;coPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost" onclick="download(\'supabase-migration-company-portal.sql\', COMPANY_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
+if (coPortal.mig) return '<div class="card"><h2 style="margin-top:0">🌐 صفحة العملاء</h2><p class="err">شاشة صفحة العملاء محتاجة ترحيل قاعدة البيانات: محتاج تفعيل من الدعم، وانشر دالة company-portal، وبعدين حدّث الصفحة. باقي التطبيق شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn" onclick="coPortal.loaded=false;coPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost" onclick="download(\'supabase-migration-company-portal.sql\', COMPANY_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
 if (!coPortal.loaded) return '<div class="card"><div class="skel" style="height:22px;width:45%"></div><div class="skel" style="height:44px;margin-top:14px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل إعدادات صفحة العملاء…</p></div>';
 var st = coPortal.settings || cpSettingsDefault();
 var url = portalJoinUrlFor(S.company.code);
@@ -34985,7 +34996,7 @@ if (tab === "goldmodule" && goldView === "goldportal") render();
 }
 function goldPortalGateHtml(){
 goldPortalLoad(false);
-if (goldPortal.mig) return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><h2 style="margin-top:0">🌐 بوابة العملاء</h2><p class="err">شاشة البوابة محتاجة ترحيل قاعدة البيانات: شغّل ملف supabase-migration-gold-portal.sql مرة واحدة في SQL Editor في Supabase، وانشر دالة gold-portal، وبعدين حدّث الصفحة. باقي قسم الحسابات شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn gold-touch" onclick="goldPortal.loaded=false;goldPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost gold-touch" onclick="download(\'supabase-migration-gold-portal.sql\', GOLD_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
+if (goldPortal.mig) return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><h2 style="margin-top:0">🌐 بوابة العملاء</h2><p class="err">شاشة البوابة محتاجة ترحيل قاعدة البيانات: محتاج تفعيل من الدعم، وانشر دالة gold-portal، وبعدين حدّث الصفحة. باقي قسم الحسابات شغّال زي ما هو.</p><div class="rowflex"><button type="button" class="btn gold-touch" onclick="goldPortal.loaded=false;goldPortalLoad(true)">🔄 إعادة المحاولة</button><button type="button" class="ghost gold-touch" onclick="download(\'supabase-migration-gold-portal.sql\', GOLD_PORTAL_MIGRATION_SQL, \'text/sql;charset=utf-8\')">⬇️ تنزيل ملف الترحيل</button></div></div>';
 return goldHeadHtml("🌐 بوابة العملاء", "") + '<div class="card"><div class="skel" style="height:22px;width:45%"></div><div class="skel" style="height:44px;margin-top:14px"></div><div class="skel" style="height:44px;margin-top:10px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل إعدادات البوابة…</p></div>';
 }
 function goldPortalHtml(){
@@ -43188,7 +43199,7 @@ await obDelete("companies", { id: "eq." + cid });
 try { await obFetch("/audit_log", { method: "POST", prefer: "return=minimal", body: [{ company_id: cid, action: "حذف شركة نهائيًا (صاحب التطبيق) 🗑️", detail: c.name + " — كود الدخول: " + c.code + " — اتحذفت نهائيًا بواسطة صاحب التطبيق مع كل بياناتها (" + n.w + " مخزن، " + n.i + " صنف، " + n.m + " عضو، " + n.cr + " سجل عدّ، " + n.sg + " تقرير موقّع، " + n.a + " أصل) وكودها بطل يصلح للدخول", created_at: Date.now() }] }); } catch(e){}
 ownerDelCompanyCounts = null;
 await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذفت شركة «" + esc(c.name) + "» (كود " + esc(c.code) + ") نهائيًا مع كل بياناتها: " + arCountS(num(n.w), "مخزن") + '، ' + arCountS(num(n.i), "صنف") + '، ' + arCountS(num(n.m), "عضو") + '، ' + arCountS(num(n.cr), "سجل") + ' عدّ، ' + num(n.sg) + " تقرير موقّع، " + num(n.a) + " أصل — وكودها بطل يصلح للدخول، واتسجل الحذف في سجل التدقيق"));
-} catch(e){ setMsg(errMsg(new Error("متحذفتش الشركة — غالبًا ترحيل حذف الشركة لسه متشغّلش: شغّل ملف supabase-migration-owner-company-delete.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+} catch(e){ setMsg(errMsg(new Error("متحذفتش الشركة — غالبًا ترحيل حذف الشركة لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")"))); }
 }
  
 function ownerAdPlacementHtml(ad){
@@ -43729,7 +43740,7 @@ closeModal();
 await renderOwnerPanel(true);
 setMsg(okMsg(value ? "✅ اتحفظت شاشات العضو — هيشوف الشاشات المحددة بس من أول تحديث عنده" : "✅ اتلغى تقييد الشاشات — العضو هيشوف كل شاشات دوره"));
 } catch(e){
-if (msg) msg.textContent = "ماتحفظتش — غالبًا ترحيل شاشات العضو لسه متشغّلش: شغّل ملف supabase-migration-member-screens.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")";
+if (msg) msg.textContent = "ماتحفظتش — غالبًا ترحيل شاشات العضو لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")";
 }
 }
  
@@ -43815,7 +43826,7 @@ closeModal();
 await renderOwnerPanel(true);
 setMsg(okMsg(value ? "✅ اتحفظت شاشات الشركة واتطبقت فورًا على كل أعضائها" : "✅ رجعت الشركة لافتراضي باقتها — اتشالت كل إخفاءات واستثناءات الشاشات"));
 } catch(e){
-if (msg) msg.textContent = "ماتحفظتش — غالبًا ترحيل شاشات المحل لسه متشغّلش: شغّل ملف supabase-migration-company-screens.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")";
+if (msg) msg.textContent = "ماتحفظتش — غالبًا ترحيل شاشات المحل لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")";
 }
 }
  
@@ -43859,7 +43870,7 @@ closeModal();
 await renderOwnerPanel(true);
 setMsg(okMsg("✅ اتحفظت شاشات قسم الحسابات للشركة — الشاشات المعلّمة بس هي اللي هتظهر لأعضائها في القسم"));
 } catch(e){
-if (msg) msg.textContent = "ماتحفظتش — غالبًا ترحيل شاشات المحل لسه متشغّلش: شغّل ملف supabase-migration-company-screens.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")";
+if (msg) msg.textContent = "ماتحفظتش — غالبًا ترحيل شاشات المحل لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")";
 }
 }
  
@@ -43894,7 +43905,7 @@ await obFetch("/custom_roles" + qs({ id: "eq." + cr.id }), { method: "PATCH", pr
 await obAudit(cid, "تعديل صلاحية دور مخصص (صاحب التطبيق) 🔐", "دور «" + cr.name + "» — صلاحية «" + PERM_LABEL_AR[perm] + "» بقت " + (value ? "مفعّلة ✓" : "مقفولة ✕"));
 ownerOpenRoleKey = cid + ":" + roleKey;
 await renderOwnerPanel(true); setMsg(okMsg("✅ اتحفظت صلاحية الدور المخصص واتطبقت فورًا واتسجلت في سجل تدقيق الشركة"));
-} catch(e){ setMsg(errMsg(new Error("ماتحفظتش — غالبًا ترحيل الأدوار المخصصة لسه متشغّلش: شغّل ملف supabase-migration-custom-roles.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+} catch(e){ setMsg(errMsg(new Error("ماتحفظتش — غالبًا ترحيل الأدوار المخصصة لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 function ownerDeleteCustomRolePrompt(cid, roleKey){
 var cr = ownerCompanyCustomRoles(cid).find(function(x){ return x.key === roleKey; }); if (!cr) return;
@@ -43919,7 +43930,7 @@ await obDelete("custom_roles", { id: "eq." + cr.id });
 await obAudit(cid, "حذف دور مخصص (صاحب التطبيق) 🗑️", "اتحذف دور «" + cr.name + "» نهائيًا واتشال من أي عضو كان حامله");
 if (ownerOpenRoleKey === cid + ":" + roleKey) ownerOpenRoleKey = "";
 await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذف الدور المخصص «" + esc(cr.name) + "» نهائيًا واتشال من أي عضو كان حامله — واتسجل الحذف في سجل تدقيق الشركة"));
-} catch(e){ setMsg(errMsg(new Error("ماتحذفش — غالبًا ترحيل الأدوار المخصصة لسه متشغّلش: شغّل ملف supabase-migration-custom-roles.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+} catch(e){ setMsg(errMsg(new Error("ماتحذفش — غالبًا ترحيل الأدوار المخصصة لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 async function ownerSaveMemberRoles(cid, mid){
 var boxes = document.querySelectorAll('input[data-omrole="' + cid + '-' + mid + '"]:checked');
@@ -43961,7 +43972,7 @@ await obDelete("members", { id: "eq." + mid });
 await obAudit(cid, "حذف عضو (صاحب التطبيق) 🗑️", m.name + " (#" + mid + ") — اتحذف من الشركة نهائيًا بواسطة صاحب التطبيق، وسجلات عدّه وتقاريره باسمه فضلت زي ما هي للأرشيف");
 if (ownerOpenMemberKey === cid + ":" + mid) ownerOpenMemberKey = "";
 await renderOwnerPanel(true); setMsg(okMsg("🗑️ اتحذف العضو «" + esc(m.name) + "» من الشركة نهائيًا ومش هيقدر يدخل تاني — واتسجل الحذف في سجل تدقيق الشركة"));
-} catch(e){ setMsg(errMsg(new Error("ماتحذفش — غالبًا ترحيل حذف العضو لسه متشغّلش: شغّل ملف supabase-migration-owner-member-delete.sql مرة واحدة في SQL Editor في Supabase وبعدين جرّب تاني. (" + (e.message || e) + ")"))); }
+} catch(e){ setMsg(errMsg(new Error("ماتحذفش — غالبًا ترحيل حذف العضو لسه متشغّلش: محتاج تفعيل من الدعم جرّب تاني. (" + (e.message || e) + ")"))); }
 }
 async function ownerSetMemberPerm(cid, mid, key, mode){
 var m = ownerMembersData ? ownerMembersData.members.find(function(x){ return Number(x.id) === Number(mid); }) : null;
@@ -50318,8 +50329,17 @@ document.addEventListener("DOMContentLoaded",sync);sync();
       list.forEach(function(inv, i){
         chain = chain.then(function(){
           if (remaining.length) return;  
-          return callSale(inv.payload, inv.client_ref).then(function(){
+          return callSale(inv.payload, inv.client_ref).then(function(res){
             done++;
+            /* الفاتورة اللي كانت متحفوظة على الجهاز بتاخد رقم السيرفر بعد الرفع */
+            if (res && res.invoice_seq != null){
+              inv.number = res.number || res.invoice_seq; inv.seq = res.invoice_seq; inv.synced = true;
+              try {
+                if (posReceiptS && posReceiptS.pending && posReceiptS.clientRef === inv.client_ref){
+                  posReceiptS.seq = res.invoice_seq; posReceiptS.number = res.number || res.invoice_seq; posReceiptS.pending = false;
+                }
+              } catch(eR2){}
+            }
           }).catch(function(e){
             if (isNetErr(e)) { remaining = list.slice(i); return; }
             revAdd(inv, (e && e.message) ? e.message : String(e));
@@ -50398,6 +50418,13 @@ document.addEventListener("DOMContentLoaded",sync);sync();
   };
 
    
+  /* رسالة الكاشير: بيفضل يبان في شريط فوق + توست، عشان أي رفض يبان وميبقاش سكوت */
+  function posSayS(t){
+    try { setMsg(errMsg(new Error(String(t || "")))); } catch(e){}
+    try { showToastS(String(t || "")); } catch(e2){}
+  }
+  window.posSayS = posSayS;
+
   var prevPosPayS = posPayS;
   posPayS = async function(){
     var till = posTillByIdS(posTillIdS);
@@ -50415,8 +50442,13 @@ document.addEventListener("DOMContentLoaded",sync);sync();
       return;
     }
     if (remainder > 0.005 && !guardKnown() && !LOCAL_DEMO){
-      setMsg(errMsg(new Error("الدفع الجزئي محتاج ملف supabase-pos-offline-v188.sql يتشغّل مرة واحدة على قاعدة البيانات — قبل كده السيرفر بيسجل الفاتورة مدفوعة بالكامل. الفاتورة الكاش الكاملة شغالة عادي.")));
-      return;
+      /* الشكل الجديد للسيرفر لسه ما اتأكدش في الجلسة دي — بنفحصه دلوقتي بدل ما نرفض،
+         ولو مش موجود بنقولها بصراحة من غير أي اسم ملف أو دالة. */
+      await posGuardCheckS(false);
+      if (!guardKnown()){
+        posSayS("الدفع الجزئي مش جاهز على السيرفر دلوقتي — الفاتورة ما اتحفظتش. جرّب تحدّث الصفحة، أو سجّل الفاتورة كاش كاملة. لو المشكلة كمّلت كلّم الدعم.");
+        return;
+      }
     }
     var supId = Number(posSupIdS) || null;
     var snapshot = posCartS.map(function(l){ return { name: l.name, qty: l.qty, price: l.price, discount: Number(l.discount) || 0 }; });
@@ -50454,6 +50486,10 @@ document.addEventListener("DOMContentLoaded",sync);sync();
     if (!onlineNow){ offlineSave(false); return; }
     try {
       var res = await callSale(payload, clientRef);
+      if (!res || res.invoice_seq == null){
+        posSayS("السيرفر مارجّعش رقم فاتورة — الفاتورة ما اتحفظتش. جرّب تاني، ولو اتكرر كلّم الدعم.");
+        return;
+      }
       var paidAmt = paid;
       posReceiptS = { seq: res.invoice_seq, number: res.number, at: Date.now(), tillName: till.name, cashier: me ? me.name : "",
         lines: snapshot, gross: t.gross, disc: Number(res.discount_total) || 0, tax: Number(res.tax_total) || 0, total: Number(res.total) || 0,
