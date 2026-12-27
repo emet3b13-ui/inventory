@@ -172,16 +172,25 @@
     var v = ST.view === "dash" ? viewDash() : ST.view === "products" ? viewProducts() : ST.view === "item" ? viewItem() : ST.view === "scan" ? viewScan() : viewConflict();
     $("app").innerHTML = v;
   }
+  function needLogin(title, msg) {
+    $("app").innerHTML = '<div class="pro-card" style="margin:20px"><b>' + title + '</b><p class="pro-mut">' + msg + '</p>' +
+      '<a class="pro-btn" href="/" style="display:inline-block;text-decoration:none;margin-top:8px">افتح التطبيق</a></div>';
+  }
   function boot() {
     draftLoad();
     var th = localStorage.getItem("pro:theme");
     if (th) document.documentElement.setAttribute("data-pro-theme", th);
-    if (!sess().token) { $("app").innerHTML = '<div class="pro-card" style="margin:20px"><b>سجّل دخولك من التطبيق الأول</b><p class="pro-mut">الشاشات دي بتقرا نفس جلستك من <bdi dir="ltr">inventory-eg.pages.dev</bdi>. افتح التطبيق، ادخل بحسابك، وبعدين ارجع هنا.</p></div>'; return; }
+    if (!sess().token) { return needLogin("سجّل دخولك من التطبيق الأول", "الشاشات دي بتقرا نفس جلستك من التطبيق على نفس الموقع. افتح التطبيق، ادخل بحسابك، وبعدين ارجع للينك ده."); }
     $("app").innerHTML = shell('<div class="pro-skel"></div><div class="pro-skel"></div>');
     rpc("pro_ctx", {}).then(function (c) {
       ST.ctx = c || {};
       return load();
-    }).catch(function (e) { ST.err = e.message; render(); });
+    }).catch(function (e) {
+      if (/سجّل دخولك|session|JWT|401|403/i.test(String(e.message))) {
+        return needLogin("جلستك مش شغالة على الصفحه دي", "افتح التطبيق وسجّل دخولك، وبعدين ارجع للينك ده — الصفحه بتقرا نفس الجلسة.");
+      }
+      ST.err = e.message; render();
+    });
   }
   function load() {
     ST.busy = 1;
