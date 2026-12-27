@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V289" />
+<meta name="inventory-version" content="V290" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -6942,7 +6942,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 /* ---------- ثوابت التطبيق (مطابقة للنسخة الأصلية) ---------- */
 /* إصدار البناء — بيتغيّر مع كل بناء بيتنشر، وسجل النشاط بيستخدمه عشان يفرّق بين البناءات.
 V41: هوية التصميم الجديدة + تصحيح اللغة + صلاحيات صاحب الشركة والمشرف. */
-var APP_VERSION = "V289";
+var APP_VERSION = "V290";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
 /* V210: الاعتماد خطوة واحدة — أي حد من الإدارة المالية أو مشرف الجرد */
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -31005,6 +31005,7 @@ var SET_DEFS_S = [
 { section: "💲 الأسعار", key: "priceRounding", label: "تقريب إجمالي الفاتورة", desc: "تقريب إجمالي فاتورة البيع لأقرب قيمة مختارة.", type: "toggle", def: false },
 { section: "💲 الأسعار", key: "roundingStep", label: "التقريب لأقرب", desc: "خطوة التقريب بالجنيه.", type: "select", def: "0.25", options: [["0.25", "٠٫٢٥ ج"], ["0.5", "٠٫٥ ج"], ["1", "١ ج"]] },
 { section: "🧾 الضريبة", key: "vatPerItem", label: "ضريبة قيمة مضافة لكل صنف", desc: "نسبة ضريبة خاصة لكل صنف بتتضاف على فاتورة البيع، وملخص ضريبي في مركز التقارير.", type: "toggle", def: false },
+{ section: "🧾 الضريبة", key: "vatOnPurchase", label: "ضريبة مشتريات على فاتورة الشراء", desc: "تتضاف فوق سعر الشراء وتترحّل على حساب ضريبة المشتريات ١١٠١، والمخزون بيتسجل بالتكلفة بدون الضريبة. سيبها مقفولة لو الشركة مش مسجّلة في الضريبة — وقتها الضريبة تفضل داخل تكلفة الشراء.", type: "toggle", def: false },
 { section: "🧾 الضريبة", key: "vatDefaultRate", label: "نسبة الضريبة الافتراضية ٪", desc: "النسبة اللي بتتطبق على الصنف اللي ملوش نسبة خاصة.", type: "number", def: 14 },
 { section: "📦 المخزون", key: "minQtyAlert", label: "حد أدنى وتنبيه", desc: "تنبيه الأصناف اللي قربت تخلص حسب الحد الأدنى لكل صنف.", type: "toggle", def: true },
 { section: "📦 المخزون", key: "adjustReasonRequired", label: "تسويات مخزون مع سبب إجباري", desc: "تعديل كمية أي صنف لازم له سبب (جرد/تالف/مرتجع/تصحيح/افتتاحي).", type: "toggle", def: true },
@@ -36411,7 +36412,9 @@ var gross = shopRound2S(baseQty * unitPrice);
 var disc = settingS("discountAllowed") ? Math.min(Math.max(Number(l.disc) || 0, 0), gross) : 0;
 var net = shopRound2S(gross - disc);
 var taxRate = 0, tax = 0;
-if (isSale && settingS("vatPerItem") && it) {
+/* V290: ضريبة المشتريات بتتضاف فوق السعر لما الشركة مسجّلة في الضريبة، وبتترحّل
+   على ١١٠١. سطر الشراء بيفضل مسجّل بالتكلفة بدون ضريبة، فالمخزون والدفتر يتفقوا. */
+if ((isSale && settingS("vatPerItem")) || (!isSale && settingS("vatOnPurchase"))) {
 taxRate = Number(it.vat_rate) > 0 ? Number(it.vat_rate) : Number(settingS("vatDefaultRate")) || 0;
 tax = shopRound2S(net * taxRate / 100);
 }
