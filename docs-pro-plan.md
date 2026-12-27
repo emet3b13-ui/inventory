@@ -111,7 +111,26 @@ activity_log: + old_data jsonb null, new_data jsonb null         -- أعمدة �
 - **الأرصدة القديمة ما بتتلمسش أصلًا** (مفيش backfill ولا تعديل على `items.book_qty`)، فمفيش فقد بيانات.
 - لو حصل خطأ بعد تفعيل الشاشات: قفل المفاتيح في `pro_settings` يرجّع الواجهة للقديمة فورًا بدون SQL.
 
-### ٣.٥ الـBranch
+### ٣.٥ ربط `items.product_id` — خطة الدمج (الأرقام من القاعدة الحقيقية)
+
+**الواقع المقاس:** ١٣٠٨ صف صنف · ٣٣ مجموعة SKU متكررة على أكتر من مخزن (٦٦ صف بالظبط، كل مجموعة صفين) · **صفر تعارض في الاسم** جوه نفس الـSKU · ٢٥ صف من غير SKU · ١٣٠٢ صف من غير باركود.
+
+**القواعد:**
+1. صف واحد في `products` لكل `(company_id, sku)` فريد — يعني ٣٣ مجموعة بتولّد ٣٣ صنف كتالوج (باقي الأصناف اللي ليها SKU واحد بتتولّد عادي، صف لكل واحد).
+2. الربط: `update items set product_id = p.id from products p where p.company_id = items.company_id and p.sku = items.sku` — ربط بالكود مش بالاسم.
+3. **مفيش دمج لصفوف الأصناف ولا نقل أرصدة.** كل صف بيفضل في مخزنه وبرصيده (`book_qty`) زي ما هو. اللي بيتوحّد هو **الهوية** بس (إن الاتنين نفس الصنف).
+4. **الأصناف اللي بلا SKU (٢٥):** `product_id` بيفضل `null`، وبتظهر في قايمة «أصناف محتاجة كود» في شاشة الأصناف الجديدة. مفيش توليد كود أوتوماتيك من غير موافقة.
+5. **تعارض الاسم لنفس الـSKU:** صفر حاليًا. لو ظهر بعدين: `products.name_ar` ياخد اسم الصف صاحب أكبر رصيد، والاختلاف يتسجل في قايمة مراجعة — **مفيش دمج صامت**.
+6. **الباركود:** ١٣٠٢ صف من غير باركود، وصفر تكرار. `products.barcode` nullable، والـunique عليه بيتجاهل الفاضي (`where barcode is not null and barcode <> ''`).
+
+**التحقق بعد الربط:**
+- `select count(*) from items where product_id is not null` = ١٣٠٨ − ٢٥ = ١٢٨٣.
+- `select count(distinct product_id) from items` = عدد الـSKU المميزة.
+- `select count(*), sum(book_qty) from items` زي ما كان قبل الخطوة بالحرف.
+
+**الرجوع:** `update items set product_id = null;` + `drop table products;` — الأرصدة ما بتتلمسش في أي خطوة.
+
+### ٣.٦ الـBranch
 `git checkout -b pro/phase-1` من `main` (V324). نسخة من `index.html` و`app.html` قبل أي تعديل. الدمج على `main` بعد الموافقة فقط.
 
 ---
