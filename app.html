@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V312" />
+<meta name="inventory-version" content="V313" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3603,7 +3603,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V312";
+var APP_VERSION = "V313";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9853,6 +9853,43 @@ if (b && (b.classList.contains("portal-on") || b.classList.contains("cp-on"))) r
 } catch(e){}
 return false;
 }
+/* تنضيف مركزي: أي اسم ملف ترحيل أو معرّف تقني بيفضل في نص الشاشة بيتحوّل لكلام عادي.
+   بيمشي على نصوص الصفحة بس (مش على الحقول ولا محتوى الملفات اللي بتتنزّل). */
+var scrubTechPendingS = false;
+function scrubTechTextS(){
+  try {
+    if (scrubTechPendingS) return;
+    scrubTechPendingS = true;
+    var run = function(){
+      scrubTechPendingS = false;
+      try {
+        var bad = /[A-Za-z0-9_\-]+\.sql|\b[a-z]+_[a-z0-9_]+\b/;
+        var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+        var node, hits = [];
+        while ((node = walker.nextNode())) {
+          var p = node.parentNode;
+          if (p && /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(p.nodeName)) continue;
+          if (node.nodeValue && bad.test(node.nodeValue)) hits.push(node);
+        }
+        for (var k = 0; k < hits.length; k++) {
+          var t = hits[k].nodeValue;
+          t = t.replace(/[A-Za-z0-9_\-]+\.sql/g, "ملف التفعيل");
+          t = t.replace(/\b[a-z]+(?:_[a-z0-9]+)+\b/g, "");
+          t = t.replace(/\s{2,}/g, " ").replace(/\s+([.،!؟])/g, "$1").trim();
+          hits[k].nodeValue = t;
+        }
+      } catch(e){}
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run); else setTimeout(run, 0);
+  } catch(e){}
+}
+/* بيشتغل مع أي رسم جديد في الصفحة، من غير ما نلمس كل شاشة */
+try {
+  if (typeof MutationObserver === "function" && document.body) {
+    var scrubMO = new MutationObserver(function(){ scrubTechTextS(); });
+    scrubMO.observe(document.body, { childList: true, subtree: true });
+  }
+} catch(e){}
 function render(){
 try { if (typeof tab !== "undefined" && tab !== "count") document.body.classList.remove("count-focused"); } catch(e){}
 try { alogAppOpen(); } catch(e){}
