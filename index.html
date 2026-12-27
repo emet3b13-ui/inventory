@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V279" />
+<meta name="inventory-version" content="V280" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <!-- V140 حماية: سياسة أمان محتوى — سكربتات خارجية من CDN المكتبات وOneSignal بس، ومفيش object/embed، وقاعدة الروابط من نفس الموقع -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -8319,6 +8319,14 @@ S.warehouses = rs[0]; S.members = rs[1]; S.items = rs[2]; S.assets = rs[3]; S.is
 S.baselines = rs[5]; S.attendance = rs[6]; S.signatures = rs[7]; S.identifyRequests = rs[8];
 S.countRecords = rs[9]; S.notices = rs[10]; S.helpRequests = rs[11];
 S.permissions = effectivePerms(rs[12]);
+/* V279: إصلاح جذر مشكلة «أول عضو يسجل كرئيس مجلس إدارة بيقفل على نفسه» —
+   شركة معتمد فيها عضو واحد بس وهو اللي سجّلها واختياره «رئيس مجلس الإدارة»:
+   من غير صلاحيات إدارة الأعضاء والصلاحيات، مفيش حد يقدر يضيف عضو أو يفتح
+   شاشة الصلاحيات، والقاعدة بترفض التعديل (caller_has_perm) لأن دور الرئيس
+   ملوش صلاحيات إدارية افتراضيًا. الإصلاح هنا بيكتب صف صلاحيات الرئيس بالصلاحيات
+   الإدارية مرة واحدة، في الوقت اللي الشركة فعليًا لسه في الإعداد الأولي —
+   وبكده الواجهة والقاعدة يتفقوا. مش بيلمس أي شركة فيها عضو معتمد تاني. */
+setTimeout(function(){ try { repairChairmanAdminS(); } catch(e){} }, 0);
 /* اللجنة والملاحظات: الأصل على الخادم — القراءة متسامحة فلو الجداول لسه مش موجودة التطبيق بيكمل محليًا */
 try { await cmSyncLoadS(); } catch(e){}
 try { localStorage.setItem("inv-last-sync", String(Date.now())); } catch(e){}
@@ -52804,6 +52812,31 @@ setMsg(okMsg("اتصدّر ميزان المراجعة — نفس أرقام ا�
 } catch(e){ setMsg(errMsg(e)); }
 }
 /* ---------- الشاشة ---------- */
+
+/* ---------------- إصلاح جذر: رئيس مجلس الإدارة أول عضو ---------------- */
+function chairIsBootstrapS(){
+  if (!S || !S.members || !me) return false;
+  var approved = S.members.filter(function(m){ return m.status === "approved"; });
+  if (approved.length !== 1) return false;
+  if (String(approved[0].id) !== String(me.id)) return false;
+  return memberRoles(approved[0]).indexOf("chairman") >= 0;
+}
+var CHAIR_ADMIN_KEYS = ["manageMembers","approveMembers","managePermissions","manageWarehouses","addWarehouse","manageItems","manageAssets","verifyAssets","issues","attendance","backup","import"];
+async function repairChairmanAdminS(){
+  try {
+    if (!chairIsBootstrapS()) return;
+    if (!S.permissions || !S.permissions.chairman) return;
+    var full = S.permissions.chairman;
+    var missing = CHAIR_ADMIN_KEYS.filter(function(k){ return !full[k]; });
+    if (!missing.length) return;
+    for (var i = 0; i < CHAIR_ADMIN_KEYS.length; i++) full[CHAIR_ADMIN_KEYS[i]] = true;
+    S.permissions.chairman = full;
+    await sbInsert("role_permissions", [{ company_id: S.company.id, role: "chairman", perms: JSON.stringify(full), updated_at: Date.now() }], { upsert: true, onConflict: "company_id,role" });
+    try { logAudit("إصلاح صلاحيات", "أول عضو معتمد في الشركة (رئيس مجلس الإدارة) أخد صلاحيات إدارة الأعضاء والصلاحيات — عشان يقدر يضيف فريقه ويفتح شاشة الصلاحيات بدل ما يقفل على نفسه"); } catch(e){}
+    render();
+  } catch(e){ lastAppErrorS = "chairman repair: " + (e && e.message ? e.message : e); }
+}
+
 function acctRowsS(rows){
   return rows.map(function(r){
     return '<tr' + (r.bold ? ' style="font-weight:800;background:var(--quiet)"' : "") + '><td>' + esc(r.label) + '</td><td dir="ltr" style="text-align:left">' + (r.v == null ? "—" : money(r.v)) + '</td></tr>';
