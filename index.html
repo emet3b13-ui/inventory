@@ -12977,13 +12977,13 @@ var TABS = [
 ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || canCountS(); }],
 ["goldmodule", "💎 قسم الحسابات", function(){ return goldAccountsOn(); }],
 ["pharmamodule", "💊 قسم الصيدلية", function(){ return pharmacyModuleOn(); }],
-["shop", "🏪 المحل", function(){ return isShopBizS() && (canCountS() || hasPerm("manageItems") || hasPerm("viewReports") || hasPerm("viewMoney")); }],
+["shop", (shopKindS() ? "🏪 المحل" : "🏢 الحسابات والمبيعات"), function(){ return isShopBizS() && (canCountS() || hasPerm("manageItems") || hasPerm("viewReports") || hasPerm("viewMoney")); }],
 ["products", "📦 المنتجات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || canCountS() || hasPerm("manageItems") || hasPerm("viewReports")); }],
 ["reports-hub", "📊 مركز التقارير", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewMoney") || hasPerm("manageItems")); }],
 ["analytics", "📈 التحليل", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewDashboard")); }],
 ["fin", "📑 القوائم المالية", function(){ return isShopBizS() && hasPerm("viewReports"); }],
 ["custapp", "طلبات العملاء", function(){ return !!(window.CustApp && CustApp.on()); }],
-["advice", "💡 توصيات صاحب المحل", function(){ return isShopBizS() && myRoles().indexOf("manager") >= 0 && hasPerm("viewMoney"); }],
+["advice", (shopKindS() ? "💡 توصيات صاحب المحل" : "💡 توصيات الإدارة"), function(){ return isShopBizS() && myRoles().indexOf("manager") >= 0 && hasPerm("viewMoney"); }],
 ["settings", "⚙️ الإعدادات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || hasPerm("manageItems") || hasPerm("managePermissions")); }],
 ["countday", "🗓️ يوم الجرد", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return hasPerm("viewDashboard") || hasPerm("viewReports"); }],
 ["count", "🧮 العدّ", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return canCountS(); }],
@@ -13599,7 +13599,7 @@ return null;
 }
 if (homeModeS() !== "simple") return null;
 var list = (adminMode || LOCAL_DEMO || !me) ? null : memberScreenList(me);
-if (isShopBizS() && !(demoFullS() && navLayoutS() !== "shop")){
+if (shopKindS()){
 var inShopSub = tab === "shop" && shopViewS !== "home";
 var inShopTab = ["products", "reports-hub", "analytics", "settings", "fin", "advice"].indexOf(tab) >= 0;
 if (!inShopSub && !inShopTab) return null;
@@ -14173,7 +14173,7 @@ var items = obS.pool;
 var countedItems = items.filter(function(i){ return i.counted_qty != null; });
 var progressCountedN = items.filter(function(i){ return itemCountedForProgressS(i); }).length;
 var surplus = 0, shortage = 0, surplusVal = 0, shortageVal = 0;
-countedItems.forEach(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); if (d > 0) { surplus += d; surplusVal += d * Number(i.price || 0); } else if (d < 0) { shortage += -d; shortageVal += -d * Number(i.price || 0); } });
+countedItems.forEach(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); if (d > 0) { surplus += d; surplusVal += d * itemCostS(i).cost; } else if (d < 0) { shortage += -d; shortageVal += -d * itemCostS(i).cost; } });
 return { total: items.length, counted: progressCountedN, countedOfficial: countedItems.length, skipped: obS.skipped, surplus: surplus, shortage: shortage, surplusVal: surplusVal, shortageVal: shortageVal, pct: items.length ? Math.round(progressCountedN / items.length * 100) : 0 };
 }
 function etaText(w){
@@ -15022,11 +15022,11 @@ var mainTotal = withQty.length ? withQty.length : items.length;
 var mainRemaining = Math.max(0, mainTotal - mainCounted);
 var showM = hasPerm("viewMoney");
 var lastAt = counted.reduce(function(m, i){ return Math.max(m, Number(i.counted_at || 0)); }, 0);
-var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
+var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * itemCostS(i).cost; }, 0);
+var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * itemCostS(i).cost; }, 0);
 var net = cntV - bookV;
-var surplusV = counted.filter(function(i){ return Number(i.counted_qty) > Number(i.book_qty); }).reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0); }, 0);
-var shortageV = counted.filter(function(i){ return Number(i.counted_qty) < Number(i.book_qty); }).reduce(function(s, i){ return s + (Number(i.book_qty) - Number(i.counted_qty)) * Number(i.price || 0); }, 0);
+var surplusV = counted.filter(function(i){ return Number(i.counted_qty) > Number(i.book_qty); }).reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)) * itemCostS(i).cost; }, 0);
+var shortageV = counted.filter(function(i){ return Number(i.counted_qty) < Number(i.book_qty); }).reduce(function(s, i){ return s + (Number(i.book_qty) - Number(i.counted_qty)) * itemCostS(i).cost; }, 0);
 var h = "";
 /* (١) اللي بعده — كارت الشاشة البطل */
 h += '<div class="card hero" style="border-radius:20px">' +
@@ -15172,8 +15172,8 @@ var items = all;
 if (sc){ var set = scopeIdSetS(sc); items = all.filter(function(i){ return set[i.id]; }); }
 var counted = items.filter(function(i){ return i.counted_qty != null; });
 var showM = hasPerm("viewMoney");
-var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
+var bookV = counted.reduce(function(s, i){ return s + Number(i.book_qty) * itemCostS(i).cost; }, 0);
+var cntV = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * itemCostS(i).cost; }, 0);
 var net = cntV - bookV;
 var sigByRole = {}; S.signatures.forEach(function(s){ if (cmNameInWhSectorS(s.signer_name, wh)) sigByRole[s.role] = s; });
 var curRole = cmPendingRoleS(APPROVAL_CHAIN_S, wh.id);
@@ -15181,7 +15181,7 @@ var doneN = APPROVAL_CHAIN_S.filter(function(r){ return sigByRole[r]; }).length;
 var varItems = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
 var docd = varItems.filter(function(i){ return i.diff_reason; }).length;
 var pendItems = items.filter(function(i){ return Number(i.diff_pending) === 1; });
-var pendAmt = pendItems.reduce(function(s2, i){ return s2 + Math.abs(Number(i.counted_qty || 0) - Number(i.book_qty || 0)) * Number(i.price || 0); }, 0);
+var pendAmt = pendItems.reduce(function(s2, i){ return s2 + Math.abs(Number(i.counted_qty || 0) - Number(i.book_qty || 0)) * itemCostS(i).cost; }, 0);
 /* محضر مقفول = أرقامه المثبتة وقت الإقفال، مش أرقام اللحظة */
 var snapR = cmSnapGetS(wh.id);
 var frz = (snapR && snapR.figs) ? snapR.figs : null;
@@ -15284,8 +15284,8 @@ var guideBanner = '<div class="card" style="padding:0;overflow:hidden"><div clas
 var countedItems = items.filter(function(i){ return i.counted_qty != null; });
 var pct = items.length ? Math.round(countedItems.length / items.length * 100) : 0;
 var showMoney = hasPerm("viewMoney");
-var totBookVal = items.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-var totCountVal = countedItems.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
+var totBookVal = items.reduce(function(s, i){ return s + Number(i.book_qty) * itemCostS(i).cost; }, 0);
+var totCountVal = countedItems.reduce(function(s, i){ return s + Number(i.counted_qty) * itemCostS(i).cost; }, 0);
 var surplusN = 0, shortageN = 0, pendingN = 0;
 countedItems.forEach(function(i){ var d = Number(i.counted_qty) - Number(i.book_qty); if (d > 0) surplusN++; else if (d < 0) shortageN++; if (Number(i.diff_pending) === 1) pendingN++; });
 var openIssues = S.issues.filter(function(x){ return Number(x.resolved) === 0; });
@@ -15300,16 +15300,16 @@ var curCounted = curItems.filter(function(i){ return i.counted_qty != null; });
 var curVarItems = curCounted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
 var curRemainingItems = curItems.filter(function(i){ return i.counted_qty == null; });
 var curLastCounted = curCounted.filter(function(i){ return Number(i.counted_at || 0) > 0; }).sort(function(a, b){ return Number(b.counted_at) - Number(a.counted_at); })[0] || null;
-var curHasPrices = showMoney && curItems.some(function(i){ return Number(i.price || 0) > 0; });
+var curHasPrices = showMoney && curItems.some(function(i){ return Number(itemCostS(i).cost) > 0; });
 var figCur = whFiguresS(curWh.id);
 var curBookVal = Number(figCur.bookV || 0);
 var curCountVal = Number(figCur.cntV || 0);
 var curNet = Number(figCur.net || 0);
 var curShortageItems = curVarItems.filter(function(i){ return Number(i.counted_qty) < Number(i.book_qty); });
 var curSurplusItems = curVarItems.filter(function(i){ return Number(i.counted_qty) > Number(i.book_qty); });
-var curShortageVal = curShortageItems.reduce(function(s, i){ return s + (Number(i.book_qty) - Number(i.counted_qty)) * Number(i.price || 0); }, 0);
-var curSurplusVal = curSurplusItems.reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0); }, 0);
-var curSortedVars = curVarItems.slice().sort(function(a, b){ var ka = curHasPrices ? Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0)) : Math.abs(Number(a.counted_qty) - Number(a.book_qty)); var kb = curHasPrices ? Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0)) : Math.abs(Number(b.counted_qty) - Number(b.book_qty)); return kb - ka; });
+var curShortageVal = curShortageItems.reduce(function(s, i){ return s + (Number(i.book_qty) - Number(i.counted_qty)) * itemCostS(i).cost; }, 0);
+var curSurplusVal = curSurplusItems.reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)) * itemCostS(i).cost; }, 0);
+var curSortedVars = curVarItems.slice().sort(function(a, b){ var ka = curHasPrices ? Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * itemCostS(a).cost) : Math.abs(Number(a.counted_qty) - Number(a.book_qty)); var kb = curHasPrices ? Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * itemCostS(b).cost) : Math.abs(Number(b.counted_qty) - Number(b.book_qty)); return kb - ka; });
 var curTopVar = curSortedVars.length ? curSortedVars[0] : null;
 var curMatched = curCounted.length - curVarItems.length;
 var curDocumented = curVarItems.filter(function(i){ return i.diff_reason && i.diff_photo_key; }).length;
@@ -15353,7 +15353,7 @@ h += '<div id="home-ad-slot" style="margin-bottom:12px"></div>'; loadHomeAdS();
 /* (٤) أكبر الفروقات */
 if (curTopVar){
 var tvD = Number(curTopVar.counted_qty) - Number(curTopVar.book_qty);
-var tvVal = tvD * Number(curTopVar.price || 0);
+var tvVal = tvD * itemCostS(curTopVar).cost;
 h += '<div class="card"><h3>🎯 أكبر فرق — محتاج تركيزك</h3><div class="rowflex"><b style="font-size:17px">' + esc(curTopVar.name) + '</b>' +
 (curTopVar.zone ? '<span class="chip grey">منطقة ' + esc(curTopVar.zone) + '</span>' : '') +
 (tvD < 0 ? '<span class="chip danger">عجز ' + num(-tvD) + ' ' + esc(curTopVar.unit) + '</span>' : '<span class="chip warn">زيادة ' + num(tvD) + ' ' + esc(curTopVar.unit) + '</span>') + '<span class="spacer"></span>' +
@@ -15413,7 +15413,7 @@ h += '<div class="grid g4">' +
 '<div class="kpi"><b>' + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + ' / ' + num(sectorWarehousesS().length) + '</b><span>مخازن خلصت جردها</span></div>' +
 '<div class="kpi"><b>' + numZ(surplusN + shortageN) + '</b><span>أصناف فيها فروقات (' + num(surplusN) + ' زيادة · ' + num(shortageN) + ' عجز)</span></div>' +
 '<div class="kpi"><b>' + numZ(openIssues.length) + '</b><span>مشكلات طوارئ مفتوحة</span></div></div>';
-if (showMoney) h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b>' + moneyZ(totBookVal) + '</b><span>القيمة الدفترية للمخزون</span></div><div class="kpi"><b>' + moneyZ(totCountVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + moneyZ(totCountVal - items.filter(function(i){ return i.counted_qty != null; }).reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) + '</b><span>صافي فرق المعدود عن دفتريه</span></div></div>';
+if (showMoney) h += '<div class="grid g3" style="margin-top:10px"><div class="kpi"><b>' + moneyZ(totBookVal) + '</b><span>القيمة الدفترية للمخزون</span></div><div class="kpi"><b>' + moneyZ(totCountVal) + '</b><span>قيمة المعدود فعليًا</span></div><div class="kpi"><b>' + moneyZ(totCountVal - items.filter(function(i){ return i.counted_qty != null; }).reduce(function(s, i){ return s + Number(i.book_qty) * itemCostS(i).cost; }, 0)) + '</b><span>صافي فرق المعدود عن دفتريه</span></div></div>';
 if (conflicts.length) h += conflictsLinkS();
 if (conflicts.length) h += conflictsHtml(conflicts);
 if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + num(pendingN) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
@@ -15462,7 +15462,7 @@ var withWa = S.members.filter(function(m){ return m.status === "approved" && (me
 if (withWa.length){
 var t0 = cairoDayStartMs(todayCairo());
 var todayCounted = items.filter(function(i){ return i.counted_at && Number(i.counted_at) >= t0; });
-var topVar = todayCounted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); }).sort(function(a, b){ return Math.abs(Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0) - Math.abs(Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0); }).slice(0, 3);
+var topVar = todayCounted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); }).sort(function(a, b){ return Math.abs(Number(b.counted_qty) - Number(b.book_qty)) * itemCostS(b).cost - Math.abs(Number(a.counted_qty) - Number(a.book_qty)) * itemCostS(a).cost; }).slice(0, 3);
 var txt = "📊 ملخص جرد اليوم — " + S.company.name + "\nاتعد النهاردة: " + arCountS(num(todayCounted.length), "صنف") + '\nإجمالي التقدم: ' + num(pct) + "٪ (" + num(countedItems.length) + "/" + num(items.length) + ")\nمخازن خلصت: " + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + " من " + num(sectorWarehousesS().length) + (topVar.length ? "\nأكبر فروقات النهاردة:\n" + topVar.map(function(i){ return "• " + i.name + ": دفتري " + num(i.book_qty) + " / معدود " + num(i.counted_qty) + (i.diff_reason ? " (" + i.diff_reason + ")" : ""); }).join("\n") : "") + (openIssues.length ? "\n⚠️ مشكلات مفتوحة: " + num(openIssues.length) : "");
 h += '<div class="card"><h3>📲 ملخص اليوم على واتساب</h3><div class="rowflex">' + withWa.map(function(m){ var dg = String(m.whatsapp).replace(/[^\d]/g, ""); return '<a class="ghost" style="text-decoration:none" target="_blank" rel="noopener noreferrer" rel="noreferrer" href="https://wa.me/' + dg + '?text=' + encodeURIComponent(txt) + '">إرسال لـ ' + esc(m.name) + '</a>'; }).join("") + '</div></div>';
 }
@@ -16054,7 +16054,7 @@ h += '<div class="rowflex" style="margin-top:8px"><button type="button" class="q
 }
 var outItems = whItems.filter(function(i){ return !set[i.id]; });
 if (outItems.length){
-h += '<details style="margin-top:10px;border:1.5px dashed var(--border);border-radius:12px;padding:10px"><summary style="cursor:pointer;font-weight:700">برّه النطاق: ' + arCountS(num(outItems.length), "صنف") + ' في المخزن برّه الشيت' + (hasPerm("viewMoney") ? ' — ' + money(outItems.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0)) : '') + ' (عرض بس — مش هيتعدّوا ومش داخلين في أرقام الجولة)</summary>' +
+h += '<details style="margin-top:10px;border:1.5px dashed var(--border);border-radius:12px;padding:10px"><summary style="cursor:pointer;font-weight:700">برّه النطاق: ' + arCountS(num(outItems.length), "صنف") + ' في المخزن برّه الشيت' + (hasPerm("viewMoney") ? ' — ' + money(outItems.reduce(function(s, i){ return s + Number(i.book_qty) * itemCostS(i).cost; }, 0)) : '') + ' (عرض بس — مش هيتعدّوا ومش داخلين في أرقام الجولة)</summary>' +
 outItems.slice(0, 200).map(function(i){ return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:6px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span></div><span class="small mut">' + (i.section ? 'قسم ' + esc(i.section) + ' · ' : '') + (i.zone ? 'منطقة ' + esc(i.zone) + ' · ' : '') + 'دفتري ' + num(i.book_qty) + ' ' + esc(i.unit) + '</span></div>'; }).join("") + (outItems.length > 200 ? '<p class="small mut">بيتعرض أول 200 صنف برّه النطاق.</p>' : "") + '</details>';
 }
 }
@@ -16324,7 +16324,7 @@ var gDetail = gSplit
 return '<div style="margin-top:8px"><div class="rowflex"><b>' + (useSection ? 'قسم ' : 'منطقة ') + esc(g) + '</b><span class="spacer"></span><span class="small mut">' + (gSplit ? 'من إجمالي القسم ' + num(gp) + '٪ (' + num(gc) + ' من ' + num(gi.length) + ')' : num(gc) + ' من ' + num(gi.length)) + '</span></div><div class="small mut" style="margin-top:2px">' + gDetail + '</div><div class="bar" style="margin-top:4px"><i style="width:' + gpMain + '%;background:' + (gpMain >= 100 ? '#15803d' : 'var(--accent)') + '"></i></div></div>';
 }).join("");
 var snapLine = whSnapLineS(whId);
-var topVars = varItems.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * Number(b.price || 0)) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * Number(a.price || 0)); }).slice(0, 3);
+var topVars = varItems.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * itemCostS(b).cost) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * itemCostS(a).cost); }).slice(0, 3);
 return '<details class="card quiet"><summary style="cursor:pointer"><b>ملخص العدّ — ' + esc(wh.name) + '</b>' + (sc ? ' <span class="chip">نطاق: ' + esc(sc.name) + '</span>' : '') + '</summary>' +
 '<div class="rowflex" style="margin-top:10px">' + donut + '<div style="flex:1;min-width:170px">' + (hasQtySplitS
 ? '<b style="font-size:17px">اتعدّ ' + num(qtyCountedS) + ' من ' + num(qtyItemsS.length) + ' أصناف فيها كمية</b><div class="small mut">باقي بكمية ' + num(qtyItemsS.length - qtyCountedS) + ' · صفر دفتري: خلص ' + num(zeroCountedS) + ' من ' + num(zeroItemsS.length) + ' (باقي ' + num(zeroItemsS.length - zeroCountedS) + ') · تعارض ' + num(conflicts) + ' · عدّ مزدوج مستني تأكيد ' + num(awaiting) + '</div><div class="small mut" style="margin-top:4px;font-weight:700">على الهامش — من إجمالي الأصناف: ' + num(pct) + '٪ (' + num(countedN) + ' من ' + num(total) + ')</div>'
@@ -17478,7 +17478,7 @@ var k = i.warehouse_id;
 if (!byWh[k]) byWh[k] = { n: 0, cnt: 0, missV: 0 };
 byWh[k].n++;
 if (i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null) byWh[k].cnt++;
-else byWh[k].missV += Number(i.book_qty || 0) * Number(i.price || 0);
+else byWh[k].missV += Number(i.book_qty || 0) * itemCostS(i).cost;
 });
 var worstWh = null;
 Object.keys(byWh).forEach(function(k){
@@ -17516,7 +17516,7 @@ var k = i.warehouse_id;
 if (!byWh[k]) byWh[k] = { n: 0, cnt: 0, missV: 0 };
 byWh[k].n++;
 if (i.counted_qty != null || i.weight_counted_g != null || i.carat_counted != null) byWh[k].cnt++;
-else byWh[k].missV += Number(i.book_qty || 0) * Number(i.price || 0);
+else byWh[k].missV += Number(i.book_qty || 0) * itemCostS(i).cost;
 });
 var worstWh = null;
 Object.keys(byWh).forEach(function(k){ var w = byWh[k]; if (w.cnt < w.n && (!worstWh || w.missV > worstWh.missV)) worstWh = { id: k, n: w.n - w.cnt }; });
@@ -24879,10 +24879,13 @@ if (box) box.innerHTML = blPlanHtmlS();
 }
 
 /* ---------- التقارير ---------- */
+/* (V274) أساس التقييم واحد في كل الشاشات والمحضر والقيود: التكلفة (متوسط التكلفة المتحرك،
+   وإلا آخر سعر شراء مسجّل). سعر البيع مش أساس تقييم — بيظهر كعمود إضافي بس. */
 function varianceRows(items){
 return items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); }).map(function(i){
 var d = Number(i.counted_qty) - Number(i.book_qty);
-return { i: i, d: d, val: Math.abs(d) * Number(i.price || 0) };
+var c = itemCostS(i);
+return { i: i, d: d, unit: Number(c.cost) || 0, costSrc: c.src, val: shopRound2S(Math.abs(d) * (Number(c.cost) || 0)) };
 }).sort(function(a, b){ return b.val - a.val; });
 }
 function goldFrozenPricesText(){
@@ -25352,8 +25355,8 @@ var vr = varianceRows(items);
 var snapP = cmSnapGetS(whP.id);
 var frzP = (snapP && snapP.figs) ? snapP.figs : null;
 var mmS = hasPerm("viewMoney") ? money : function(){ return "—"; };
-var bookVal = items.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-var countVal = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
+var bookVal = items.reduce(function(s, i){ return s + Number(i.book_qty) * itemCostS(i).cost; }, 0);
+var countVal = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * itemCostS(i).cost; }, 0);
 var shortVal = vr.filter(function(r){ return r.d < 0; }).reduce(function(s, r){ return s - r.val; }, 0);
 var surpVal = vr.filter(function(r){ return r.d > 0; }).reduce(function(s, r){ return s + r.val; }, 0);
 var pItemsN = frzP ? Number(frzP.itemsN || 0) : items.length;
@@ -25409,8 +25412,8 @@ var mvS = function(v){ return mmS(Math.round(v * 100) / 100).replace(/\s*(ج|EGP
 var mm2 = function(v){ return mmS(Math.round(v * 100) / 100); };
 var valCells = function(i, isCounted, diff){
 if (!showValues) return "";
-var pr = Number(i.price || 0);
-if (!pr) return '<td ' + tdC + ' colspan="3"><span style="color:' + P.pending + ';font-weight:700">من غير سعر</span></td>';
+var pr = Number(itemCostS(i).cost) || 0;
+if (!pr) return '<td ' + tdC + ' colspan="3"><span style="color:' + P.pending + ';font-weight:700">من غير تكلفة</span></td>';
 return '<td ' + tdC + '>' + mvS(pr) + '</td><td ' + tdC + '>' + (isCounted ? '<b>' + mvS(Number(i.counted_qty) * pr) + '</b>' : "—") + '</td>' +
 '<td ' + tdC + '>' + (!isCounted ? "—" : diff === 0 ? '<span style="color:#666">0</span>' : '<b style="color:' + (diff > 0 ? P.surp : P.short) + '">' + (diff > 0 ? "+" : "−") + mvS(Math.abs(diff) * pr) + '</b>') + '</td>';
 };
@@ -25432,12 +25435,12 @@ return '<tr style="background:' + (ix % 2 ? P.zebra : "#fff") + ';' + adj + '">'
 '<td ' + tdC + '>' + diffTxt + '</td>' + valCells(i, isCounted, diff) + '</tr>';
 }).join("");
 if (showValues && lineItems.length){
-var noPriceN = items.filter(function(i){ return !Number(i.price || 0); }).length;
+var noPriceN = items.filter(function(i){ return !Number(itemCostS(i).cost); }).length;
 var tcS = 'style="border:1px solid ' + P.cellBorder + ';padding:6px 4px;text-align:center"';
 var shAbs = Math.abs(shortVal), netV = surpVal - shAbs;
-itemRows += '<tr style="background:' + P.tblHeadBg + ';color:' + P.tblHeadTx + ';font-weight:800;' + adj + '"><td colspan="8" style="border:1px solid ' + P.cellBorder + ';padding:6px 8px;text-align:right">إجمالي القيم بالجنيه</td><td ' + tcS + '>' + mvS(lineItems.reduce(function(a, i){ return a + Number(i.counted_qty || 0) * Number(i.price || 0); }, 0)) + '</td><td ' + tcS + '>' + (netV > 0 ? "+" : netV < 0 ? "−" : "") + mvS(Math.abs(netV)) + '</td></tr>' +
-'<tr style="background:#fff"><td colspan="10" style="border:1px solid ' + P.cellBorder + ';padding:6px 8px;text-align:center;font-weight:700">قيمة العجز: <span style="color:' + P.short + '">' + mm2(shAbs) + '</span> · قيمة الزيادة: <span style="color:' + P.surp + '">' + mm2(surpVal) + '</span> · القيمة الدفترية للمخزن: ' + mm2(bookVal) +
-(noPriceN ? '<div style="color:' + P.pending + '">فيه ' + num(noPriceN) + ' صنف من غير سعر، قيمتهم مش داخلة في الإجمالي</div>' : '') +
+itemRows += '<tr style="background:' + P.tblHeadBg + ';color:' + P.tblHeadTx + ';font-weight:800;' + adj + '"><td colspan="8" style="border:1px solid ' + P.cellBorder + ';padding:6px 8px;text-align:right">إجمالي القيم بالجنيه</td><td ' + tcS + '>' + mvS(lineItems.reduce(function(a, i){ return a + Number(i.counted_qty || 0) * Number(itemCostS(i).cost); }, 0)) + '</td><td ' + tcS + '>' + (netV > 0 ? "+" : netV < 0 ? "−" : "") + mvS(Math.abs(netV)) + '</td></tr>' +
+'<tr style="background:#fff"><td colspan="10" style="border:1px solid ' + P.cellBorder + ';padding:6px 8px;text-align:center;font-weight:700">قيمة العجز: <span style="color:' + P.short + '">' + mm2(shAbs) + '</span> · قيمة الزيادة: <span style="color:' + P.surp + '">' + mm2(surpVal) + '</span> · القيمة الدفترية للمخزن: ' + mm2(bookVal) + '<div style="font-weight:400;color:#555;font-size:11px">أساس التقييم في المحضر: <b>التكلفة</b> (متوسط التكلفة المتحرك، وإلا آخر سعر شراء مسجّل) — سعر البيع مش أساس تقييم</div>' +
+(noPriceN ? '<div style="color:' + P.pending + '">فيه ' + num(noPriceN) + ' صنف من غير تكلفة مسجّلة، قيمتهم مش داخلة في الإجمالي</div>' : '') +
 (frzP && Math.abs(pCntV - countVal) > 0.5 ? '<div style="color:' + P.pending + '">ورقة الملخص مثبتة على لحظة إقفال المحضر، والكشف ده بالأسعار والكميات الحالية</div>' : '') + '</td></tr>';
 }
 var apprLine = (whP && whP.approved_by) ? ('اعتمد: <b>' + esc(whP.approved_by) + '</b> — ' + esc(fmtDT(whP.approved_at)) + ' · ') : '';
@@ -25543,8 +25546,8 @@ var counted = items.filter(function(i){ return i.counted_qty != null; });
 var vr = varianceRows(items);
 var surplusVal = vr.filter(function(r){ return r.d > 0; }).reduce(function(s, r){ return s + r.val; }, 0);
 var shortageVal = vr.filter(function(r){ return r.d < 0; }).reduce(function(s, r){ return s + r.val; }, 0);
-var bookVal = counted.reduce(function(s, i){ return s + Number(i.book_qty) * Number(i.price || 0); }, 0);
-var countVal = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0);
+var bookVal = counted.reduce(function(s, i){ return s + Number(i.book_qty) * itemCostS(i).cost; }, 0);
+var countVal = counted.reduce(function(s, i){ return s + Number(i.counted_qty) * itemCostS(i).cost; }, 0);
 return { counted: counted.length, total: items.length, surplusVal: surplusVal, shortageVal: shortageVal, bookVal: bookVal, countVal: countVal, vr: vr };
 }
 function reportBodyHtml(){
@@ -25809,13 +25812,13 @@ return h;
 }
 function journalHtml(items){
 if (!hasPerm("viewMoney")) return '<h2 style="margin-top:0">📒 قيود التسوية المحاسبية للجرد</h2><p class="warnmsg">🔒 قيود التسوية كلها قيم مالية — ودورك الحالي بيشوف الكميات والحركات بس. القيم بتظهر للمحاسب والمدير المالي ورئيس مجلس الإدارة، أو بصلاحية «عرض القيم المالية» من صفحة الصلاحيات.</p>';
-var h = '<h2 style="margin-top:0">📒 قيود التسوية المحاسبية للجرد</h2><p class="mut small">قيد عجز وقيد زيادة لكل مخزن من فروقات المعدود الفعلية × سعر الوحدة. الأصناف اللي من غير سعر بتتحسب صفر وبتتعلّم.</p>';
+var h = '<h2 style="margin-top:0">📒 قيود التسوية المحاسبية للجرد</h2><p class="mut small">قيد عجز وقيد زيادة لكل مخزن: فرق الكمية × <b>تكلفة الوحدة</b> (متوسط التكلفة المتحرك، وإلا آخر سعر شراء مسجّل). سعر البيع مش أساس تقييم في القيود. الأصناف اللي من غير تكلفة بتتحسب صفر وبتتعلّم.</p>';
 var noPrice = 0;
 h += sectorWarehousesS().map(function(w){
 var wi = items.filter(function(i){ return i.warehouse_id === w.id; });
 var vr = varianceRows(wi);
 var sh = vr.filter(function(r){ return r.d < 0; }); var su = vr.filter(function(r){ return r.d > 0; });
-sh.concat(su).forEach(function(r){ if (!Number(r.i.price)) noPrice++; });
+sh.concat(su).forEach(function(r){ if (!r.unit) noPrice++; });
 var shVal = sh.reduce(function(s, r){ return s + r.val; }, 0); var suVal = su.reduce(function(s, r){ return s + r.val; }, 0);
 if (!vr.length) return "";
 return '<h3 class="secttl">🏭 ' + esc(w.name) + '</h3><div class="tblwrap"><table><thead><tr><th>القيد</th><th>مدين</th><th>دائن</th><th>المبلغ</th></tr></thead><tbody>' +
@@ -25823,7 +25826,7 @@ return '<h3 class="secttl">🏭 ' + esc(w.name) + '</h3><div class="tblwrap"><ta
 (suVal > 0 ? '<tr><td>قيد الزيادة</td><td>ح/ المخزون — ' + esc(w.name) + '</td><td>ح/ زيادة وفروق الجرد</td><td>' + money(suVal) + '</td></tr>' : "") +
 '</tbody></table></div>';
 }).join("");
-if (noPrice) h += '<p class="warnmsg">⚠️ فيه ' + noPrice + ' صنف فيه فرق من غير سعر وحدة — قيمته في القيود صفر لحد ما يتسجل سعره.</p>';
+if (noPrice) h += '<p class="warnmsg">⚠️ فيه ' + noPrice + ' صنف فيه فرق من غير تكلفة وحدة مسجّلة — قيمته في القيود صفر لحد ما تتسجل تكلفته (سعر البيع مش بديل عنها).</p>';
 return h;
 }
 async function resolvePending(itemId){
@@ -27262,7 +27265,7 @@ var divName = function(id){ var d = (S.divisions || []).find(function(x){ return
 var counted = items.filter(function(i){ return i.counted_qty != null; });
 var vars = counted.filter(function(i){ return Number(i.counted_qty) !== Number(i.book_qty); });
 var tdq = vars.reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)); }, 0);
-var tdv = vars.reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0); }, 0);
+var tdv = vars.reduce(function(s, i){ return s + (Number(i.counted_qty) - Number(i.book_qty)) * itemCostS(i).cost; }, 0);
 var summaryRows = [
 ["اسم الشركة", S.company.name], ["كود الشركة", S.company.code], ["نوع النشاط", bizLabel(S.company.business_type)],
 ["تاريخ التصدير", fmtD(Date.now())], ["عدد الأصناف", items.length], ["عدد المخازن", whs.length],
@@ -27272,15 +27275,15 @@ var summaryRows = [
 ];
 if (canMoney){
 summaryRows.push(["إجمالي قيمة الفروقات (ج.م)", xlR2S(tdv)]);
-summaryRows.push(["القيمة الدفترية الإجمالية (ج.م)", xlR2S(items.reduce(function(s, i){ return s + (Number(i.close_value || 0) > 0 ? Number(i.close_value) : Number(i.book_qty) * Number(i.price || 0)); }, 0))]);
-summaryRows.push(["قيمة المعدود الإجمالية (ج.م)", xlR2S(counted.reduce(function(s, i){ return s + Number(i.counted_qty) * Number(i.price || 0); }, 0))]);
+summaryRows.push(["القيمة الدفترية الإجمالية بالتكلفة (ج.م)", xlR2S(items.reduce(function(s, i){ return s + (Number(i.close_value || 0) > 0 ? Number(i.close_value) : Number(i.book_qty) * itemCostS(i).cost); }, 0))]);
+summaryRows.push(["قيمة المعدود الإجمالية بالتكلفة (ج.م)", xlR2S(counted.reduce(function(s, i){ return s + Number(i.counted_qty) * itemCostS(i).cost; }, 0))]);
 }
 var itemHeaders = ["المخزن", "الكود", "الصنف", "الاسم الشائع", "المنطقة", "الوحدة", "الدفتري", "المعدود", "الفرق"].concat(canMoney ? ["سعر الوحدة", "قيمة المعدود"] : []).concat(["العدّاد", "الطريقة", "سبب الفرق", "حالة العدّ", "وقت العدّ", "تاريخ الصلاحية", "رقم التشغيلة", "تاريخ الإنتاج", "محتاج تلاجة", "دواء جدول", "دواء حيوي", "الحد الأدنى", "بديل متوافق", "السيريال نمبر", "الضمان (شهور)", "رقم OEM", "الرقم البديل", "ماركة السيارة", "الموديل المتوافق", "سنوات الصنع", "رقم الشاسيه"]);
 var itemWidths = [20, 12, 30, 18, 12, 9, 10, 10, 9].concat(canMoney ? [12, 13] : []).concat([16, 9, 26, 13, 19, 13, 12, 11, 10, 9, 9, 10, 20, 14, 10, 16, 14, 12, 16, 10, 14]);
 var sortedItems = items.slice().sort(function(a, b){ return whName(a.warehouse_id).localeCompare(whName(b.warehouse_id), "ar") || String(a.zone || "").localeCompare(String(b.zone || ""), "ar") || String(a.name).localeCompare(String(b.name), "ar"); });
 var itemRows = sortedItems.map(function(i){
 var row = [whName(i.warehouse_id), i.sku || "", i.name, i.common_name || "", i.zone || "", i.unit || "", Number(i.book_qty), i.counted_qty != null ? Number(i.counted_qty) : "لم يتم عدّه بعد", i.counted_qty != null ? xlR3S(Number(i.counted_qty) - Number(i.book_qty)) : ""];
-if (canMoney) row.push(xlR2S(i.price || 0), i.counted_qty != null ? xlR2S(Number(i.counted_qty) * Number(i.price || 0)) : "");
+if (canMoney) row.push(xlR2S(itemCostS(i).cost), i.counted_qty != null ? xlR2S(Number(i.counted_qty) * Number(itemCostS(i).cost)) : "");
 row.push(i.counted_by || "", i.method === "weight" ? "وزن" : i.method === "manual" ? "يدوي" : "", i.diff_reason || "", i.counted_qty != null ? "✔ تم عدّه" : "⏳ لم يتم عدّه بعد", i.counted_at ? fmtDT(i.counted_at) : "", i.expiry_date || "", i.batch_no || "", i.production_date || "", Number(i.needs_fridge) === 1 ? "نعم" : "", Number(i.controlled_drug) === 1 ? "نعم" : "", Number(i.vital_drug) === 1 ? "نعم" : "", Number(i.min_qty) > 0 ? Number(i.min_qty) : "", i.compat_alt || "", i.serial_no || "", Number(i.warranty_months) > 0 ? Number(i.warranty_months) : "", i.oem_no || "", i.alt_no || "", i.car_brand || "", i.car_model || "", i.car_years || "", i.vin || "");
 return row;
 });
@@ -27297,11 +27300,11 @@ return [fmtD(r.created_at), cairoTimeOfMs(r.created_at), it ? it.name : "", it ?
 var memberRows = mems.map(function(m){
 return [m.name, memberRoles(m).map(function(r){ return goldRoleLabel(r); }).join(" + "), m.status === "approved" ? "معتمد" : "بانتظار الموافقة", m.title || "", Number(m.temporary) === 1 ? "مساعد مؤقت" : "", m.whatsapp || "", whName(m.warehouse_id), memberDivisionIds(m).map(divName).filter(Boolean).join("، ")];
 });
-var varSorted = vars.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * (canMoney ? Number(b.price || 0) : 1)) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * (canMoney ? Number(a.price || 0) : 1)); });
+var varSorted = vars.slice().sort(function(a, b){ return Math.abs((Number(b.counted_qty) - Number(b.book_qty)) * (canMoney ? itemCostS(b).cost : 1)) - Math.abs((Number(a.counted_qty) - Number(a.book_qty)) * (canMoney ? itemCostS(a).cost : 1)); });
 var varRows = varSorted.map(function(i){
 var cp = i.diff_counterpart_id ? itemById(i.diff_counterpart_id) : null;
 var row = [i.name, i.sku || "", whName(i.warehouse_id), i.zone || "", Number(i.book_qty), Number(i.counted_qty), xlR3S(Number(i.counted_qty) - Number(i.book_qty))];
-if (canMoney) row.push(xlR2S((Number(i.counted_qty) - Number(i.book_qty)) * Number(i.price || 0)));
+if (canMoney) row.push(xlR2S((Number(i.counted_qty) - Number(i.book_qty)) * itemCostS(i).cost));
 row.push(i.diff_reason || "", cp ? cp.name + " (" + (cp.sku || "") + ")" : "", i.diff_permit_no || "", Number(i.diff_pending) === 1 ? "معلّق — بانتظار إقفال الإذن" : "نهائي", i.counted_by || "", i.counted_at ? fmtDT(i.counted_at) : "");
 return row;
 });
@@ -28669,7 +28672,13 @@ var SHOP_BIZ_S = ["supermarket", "pharmacy", "clothing", "car_parts", "electroni
 var SHOP_OVERDUE_DAYS_S = 7;
 /* V267: ديمو الشركة والمخزن والورشة بيفتح كل شاشات النظام. demo_full موجودة على شركة الديمو المحلية بس، والشركات الحقيقية زي ما هي بالحرف */
 function demoFullS(){ return typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO && !!(S && S.company && S.company.demo_full); }
-function isShopBizS(){ return !!(S && S.company && (SHOP_BIZ_S.indexOf(S.company.business_type) >= 0 || demoFullS())); }
+/* (V274) كل شركة مش دهب — محل أو شركة أو مصنع/ورشة — بتاخد موديول البيع والشراء والمصروفات
+   والقوائم المالية. قبل كده كان مقفول على أنواع المحلات + الديمو (demo_full)، فالشركة الحقيقية
+   كانت بتتباع شاشات ومش بتلاقيها. demo_full مبقتش بتفتح حاجة محاسبية. */
+function shopKindS(){ return !!(S && S.company && companyKindS() === "shop"); }
+/* (V274) الكلمة اللي الشركة بتشوفها: المحل للمحلات، الشركة للشركات والمصانع */
+function bizWordS(){ return shopKindS() ? "المحل" : "الشركة"; }
+function isShopBizS(){ return !!(S && S.company && !isGoldCompany()); }
 function shopCanOperateS(){ return canCountS() || hasPerm("manageItems"); }
 function shopMoneyS(){ return hasPerm("viewMoney"); }
 var shopViewS = "home";
@@ -31036,7 +31045,7 @@ try {
 var v = localStorage.getItem("inv-home-mode");
 if (v === "simple" || v === "advanced") return v;
 } catch(e){}
-return isShopBizS() && !(demoFullS() && navLayoutS() !== "shop") ? "simple" : "advanced";
+return shopKindS() ? "simple" : "advanced";
 }
 function setHomeModeS(m){ try { localStorage.setItem("inv-home-mode", m); } catch(e){} render(); }
 function homeModeToggleHtmlS(){
@@ -33031,6 +33040,12 @@ dcS("المخزون حسب العيار", dMeterS(stock.map(function(x){ return 
 }
 /* ---------- التحليل ---------- */
 function kpiCompareHtmlS(cur, prev, isMoney, invert){
+/* (V274) الصفوف اللي بتتعرض بالناقص (تكلفة/مصروف/مرتجع) كانت بتتقارن بإشارتها، فطلوع
+   التكلفة كان بيتقري «نقص». المقارنة بقت على المقدار: الصفين السالبين بيتقارنوا بقيمتهم
+   المطلقة، واللون بيتحدد بـ invert (زيادة التكلفة = أحمر). */
+var cN = Number(cur) || 0, pN = Number(prev) || 0;
+if (cN < 0 && pN < 0) { cN = -cN; pN = -pN; }
+cur = cN; prev = pN;
 var diff = shopRound2S(cur - prev);
 if (Math.abs(prev) <= 0.005) {
 if (Math.abs(cur) <= 0.005) return '<span class="shop2-zero">— زي الفترة اللي فاتت</span>';
@@ -36160,16 +36175,16 @@ else if (ev.key === "F8"){ ev.preventDefault(); posPrintReceiptS(); }
 else if (ev.key === "Escape" && tag === "INPUT"){ var sc = $("pos-scan"); if (sc && ev.target === sc) sc.value = ""; }
 });
 function shopHtml(){
-if (!isShopBizS()) return '<div class="card"><h2 style="margin-top:0">🏪 وضع المحل</h2><p class="mut">وضع المحل متاح للمحلات الصغيرة بس (سوبر ماركت، صيدلية، ملابس، قطع غيار، إلكترونيات، مواد غذائية، أدوات منزلية، محل عام) — الشركات والمصانع بتشتغل بنظام الجرد السنوي بس.</p></div>';
+if (!isShopBizS()) return '<div class="card"><h2 style="margin-top:0">🏢 الحسابات والمبيعات</h2><p class="mut">الموديول ده متاح لكل شركة ومحل ومصنع. شركات الدهب ليها قسمها الخاص (💎 قسم الحسابات).</p></div>';
 if (shopForCompanyS !== S.company.id && shopLoadedS) { shopLoadedS = false; shopCartS = []; shopReceiptS = null; }
 if (!shopLoadedS && !shopLoadingS) loadShopDataS();
 ensurePlusDataS();
 ensurePartsDataS();
-if (!shopLoadedS) return '<div class="card"><h2 style="margin-top:0">🏪 المحل</h2>' + (shopLoadErrS ? '<p class="err">' + esc(shopLoadErrS) + '</p><div class="rowflex"><button type="button" class="btn" onclick="loadShopDataS()">🔄 إعادة المحاولة</button></div>' : '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px;margin-top:10px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل بيانات المحل…</p>') + '</div>';
+if (!shopLoadedS) return '<div class="card"><h2 style="margin-top:0">' + (shopKindS() ? "🏪 المحل" : "🏢 الحسابات والمبيعات") + '</h2>' + (shopLoadErrS ? '<p class="err">' + esc(shopLoadErrS) + '</p><div class="rowflex"><button type="button" class="btn" onclick="loadShopDataS()">🔄 إعادة المحاولة</button></div>' : '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px;margin-top:10px"></div><div class="skel" style="height:44px;margin-top:10px"></div><p class="mut" style="margin-top:10px">⏳ جارٍ تحميل بيانات المحل…</p>') + '</div>';
 if (!screenAllowedS(SHOP_SCREEN_IDS[shopViewS] || "shop")) {
 var shopFallback = ["home", "sale", "buy", "products", "accounts", "reports", "parts", "close"].find(function(v){ return screenAllowedS(SHOP_SCREEN_IDS[v]); });
 if (shopFallback) shopViewS = shopFallback;
-else return '<div class="card"><h2 style="margin-top:0">🏪 المحل</h2><p class="mut">الشاشة دي مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس.</p></div>';
+else return '<div class="card"><h2 style="margin-top:0">' + (shopKindS() ? "🏪 المحل" : "🏢 الحسابات والمبيعات") + '</h2><p class="mut">الشاشة دي مش متاحة لحسابك — صاحب التطبيق محدد لك شاشات معينة بس.</p></div>';
 }
 var h = "";
 if (!shopCanOperateS()) h += '<div class="card"><p class="small mut" style="margin:0">👀 دورك بيتابع بس: أرقام المحل والتقفيل ظاهرة لك، وتشغيل المحل (بيع وشراء ودفعات ومصروفات وورديات) لأدوار العدّ أو إدارة الأصناف.</p></div>';
