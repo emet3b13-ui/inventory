@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V351" />
+<meta name="inventory-version" content="V352" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -2045,7 +2045,7 @@ html,body,#app{padding:0!important;margin:0!important;min-height:0!important;hei
 .v270link code{flex:1;min-width:0;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v270steps ol{padding-inline-start:20px;margin:0}
 .v270steps li{margin-bottom:7px;font-size:15px}
-</style><link rel="stylesheet" href="design-system.css?v=351" />
+</style><link rel="stylesheet" href="design-system.css?v=352" />
 </head>
 <body>
 <div id="intro-splash" role="button" tabindex="0" aria-label="تخطي الإنترو"><i class="in-b in-b3"></i><i class="in-b in-b2"></i><i class="in-b in-b1"></i><i class="in-s in-s1"></i><i class="in-s in-s2"></i><i class="in-s in-s3"></i><div class="in-m"><svg viewBox="96 60 320 380" aria-hidden="true"><defs><radialGradient id="in-g1"><stop offset="0" stop-color="#6e2003" stop-opacity=".55"/><stop offset="1" stop-color="#6e2003" stop-opacity="0"/></radialGradient></defs><ellipse class="in-sh" cx="256" cy="424" rx="190" ry="30" fill="url(#in-g1)"/><path class="in-x in-x1" d="M116 276L256 312L396 276V385L256 420L116 385Z" fill="#fff"/><path class="in-x in-x2" d="M143 181L256 211L369 181V268L256 298L143 268Z" fill="#fff"/><path class="in-x in-x3" d="M173 85H339V175L256 196L173 175Z" fill="#fff"/><path class="in-ck" d="M217 131L250 161L307 107" fill="none" stroke="#c2410c" stroke-width="19" pathLength="1"/></svg><div class="in-nm" dir="ltr" aria-label="Inventory"><span style="animation-delay:0.950s">I</span><span style="animation-delay:0.975s">n</span><span style="animation-delay:1.000s">v</span><span style="animation-delay:1.025s">e</span><span style="animation-delay:1.050s">n</span><span style="animation-delay:1.075s">t</span><span style="animation-delay:1.100s">o</span><span style="animation-delay:1.125s">r</span><span style="animation-delay:1.150s">y</span></div><div class="in-sub">المخزن، البيع، الحسابات، والجرد</div></div><div class="in-skip">دوس للتخطي</div></div>
@@ -3736,7 +3736,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V351";
+var APP_VERSION = "V352";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -21629,7 +21629,7 @@ dRows.map(function(r){ return '<tr><td>' + fmtD(new Date(r.date + "T12:00:00").g
 '</div>';
 }
 if (reportMode === "final") h += minutesMockHtmlS();
-h += '<div class="card" id="report-view">' + reportBodyHtml() + '</div>';
+h += '<div class="card minutes-main-report" id="report-view">' + reportBodyHtml() + (reportMode === "final" ? minutesAddsCardHtml() : "") + '</div>';
 if (reportMode === "final") h += signaturesHtml() + officialMinutesCardHtml();
 return h;
 }
@@ -21774,31 +21774,35 @@ function minutesAddsCardHtml(){
 if (!minutesAllowedS()) return "";
 var adds = minutesAddsRowsS();
 if (!adds.length) return "";
-var canCost = hasPerm("manageItems") && hasPerm("viewMoney");
-var noCost = adds.filter(function(i){ return !(minutesAddsCostS(i) > 0); }).length;
+var showMoney = hasPerm("viewMoney");
+var canCost = showMoney && hasPerm("manageItems");
+var noCost = showMoney ? adds.filter(function(i){ return !(minutesAddsCostS(i) > 0); }).length : 0;
 var rows = adds.map(function(i){
 var w = whById(i.warehouse_id) || {};
 var c = minutesAddsCostS(i);
-return '<div style="border-bottom:1px solid var(--border);padding:9px 0">' +
-'<div class="rowflex" style="gap:8px;align-items:baseline"><b style="flex:1;min-width:140px">' + esc(i.name) + '</b>' +
-'<span class="small mut">' + esc(w.name || "") + ' · ' + num(i.counted_qty) + ' ' + esc(i.unit || "") + '</span></div>' +
-'<div class="rowflex" style="gap:8px;margin-top:7px;align-items:center;flex-wrap:wrap">' +
-'<span class="small" style="font-weight:700">تكلفة الوحدة</span>' +
-(canCost ? '<input id="mac-' + i.id + '" class="inp" type="number" step="any" min="0" inputmode="decimal" placeholder="اكتب التكلفة" style="max-width:140px" value="' + (Number(i.cost_price) > 0 ? Number(i.cost_price) : "") + '" aria-label="تكلفة ' + esc(i.name) + '" />' +
-'<button type="button" class="btn" style="min-height:42px" onclick="minutesAddCostSaveS(' + i.id + ')">💾 احفظ</button>' : '') +
-'<span class="spacer" style="flex:1"></span>' +
-'<span class="small">' + (c > 0 ? 'قيمة المعدود <b>' + money(Number(i.counted_qty) * c) + '</b>' : '<span style="color:var(--warn);font-weight:800">من غير تكلفة</span>') + '</span>' +
-'</div></div>';
+return '<tr>' +
+'<td data-label="الصنف" class="minutes-additions-name"><b>' + esc(i.name) + '</b></td>' +
+'<td data-label="المخزن">' + esc(w.name || "—") + '</td>' +
+'<td data-label="الكمية المعدودة"><b>' + num(i.counted_qty) + ' ' + esc(i.unit || "") + '</b></td>' +
+(showMoney ? '<td data-label="تكلفة الوحدة"><div class="minutes-additions-cost">' +
+(canCost ? '<input id="mac-' + i.id + '" class="inp minutes-additions-input" type="number" step="any" min="0" inputmode="decimal" placeholder="اكتب التكلفة" value="' + (c > 0 ? c : "") + '" aria-label="تكلفة الوحدة للصنف ' + esc(i.name) + '" /><button type="button" class="btn minutes-additions-save" onclick="minutesAddCostSaveS(' + i.id + ')">احفظ</button>' : '<span class="minutes-additions-value">' + (c > 0 ? money(c) : '<span class="minutes-additions-missing">غير مسجلة</span>') + '</span>') +
+'</div></td><td data-label="قيمة المعدود" class="minutes-additions-total">' + (c > 0 ? money(Number(i.counted_qty) * c) : '—') + '</td>' : '') +
+'</tr>';
 }).join("");
-return '<div class="card" style="border-color:var(--accent)"><h3 style="margin-top:0">➕ إضافات جديدة (' + num(adds.length) + ')</h3>' +
-'<p class="small" style="margin:4px 0 8px;line-height:1.7">أصناف اتسجلت أثناء الجرد ومش موجودة في السيستم — بتتجمع في جدول لوحدها تحت جدول المحضر باسم «إضافات جديدة»، وتكلفتها بتتحدد من هنا. بعد ما تتسجل التكلفة بتدخل في قيمة الإضافات وفي تقييم المخزون.</p>' +
-(noCost ? '<p class="small" style="margin:0 0 8px;color:var(--warn);font-weight:800">⚠️ ' + arCountS(noCost, "صنف") + ' لسه من غير تكلفة — قيمتهم مش داخلة في الإجمالي لحد ما تحطها.</p>' : '') +
-'<div>' + rows + '</div>' +
-(canCost ? '' : '<p class="small mut" style="margin:6px 0 0">تحديد التكلفة محتاج صلاحية «إضافة وتعديل الأصناف» وصلاحية عرض القيمة المالية.</p>') +
-'</div>';
+return '<section class="card minutes-additions-card" aria-labelledby="minutes-additions-title">' +
+'<div class="minutes-additions-head"><div><div class="minutes-additions-kicker">أثناء الجرد</div><h3 id="minutes-additions-title">➕ اضافات جديدة <span class="minutes-additions-count">' + num(adds.length) + '</span></h3></div>' +
+'<p>الأصناف اللي اتسجلت أثناء الجرد ومش موجودة في السيستم، تحت جدول المحضر مباشرة.</p></div>' +
+(noCost ? '<p class="minutes-additions-alert" role="status">⚠️ ' + arCountS(noCost, "صنف") + ' لسه من غير تكلفة، وقيمتهم مش داخلة في الإجمالي.</p>' : '') +
+'<div class="minutes-additions-table-wrap"><table class="minutes-additions-table"><thead><tr>' +
+'<th scope="col">الصنف</th><th scope="col">المخزن</th><th scope="col">الكمية المعدودة</th>' + (showMoney ? '<th scope="col">تكلفة الوحدة</th><th scope="col">قيمة المعدود</th>' : '') +
+'</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+(!showMoney ? '<p class="minutes-additions-permission-note">التكلفة والقيمة المالية مخفية حسب صلاحيات الحساب.</p>' : (!canCost ? '<p class="minutes-additions-permission-note">تعديل التكلفة يحتاج صلاحيتي «إضافة وتعديل الأصناف» و«عرض القيمة المالية».</p>' : '')) +
+'</section>';
 }
 async function minutesAddCostSaveS(itemId){
-var it = itemById(itemId); if (!it) return;
+if (!minutesAllowedS() || !hasPerm("manageItems") || !hasPerm("viewMoney")) { setMsg(errMsg(new Error("تعديل التكلفة غير متاح لحسابك"))); return; }
+var it = itemById(itemId); if (!it || it.origin !== "found_new" || it.counted_qty == null) return;
+if (!minutesAddsRowsS().some(function(x){ return Number(x.id) === Number(it.id); })) return;
 var inp = $("mac-" + itemId); if (!inp) return;
 var v = Number(inp.value);
 if (inp.value === "" || isNaN(v) || v < 0) { setMsg(errMsg(new Error("اكتب تكلفة الوحدة بالأرقام الأول (صفر أو أكتر)"))); return; }
@@ -21810,6 +21814,7 @@ await refresh(true);
 setMsg(okMsg("💵 اتسجلت تكلفة «" + it.name + "»: " + money(v) + " — ظهرت في جدول «إضافات جديدة» بمحضر الجرد"));
 } catch(e){ setMsg(errMsg(e)); }
 }
+
 function officialMinutesCardHtml(){
 if (!minutesAllowedS()) return "";
 var src = minutesItemsSrcS();
@@ -21841,24 +21846,30 @@ return '<tr' + (selSet[w.id] ? ' style="background:var(--accent-soft)"' : "") + 
 '<td>' + st.status + '</td>' +
 '<td style="text-align:center"><button type="button" class="ghost" style="min-height:38px;padding:4px 10px" onclick="printOfficialMinutes(' + w.id + ')" aria-label="طباعة محضر ' + esc(w.name) + '">🖨️</button></td></tr>';
 }).join("");
+var mobileRows = shown.map(function(w){
+var st = minutesWhStatsS(w, src);
+var checked = selSet[w.id] ? " checked" : "";
+return '<article class="minutes-warehouse-mobile-card"><div class="minutes-warehouse-mobile-controls"><label><input type="checkbox"' + checked + ' onchange="minutesToggleWhS(' + w.id + ',this.checked)" aria-label="اختيار مخزن ' + esc(w.name) + ' لعرض محضره" /> اختيار المحضر</label><button type="button" class="ghost" onclick="printOfficialMinutes(' + w.id + ')" aria-label="طباعة محضر ' + esc(w.name) + '">🖨️ طباعة</button></div>' +
+'<h4>' + esc(w.name) + '</h4><div class="minutes-warehouse-mobile-meta">' + esc(st.divName) + ' · ' + st.status + '</div>' +
+'<div class="minutes-warehouse-mobile-stats"><span>الأصناف <b>' + num(st.total) + '</b></span><span>اتعدّ <b>' + num(st.counted) + '</b></span><span>النسبة الرئيسية <b>' + num(st.pctMain) + '%</b></span><span>بفروقات <b>' + num(st.diffs) + '</b></span><span>لسه <b>' + num(st.total - st.counted) + '</b></span></div></article>';
+}).join("");
 var selNames = pool.filter(function(w){ return selSet[w.id]; }).map(function(w){ return w.name; });
-return '<div class="card" style="border-color:#0f2a4a"><h3 style="margin-top:0">📄 المحضر الرسمي للجرد — فلتر المخازن واطبع محضرها</h3>' +
+return '<div class="card minutes-official-card" style="border-color:#0f2a4a"><h3 style="margin-top:0">📄 المحضر الرسمي للجرد — فلتر المخازن واطبع محضرها</h3>' +
 '<p class="small" style="margin:4px 0 10px">علّم على المخازن اللي عايز تشوف محضرها بس — الجدول بيجيب المخازن اللي اتعدّت فعلًا بس، واللي لسه صفر مش بتظهر لحد ما يبدأ عدّها. أول ورقة ملخص تحليل الجرد بالتوقيعات، وبعدها كشف سطور الأصناف كاملة (الدفتري والمعدود وفرق الكمية — من غير اسم العدّاد ولا وقت العدّ، وتفاصيل أيام الجرد في هيدر المحضر)، وخانات الإمضاء الحي جاهزة بأسماء ناس قطاع كل مخزن. النسبة الرئيسية على الأصناف اللي فيها كمية دفترية.</p>' +
-'<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">' + chip("all", "الكل") +
+'<div class="rowflex minutes-wh-filters" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">' + chip("all", "الكل") +
 divs.map(function(d){ return chip(d.id, esc(d.name)); }).join("") +
 chip("sel", "المختارة بس (" + num(selIds.length) + ")") + '</div>' +
-'<div class="rowflex" style="margin-bottom:8px"><input id="minutes-wh-q" class="inp" style="flex:1" type="search" placeholder="ابحث باسم المخزن…" value="' + esc(minutesWhSearchS) + '" oninput="minutesSearchS(this.value)" aria-label="بحث باسم المخزن في محضر الجرد" /></div>' +
+'<div class="rowflex minutes-wh-search" style="margin-bottom:8px"><input id="minutes-wh-q" class="inp" style="flex:1" type="search" placeholder="ابحث باسم المخزن…" value="' + esc(minutesWhSearchS) + '" oninput="minutesSearchS(this.value)" aria-label="بحث باسم المخزن في محضر الجرد" /></div>' +
 (shown.length
-? '<div style="overflow-x:auto"><table style="width:100%;min-width:600px;border-collapse:collapse;font-size:14px"><thead><tr style="background:#0f2a4a;color:#fff">' +
+? '<div class="minutes-wh-desktop"><div style="overflow-x:auto"><table class="minutes-overview-table" style="width:100%;min-width:600px;border-collapse:collapse;font-size:14px"><thead><tr style="background:#0f2a4a;color:#fff">' +
 ["اختيار", "المخزن", divisionWord(), "الأصناف", "اتعدّ", "النسبة الرئيسية", "حالة المحضر", "طباعة"].map(function(h){ return '<th style="padding:8px 6px;text-align:right;white-space:nowrap">' + h + '</th>'; }).join("") +
-'</tr></thead><tbody>' + rows + '</tbody></table></div>'
+'</tr></thead><tbody>' + rows + '</tbody></table></div></div><div class="minutes-wh-mobile">' + mobileRows + '</div>'
 : '<p class="small mut" style="margin:6px 0">' + (pool.length ? "مفيش مخازن مطابقة للفلتر والبحث ده." : "مفيش مخزن اتعدّ فعلًا لسه — المخازن اللي لسه صفر مش بتظهر هنا، وأول ما يبدأ عدّ مخزن هيظهر على طول.") + '</p>') +
-minutesAddsCardHtml() +
 minutesKindChipsHtmlS() +
 '<div class="rowflex" style="flex-wrap:wrap;gap:6px;margin-top:12px;align-items:center"><b class="small">شكل الطباعة:</b>' +
 '<button type="button" class="' + (minutesPrintStyleS === "color" ? "btn" : "ghost") + '" style="min-height:42px" onclick="minutesSetStyleS(\'color\')">🎨 ملون — هيدر كحلي وكروت خضراء</button>' +
 '<button type="button" class="' + (minutesPrintStyleS === "bw" ? "btn" : "ghost") + '" style="min-height:42px" onclick="minutesSetStyleS(\'bw\')">⬛ أبيض وأسود — توفير حبر</button></div>' +
-'<div class="rowflex" style="flex-wrap:wrap;gap:8px;margin-top:12px;background:#0f2a4a;color:#fff;border-radius:12px;padding:10px 12px;align-items:center">' +
+'<div class="rowflex minutes-report-actions" style="flex-wrap:wrap;gap:8px;margin-top:12px;background:#0f2a4a;color:#fff;border-radius:12px;padding:10px 12px;align-items:center">' +
 '<span style="flex:1;min-width:180px;font-weight:700">' + (selIds.length ? "مختار " + num(selIds.length) + " مخزن — هيتعرض محضرهم بس: " + esc(selNames.join("، ")) : (pool.length ? "مفيش مخزن مختار — علّم على مخزن واحد على الأقل" : "مفيش مخزن اتعدّ فعلًا لسه — أول ما يبدأ عدّ مخزن هيظهر هنا")) + '</span>' +
 '<button type="button" class="ghost" style="min-height:44px;background:#fff;color:#0f2a4a;border-color:#fff"' + (selIds.length ? "" : " disabled") + ' onclick="viewSelectedMinutesS()">👁️ عرض المختار</button>' +
 '<button type="button" class="btn" style="min-height:44px"' + (selIds.length ? "" : " disabled") + ' onclick="printSelectedMinutesS()">🖨️ طباعة المختار — إمضاء حية / PDF</button>' +
@@ -22118,9 +22129,9 @@ return '<tr style="background:' + (ix % 2 ? P.zebra : "#fff") + ';' + adj + '">'
 (showValues ? '<td ' + aC + '>' + (c > 0 ? mvS(c) : '<span style="color:' + P.pending + ';font-weight:700">من غير تكلفة</span>') + '</td><td ' + aC + '>' + (c > 0 ? '<b>' + mvS(q * c) + '</b>' : "—") + '</td>' : '') +
 '</tr>';
 }).join("");
-addsHtml = '<table class="minutes-adds-s" style="width:100%;border-collapse:collapse;font-size:' + (showValues ? 10 : 11) + 'px;margin-top:16px">' +
+addsHtml = '<table class="minutes-adds-s minutes-adds-print" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:' + (showValues ? 10 : 11) + 'px;margin-top:16px">' +
 '<thead>' +
-'<tr><th colspan="' + aNC + '" style="border:1px solid ' + P.cellBorder + ';background:' + P.stripBg + ';color:' + P.stripTx + ';padding:8px;text-align:center;font-size:14px;' + adj + '">إضافات جديدة — ' + esc(S.company.name) + ' · ' + esc(whP.name) + ' (' + num(addsM.length) + ' صنف)</th></tr>' +
+'<tr><th colspan="' + aNC + '" style="border:1px solid ' + P.cellBorder + ';background:' + P.stripBg + ';color:' + P.stripTx + ';padding:8px;text-align:center;font-size:14px;' + adj + '">اضافات جديدة — ' + esc(S.company.name) + ' · ' + esc(whP.name) + ' (' + num(addsM.length) + ' صنف)</th></tr>' +
 '<tr style="background:' + P.tblHeadBg + ';color:' + P.tblHeadTx + ';' + adj + '">' +
 '<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:5%">#</th>' +
 '<th style="border:1px solid ' + P.cellBorder + ';padding:5px 4px;width:' + (showValues ? 39 : 57) + '%">الصنف</th>' +
