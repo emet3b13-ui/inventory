@@ -8,10 +8,10 @@
 | بند | القيمة |
 |---|---|
 | الريبو | `git@github.com:emet3b13-ui/inventory.git` (فرع `main`) |
-| آخر كوميت | `a3d04e1` — "pro: keep the reports table visible on mobile" |
+| آخر كوميت | `4b776f2` — "pro: purchases tabs wrap instead of scrolling sideways" |
 | صفحة Pro | https://inventory-eg.pages.dev/pro (النسخة اللايف) |
-| توكن الكاش الحالي | `pro.js?v=20261228u` و `pro.css?v=20261228u` (في `pro.html`) |
-| الاختبارات | `node pro.test.mjs` → **19/19 PASS** |
+| توكن الكاش الحالي | `pro.js?v=20261228x` و `pro.css?v=20261228x` (في `pro.html`) |
+| الاختبارات | `node pro.test.mjs` → **31/31 PASS** |
 | التطبيق القديم | `index.html` — **ما اتلمسش خالص**. `app.html` هو نسخة المصدر، بتتنسخ لـ`index.html` مع كل كوميت. |
 
 الشاشات الجديدة كلها في صفحة منفصلة (`pro.html` + `pro.js` + `pro.css`) وبتقرا من دوال `pro_*` في Supabase.
@@ -44,7 +44,8 @@ curl -s "https://inventory-eg.pages.dev/pro?r=$RANDOM" | grep -o 'pro.js?v=[0-9a
 | الجرد | `viewScan()` | ٢٢٦ | مسح + مسودة على الجهاز |
 | تسوية الفروق | `viewConflict()` | ٢٤٧ | مقارنة العدّ بالرصيد |
 | **التقارير** | `viewReports()` | ٢٨٧ | جديد — ٤ أقسام + CSV |
-| **المستخدمين والصلاحيات** | `viewUsers()` | ٤٠٨ | جديد — ٣ تابات، قراءة بس |
+| **المستخدمين والصلاحيات** | `viewUsers()` | ~٤٠٨ | ٣ تابات، قراءة بس |
+| **المشتريات** | `viewPurchases()` | ~٣٣٩ | ٩ تابات: ٥ فروع + ٤ تقارير جوه التابة |
 | المزيد | `viewMore()` | ٥٠٤ | الشاشات اللي لسه «قريب» |
 
 - التوجيه: `ProUI.go('dash'|'products'|'item'|'scan'|'conflict'|'reports'|'users'|'more')`.
@@ -122,6 +123,31 @@ create table public.purchase_order_lines (
 5. الشاشة: `viewPurchases()` في `pro.js` على نفس نمط `viewUsers()` (شريط أرقام + تابات + جدول)، والسايدبار `["soon:purchase","المشتريات",1]` يتحول لـ`["purchases","المشتريات",0]`، وتضيف `ProUI.go('purchases')`.
 6. الإنشاء والتعديل: يبدأ «قريب» لحد ما يبقى فيه دوال كتابة معتمدة.
 
+## ٦-ب) المشتريات — اتبنت خلاص (قراءة بس، من غير أي جدول)
+
+صاحب المنتج اختار مسار «من غير migration»: الشاشة بتقرا نفس الجداول اللي التطبيق بيقراها — `shop_parties`, `shop_documents`, `shop_document_lines`, `shop_payments` — عن طريق REST بنفس هيدرز توكن العضو (`sbGet()` في `pro.js`). مفيش دالة قاعدة بيانات جديدة ومفيش أي كتابة.
+
+**قواعد الحساب (منسوخة من `app.html` بالحرف، ممنوع تتغير):**
+- `docCash(d)`: لو الحالة `received` أو `historical` → ٠. للبيع: كاش بس لو `payment_type==="cash"`. غير كده: لو `paid_amount != null` → `min(max(paid_amount,0), total)`، وإلا كاش لو `payment_type==="cash"`.
+- `docCredit(d)`: `total − docCash`، والـ`return` و`purchase_return` بيقلبوا الإشارة.
+- `partyBal(p)`: `opening_balance + Σ docCredit(مستندات المورد) − Σ payments`.
+- بوابة المال: `can_cost` من `pro_ctx` (نفس باقي شاشات Pro). لو مقفولة، كل الأرقام بتظهر «مخفية عن دورك» والاسم والعدد بس اللي بيبانوا.
+
+**التابات:** فواتير الشراء · استلام بضاعة · مرتجع لمورد · الموردين · كشف حساب وأرصدة · تقرير حسب المورد · تقرير حسب الصنف · فواتير لم تُسدد · أسعار الشراء ٩٠ يوم.
+قاعدة صاحب المنتج: تقارير كل موديول تكون **جوه تابته**؛ تابة «التقارير» للتقارير اللي بتجمع أكتر من موديول بس.
+
+**اللي متأكد منه:** ٣١ اختبار في `pro.test.mjs` بيغطوا قواعد الآجل والرصيد والاستلام والتقارير الأربعة، والشاشة بتترندر ١٢٨٠ و٣٦٠ من غير overflow.
+**اللي مش متأكد منه:** كل التجارب على شركة `QAT-273` اللي فيها صفر موردين وصفر فواتير شراء — فالحالات الفاضية حقيقية، بس الشاشة ما اتشافتش على بيانات شراء حقيقية.
+
+## ٦-ج) المبيعات — لسه مبنية
+
+نفس هيكل المشتريات بالحرف، بس:
+- `kind === "sale"` لفواتير البيع و`kind === "return"` لمرتجع المبيعات، والـ`parties` بفلتر `kind === "customer"`.
+- نفس دوال الآجل (`docCash`/`docCredit`) — البيع كاش بياخد `total`، والآجل بيقلب في المرتجع.
+- تابات: فواتير البيع · مرتجع مبيعات · العملاء · كشف حساب وأرصدة العملاء + تقاريرها جوه التابة (حسب العميل، حسب الصنف، فواتير لم تُسدد، هامش البيع لو الأسعار متاحة).
+- الكاشير نفسه بيفضل في التطبيق القديم، والشاشة تقول كده زي شاشة المشتريات.
+- أنضف طريقة: تعميم `viewPurchases()` على بارامتر (`side = 'purchase' | 'sale'`) بدل نسخ الكود.
+
 ## ٧) قيود لازم تفضل
 
 - **ممنوع من غير موافقته:** رفع على قاعدة حقيقية بأي تعديل، أو SQL على قاعدة حقيقية، أو حذف بيانات أو أعمدة، أو تغيير صلاحيات.
@@ -135,7 +161,7 @@ create table public.purchase_order_lines (
 ```bash
 cd /workspace/inventory
 node --check pro.js
-node pro.test.mjs          # لازم 19/19
+node pro.test.mjs          # لازم 31/31
 # bump التوكن في pro.html، كوميت، push
 git push git@github.com:emet3b13-ui/inventory.git HEAD:main
 sleep 40 && curl -s "https://inventory-eg.pages.dev/pro?r=$RANDOM" | grep -o 'pro.js?v=[0-9a-z]*'
