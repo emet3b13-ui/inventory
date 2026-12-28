@@ -21,7 +21,7 @@
   /* الأسماء اللاتينية جوه نص عربي: عزل ثنائي الاتجاه عشان ما تتكسرش غلط */
   function nm(s) { return '<bdi dir="auto">' + esc(s) + '</bdi>'; }
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"; }
-  function eg(v) { return v == null ? "—" : n(v) + " ج"; }
+  function eg(v) { return v == null ? "—" : '<span class="pro-num">' + n(v) + "</span> ج"; }
   function statusBadge(r) {
     var qty = Number(r.qty) || 0;
     if (qty < 0) return '<span class="pro-badge pro-bad">رصيد بالسالب</span>';
@@ -114,7 +114,7 @@
     var body = '<div class="pro-hello">' + greet + '</div>' +
       '<p class="pro-sub">' + (code ? "الشركة: " + nm(code) + " · " : "") + "ملخص المخزن النهاردة</p>" +
       errBox() + kpis +
-      '<button class="pro-btn wide" style="margin-bottom:12px" onclick="ProUI.go(\'scan\')">ابدأ الجرد بالمسح</button>' +
+      '<button class="pro-btn wide pro-cta" style="margin-bottom:12px" onclick="ProUI.go(\'scan\')">ابدأ الجرد بالمسح</button>' +
       '<div class="pro-grid">' + chart + reorder + '</div>' + adj +
       '<p class="pro-mut pro-sm">كل رقم فوق من أرصدة الأصناف نفسها (الكمية × متوسط التكلفة) — مفيش رقم محسوب هنا.</p>';
     return shell(body);
