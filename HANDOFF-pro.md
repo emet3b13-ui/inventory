@@ -10,8 +10,8 @@
 | الريبو | `git@github.com:emet3b13-ui/inventory.git` (فرع `main`) |
 | آخر كوميت | `4b776f2` — "pro: purchases tabs wrap instead of scrolling sideways" |
 | صفحة Pro | https://inventory-eg.pages.dev/pro (النسخة اللايف) |
-| توكن الكاش الحالي | `pro.js?v=20261228x` و `pro.css?v=20261228x` (في `pro.html`) |
-| الاختبارات | `node pro.test.mjs` → **31/31 PASS** |
+| توكن الكاش الحالي | `pro.js?v=20261228y` و `pro.css?v=20261228y` (في `pro.html`) |
+| الاختبارات | `node pro.test.mjs` → **40/40 PASS** |
 | التطبيق القديم | `index.html` — **ما اتلمسش خالص**. `app.html` هو نسخة المصدر، بتتنسخ لـ`index.html` مع كل كوميت. |
 
 الشاشات الجديدة كلها في صفحة منفصلة (`pro.html` + `pro.js` + `pro.css`) وبتقرا من دوال `pro_*` في Supabase.
@@ -46,6 +46,7 @@ curl -s "https://inventory-eg.pages.dev/pro?r=$RANDOM" | grep -o 'pro.js?v=[0-9a
 | **التقارير** | `viewReports()` | ٢٨٧ | جديد — ٤ أقسام + CSV |
 | **المستخدمين والصلاحيات** | `viewUsers()` | ~٤٠٨ | ٣ تابات، قراءة بس |
 | **المشتريات** | `viewPurchases()` | ~٣٣٩ | ٩ تابات: ٥ فروع + ٤ تقارير جوه التابة |
+| **المبيعات** | `viewSales()` | ~٤٥٠ | ٧ تابات: ٤ فروع + ٣ تقارير جوه التابة |
 | المزيد | `viewMore()` | ٥٠٤ | الشاشات اللي لسه «قريب» |
 
 - التوجيه: `ProUI.go('dash'|'products'|'item'|'scan'|'conflict'|'reports'|'users'|'more')`.
@@ -139,9 +140,9 @@ create table public.purchase_order_lines (
 **اللي متأكد منه:** ٣١ اختبار في `pro.test.mjs` بيغطوا قواعد الآجل والرصيد والاستلام والتقارير الأربعة، والشاشة بتترندر ١٢٨٠ و٣٦٠ من غير overflow.
 **اللي مش متأكد منه:** كل التجارب على شركة `QAT-273` اللي فيها صفر موردين وصفر فواتير شراء — فالحالات الفاضية حقيقية، بس الشاشة ما اتشافتش على بيانات شراء حقيقية.
 
-## ٦-ج) المبيعات — لسه مبنية
+## ٦-ج) المبيعات — اتبنت (قراءة بس، نفس بيانات المشتريات)
 
-نفس هيكل المشتريات بالحرف، بس:
+اتبنت في نفس الكوميت اللي بعد المشتريات، بنفس دوال الآجل ونفس قراءة REST — بتقرا من `ST.pur` اللي `loadPurch()` بتحمّله، فمفيش نداء شبكة زيادة. تفاصيل:
 - `kind === "sale"` لفواتير البيع و`kind === "return"` لمرتجع المبيعات، والـ`parties` بفلتر `kind === "customer"`.
 - نفس دوال الآجل (`docCash`/`docCredit`) — البيع كاش بياخد `total`، والآجل بيقلب في المرتجع.
 - تابات: فواتير البيع · مرتجع مبيعات · العملاء · كشف حساب وأرصدة العملاء + تقاريرها جوه التابة (حسب العميل، حسب الصنف، فواتير لم تُسدد، هامش البيع لو الأسعار متاحة).
@@ -161,7 +162,7 @@ create table public.purchase_order_lines (
 ```bash
 cd /workspace/inventory
 node --check pro.js
-node pro.test.mjs          # لازم 31/31
+node pro.test.mjs          # لازم 40/40
 # bump التوكن في pro.html، كوميت، push
 git push git@github.com:emet3b13-ui/inventory.git HEAD:main
 sleep 40 && curl -s "https://inventory-eg.pages.dev/pro?r=$RANDOM" | grep -o 'pro.js?v=[0-9a-z]*'

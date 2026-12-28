@@ -4,11 +4,11 @@
 (function () {
   "use strict";
   var CFG = window.INVENTORY_CONFIG || {};
-  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members", uall: 0, pur: null, ptab: "invoices", party: null };
+  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members", uall: 0, pur: null, ptab: "invoices", party: null, stab: "invoices", sparty: null };
 
   var SIDE = [
     ["dash", "لوحة التحكم", 0], ["products", "الأصناف", 0], ["scan", "الجرد", 0],
-    ["soon:transfer", "التحويلات", 1], ["purchases", "المشتريات", 0],
+    ["soon:transfer", "التحويلات", 1], ["purchases", "المشتريات", 0], ["sales", "المبيعات", 0],
     ["reports", "التقارير", 0], ["users", "المستخدمين", 0]
   ];
   var NAV = [
@@ -779,6 +779,183 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     return shell(body);
   }
 
+  /* ---------- المبيعات (قراءة بس، على نفس بيانات المشتريات) ---------- */
+  function viewSales() {
+    var P = ST.pur;
+    var top = head("المبيعات", '<button class="pro-btn ghost" onclick="ProUI.reloadPurch()">تحديث</button>') + errBox();
+    if (!P) return shell(top + '<div class="pro-skel"></div><div class="pro-skel"></div>');
+    var canMoney = !!(ST.ctx && ST.ctx.can_cost);
+    var parties = (P.parties || []).filter(function (p) { return p.kind === "customer"; });
+    var docs = P.docs || [], lines = P.lines || [], pays = P.pays || [];
+    var saleDocs = docs.filter(function (d) { return d.kind === "sale"; });
+    var retDocs = docs.filter(function (d) { return d.kind === "return"; });
+    var lineBy = {};
+    lines.forEach(function (l) { (lineBy[l.document_id] || (lineBy[l.document_id] = [])).push(l); });
+    var money = function (v) { return canMoney ? eg(v) : "—"; };
+    function custName(id) {
+      var hit = parties.filter(function (p) { return Number(p.id) === Number(id); })[0];
+      return hit ? hit.name : "—";
+    }
+    var owed = 0, cashTotal = 0, overdue = 0, retTotal = 0;
+    saleDocs.forEach(function (d) {
+      var c = docCredit(d);
+      cashTotal += docCash(d);
+      if (c > 0.005) {
+        owed += c;
+        if (d.due_date && Number(d.due_date) < Date.now()) overdue += c;
+      }
+    });
+    retDocs.forEach(function (d) { retTotal += Number(d.total || 0); });
+    var kpis = '<div class="pro-kpis">' +
+      kpi("العملاء", n(parties.length), "على الشركة") +
+      kpi("فواتير البيع", n(saleDocs.length), canMoney ? "إجمالي " + eg(saleDocs.reduce(function (a, d) { return a + Number(d.total || 0); }, 0)) : "القيمة مخفية عن دورك") +
+      kpi("مستحق لدى العملاء", money(owed), canMoney ? "آجل مش متحصّل" : "مخفي عن دورك") +
+      kpi("آجل متأخر", money(overdue), canMoney ? "فاتورة عدّت تاريخ استحقاقها" : "مخفي عن دورك") +
+    '</div>';
+
+    var tab = ST.stab || "invoices";
+    var unpaidDocs = saleDocs.filter(function (d) { return docCredit(d) > 0.005; });
+    var tabs = [["invoices", "فواتير البيع", saleDocs.length], ["returns", "مرتجع مبيعات", retDocs.length],
+      ["customers", "العملاء", parties.length], ["statement", "كشف حساب وأرصدة", parties.length],
+      ["rep_party", "تقرير حسب العميل", parties.length], ["rep_item", "تقرير حسب الصنف", 0],
+      ["unpaid", "فواتير لم تُسدد", unpaidDocs.length]].map(function (t) {
+      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.stab(\'' + t[0] + '\')">' + esc(t[1]) + (t[2] ? '<u>' + n(t[2]) + '</u>' : '') + '</button>';
+    }).join("");
+
+    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs pro-tabs-wrap" style="margin-top:0">' + tabs + '</div></div>';
+
+    function docRow(d) {
+      var c = docCredit(d), cash = docCash(d);
+      return '<div class="pro-row"><span class="nm">' + nm(kindAr(d.kind) + " " + (d.number || "")) +
+        '<br><span class="pro-mut pro-sm">' + nm(custName(d.party_id)) + " · " + esc(dstr(d.created_at)) +
+        (d.due_date ? " · استحقاق " + esc(dstr(d.due_date)) : "") + '</span></span>' +
+        '<span style="text-align:end">' + (canMoney ? '<bdi class="pro-num" style="font-weight:700">' + eg(d.total) + '</bdi>' +
+          '<br><span class="pro-mut pro-sm">' + (d.payment_type === "cash" ? "نقدي" : "آجل") +
+          " · محصّل " + eg(cash) + (Math.abs(c) > 0.005 ? " · باقي " + eg(c) : "") + '</span>' : '<span class="pro-mut pro-sm">القيمة مخفية</span>') +
+        '</span></div>';
+    }
+
+    if (tab === "invoices") {
+      body += '<div class="pro-card"><h3>فواتير البيع <span class="pro-mut">' + n(saleDocs.length) + '</span></h3>' +
+        (saleDocs.map(function (d) { return docRow(d); }).join("") || '<div class="pro-empty">مفيش فواتير بيع في آخر ٦٠٠ مستند.</div>') + '</div>';
+    } else if (tab === "returns") {
+      body += '<div class="pro-card"><h3>مرتجع مبيعات <span class="pro-mut">' + n(retDocs.length) + '</span></h3>' +
+        (retDocs.map(function (d) { return docRow(d); }).join("") || '<div class="pro-empty">مفيش مرتجعات مبيعات مسجّلة.</div>') +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">المرتجع بيقلب إشارة الآجل، فبيقلل اللي على العميل — بنفس حساب التطبيق.</p></div>';
+    } else if (tab === "customers") {
+      body += '<div class="pro-card"><h3>العملاء <span class="pro-mut">' + n(parties.length) + '</span></h3>' +
+        (parties.map(function (p) {
+          var b = partyBal(p);
+          var word = Math.abs(b) <= 0.005 ? '<span class="pro-badge pro-ok">خالص</span>' :
+            b > 0 ? '<span class="pro-badge pro-warn">مدين — لنا عنده ' + money(b) + '</span>' :
+            '<span class="pro-badge pro-bad">دائن — علينا له ' + money(-b) + '</span>';
+          var cnt = saleDocs.filter(function (d) { return Number(d.party_id) === Number(p.id); }).length;
+          return '<div class="pro-row"><span class="nm">' + nm(p.name) + (Number(p.active) === 0 ? ' <span class="pro-soon" style="margin:0">موقوف</span>' : "") +
+            '<br><span class="pro-mut pro-sm">' + (p.phone ? nm(p.phone) + " · " : "") + n(cnt) + ' فاتورة بيع' +
+            (canMoney && Number(p.credit_limit) ? " · حد ائتمان " + eg(p.credit_limit) : "") + '</span></span>' +
+            '<span style="text-align:end">' + word + '</span></div>';
+        }).join("") || '<div class="pro-empty">مفيش عملاء مسجّلين على الشركة دي.</div>') + '</div>';
+    } else {
+      var sel = ST.sparty || (parties[0] && parties[0].id) || null;
+      var p0 = parties.filter(function (p) { return Number(p.id) === Number(sel); })[0];
+      var opts = parties.map(function (p) {
+        return '<option value="' + p.id + '"' + (Number(p.id) === Number(sel) ? " selected" : "") + '>' + esc(p.name) + '</option>';
+      }).join("");
+      if (!p0) {
+        body += '<div class="pro-card"><div class="pro-empty">مفيش عملاء لعرض كشف حساب.</div></div>';
+      } else {
+        var moves = [];
+        docs.forEach(function (d) {
+          if (Number(d.party_id) !== Number(p0.id)) return;
+          if (d.status === "historical" || d.status === "received") return;
+          var cr = docCredit(d);
+          if (Math.abs(cr) <= 0.005 && d.payment_type === "cash") return;
+          moves.push({ at: Number(d.created_at) || 0, label: kindAr(d.kind) + " رقم " + (d.number || ""), delta: cr, total: Number(d.total || 0) });
+        });
+        pays.forEach(function (x) {
+          if (Number(x.party_id) !== Number(p0.id)) return;
+          moves.push({ at: Number(x.created_at) || 0, label: "تحصيل" + (x.note ? " — " + x.note : ""), delta: -Number(x.amount || 0), total: Number(x.amount || 0) });
+        });
+        moves.sort(function (a, b) { return a.at - b.at; });
+        var run = Number(p0.opening_balance || 0);
+        moves.forEach(function (m) { run = r2(run + m.delta); m.bal = run; });
+        var rows = moves.slice().reverse().slice(0, 40);
+        body += '<div class="pro-card"><h3>كشف حساب عميل <span class="pro-mut">' + nm(p0.name) + '</span></h3>' +
+          '<label class="pro-mut pro-sm" for="pro-sparty">اختار العميل</label>' +
+          '<select id="pro-sparty" class="pro-sel" onchange="ProUI.spickParty(this.value)">' + opts + '</select>' +
+          '<div class="pro-kpis" style="margin-top:10px">' +
+            kpi("الرصيد الافتتاحي", money(p0.opening_balance), "من بطاقة العميل") +
+            kpi("الرصيد الحالي", money(run), Math.abs(run) <= 0.005 ? "خالص" : run > 0 ? "مدين — لنا عنده" : "دائن — علينا له") +
+            kpi("عدد الحركات", n(moves.length), "فواتير ومرتجعات وتحصيلات") +
+          '</div>' +
+          (rows.map(function (m) {
+            return '<div class="pro-row"><span class="nm">' + nm(m.label) + '<br><span class="pro-mut pro-sm">' + esc(dstr(m.at)) + '</span></span>' +
+              '<span style="text-align:end">' + (canMoney ? '<bdi class="pro-num">' + eg(m.delta) + '</bdi><br><span class="pro-mut pro-sm">رصيد ' + eg(m.bal) + '</span>' : '<span class="pro-mut pro-sm">مخفي</span>') + '</span></div>';
+          }).join("") || '<div class="pro-empty">مفيش حركات على العميل ده.</div>') +
+          '<p class="pro-mut pro-sm" style="margin-top:8px">آخر ٤٠ حركة، الأحدث فوق. الرصيد = الافتتاحي + آجل المستندات − التحصيلات، بنفس حساب التطبيق.</p></div>';
+      }
+    }
+
+    if (tab === "rep_party") {
+      var agg = parties.map(function (p) {
+        var mine = saleDocs.filter(function (d) { return Number(d.party_id) === Number(p.id); });
+        var mineRet = retDocs.filter(function (d) { return Number(d.party_id) === Number(p.id); });
+        var tot = 0, cash = 0, cred = 0;
+        mine.forEach(function (d) { tot += Number(d.total || 0); cash += docCash(d); cred += docCredit(d); });
+        var ret = mineRet.reduce(function (a, d) { return a + Number(d.total || 0); }, 0);
+        return { p: p, n: mine.length, tot: tot, cash: cash, cred: cred, ret: ret, bal: partyBal(p) };
+      }).filter(function (x) { return x.n || Math.abs(x.bal) > 0.005; })
+        .sort(function (a, b) { return b.tot - a.tot; });
+      var maxTot = agg.length ? agg[0].tot : 0;
+      body += '<div class="pro-card"><h3>تقرير البيع حسب العميل <span class="pro-mut">' + n(agg.length) + ' عميل</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">العميل</th><th class="rp-n">فواتير</th><th class="rp-n">إجمالي البيع</th><th class="rp-n">نقدي</th><th class="rp-n">آجل</th><th class="rp-n">مرتجعات</th><th class="rp-n">الرصيد</th><th class="rp-b">الحجم</th></tr></thead><tbody>' +
+        (agg.map(function (x) {
+          return '<tr><td class="mx-role">' + nm(x.p.name) + '</td><td class="rp-n">' + n(x.n) + '</td><td class="rp-n">' + money(x.tot) + '</td><td class="rp-n">' + money(x.cash) + '</td><td class="rp-n">' + money(x.cred) + '</td><td class="rp-n">' + money(x.ret) + '</td><td class="rp-n">' + money(x.bal) + '</td><td class="rp-b">' + bar(maxTot > 0 ? (x.tot / maxTot) * 100 : 0) + '</td></tr>';
+        }).join("") || '<tr><td colspan="8" class="pro-empty">مفيش بيانات.</td></tr>') +
+        '</tbody></table></div></div>';
+    } else if (tab === "rep_item") {
+      var byItem = {};
+      saleDocs.forEach(function (d) {
+        (lineBy[d.id] || []).forEach(function (l) {
+          var k = l.item_id || l.sku || l.item_name || "—";
+          var o = byItem[k] || (byItem[k] = { name: l.item_name || "—", sku: l.sku || "", qty: 0, cost: 0, last: 0, lastAt: 0, n: 0 });
+          var q = Number(l.qty) || 0, c = Number(l.unit_price != null ? l.unit_price : l.unit_cost) || 0;
+          o.qty += q; o.cost += q * c; o.n++;
+          if ((Number(d.created_at) || 0) >= o.lastAt) { o.lastAt = Number(d.created_at) || 0; o.last = c; }
+        });
+      });
+      var items = Object.keys(byItem).map(function (k) { return byItem[k]; }).sort(function (a, b) { return b.cost - a.cost; }).slice(0, 25);
+      var maxCost = items.length ? items[0].cost : 0;
+      body += '<div class="pro-card"><h3>تقرير البيع حسب الصنف <span class="pro-mut">أعلى ' + n(items.length) + ' بالقيمة</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">الصنف</th><th class="rp-n">بنود</th><th class="rp-n">الكمية</th><th class="rp-n">قيمة البيع</th><th class="rp-n">متوسط السعر</th><th class="rp-n">آخر سعر</th><th class="rp-b">الحجم</th></tr></thead><tbody>' +
+        (items.map(function (o) {
+          return '<tr><td class="mx-role">' + nm(o.name) + (o.sku ? ' <span class="pro-mut pro-sm">' + nm(o.sku) + '</span>' : '') + '</td><td class="rp-n">' + n(o.n) + '</td><td class="rp-n">' + n(o.qty) + '</td><td class="rp-n">' + money(o.cost) + '</td><td class="rp-n">' + money(o.qty > 0 ? o.cost / o.qty : 0) + '</td><td class="rp-n">' + money(o.last) + '</td><td class="rp-b">' + bar(maxCost > 0 ? (o.cost / maxCost) * 100 : 0) + '</td></tr>';
+        }).join("") || '<tr><td colspan="7" class="pro-empty">مفيش بنود بيع مسجّلة.</td></tr>') +
+        '</tbody></table></div>' +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">الكمية والقيمة من بنود فواتير البيع نفسها (qty × سعر البند) — مفيش تكلفة أو هامش محسوب هنا.</p></div>';
+    } else if (tab === "unpaid") {
+      var open = unpaidDocs.slice().sort(function (a, b) {
+        var ad = a.due_date ? Number(a.due_date) : 9e15, bd = b.due_date ? Number(b.due_date) : 9e15;
+        return ad - bd;
+      });
+      body += '<div class="pro-card"><h3>فواتير بيع لم تُحصّل <span class="pro-mut">' + n(open.length) + ' فاتورة · ' + money(open.reduce(function (a, d) { return a + docCredit(d); }, 0)) + '</span></h3>' +
+        (open.map(function (d) {
+          var c = docCredit(d), late = d.due_date ? Math.floor((Date.now() - Number(d.due_date)) / 86400000) : null;
+          var tag = late == null ? '<span class="pro-mut pro-sm">بدون تاريخ استحقاق</span>' :
+            late > 0 ? '<span class="pro-badge pro-bad">متأخر ' + n(late) + ' يوم</span>' :
+            '<span class="pro-badge pro-warn">باقي ' + n(-late) + ' يوم</span>';
+          return '<div class="pro-row"><span class="nm">' + nm("فاتورة بيع " + (d.number || "")) +
+            '<br><span class="pro-mut pro-sm">' + nm(custName(d.party_id)) + " · " + esc(dstr(d.created_at)) + '</span></span>' +
+            '<span style="text-align:end">' + (canMoney ? '<bdi class="pro-num" style="font-weight:700">' + eg(c) + '</bdi>' : '<span class="pro-mut pro-sm">مخفي</span>') + '<br>' + tag + '</span></div>';
+        }).join("") || '<div class="pro-empty">مفيش فواتير بيع عليها آجل.</div>') +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">الباقي = إجمالي الفاتورة − المحصّل، وفاتورة البيع النقدي بتاخد صفر آجل زي التطبيق.</p></div>';
+    }
+
+    body += '<div class="pro-note info"><span>الشاشة دي قراءة بس — البيع والكاشير ومرتجع المبيعات لسه من التطبيق الحالي، وأي فاتورة تتسجل هناك هتظهر هنا بعد التحديث.</span></div>' +
+      '<div class="pro-note info"><span>القراءة على آخر ٦٠٠ مستند على الشركة (بنفس ترتيب التطبيق)، فالمبيعات الأقدم من كده مش داخلة في الأرقام.</span></div>';
+    return shell(body);
+  }
+
   /* ---------- المزيد + شاشات لسه ---------- */
   function viewMore() {
     var rows = [["التحويلات", "بين المخازن وحالات النقل"], ["المشتريات", "أوامر شراء وموردين"], ["التقارير", "قيمة المخزون واستيراد Excel"], ["المستخدمين", "الأدوار وسجل التعديلات"], ["الإعدادات", "المخازن وطريقة التكلفة"]];
@@ -803,6 +980,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     else if (v === "conflict") body = viewConflict();
     else if (v === "reports") body = viewReports();
     else if (v === "purchases") body = viewPurchases();
+    else if (v === "sales") body = viewSales();
     else if (v === "users") body = viewUsers();
     else if (v === "more") body = viewMore();
     else body = viewSoon(v);
@@ -849,7 +1027,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
   }
 
   window.ProUI = {
-    go: function (v) { ST.view = v; if (v === "products" || v === "dash" || v === "reports") { load(); } else if (v === "purchases") { if (ST.pur) render(); else loadPurch(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
+    go: function (v) { ST.view = v; if (v === "products" || v === "dash" || v === "reports") { load(); } else if (v === "purchases" || v === "sales") { if (ST.pur) render(); else loadPurch(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
     utab: function (t) { ST.utab = t; render(); },
     uall: function () { ST.uall = ST.uall ? 0 : 1; render(); },
     reload: function () { load(); },
@@ -874,6 +1052,8 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     reloadUsers: function () { ST.users = null; loadUsers(); },
     reloadPurch: function () { ST.pur = null; loadPurch(); },
     ptab: function (t) { ST.ptab = t; render(); },
+    stab: function (t) { ST.stab = t; render(); },
+    spickParty: function (id) { ST.sparty = id; render(); },
     pickParty: function (id) { ST.party = id; render(); },
     setQ: function (v) { ST.q = v; clearTimeout(window.__pt); window.__pt = setTimeout(load, 350); },
     setWh: function (v) { ST.wh = v; load(); },

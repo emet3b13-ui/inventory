@@ -14,18 +14,26 @@ const items = [
 const ctx = { company_id: 35, member_id: 41, can_cost: true, screens: {}, theme: 'brand', warehouses: [{id:37,name:'مخزن QA'},{id:36,name:'المخزن الرئيسي'}] };
 const shopParties = [
   { id: 1, company_id: 35, kind: 'supplier', name: 'مورد QA', phone: '0100', opening_balance: 0, credit_limit: 0, active: 1 },
-  { id: 2, company_id: 35, kind: 'supplier', name: 'مورد تاني', phone: '0101', opening_balance: 100, credit_limit: 5000, active: 1 }
+  { id: 2, company_id: 35, kind: 'supplier', name: 'مورد تاني', phone: '0101', opening_balance: 100, credit_limit: 5000, active: 1 },
+  { id: 3, company_id: 35, kind: 'customer', name: 'عميل QA', phone: '0102', opening_balance: 0, credit_limit: 3000, active: 1 },
+  { id: 4, company_id: 35, kind: 'customer', name: 'عميل آجل', phone: '0103', opening_balance: 50, credit_limit: 0, active: 1 }
 ];
 const shopDocs = [
   { id: 10, company_id: 35, kind: 'purchase', number: 1, party_id: 1, payment_type: 'credit', total: 1000, paid_amount: 400, status: 'confirmed', supplier_invoice_no: 'S-9001', created_at: 1798390000000, due_date: 1798390000000, order_status: 'partial' },
   { id: 11, company_id: 35, kind: 'purchase_return', number: 1, party_id: 1, payment_type: 'cash', total: 200, status: 'confirmed', created_at: 1798391000000 },
-  { id: 12, company_id: 35, kind: 'purchase', number: 2, party_id: 2, payment_type: 'cash', total: 300, status: 'received', created_at: 1798392000000 }
+  { id: 12, company_id: 35, kind: 'purchase', number: 2, party_id: 2, payment_type: 'cash', total: 300, status: 'received', created_at: 1798392000000 },
+  { id: 20, company_id: 35, kind: 'sale', number: 1, party_id: 3, payment_type: 'credit', total: 800, paid_amount: 300, status: 'confirmed', created_at: 1798394000000, due_date: 1798390000000 },
+  { id: 21, company_id: 35, kind: 'sale', number: 2, party_id: 4, payment_type: 'cash', total: 250, status: 'confirmed', created_at: 1798395000000 },
+  { id: 22, company_id: 35, kind: 'return', number: 1, party_id: 3, payment_type: 'cash', total: 100, status: 'confirmed', created_at: 1798396000000 }
 ];
 const shopLines = [
   { id: 1, document_id: 10, qty: 10, received_qty: 4, unit_cost: 100 },
-  { id: 2, document_id: 12, qty: 3, received_qty: 3, unit_cost: 100 }
+  { id: 2, document_id: 12, qty: 3, received_qty: 3, unit_cost: 100 },
+  { id: 3, document_id: 20, item_id: 1, sku: 'QA-1', item_name: 'صنف تجربة QA', qty: 4, unit_price: 200, unit_cost: 95 },
+  { id: 4, document_id: 21, item_id: 1, sku: 'QA-1', item_name: 'صنف تجربة QA', qty: 2, unit_price: 125, unit_cost: 95 }
 ];
-const shopPays = [ { id: 1, party_id: 1, amount: 100, created_at: 1798393000000, note: 'دفعة' } ];
+const shopPays = [ { id: 1, party_id: 1, amount: 100, created_at: 1798393000000, note: 'دفعة' },
+  { id: 2, party_id: 3, amount: 100, created_at: 1798397000000, note: 'تحصيل' } ];
 globalThis.fetch = (url) => {
   const u = String(url);
   if (u.includes('/rest/v1/shop_parties')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopParties)) });
@@ -105,4 +113,20 @@ window.ProUI.ptab('prices90');
 check('90-day purchase prices report', el.innerHTML.includes('آخر ٩٠ يوم'));
 check('purchases screen states it is read-only', el.innerHTML.includes('قراءة بس'));
 check('purchases screen states the known gaps', el.innerHTML.includes('من غير حركة مخزن'));
+window.ProUI.go('sales');
+check('sales screen opens with its own tab', el.innerHTML.includes('فواتير البيع') && el.innerHTML.includes('مستحق لدى العملاء'));
+check('sales invoices list sale docs only', el.innerHTML.includes('فاتورة بيع 1') && !el.innerHTML.includes('فاتورة شراء 1'));
+window.ProUI.stab('customers');
+check('customers tab shows customer balances', el.innerHTML.includes('عميل QA') && (el.innerHTML.includes('مدين') || el.innerHTML.includes('خالص')));
+window.ProUI.stab('returns');
+check('sales returns tab', el.innerHTML.includes('مرتجع مبيعات') && el.innerHTML.includes('مرتجع بيع'));
+window.ProUI.stab('statement');
+check('customer statement shows running balance', el.innerHTML.includes('كشف حساب عميل') && el.innerHTML.includes('الرصيد الحالي'));
+window.ProUI.stab('rep_party');
+check('sales report by customer', el.innerHTML.includes('تقرير البيع حسب العميل') && el.innerHTML.includes('عميل QA'));
+window.ProUI.stab('rep_item');
+check('sales report by item', el.innerHTML.includes('تقرير البيع حسب الصنف') && el.innerHTML.includes('قيمة البيع'));
+window.ProUI.stab('unpaid');
+check('unpaid sales report', el.innerHTML.includes('لم تُحصّل') && el.innerHTML.includes('متأخر'));
+check('sales screen states it is read-only', el.innerHTML.includes('الكاشير') && el.innerHTML.includes('قراءة بس'));
 console.log(out.join('\n'));
