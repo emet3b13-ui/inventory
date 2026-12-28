@@ -367,10 +367,13 @@
     '</div>';
 
     var tab = ST.ptab || "invoices";
+    var unpaidDocs = purDocs.filter(function (d) { return docCredit(d) > 0.005; });
     var tabs = [["invoices", "فواتير الشراء", purDocs.length], ["receipts", "استلام بضاعة", purDocs.length],
       ["returns", "مرتجع لمورد", retDocs.length], ["suppliers", "الموردين", parties.length],
-      ["statement", "كشف حساب وأرصدة", parties.length]].map(function (t) {
-      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.ptab(\'' + t[0] + '\')">' + esc(t[1]) + '<u>' + n(t[2]) + '</u></button>';
+      ["statement", "كشف حساب وأرصدة", parties.length],
+      ["rep_party", "تقرير حسب المورد", parties.length], ["rep_item", "تقرير حسب الصنف", 0],
+      ["unpaid", "فواتير لم تُسدد", unpaidDocs.length], ["prices90", "أسعار الشراء ٩٠ يوم", 0]].map(function (t) {
+      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.ptab(\'' + t[0] + '\')">' + esc(t[1]) + (t[2] ? '<u>' + n(t[2]) + '</u>' : '') + '</button>';
     }).join("");
 
     var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs" style="margin-top:0">' + tabs + '</div></div>';
@@ -464,6 +467,90 @@
           }).join("") || '<div class="pro-empty">مفيش حركات على المورد ده.</div>') +
           '<p class="pro-mut pro-sm" style="margin-top:8px">آخر ٤٠ حركة، الأحدث فوق. الرصيد = الافتتاحي + آجل المستندات − الدفعات، بنفس حساب التطبيق.</p></div>';
       }
+    }
+
+    if (tab === "rep_party") {
+      var agg = parties.map(function (p) {
+        var mine = purDocs.filter(function (d) { return Number(d.party_id) === Number(p.id); });
+        var mineRet = retDocs.filter(function (d) { return Number(d.party_id) === Number(p.id); });
+        var tot = 0, cash = 0, cred = 0;
+        mine.forEach(function (d) { tot += Number(d.total || 0); cash += docCash(d); cred += docCredit(d); });
+        var ret = mineRet.reduce(function (a, d) { return a + Number(d.total || 0); }, 0);
+        return { p: p, n: mine.length, tot: tot, cash: cash, cred: cred, ret: ret, bal: partyBal(p) };
+      }).filter(function (x) { return x.n || Math.abs(x.bal) > 0.005; })
+        .sort(function (a, b) { return b.tot - a.tot; });
+      var maxTot = agg.length ? agg[0].tot : 0;
+      body += '<div class="pro-card"><h3>تقرير الشراء حسب المورد <span class="pro-mut">' + n(agg.length) + ' مورد</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">المورد</th><th class="rp-n">فواتير</th><th class="rp-n">إجمالي الشراء</th><th class="rp-n">نقدي</th><th class="rp-n">آجل</th><th class="rp-n">مرتجعات</th><th class="rp-n">الرصيد</th><th class="rp-b">الحجم</th></tr></thead><tbody>' +
+        (agg.map(function (x) {
+          return '<tr><td class="mx-role">' + nm(x.p.name) + '</td><td class="rp-n">' + n(x.n) + '</td><td class="rp-n">' + money(x.tot) + '</td><td class="rp-n">' + money(x.cash) + '</td><td class="rp-n">' + money(x.cred) + '</td><td class="rp-n">' + money(x.ret) + '</td><td class="rp-n">' + money(x.bal) + '</td><td class="rp-b">' + bar(maxTot > 0 ? (x.tot / maxTot) * 100 : 0) + '</td></tr>';
+        }).join("") || '<tr><td colspan="8" class="pro-empty">مفيش بيانات.</td></tr>') +
+        '</tbody></table></div></div>';
+    } else if (tab === "rep_item") {
+      var byItem = {};
+      purDocs.forEach(function (d) {
+        (lineBy[d.id] || []).forEach(function (l) {
+          var k = l.item_id || l.sku || l.item_name || "—";
+          var o = byItem[k] || (byItem[k] = { name: l.item_name || "—", sku: l.sku || "", qty: 0, cost: 0, last: 0, lastAt: 0, n: 0 });
+          var q = Number(l.qty) || 0, c = Number(l.unit_cost) || 0;
+          o.qty += q; o.cost += q * c; o.n++;
+          if ((Number(d.created_at) || 0) >= o.lastAt) { o.lastAt = Number(d.created_at) || 0; o.last = c; }
+        });
+      });
+      var items = Object.keys(byItem).map(function (k) { return byItem[k]; }).sort(function (a, b) { return b.cost - a.cost; }).slice(0, 25);
+      var maxCost = items.length ? items[0].cost : 0;
+      body += '<div class="pro-card"><h3>تقرير الشراء حسب الصنف <span class="pro-mut">أعلى ' + n(items.length) + ' بالتكلفة</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">الصنف</th><th class="rp-n">بنود</th><th class="rp-n">الكمية</th><th class="rp-n">إجمالي التكلفة</th><th class="rp-n">متوسط السعر</th><th class="rp-n">آخر سعر</th><th class="rp-b">الحجم</th></tr></thead><tbody>' +
+        (items.map(function (o) {
+          return '<tr><td class="mx-role">' + nm(o.name) + (o.sku ? ' <span class="pro-mut pro-sm">' + nm(o.sku) + '</span>' : '') + '</td><td class="rp-n">' + n(o.n) + '</td><td class="rp-n">' + n(o.qty) + '</td><td class="rp-n">' + money(o.cost) + '</td><td class="rp-n">' + money(o.qty > 0 ? o.cost / o.qty : 0) + '</td><td class="rp-n">' + money(o.last) + '</td><td class="rp-b">' + bar(maxCost > 0 ? (o.cost / maxCost) * 100 : 0) + '</td></tr>';
+        }).join("") || '<tr><td colspan="7" class="pro-empty">مفيش بنود شراء مسجّلة.</td></tr>') +
+        '</tbody></table></div>' +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">الكمية والتكلفة من بنود فواتير الشراء نفسها (qty × unit_cost) — مفيش حساب من عندنا.</p></div>';
+    } else if (tab === "unpaid") {
+      var open = unpaidDocs.slice().sort(function (a, b) {
+        var ad = a.due_date ? Number(a.due_date) : 9e15, bd = b.due_date ? Number(b.due_date) : 9e15;
+        return ad - bd;
+      });
+      body += '<div class="pro-card"><h3>فواتير شراء لم تُسدد <span class="pro-mut">' + n(open.length) + ' فاتورة · ' + money(open.reduce(function (a, d) { return a + docCredit(d); }, 0)) + '</span></h3>' +
+        (open.map(function (d) {
+          var c = docCredit(d), late = d.due_date ? Math.floor((Date.now() - Number(d.due_date)) / 86400000) : null;
+          var tag = late == null ? '<span class="pro-mut pro-sm">بدون تاريخ استحقاق</span>' :
+            late > 0 ? '<span class="pro-badge pro-bad">متأخر ' + n(late) + ' يوم</span>' :
+            '<span class="pro-badge pro-warn">باقي ' + n(-late) + ' يوم</span>';
+          return '<div class="pro-row"><span class="nm">' + nm("فاتورة شراء " + (d.number || "")) +
+            (d.supplier_invoice_no ? ' <span class="pro-mut pro-sm">· فاتورة المورد ' + nm(d.supplier_invoice_no) + '</span>' : "") +
+            '<br><span class="pro-mut pro-sm">' + nm(supplierName(d.party_id)) + " · " + esc(dstr(d.created_at)) + '</span></span>' +
+            '<span style="text-align:end">' + (canMoney ? '<bdi class="pro-num" style="font-weight:700">' + eg(c) + '</bdi>' : '<span class="pro-mut pro-sm">مخفي</span>') + '<br>' + tag + '</span></div>';
+        }).join("") || '<div class="pro-empty">مفيش فواتير شراء عليها آجل.</div>') +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">المتبقي = إجمالي الفاتورة − المدفوع، والمستند المستلم بياخد صفر آجل زي التطبيق.</p></div>';
+    } else if (tab === "prices90") {
+      var cut = Date.now() - 90 * 86400000, pr = {};
+      purDocs.forEach(function (d) {
+        if ((Number(d.created_at) || 0) < cut) return;
+        (lineBy[d.id] || []).forEach(function (l) {
+          var k = l.item_id || l.sku || l.item_name || "—";
+          var o = pr[k] || (pr[k] = { name: l.item_name || "—", sku: l.sku || "", rows: [] });
+          o.rows.push({ at: Number(d.created_at) || 0, c: Number(l.unit_cost) || 0, sup: supplierName(d.party_id) });
+        });
+      });
+      var plist = Object.keys(pr).map(function (k) {
+        var o = pr[k];
+        o.rows.sort(function (a, b) { return a.at - b.at; });
+        var cs = o.rows.map(function (r) { return r.c; });
+        var first = cs[0], last = cs[cs.length - 1];
+        return { name: o.name, sku: o.sku, n: cs.length, last: last, first: first,
+          min: Math.min.apply(null, cs), max: Math.max.apply(null, cs),
+          avg: cs.reduce(function (a, b) { return a + b; }, 0) / (cs.length || 1),
+          chg: first > 0 ? ((last - first) / first) * 100 : 0, sup: o.rows[o.rows.length - 1].sup, at: o.rows[o.rows.length - 1].at };
+      }).filter(function (o) { return o.n > 0; }).sort(function (a, b) { return Math.abs(b.chg) - Math.abs(a.chg); }).slice(0, 25);
+      body += '<div class="pro-card"><h3>أسعار الشراء آخر ٩٠ يوم <span class="pro-mut">' + n(plist.length) + ' صنف اتحرك سعره</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">الصنف</th><th class="rp-n">مرات</th><th class="rp-n">أول سعر</th><th class="rp-n">آخر سعر</th><th class="rp-n">أقل</th><th class="rp-n">أعلى</th><th class="rp-n">متوسط</th><th class="rp-n">التغير</th></tr></thead><tbody>' +
+        (plist.map(function (o) {
+          var cls = o.chg > 0.5 ? "pro-bad" : o.chg < -0.5 ? "pro-ok" : "";
+          return '<tr><td class="mx-role">' + nm(o.name) + (o.sku ? ' <span class="pro-mut pro-sm">' + nm(o.sku) + '</span>' : '') + '</td><td class="rp-n">' + n(o.n) + '</td><td class="rp-n">' + money(o.first) + '</td><td class="rp-n">' + money(o.last) + '</td><td class="rp-n">' + money(o.min) + '</td><td class="rp-n">' + money(o.max) + '</td><td class="rp-n">' + money(o.avg) + '</td><td class="rp-n">' + (cls ? '<span class="pro-badge ' + cls + '">' : '') + (o.chg > 0 ? "+" : "") + o.chg.toFixed(1) + '%' + (cls ? '</span>' : '') + '</td></tr>';
+        }).join("") || '<tr><td colspan="8" class="pro-empty">مفيش مشتريات في آخر ٩٠ يوم.</td></tr>') +
+        '</tbody></table></div>' +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">التغير بين أول وآخر سعر شراء في الفترة، من بنود الفواتير — مفيش سعر محسوب.</p></div>';
     }
 
     body += '<div class="pro-note info"><span>الشاشة دي قراءة بس — إنشاء أو تعديل فاتورة شراء أو استلام أو مرتجع لسه من التطبيق الحالي، وأي تغيير هناك هيظهر هنا بعد التحديث.</span></div>' +
@@ -621,7 +708,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     }
     var tab = ST.utab || "members";
     var tabs = [["members", "الأعضاء", mem.length], ["roles", "الأدوار والصلاحيات", roleList.length], ["audit", "سجل التعديلات", audit.length]].map(function (t) {
-      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.utab(\'' + t[0] + '\')">' + esc(t[1]) + '<u>' + n(t[2]) + '</u></button>';
+      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.utab(\'' + t[0] + '\')">' + esc(t[1]) + (t[2] ? '<u>' + n(t[2]) + '</u>' : '') + '</button>';
     }).join("");
     var kpis = '<div class="pro-kpis">' +
       kpi("أعضاء الشركة", n(mem.length), "مسجلين على الشركة") +
