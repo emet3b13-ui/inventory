@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V349" />
+<meta name="inventory-version" content="V350" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -2045,7 +2045,7 @@ html,body,#app{padding:0!important;margin:0!important;min-height:0!important;hei
 .v270link code{flex:1;min-width:0;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v270steps ol{padding-inline-start:20px;margin:0}
 .v270steps li{margin-bottom:7px;font-size:15px}
-</style><link rel="stylesheet" href="design-system.css?v=349" />
+</style><link rel="stylesheet" href="design-system.css?v=350" />
 </head>
 <body>
 <div id="intro-splash" role="button" tabindex="0" aria-label="تخطي الإنترو"><i class="in-b in-b3"></i><i class="in-b in-b2"></i><i class="in-b in-b1"></i><i class="in-s in-s1"></i><i class="in-s in-s2"></i><i class="in-s in-s3"></i><div class="in-m"><svg viewBox="96 60 320 380" aria-hidden="true"><defs><radialGradient id="in-g1"><stop offset="0" stop-color="#6e2003" stop-opacity=".55"/><stop offset="1" stop-color="#6e2003" stop-opacity="0"/></radialGradient></defs><ellipse class="in-sh" cx="256" cy="424" rx="190" ry="30" fill="url(#in-g1)"/><path class="in-x in-x1" d="M116 276L256 312L396 276V385L256 420L116 385Z" fill="#fff"/><path class="in-x in-x2" d="M143 181L256 211L369 181V268L256 298L143 268Z" fill="#fff"/><path class="in-x in-x3" d="M173 85H339V175L256 196L173 175Z" fill="#fff"/><path class="in-ck" d="M217 131L250 161L307 107" fill="none" stroke="#c2410c" stroke-width="19" pathLength="1"/></svg><div class="in-nm" dir="ltr" aria-label="Inventory"><span style="animation-delay:0.950s">I</span><span style="animation-delay:0.975s">n</span><span style="animation-delay:1.000s">v</span><span style="animation-delay:1.025s">e</span><span style="animation-delay:1.050s">n</span><span style="animation-delay:1.075s">t</span><span style="animation-delay:1.100s">o</span><span style="animation-delay:1.125s">r</span><span style="animation-delay:1.150s">y</span></div><div class="in-sub">المخزن، البيع، الحسابات، والجرد</div></div><div class="in-skip">دوس للتخطي</div></div>
@@ -3736,7 +3736,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V349";
+var APP_VERSION = "V350";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -28245,16 +28245,40 @@ function prodQuickActionsS(id){
 var it = itemById(id); if (!it) return;
 var showM = hasPerm("viewMoney");
 var cost = itemCostS(it);
-var h = '<h3 style="margin-top:0">📦 ' + esc(it.name) + '</h3>' +
-'<p class="small mut">الموجود: <b>' + num(it.book_qty) + " " + esc(it.unit || "قطعة") + "</b>" +
-(showM ? " · سعر البيع " + money(it.price) + " · التكلفة " + money(cost.cost) + " (" + esc(cost.src) + ")" : "") + "</p>" +
-'<div class="grid" style="gap:8px">' +
-'<button type="button" class="ghost" onclick="prodAdjustPromptS(' + id + ')">🔢 تعديل الكمية</button>' +
-(showM ? '<button type="button" class="ghost" onclick="prodPricePromptS(' + id + ')">💲 تعديل السعر</button>' : "") +
-(settingS("barcodePrint") && hasPerm("print") ? '<button type="button" class="ghost" onclick="prodBarcodeS(' + id + ')">🏷️ طباعة باركود</button>' : "") +
-(settingS("transferEnabled") && S.warehouses.length > 1 ? '<button type="button" class="ghost" onclick="prodTransferPromptS(' + id + ')">🔀 تحويل بين المخازن</button>' : "") +
-'<button type="button" class="ghost" onclick="closeModal();itemEditPrompt(' + id + ')">✏️ تعديل الصنف</button>' +
-'<button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>';
+var status = prodStatusS(it);
+var itemType = itemTypeOfS(it);
+var identity = [];
+function identityChip(label, value, ltr){
+if (value == null || String(value).trim() === "") return "";
+return '<span class="item-detail-identity-chip"><span>' + label + '</span><b' + (ltr ? ' dir="ltr"' : '') + '>' + esc(value) + '</b></span>';
+}
+identity.push(identityChip("الكود", it.sku, true));
+identity.push(identityChip("الباركود", it.barcode, true));
+identity.push(identityChip("المسلسل", it.sheet_serial, true));
+identity.push(identityChip("نوع الصنف", itemType, false));
+identity.push(identityChip("التصنيف", it.category, false));
+identity = identity.filter(Boolean).join("");
+var where = [
+'<strong>🏬 ' + esc(whNameS(it.warehouse_id)) + '</strong>',
+(it.zone ? '<span>منطقة ' + esc(it.zone) + '</span>' : ""),
+(it.section ? '<span>قسم ' + esc(it.section) + '</span>' : "")
+].filter(Boolean).join('<span class="item-detail-location-sep" aria-hidden="true">·</span>');
+var h = '<section class="item-detail-card" role="region" aria-labelledby="item-detail-title">' +
+'<header class="item-detail-head"><div class="item-detail-title-wrap"><div class="item-detail-kicker">بطاقة الصنف</div><h2 id="item-detail-title" class="item-detail-title">' + esc(it.name) + '</h2>' +
+(identity ? '<div class="item-detail-identities" aria-label="بيانات تعريف الصنف">' + identity + '</div>' : '<p class="item-detail-no-identities">لا توجد بيانات تعريف إضافية مسجلة.</p>') +
+'</div><button type="button" class="ghost item-detail-close" onclick="closeModal()" aria-label="إغلاق بطاقة الصنف" title="إغلاق">×</button></header>' +
+'<div class="item-detail-overview"><div class="item-detail-stock-card"><span class="item-detail-label">الموجود في المخزون</span><strong class="item-detail-stock-value">' + num(it.book_qty) + ' <span>' + esc(it.unit || "قطعة") + '</span></strong></div>' +
+'<div class="item-detail-state-card"><span class="item-detail-label">حالة المخزون</span><span class="chip ' + esc(status.cls) + ' item-detail-status">' + esc(status.label) + '</span>' +
+(prodExpiringSoonS(it) ? '<span class="chip warn item-detail-expiry">⏰ قربت تنتهي</span>' : '') + '</div></div>' +
+'<div class="item-detail-location"><span class="item-detail-label">المخزن والموقع</span><div class="item-detail-location-value">' + where + '</div></div>' +
+(showM ? '<section class="item-detail-money" aria-label="الأسعار والتكلفة"><h3>الأسعار والتكلفة</h3><div class="item-detail-money-grid"><div class="item-detail-money-card"><span class="item-detail-label">سعر البيع</span><strong>' + money(it.price) + '</strong></div><div class="item-detail-money-card"><span class="item-detail-label">التكلفة</span><strong>' + money(cost.cost) + '</strong><small>' + esc(cost.src) + '</small></div></div></section>' : '') +
+'<section class="item-detail-actions" aria-label="إجراءات الصنف"><h3>إجراءات الصنف</h3><div class="item-detail-actions-grid">' +
+'<button type="button" class="ghost item-detail-action" onclick="prodAdjustPromptS(' + id + ')">🔢 تعديل الكمية</button>' +
+(showM ? '<button type="button" class="ghost item-detail-action" onclick="prodPricePromptS(' + id + ')">💲 تعديل السعر</button>' : "") +
+(settingS("barcodePrint") && hasPerm("print") ? '<button type="button" class="ghost item-detail-action" onclick="prodBarcodeS(' + id + ')">🏷️ طباعة باركود</button>' : "") +
+(settingS("transferEnabled") && S.warehouses.length > 1 ? '<button type="button" class="ghost item-detail-action" onclick="prodTransferPromptS(' + id + ')">🔀 تحويل بين المخازن</button>' : "") +
+'<button type="button" class="ghost item-detail-action" onclick="closeModal();itemEditPrompt(' + id + ')">✏️ تعديل الصنف</button>' +
+'</div></section></section>';
 openModal(h);
 }
 function prodBarcodeS(id){
