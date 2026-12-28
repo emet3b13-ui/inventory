@@ -196,9 +196,9 @@
     else note = '<div class="pro-note ok"><span><b>الرصيد متاح.</b> فوق حد إعادة الطلب.</span></div>';
     var mini = '<div class="pro-mini">' +
       '<div><span>حد إعادة الطلب</span><b>' + n(reorder) + '</b></div>' +
-      '<div><span>متوسط التكلفة</span><b>' + (it.cost != null ? eg(it.cost) : '—') + '</b></div>' +
-      '<div><span>قيمة الرصيد</span><b>' + (it.value != null ? eg(it.value) : '—') + '</b></div>' +
-      '<div><span>الصلاحية</span><b>' + (it.expiry ? esc(it.expiry) : '—') + '</b></div>' +
+      '<div><span>متوسط التكلفة</span><b>' + (it.cost != null ? eg(it.cost) : 'مخفية عن دورك') + '</b></div>' +
+      '<div><span>قيمة الرصيد</span><b>' + (it.value != null ? eg(it.value) : 'مخفية عن دورك') + '</b></div>' +
+      '<div><span>الصلاحية</span><b>' + (it.expiry ? esc(it.expiry) : 'مش مسجلة') + '</b></div>' +
     '</div>';
     var body = head("كارت الصنف", '<button class="pro-btn ghost" onclick="ProUI.go(\'products\')">رجوع</button>') +
       '<div class="pro-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">' +
