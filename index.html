@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V329" />
+<meta name="inventory-version" content="V330" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -1985,7 +1985,8 @@ html,body,#app{padding:0!important;margin:0!important;min-height:0!important;hei
 .v270link code{flex:1;min-width:0;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v270steps ol{padding-inline-start:20px;margin:0}
 .v270steps li{margin-bottom:7px;font-size:15px}
-</style></head>
+</style><link rel="stylesheet" href="design-system.css?v=330" />
+</head>
 <body>
 <div id="intro-splash" role="button" tabindex="0" aria-label="تخطي الإنترو"><i class="in-b in-b3"></i><i class="in-b in-b2"></i><i class="in-b in-b1"></i><i class="in-s in-s1"></i><i class="in-s in-s2"></i><i class="in-s in-s3"></i><div class="in-m"><svg viewBox="96 60 320 380" aria-hidden="true"><defs><radialGradient id="in-g1"><stop offset="0" stop-color="#6e2003" stop-opacity=".55"/><stop offset="1" stop-color="#6e2003" stop-opacity="0"/></radialGradient></defs><ellipse class="in-sh" cx="256" cy="424" rx="190" ry="30" fill="url(#in-g1)"/><path class="in-x in-x1" d="M116 276L256 312L396 276V385L256 420L116 385Z" fill="#fff"/><path class="in-x in-x2" d="M143 181L256 211L369 181V268L256 298L143 268Z" fill="#fff"/><path class="in-x in-x3" d="M173 85H339V175L256 196L173 175Z" fill="#fff"/><path class="in-ck" d="M217 131L250 161L307 107" fill="none" stroke="#c2410c" stroke-width="19" pathLength="1"/></svg><div class="in-nm" dir="ltr" aria-label="Inventory"><span style="animation-delay:0.950s">I</span><span style="animation-delay:0.975s">n</span><span style="animation-delay:1.000s">v</span><span style="animation-delay:1.025s">e</span><span style="animation-delay:1.050s">n</span><span style="animation-delay:1.075s">t</span><span style="animation-delay:1.100s">o</span><span style="animation-delay:1.125s">r</span><span style="animation-delay:1.150s">y</span></div><div class="in-sub">المخزن، البيع، الحسابات، والجرد</div></div><div class="in-skip">دوس للتخطي</div></div>
 <div id="app"><div id="boot-splash" class="inv-ld" role="status" aria-label="جارٍ تحميل التطبيق…"><i class="in-s in-s1"></i><i class="in-s in-s2"></i><i class="in-s in-s3"></i><div class="in-m"><svg viewBox="96 60 320 380" aria-hidden="true"><defs><radialGradient id="in-g2"><stop offset="0" stop-color="#6e2003" stop-opacity=".55"/><stop offset="1" stop-color="#6e2003" stop-opacity="0"/></radialGradient></defs><ellipse class="in-sh" cx="256" cy="424" rx="190" ry="30" fill="url(#in-g2)"/><path class="in-x in-x1" d="M116 276L256 312L396 276V385L256 420L116 385Z" fill="#fff"/><path class="in-x in-x2" d="M143 181L256 211L369 181V268L256 298L143 268Z" fill="#fff"/><path class="in-x in-x3" d="M173 85H339V175L256 196L173 175Z" fill="#fff"/><path class="in-ck" d="M217 131L250 161L307 107" fill="none" stroke="#c2410c" stroke-width="19" pathLength="1"/></svg><div class="in-nm" dir="ltr">Inventory</div><div class="in-sub">جارٍ تحميل التطبيق…</div></div><button type="button" class="loader-mute" onclick="toggleSoundMuteS()" aria-label="كتم الصوت" aria-pressed="false" title="كتم الصوت">🔊</button></div></div>
@@ -9767,6 +9768,7 @@ var k = g ? Array.prototype.filter.call(g.querySelectorAll(".nv-kid"), function(
 if (!k.length) return;
 var main = k[0];
 if (id === "sell") main = k.filter(function(b){ return (b.getAttribute("onclick") || "").indexOf("'sale'") >= 0; })[0] || k[0];
+if (id === "stock" && navLayoutS() !== "shop") main = k.filter(function(b){ return (b.getAttribute("onclick") || "").indexOf("'products'") >= 0; })[0] || k[0];
 if (main.classList.contains("on") && k.length > 1) { navOpenSecS = id; mobileMenuOpen = true; render(); return; }
 main.click();
 }
@@ -9850,13 +9852,25 @@ return '<div class="row">' +
 function mobileNavHtmlS(){
 var secs = navSecsS(), cur = navCurSecS(secs), has = {};
 secs.forEach(function(x){ has[x.id] = x; });
-var want = isGoldCompany() && has.sell ? ["home", "sell", "gold", "jard"] : has.sell ? ["home", "sell", "stock", "jard", "money"] : has.gold ? ["home", "gold", "stock", "jard", "rep"] : ["home", "jard", "stock", "rep"];
-var pick = want.filter(function(id){ return !!has[id]; }).slice(0, 4);
+var layout = navLayoutS();
+var preferred = layout === "shop" ? ["sell", "stock", "jard", "rep"] : layout === "gold" ? ["home", "sell", "gold", "jard"] : ["home", "jard", "stock", "rep"];
+var pick = preferred.filter(function(id){ return !!has[id]; }).slice(0, 4);
+secs.forEach(function(x){ if (pick.length < 4 && pick.indexOf(x.id) < 0) pick.push(x.id); });
+var labels = layout === "shop"
+? { sell: langIsEn() ? "Sell" : "بيع", stock: langIsEn() ? "Stock" : "مخزن", jard: langIsEn() ? "Count" : "جرد", rep: langIsEn() ? "Reports" : "تقارير" }
+: layout === "stocktake"
+? { home: langIsEn() ? "Home" : "الرئيسية", jard: langIsEn() ? "Count" : "العدّ", stock: langIsEn() ? "Items" : "الأصناف", rep: langIsEn() ? "Reports" : "التقارير" }
+: {};
 var btns = pick.map(function(id){ var x = has[id];
-return '<button type="button" data-msec="' + id + '" class="' + (cur === id ? "on" : "") + '"' + (cur === id ? ' aria-current="page"' : "") + ' onclick="navBottomTapS(&#39;' + id + '&#39;)"><span class="mn-ic">' + navIconS(x.icon, 23) + '</span>' + x.label + '</button>';
+return '<button type="button" data-msec="' + id + '" class="' + (cur === id ? "on" : "") + '"' + (cur === id ? ' aria-current="page"' : "") + ' onclick="navBottomTapS(&#39;' + id + '&#39;)"><span class="mn-ic">' + navIconS(x.icon, 23) + '</span>' + esc(labels[id] || x.label) + '</button>';
 }).join("");
-btns += '<button type="button" class="' + (pick.indexOf(cur) < 0 ? "on" : "") + '" onclick="toggleMobileMenu()" aria-label="المزيد — القائمة الكاملة"><span class="mn-ic">' + navIconS("menu", 23) + '</span>المزيد</button>';
-return '<nav class="mnav" aria-label="التنقل السفلي">' + btns + '</nav>';
+if (layout === "stocktake"){
+var unseen = deriveNotifications().filter(function(n){ return !readNotifs[n.id]; }).length;
+btns += '<button type="button" class="mnav-alert' + (bellOpen ? " on" : "") + '" aria-label="' + (langIsEn() ? "Alerts" : "التنبيهات") + '" aria-expanded="' + (bellOpen ? "true" : "false") + '" onclick="toggleBell()"><span class="mn-ic">' + navIconS("bell", 23) + '</span>' + (langIsEn() ? "Alerts" : "التنبيهات") + (unseen ? '<span class="mnav-badge">' + num(unseen) + '</span>' : "") + '</button>';
+} else {
+btns += '<button type="button" class="' + (pick.indexOf(cur) < 0 ? "on" : "") + '" onclick="toggleMobileMenu()" aria-label="' + (langIsEn() ? "More" : "المزيد — القائمة الكاملة") + '" aria-expanded="' + (mobileMenuOpen ? "true" : "false") + '"><span class="mn-ic">' + navIconS("menu", 23) + '</span>' + (langIsEn() ? "More" : "المزيد") + '</button>';
+}
+return '<nav class="mnav" aria-label="' + (langIsEn() ? "Main navigation" : "التنقل السفلي") + '">' + btns + '</nav>';
 }
 function goReport(){ tab = "reports"; reportMode = "final"; render(); window.scrollTo({ top: 0 }); }
  
