@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V338" />
+<meta name="inventory-version" content="V339" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3673,7 +3673,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V338";
+var APP_VERSION = "V339";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9362,6 +9362,17 @@ function navLayoutS(){
 var k = companyKindS();
 return k === "shop" ? "shop" : k === "gold" ? "gold" : "stocktake";
 }
+function moduleScreenAllowedS(id){
+var api = window.InventoryModules;
+if (!api || typeof api.screenAllowed !== "function") return false;
+if (id.indexOf("shop:") === 0) return !!api.screenAllowed(SHOP_SCREEN_IDS[id.slice(5)] || "shop");
+if (id.indexOf("gold:") === 0) return !!api.screenAllowed("goldmodule");
+return !!api.screenAllowed(id);
+}
+function moduleOnlyStocktakeS(){
+var api = window.InventoryModules;
+return !!(api && typeof api.isStocktakeOnly === "function" && api.isStocktakeOnly());
+}
 var stocktakeNavOpenS = false;
 var companyFinanceModuleOnS = false;
 function financeModuleOnS(){ return !!companyFinanceModuleOnS; }
@@ -9669,16 +9680,16 @@ var navOpenSecS = "";
  
 function navSecsS(){
 var vis = {}, order = [];
-TABS.forEach(function(t){ if (t[2]() && screenAllowedS(t[0]) && !planScreenHiddenS(t[0])) { vis[t[0]] = 1; order.push(t[0]); } });
+TABS.forEach(function(t){ if (t[2]() && screenAllowedS(t[0]) && !planScreenHiddenS(t[0]) && moduleScreenAllowedS(t[0])) { vis[t[0]] = 1; order.push(t[0]); } });
 var used = { shop: 1 };
 var goldNav = isGoldCompany();
-var out = NAV_SECS_S.map(function(d){
+var out = NAV_SECS_S.filter(function(d){ return !moduleOnlyStocktakeS() || d[0] === "stock" || d[0] === "jard"; }).map(function(d){
 if (d[0] === "money" && !financeModuleOnS()) return { id: d[0], label: d[1], icon: d[2], ids: [] };
 var ids = ((goldNav && NAV_GOLD_S[d[0]]) || d[3]).filter(function(id){
 if (id.indexOf("gold:") === 0) return !!vis.goldmodule && goldCan(id.slice(5)) && (id !== "gold:goldstock" || !jardOffS());
 if (id.indexOf("shop:") === 0){
 var v = id.slice(5);
-if (!vis.shop) return false;
+if (!vis.shop || !moduleScreenAllowedS(SHOP_SCREEN_IDS[v] || "shop")) return false;
 if ((v === "accounts" || v === "close") && !financeModuleOnS()) return false;
 if (v === "parts" && !(typeof partsOnS === "function" && partsOnS())) return false;
 return screenAllowedS(SHOP_SCREEN_IDS[v] || "shop");
@@ -9688,7 +9699,7 @@ return false;
 });
 return { id: d[0], label: d[1], icon: d[2], ids: ids };
 });
-var rest = order.filter(function(id){ return !used[id]; });
+var rest = moduleOnlyStocktakeS() ? [] : order.filter(function(id){ return !used[id]; });
 if (rest.length) out[out.length - 1].ids = out[out.length - 1].ids.concat(rest);
 return out.filter(function(x){ return x.ids.length; });
 }
@@ -9775,13 +9786,19 @@ main.click();
 function firstVisibleTabS(){
  
 if (navLayoutS() === "shop"){
-var shopTab = TABS.filter(function(x){ return x[0] === "shop" && x[2]() && screenAllowedS(x[0]); });
+var shopTab = TABS.filter(function(x){ return x[0] === "shop" && x[2]() && screenAllowedS(x[0]) && moduleScreenAllowedS(x[0]); });
 if (shopTab.length) return "shop";
 }
-var vis = TABS.filter(function(x){ return x[2]() && screenAllowedS(x[0]); });
+var vis = TABS.filter(function(x){ return x[2]() && screenAllowedS(x[0]) && moduleScreenAllowedS(x[0]); });
 return vis.length ? vis[0][0] : "help";
 }
 function goTab(t){
+if (!moduleScreenAllowedS(t)) {
+tab = "home"; bellOpen = false; mobileMenuOpen = false; render();
+setMsg(errMsg(new Error("الشاشة دي مش مفعّلة ضمن موديولات شركتك.")));
+window.scrollTo({ top: 0 });
+return;
+}
 if (planScreenHiddenS(t)) {
 tab = firstVisibleTabS(); bellOpen = false; mobileMenuOpen = false; render();
 setMsg(errMsg(new Error("الشاشة دي مش ضمن باقتك الحالية — بتظهر في الباقات الأعلى.")));
@@ -50076,7 +50093,7 @@ var CATALOG={
 };
 var KEYS=Object.keys(CATALOG);
 var TEMPLATES={
- stocktake_only:{name:"جرد فقط",modules:["core","warehouse","analytics"]},
+ stocktake_only:{name:"جرد فقط",modules:["core","warehouse"]},
  shop:{name:"محل",modules:["core","warehouse","procurement","sales","pos","finance"]},
  trading:{name:"شركة تجارية أو توزيع",modules:["core","warehouse","procurement","sales","finance","crm_portals","analytics"]},
  factory:{name:"مصنع",modules:["core","warehouse","procurement","sales","finance","costing","manufacturing","quality_maintenance","hr_payroll","analytics"]},
@@ -50096,6 +50113,10 @@ var ACTIVITIES={
 };
 var SCREEN_MODULE={};
 KEYS.forEach(function(k){CATALOG[k].screens.forEach(function(s){SCREEN_MODULE[s]=k;});});
+SCREEN_MODULE.smart="analytics";
+SCREEN_MODULE.acct="finance";
+SCREEN_MODULE.screens="core";
+SCREEN_MODULE.custapp="crm_portals";
 var ROLE_SCREENS={
  owner:null, manager:null,
  accountant:["home","team","attendance","reports","compare","analytics","reports-hub","fin","shopaccounts","shopclose","company","log","help"],
@@ -50268,7 +50289,9 @@ if(typeof module!=="undefined"&&module.exports)module.exports=api;
 
  
 if(typeof document==="undefined")return;
-var state={loadedFor:"",loadingFor:"",redirectedFor:"",assignments:null,source:"",diagnostics:[],activity:"warehouse",ownerCompanyId:null,ownerDraft:null,ownerMessage:"",ownerLoading:false,ownerSaving:false,templatePreview:null};
+var state={loadedFor:"",loadingFor:"",redirectedFor:"",assignments:null,source:"",diagnostics:[],activity:"warehouse",ownerCompanyId:null,ownerDraft:null,ownerMessage:"",ownerLoading:false,ownerSaving:false,templatePreview:null,navRenderedFor:""};
+ api.screenAllowed=function(screen){if(!loadAfterPin())return false;return screenModuleAllowed(screen,effectiveModules(currentCompany(),state.assignments));};
+ api.isStocktakeOnly=function(){if(!loadAfterPin())return false;var eff=effectiveModules(currentCompany(),state.assignments);return moduleOn(eff,"warehouse")&&KEYS.every(function(k){return k==="core"||k==="warehouse"||!moduleOn(eff,k);});};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function currentCompany(){try{return root.S&&root.S.company?root.S.company:null;}catch(e){return null;}}
 function currentMember(){try{return root.me||null;}catch(e){return null;}}
@@ -50303,7 +50326,7 @@ async function fetchCompanyModules(company,owner){
 function loadAfterPin(){
  var c=currentCompany(),m=currentMember();
  var inApp=false;try{inApp=root.screenName==="app";}catch(e){}
- if(!inApp||!c||!Number(c.id)||!m||!m.id){if(!inApp){state.loadedFor="";state.loadingFor="";state.assignments=null;}return false;}
+ if(!inApp||!c||!Number(c.id)||!m||!m.id){if(!inApp){state.loadedFor="";state.loadingFor="";state.assignments=null;state.navRenderedFor="";}return false;}
  var key=c.id+":"+m.id+":"+(root.LOCAL_DEMO?"demo":"real");
  if(state.loadedFor===key&&state.assignments)return true;
  if(state.loadingFor===key)return false;
@@ -50348,14 +50371,10 @@ function injectFirstScreen(){
 function moduleOn(eff,k){return !!(eff[k]&&eff[k].effectiveStatus!=="off");}
 function screenModuleAllowed(screen,eff){
  if(screen==="shop")return ["sales","procurement","finance","pos","car_parts","pharmacy","supermarket"].some(function(k){return moduleOn(eff,k);});
-  
- if(screen==="reports-hub"||screen==="analytics"||screen==="assets")return moduleOn(eff,"warehouse")||moduleOn(eff,"analytics")||moduleOn(eff,"quality_maintenance");
  var mod=SCREEN_MODULE[screen];
- return !mod||moduleOn(eff,mod);
+ return !!mod&&moduleOn(eff,mod);
 }
 function narrowModuleNav(eff){
-  
- if (typeof LOCAL_DEMO !== "undefined" && LOCAL_DEMO) return;
  document.querySelectorAll("[onclick]").forEach(function(el){
   var oc=el.getAttribute("onclick")||"",hide=false,m;
   m=/goTab\(['"]([^'"]+)['"]\)/.exec(oc);
@@ -50381,7 +50400,7 @@ function injectWorkspaceBar(){
   
  try{
   var curTab=root.tab,redirectKey=state.loadedFor+":"+curTab;
-  if(!(typeof LOCAL_DEMO!=="undefined"&&LOCAL_DEMO)&&curTab&&curTab!=="home"&&SCREEN_MODULE[curTab]&&!screenModuleAllowed(curTab,eff)&&state.redirectedFor!==redirectKey&&typeof root.goTab==="function"){
+  if(curTab&&curTab!=="home"&&!screenModuleAllowed(curTab,eff)&&state.redirectedFor!==redirectKey&&typeof root.goTab==="function"){
    state.redirectedFor=redirectKey;root.goTab("home");return;
   }
  }catch(e){}
@@ -50489,7 +50508,16 @@ function renderOwnerModules(){
 var scheduled=false;
 function sync(){
  if(scheduled)return;scheduled=true;
- requestAnimationFrame(function(){scheduled=false;try{injectFirstScreen();injectWorkspaceBar();renderOwnerModules();}catch(e){if(window.console)console.warn("modules-ui",e);}});
+ requestAnimationFrame(function(){scheduled=false;try{
+  var ready=loadAfterPin();
+  if(ready&&state.navRenderedFor!==state.loadedFor){
+   state.navRenderedFor=state.loadedFor;
+   var current="";try{current=root.tab||"";}catch(e){}
+   if(current&&current!=="home"&&!screenModuleAllowed(current,effectiveModules(currentCompany(),state.assignments))&&typeof root.goTab==="function")root.goTab("home");
+   else if(typeof root.render==="function")root.render();
+  }
+  injectFirstScreen();injectWorkspaceBar();renderOwnerModules();
+ }catch(e){if(window.console)console.warn("modules-ui",e);}});
 }
 new MutationObserver(sync).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener("DOMContentLoaded",sync);sync();
