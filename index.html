@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V340" />
+<meta name="inventory-version" content="V341" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3673,7 +3673,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V340";
+var APP_VERSION = "V341";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9646,14 +9646,16 @@ if ((m && JARD_IDS_S.indexOf(m[1]) >= 0) || /openCountItem|pausePrompt|entryChoi
 }
  
 var NAV_SECS_S = [
-["home", "الرئيسية", "home", ["home", "smart"]],
+["home", "الرئيسية", "home", ["home"]],
 ["gold", "الدهب", "crown", ["goldmodule", "market", "zakat"]],
 ["pharma", "الصيدلية", "doc", ["pharmamodule"]],
 ["sell", "البيع", "cart", ["shop:home", "shop:sale", "pos", "shop:parts", "custapp"]],
 ["buy", "المشتريات", "truck", ["shop:buy"]],
 ["stock", "المخازن", "box", ["warehouses", "products"]],
-["jard", "الجرد", "clip", ["count", "countday", "distribute", "requests", "analytics", "reports", "compare"]],
+["jard", "الجرد", "clip", ["count", "countday", "distribute", "requests"]],
 ["money", "الحسابات", "wallet", ["shop:accounts", "shop:close", "fin", "assets"]],
+["jard-reports", "تقارير الجرد", "chart", ["reports", "compare"]],
+["dashboards", "الداشبوردس", "chart", ["smart", "analytics"]],
 ["rep", "التقارير", "chart", ["reports-hub", "advice"]],
 ["set", "الإعدادات", "gear", ["settings", "company", "team", "perms", "screens", "coportal", "log", "help"]]
 ];
@@ -9683,7 +9685,7 @@ var vis = {}, order = [];
 TABS.forEach(function(t){ if (t[2]() && screenAllowedS(t[0]) && !planScreenHiddenS(t[0]) && moduleScreenAllowedS(t[0])) { vis[t[0]] = 1; order.push(t[0]); } });
 var used = { shop: 1 };
 var goldNav = isGoldCompany();
-var out = NAV_SECS_S.filter(function(d){ return !moduleOnlyStocktakeS() || d[0] === "stock" || d[0] === "jard"; }).map(function(d){
+var out = NAV_SECS_S.filter(function(d){ return !moduleOnlyStocktakeS() || ["home", "stock", "jard", "jard-reports", "dashboards", "set"].indexOf(d[0]) >= 0; }).map(function(d){
 if (d[0] === "money" && !financeModuleOnS()) return { id: d[0], label: d[1], icon: d[2], ids: [] };
 var ids = ((goldNav && NAV_GOLD_S[d[0]]) || d[3]).filter(function(id){
 if (id.indexOf("gold:") === 0) return !!vis.goldmodule && goldCan(id.slice(5)) && (id !== "gold:goldstock" || !jardOffS());
@@ -9881,7 +9883,7 @@ var labels = layout === "shop"
 var btns = pick.map(function(id){ var x = has[id];
 return '<button type="button" data-msec="' + id + '" class="' + (cur === id ? "on" : "") + '"' + (cur === id ? ' aria-current="page"' : "") + ' onclick="navBottomTapS(&#39;' + id + '&#39;)"><span class="mn-ic">' + navIconS(x.icon, 23) + '</span>' + esc(labels[id] || x.label) + '</button>';
 }).join("");
-if (layout === "stocktake"){
+if (layout === "stocktake" && !moduleOnlyStocktakeS()){
 var unseen = deriveNotifications().filter(function(n){ return !readNotifs[n.id]; }).length;
 btns += '<button type="button" class="mnav-alert' + (bellOpen ? " on" : "") + '" aria-label="' + (langIsEn() ? "Alerts" : "التنبيهات") + '" aria-expanded="' + (bellOpen ? "true" : "false") + '" onclick="toggleBell()"><span class="mn-ic">' + navIconS("bell", 23) + '</span>' + (langIsEn() ? "Alerts" : "التنبيهات") + (unseen ? '<span class="mnav-badge">' + num(unseen) + '</span>' : "") + '</button>';
 } else {
@@ -50113,7 +50115,8 @@ var ACTIVITIES={
 };
 var SCREEN_MODULE={};
 KEYS.forEach(function(k){CATALOG[k].screens.forEach(function(s){SCREEN_MODULE[s]=k;});});
-SCREEN_MODULE.smart="analytics";
+SCREEN_MODULE.smart="warehouse";
+SCREEN_MODULE.analytics="warehouse";
 SCREEN_MODULE.acct="finance";
 SCREEN_MODULE.screens="core";
 SCREEN_MODULE.custapp="crm_portals";
@@ -50254,6 +50257,7 @@ function visibleScreens(ctx){
  var expiredAll=KEYS.some(function(k){return eff[k].reason==="expired";})&&!KEYS.some(function(k){return k!=="core"&&eff[k].effectiveStatus!=="off";});
  return Object.keys(SCREEN_MODULE).filter(function(screen){
   var mod=SCREEN_MODULE[screen];
+  if(!screenModuleAllowed(screen,eff))return false;
   if(expiredAll&&mod!=="core")return false;
   if(eff[mod].effectiveStatus==="off")return false;
   if(companyScreens&&companyScreens.indexOf(screen)<0)return false;
@@ -50291,7 +50295,7 @@ if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof document==="undefined")return;
 var state={loadedFor:"",loadingFor:"",redirectedFor:"",assignments:null,source:"",diagnostics:[],activity:"warehouse",ownerCompanyId:null,ownerDraft:null,ownerMessage:"",ownerLoading:false,ownerSaving:false,templatePreview:null,navRenderedFor:""};
  api.screenAllowed=function(screen){if(!loadAfterPin())return false;return screenModuleAllowed(screen,effectiveModules(currentCompany(),state.assignments));};
- api.isStocktakeOnly=function(){if(!loadAfterPin())return false;var eff=effectiveModules(currentCompany(),state.assignments);return moduleOn(eff,"warehouse")&&KEYS.every(function(k){return k==="core"||k==="warehouse"||!moduleOn(eff,k);});};
+ api.isStocktakeOnly=function(){if(!loadAfterPin())return false;return stocktakeOnlyEffective(effectiveModules(currentCompany(),state.assignments));};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function currentCompany(){try{return root.S&&root.S.company?root.S.company:null;}catch(e){return null;}}
 function currentMember(){try{return root.me||null;}catch(e){return null;}}
@@ -50369,10 +50373,13 @@ function injectFirstScreen(){
  document.getElementById("imu-register").onclick=function(){if(typeof root.openGateMore==="function")root.openGateMore();var r=document.getElementById("reg-name");if(r)r.scrollIntoView({block:"center"});};
 }
 function moduleOn(eff,k){return !!(eff[k]&&eff[k].effectiveStatus!=="off");}
+function stocktakeOnlyEffective(eff){return moduleOn(eff,"warehouse")&&KEYS.every(function(k){return k==="core"||k==="warehouse"||!moduleOn(eff,k);});}
 function screenModuleAllowed(screen,eff){
  if(screen==="shop")return ["sales","procurement","finance","pos","car_parts","pharmacy","supermarket"].some(function(k){return moduleOn(eff,k);});
  var mod=SCREEN_MODULE[screen];
- return !!mod&&moduleOn(eff,mod);
+ if(!mod||!moduleOn(eff,mod))return false;
+ if(stocktakeOnlyEffective(eff)&&mod==="core")return screen==="home"||screen==="settings";
+ return true;
 }
 var ACTION_SCREEN={startCount:"count",openCountItem:"count",toggleLatestCountsS:"count",goReport:"reports",closeWhMinutesS:"reports",printOfficialMinutes:"reports",cmWhOpenS:"warehouses",addIssue:"warehouses"};
 function narrowModuleNav(eff){
