@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V344" />
+<meta name="inventory-version" content="V345" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -409,6 +409,11 @@ button.gate-qrbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2
 .gad-dots button{width:8px;height:8px;min-height:0;border-radius:999px;border:0;background:var(--border);cursor:pointer;padding:0}
 .gad-dots button.on{width:24px;background:var(--accent)}
 #count-form{scroll-margin-top:70px}
+.device-count-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 14px;margin:0 0 12px;border:1.5px solid var(--warn,#d97706);border-radius:14px;background:var(--warn-soft,#fffbeb);color:var(--text);line-height:1.6}
+.device-count-bar b{flex:1;min-width:240px}
+.device-count-bar span{flex-basis:100%;font-size:12.5px;color:var(--muted,#64748b)}
+.device-count-bar-error{border-color:var(--danger,#dc2626);background:var(--danger-soft,#fef2f2)}
+@media(max-width:600px){.device-count-bar{padding:9px 11px}.device-count-bar b{min-width:100%}.device-count-bar .btn{width:100%;justify-content:center}}
 .pop-pill{display:flex;align-items:center;gap:8px;width:100%;text-align:right;background:#fff;border:1px solid var(--border);border-inline-start:5px solid var(--accent);border-radius:14px;box-shadow:0 14px 34px rgba(60,30,0,.22);padding:10px 12px;font-size:14px;font-weight:700;cursor:pointer;color:var(--text)}
 .drawer-backdrop{position:fixed;inset:0;top:34px;background:rgba(29,39,51,.45);z-index:60}
 .drawer-panel{position:fixed;top:34px;bottom:0;inset-inline-start:0;width:336px;max-width:92vw;background:#fff;z-index:61;border-top-left-radius:20px;border-bottom-left-radius:20px;box-shadow:-12px 0 32px rgba(29,39,51,.22);display:flex;flex-direction:column;overflow:hidden}
@@ -1536,8 +1541,8 @@ header.top .row button{padding:4px 10px!important;font-size:12px!important;min-h
   .wrap .grid.g2{grid-template-columns:repeat(3,minmax(0,1fr))}
   body[data-scr="count"] #view{max-width:none;margin-inline:0}
   .count-cols{display:grid;gap:14px;align-items:start}
-  .count-cols.cc3{grid-template-columns:320px minmax(0,1fr) 330px}
-  .count-cols.cc2{grid-template-columns:minmax(0,1fr) 340px}
+  .count-cols.cc3{grid-template-columns:minmax(220px,.86fr) minmax(300px,1.28fr) minmax(220px,.86fr)}
+  .count-cols.cc2{grid-template-columns:minmax(0,1.42fr) minmax(250px,1fr)}
   .ccol{min-width:0}
   .ccol-list,.ccol-side{position:sticky;top:calc(var(--topbar-h,64px) + 12px);max-height:calc(100dvh - var(--topbar-h,64px) - 26px);overflow-y:auto;padding-inline-end:2px;scrollbar-width:thin}
 }
@@ -3673,7 +3678,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V344";
+var APP_VERSION = "V345";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -4745,30 +4750,110 @@ try { await sbInsert("audit_log", [{ company_id: S.company.id, action: action, d
 
  
 function queueKey(){ return "inv-offline-counts-" + (S ? S.company.id : 0); }
-function loadQueue(){
-try { var raw = localStorage.getItem(queueKey()); var parsed = raw ? JSON.parse(raw) : []; queue = Array.isArray(parsed) ? parsed : []; }
-catch(e){ queue = []; }
+var IDB_NAME_S = "inv-offline-counts-v1", IDB_STORE_S = "counts", idbDbS = null;
+var queueQuotaWarnedS = false, queuePersistFailedS = false, idbQueueReadyS = false, idbPersistAskedS = false, idbHydratePromiseS = null, queueLocalValidS = false, queueRevisionS = 0;
+function queueCompanyIdS(){ return String(S && S.company ? S.company.id : 0); }
+function queueRevisionKeyS(){ return "inv-offline-counts-rev-" + queueCompanyIdS(); }
+function queueEnsureIdsS(){
+(queue || []).forEach(function(c){ if (c && !c.qid) c.qid = "q" + Date.now() + "-" + Math.random().toString(36).slice(2, 9) + "-" + (c.itemId || 0); });
 }
-var queueQuotaWarnedS = false;
+function loadQueue(){
+try { var raw = localStorage.getItem(queueKey()); queueLocalValidS = raw !== null; var parsed = raw === null ? [] : JSON.parse(raw); queue = Array.isArray(parsed) ? parsed : []; if (!Array.isArray(parsed)) queueLocalValidS = false; }
+catch(e){ queue = []; queueLocalValidS = false; }
+try { queueRevisionS = Number(localStorage.getItem(queueRevisionKeyS())) || 0; } catch(e){ queueRevisionS = 0; }
+queueEnsureIdsS(); queuePersistFailedS = false; idbQueueReadyS = false;
+}
 function saveQueue(){
+queueEnsureIdsS();
 try { localStorage.setItem(queueKey(), JSON.stringify(queue)); return true; }
 catch(e){
- 
-var stripped = 0;
-queue.forEach(function(c){ if (c && c.photo) { c.photo = null; c.photoDropped = 1; stripped++; } });
+queue.forEach(function(c){ if (c && c.photo) { c.photo = null; c.photoDropped = 1; } });
 try {
 localStorage.setItem(queueKey(), JSON.stringify(queue));
 if (!queueQuotaWarnedS){ queueQuotaWarnedS = true; try { setMsg(errMsg(new Error("⚠️ مساحة الجهاز امتلأت وطابور العدّات الأوفلاين كبر — شيلنا صور الإثبات من العدّات المحفوظة عشان العدّات نفسها ما تضيعش، وهي محفوظة دلوقتي على الجهاز. زامِن أول ما النت يرجع وصوّر الفروقات من جديد لو لزم."))); } catch(e2){} }
 return true;
-} catch(e3){
-try { setMsg(errMsg(new Error("🚨 مساحة الجهاز ممتلئة تمامًا — العدّات المحفوظة على الجهاز مش بتتكتب في التخزين وهتضيع لو الصفحة اتقفلت أو اتعملها ريفريش. ما تقفلش الصفحة، وصّل النت وزامِن دلوقتي."))); } catch(e4){}
-return false;
+} catch(e3){ return false; }
 }
 }
+function idbOpenS(){
+return new Promise(function(resolve, reject){
+try {
+if (idbDbS) return resolve(idbDbS);
+if (!window.indexedDB) return reject(new Error("IndexedDB غير متاح"));
+var req = window.indexedDB.open(IDB_NAME_S, 1);
+req.onupgradeneeded = function(){ try { var db = req.result; if (!db.objectStoreNames.contains(IDB_STORE_S)) db.createObjectStore(IDB_STORE_S, { keyPath: "companyId" }); } catch(e){} };
+req.onsuccess = function(){ idbDbS = req.result; idbDbS.onversionchange = function(){ try { idbDbS.close(); } catch(e){} idbDbS = null; }; resolve(idbDbS); };
+req.onerror = function(){ reject(req.error || new Error("IndexedDB open failed")); };
+} catch(e){ reject(e); }
+});
+}
+function idbLoadS(){
+var cid = queueCompanyIdS();
+return idbOpenS().then(function(db){ return new Promise(function(resolve, reject){
+try { var req = db.transaction(IDB_STORE_S, "readonly").objectStore(IDB_STORE_S).get(cid);
+req.onsuccess = function(){ resolve(req.result || null); };
+req.onerror = function(){ reject(req.error || new Error("IndexedDB read failed")); };
+} catch(e){ reject(e); }
+}); });
+}
+function idbSaveAllS(){
+var cid = queueCompanyIdS(); queueEnsureIdsS();
+return idbOpenS().then(function(db){ return new Promise(function(resolve, reject){
+try {
+var tx = db.transaction(IDB_STORE_S, "readwrite"), store = tx.objectStore(IDB_STORE_S);
+var rows = (queue || []).filter(function(c){ return c && !c.deleted; }).map(function(c){ var row = {}; Object.keys(c).forEach(function(k){ row[k] = c[k]; }); return row; });
+store.put({ companyId: cid, revision: queueRevisionS, queue: rows });
+tx.oncomplete = function(){ idbQueueReadyS = true; if (!idbPersistAskedS) { idbPersistAskedS = true; try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){}); } catch(e){} } resolve(true); };
+tx.onerror = function(){ reject(tx.error || new Error("IndexedDB write failed")); };
+tx.onabort = function(){ reject(tx.error || new Error("IndexedDB write aborted")); };
+} catch(e){ reject(e); }
+}); });
+}
+async function persistQueueS(){
+queueRevisionS++;
+var localOk = saveQueue(), localRevOk = false, idbOk = false;
+try { localStorage.setItem(queueRevisionKeyS(), String(queueRevisionS)); localRevOk = true; } catch(e){}
+try { await idbSaveAllS(); idbOk = true; } catch(e){ idbQueueReadyS = false; }
+queueLocalValidS = localOk;
+queuePersistFailedS = !!(queue || []).length && !(idbOk || (localOk && localRevOk));
+if (queuePersistFailedS) { try { setMsg(errMsg(new Error("🚨 مساحة الجهاز ممتلئة — العدّ لسه في ذاكرة الصفحة بس ومش محفوظ على الجهاز. ما تقفلش الصفحة ولا تعمل تحديث؛ وصل النت وزامنه فورًا."))); } catch(e){} }
+return !queuePersistFailedS;
+}
+async function idbHydrateQueueS(){
+if (idbHydratePromiseS) return idbHydratePromiseS;
+var cid = queueCompanyIdS();
+idbHydratePromiseS = (async function(){
+try {
+var snap = await idbLoadS();
+if (queueCompanyIdS() !== cid) return false;
+var localRevision = Number(queueRevisionS) || 0;
+if (snap && Array.isArray(snap.queue) && (!queueLocalValidS || Number(snap.revision || 0) > localRevision)) {
+queue = snap.queue.filter(function(c){ return c && !c.deleted; });
+queueRevisionS = Number(snap.revision) || 0;
+queueEnsureIdsS();
+try { var localOk = saveQueue(); localStorage.setItem(queueRevisionKeyS(), String(queueRevisionS)); queueLocalValidS = localOk; } catch(e){ queueLocalValidS = false; }
+idbQueueReadyS = true;
+if (screenName === "app") render();
+return true;
+}
+if (snap) idbQueueReadyS = true;
+if (queue.length) { queueEnsureIdsS(); saveQueue(); try { await idbSaveAllS(); } catch(e){} }
+return true;
+} catch(e){ return false; }
+})().finally(function(){ idbHydratePromiseS = null; });
+return idbHydratePromiseS;
 }
 function isNetErr(e){ return !!e && (e.name === "TypeError" || /failed to fetch|network|load failed|net::|offline/i.test(String(e.message || e))); }
-function enqueueCount(p){ queue.push(p); saveQueue(); }
+async function enqueueCount(p){ if (!p.qid) p.qid = "q" + Date.now() + "-" + Math.random().toString(36).slice(2, 9) + "-" + (p.itemId || 0); queue.push(p); return await persistQueueS(); }
 function queuedForItem(itemId){ return queue.filter(function(c){ return c.itemId === itemId; }); }
+function deviceOnlyQueueBarS(){
+var n = (queue || []).filter(function(c){ return c && !c.deleted; }).length;
+if (queuePersistFailedS && n) return '<div class="device-count-bar device-count-bar-error" role="status" aria-live="polite"><b>⚠️ ' + num(n) + ' عدّ لم يصل للسيرفر، وتعذّر تأكيد حفظه على الجهاز — ما تقفلش الصفحة</b><span>ما نقدرش نأكد إن كل العدّات محفوظة على الجهاز. وصّل النت وزامن فورًا؛ لو اتقفلت الصفحة ممكن يضيع العدّ اللي ما اتحفظش.</span>' + (onlineNow ? '<button type="button" class="btn" onclick="flushQueue()">🔄 مزامنة الآن</button>' : '') + '</div>';
+if (queuePersistFailedS && !n) return '<div class="device-count-bar device-count-bar-error" role="status" aria-live="polite"><b>⚠️ المزامنة اكتملت، لكن تعذّر تحديث حالة الطابور على الجهاز</b><span>السيرفر أكد العدّ؛ قد تظهر نسخة محلية قديمة مرة أخرى لو تعذّر حفظ التحديث.</span></div>';
+var msg = n ? '⏳ ' + num(n) + ' عدّ على الجهاز لسه ما وصلش للسيرفر — مش محسوب في الجرد لحد ما يتزامن' : '✅ مفيش عدّات محفوظة على الجهاز مستنية المزامنة';
+var keep = n ? (idbQueueReadyS ? 'إعادة تحميل الصفحة أو إعادة تشغيل المتصفح أو مسح localStorage وحده مش هيمسح العدّ. مسح بيانات الموقع بالكامل أو فقدان الجهاز ممكن يمسحه.' : 'العدّ محفوظ على الجهاز، لكن ما نقدرش نضمن بقاؤه لو اتمسح تخزين الموقع بالكامل أو الجهاز اتفقد.') : 'الشريط ده يوضح حالة العدّات المحلية على هذا الجهاز فقط.';
+return '<div class="device-count-bar" role="status" aria-live="polite"><b>' + msg + '</b><span>' + keep + '</span>' + (n && onlineNow ? '<button type="button" class="btn" onclick="flushQueue()">🔄 مزامنة الآن</button>' : '') + '</div>';
+}
  
 async function submitCountPayload(it, p){
 var photoKey = null;
@@ -4857,7 +4942,7 @@ if (outc === "conflict") addReviewEntryS(c, "تعارض عدّ — اتزامن 
 done++;
 } catch(e){ failed.push(c); if (onlineNow) addReviewEntryS(c, "اترفضت المزامنة: " + (e && e.message ? e.message : String(e))); }
 }
-queue = failed.concat(queue.filter(function(c){ return pending.indexOf(c) < 0 && !c.deleted; })); saveQueue(); syncing = false;
+queue = failed.concat(queue.filter(function(c){ return pending.indexOf(c) < 0 && !c.deleted; })); await persistQueueS(); syncing = false;
 if (done > 0){
 await refresh(true);
 if (screenName === "app") render();
@@ -4872,9 +4957,10 @@ function afterQueuedSave(it, p, netErr){
 try { countBatchClearS(it.id); } catch(e){}
 lastSavedCount = { itemId: it.id, qty: p.countedQty, at: Date.now(), offline: true };
 render();
-setMsg(okMsg(netErr
-? ("⚠️ السيرفر ماردّش لحظة الحفظ — اتحفظ عدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") على الجهاز، وهيتزامن لوحده أول ما الاتصال يرجع (" + num(queue.length) + " في الانتظار)")
-: ("📴 مفيش اتصال — اتحفظ عدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") على الجهاز، وهيتزامن تلقائيًا أول ما النت يرجع (" + num(queue.length) + " في الانتظار)")));
+if (queuePersistFailedS) setMsg(errMsg(new Error("⚠️ السيرفر ماردّش، وتعذّر تأكيد حفظ العدّة على الجهاز. ما تقفلش الصفحة ولا تعمل تحديث؛ وصّل النت وزامن فورًا.")));
+else setMsg(okMsg(netErr
+? ("⚠️ السيرفر ماردّش لحظة الحفظ — العدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") محفوظ على الجهاز فقط ولسه ما وصلش للسيرفر (" + num(queue.length) + " في الانتظار)")
+: ("📴 مفيش اتصال — العدّ «" + it.name + "» (" + num(p.countedQty) + " " + it.unit + ") محفوظ على الجهاز فقط ولسه ما وصلش للسيرفر (" + num(queue.length) + " في الانتظار)")));
 try { autoFlushSoonS(); } catch(e){}
 setTimeout(function(){ var row = $("count-item-" + it.id); if (row) { if (row.scrollIntoView) row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("hl"); } }, 80);
 if (contScanS) contScanResume(it.name);
@@ -4961,6 +5047,7 @@ me = null;
 if (myName) { var f = S.members.find(function(m){ return m.name === myName && m.status === "approved"; }); if (f) me = f; }
 if (me && !mySessionToken && !adminMode && S.company && S.company.code) sessionTokenLoadFor(S.company.code, me.id);
 loadQueue();
+try { idbHydrateQueueS().then(function(){ if (screenName === "app") render(); }); } catch(e){}
 }
 async function loadState(){
 var cid = S.company.id;
@@ -5140,6 +5227,7 @@ if (myName) { var found = S.members.find(function(m){ return m.name === myName &
 if (!me && prevMeS && Number(prevMeS.company_id) === Number(cid) && (!S.members || !S.members.length)) me = prevMeS;
 }
 loadQueue();
+await idbHydrateQueueS();
  
 try {
 var alS = await preS.auditLog; if (!alS.ok) throw new Error("audit_log"); S.auditLog = alS.v;
@@ -6854,7 +6942,9 @@ if (LOCAL_DEMO) {
 ldbReset();
 ldbLoad().tables.companies = [S.company];
 ldbSave();
-queue = []; saveQueue();
+var queueBeforeDemoReset = queue.slice();
+queue = [];
+if (!(await persistQueueS())) { queue = queueBeforeDemoReset; setMsg(errMsg(new Error("ماقدرناش نثبت تصفير العدّات المحفوظة على الجهاز — الديمو ما اتصفرش."))); return; }
 await seedDemo();
 myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){}
 await loadState();
@@ -6877,7 +6967,9 @@ try { await sbDelete("campaign_state", { company_id: "eq." + cid }); } catch(e){
 await sbDelete("members", { company_id: "eq." + cid });
 await sbDelete("warehouses", { company_id: "eq." + cid });
  
-queue = []; saveQueue();
+var queueBeforeDemoReset = queue.slice();
+queue = [];
+if (!(await persistQueueS())) { queue = queueBeforeDemoReset; setMsg(errMsg(new Error("ماقدرناش نثبت تصفير العدّات المحفوظة على الجهاز — الديمو ما اتصفرش."))); return; }
 await seedDemo();
 myName = "منى خالد"; try { localStorage.setItem("inv-user", myName); } catch(e){}
 await loadState();
@@ -12138,7 +12230,7 @@ openModal('<div class="biglist" role="dialog" aria-modal="true" aria-label="كل
 function whStuckQueueN(whId){
 try {
 var ids = {}; (S.items || []).forEach(function(i){ if (Number(i.warehouse_id) === Number(whId)) ids[i.id] = 1; });
-return (queue || []).filter(function(c){ return ids[c.itemId]; }).length;
+return (queue || []).filter(function(c){ return !c.deleted && (ids[c.itemId] || Number(c.warehouseId) === Number(whId)); }).length;
 } catch(e){ return 0; }
 }
 function whFinishAskS(id){
@@ -12172,6 +12264,7 @@ openModal('<div class="biglist" role="dialog" aria-modal="true"><div class="bigl
 function normItemMethodS(m){ return m === "weight" ? "weight" : (m === "manual" || m === "bulk_zero") ? "manual" : null; }
 async function whZeroBulkAndCloseS(id){
 try {
+if (whStuckQueueN(id) > 0) throw new Error("المخزن مش هيتقفل قبل ما العدّات المحفوظة على هذا الجهاز توصل للسيرفر");
 closeModal();
 var meN = (me && me.name) ? me.name : "";
 var fresh = await sbSelectAll("items", { select: "*", company_id: "eq." + S.company.id, warehouse_id: "eq." + id });
@@ -12199,7 +12292,7 @@ async function setWhStatus(id, status){
 try {
 try { sbSetOpS("اعتماد المخزن «" + (((whById(id) || {}).name) || id) + "»"); } catch(e0){}
 if (status === "done"){
- 
+if (whStuckQueueN(id) > 0) throw new Error("المخزن مش هيتقفل قبل ما العدّات المحفوظة على هذا الجهاز توصل للسيرفر");
 var freshItems = await sbSelectAll("items", { select: "*", company_id: "eq." + S.company.id, warehouse_id: "eq." + id });
 var freshItemIds = {}; freshItems.forEach(function(fi){ freshItemIds[fi.id] = true; });
 var freshRecs = (await sbSelectAll("count_records", { select: "*", company_id: "eq." + S.company.id })).filter(function(r){ return freshItemIds[r.item_id]; });
@@ -12248,7 +12341,12 @@ ok: pool.length > 0 && missing === 0 && conflicts === 0 && pending === 0,
  
 okWithZero: pool.length > 0 && blocking === 0 && zeroMissing > 0 && conflicts === 0 && pending === 0 };
 }
-function whCloseGateS(whId){ return whGateFromS(S.items, S.countRecords, whId); }
+function whCloseGateS(whId){
+var g = whGateFromS(S.items, S.countRecords, whId);
+g.stuck = whStuckQueueN(whId);
+if (g.stuck > 0) { g.ok = false; g.okWithZero = false; }
+return g;
+}
 function gateGoListS(whId, kind){
 if (kind === "pending"){ tab = "reports"; render(); window.scrollTo({ top: 0 }); return; }
 countFilter.wh = String(whId); countFilter.zone = ""; countFilter.q = "";
@@ -12259,7 +12357,7 @@ function whFinishBlockHtmlS(w){
 var g = whCloseGateS(w.id);
 if (g.empty) return '<p class="err" style="margin-top:8px">المخزن مفيش فيه أصناف</p>';
 if (g.ok) return "";
-return '<p class="err" style="margin-top:8px">ناقص: <a href="#" onclick="gateGoListS(' + w.id + ',\'uncounted\');return false">' + num(g.missing) + ' صنف مش معدود</a> · <a href="#" onclick="gateGoListS(' + w.id + ',\'conflict\');return false">' + num(g.conflicts) + ' تعارض</a> · <a href="#" onclick="gateGoListS(' + w.id + ',\'pending\');return false">' + num(g.pending) + ' فرق معلّق</a></p>';
+return (g.stuck > 0 ? '<p class="warnmsg" style="margin-top:8px">⚠️ فيه ' + num(g.stuck) + ' عدّ محفوظ على هذا الجهاز ولسه ما وصلش للسيرفر — المخزن مش هيتقفل قبل المزامنة.' + (onlineNow ? ' <button type="button" class="ghost" onclick="flushQueue()">زامن دلوقتي</button>' : '') + '</p>' : '') + '<p class="err" style="margin-top:8px">ناقص: <a href="#" onclick="gateGoListS(' + w.id + ',\'uncounted\');return false">' + num(g.missing) + ' صنف مش معدود</a> · <a href="#" onclick="gateGoListS(' + w.id + ',\'conflict\');return false">' + num(g.conflicts) + ' تعارض</a> · <a href="#" onclick="gateGoListS(' + w.id + ',\'pending\');return false">' + num(g.pending) + ' فرق معلّق</a></p>';
 }
 function whCountingLockS(whId){
 var w = whById(whId); if (!w) return false;
@@ -14718,7 +14816,7 @@ ctrls += '<button type="button" class="danger-btn" onclick="deleteWarehouse(' + 
 }
 if (hasPerm("manageItems")) ctrls += '<button type="button" class="ghost" onclick="reqResetPrompt(' + w.id + ')">↩️ طلب إعادة تعيين الأصناف</button>';
 return '<div style="border:1px solid var(--border);border-radius:16px;padding:12px;margin-bottom:10px"><div class="rowflex" style="flex-wrap:wrap;gap:6px"><b style="font-size:17px">' + (idx + 1) + '. ' + esc(w.name) + '</b>' + badge + (Number(w.trial_mode) === 1 ? '<span class="chip warn">🧪 وضع البروفة — عدّ تدريبي</span>' : "") + '<span class="chip grey">' + (w.work_mode === "together" ? "🤝 عدّ مع بعض" : "✂️ تقسيم شغل") + '</span><span class="spacer"></span><span class="small mut">اتعدّ ' + s2.counted + ' من ' + arCountS(denom, "صنف") + ' (' + dpct + '٪)' + (Number(w.planned_items) > 0 && Number(w.planned_items) !== s2.total ? ' · المخطط: ' + num(Number(w.planned_items)) : "") + (Number(s2.skipped || 0) ? ' · ' + num(s2.skipped) + ' وُجدوا ومش مضافين (برّه الالتزام)' : "") + '</span>' + (cmSnapFigsStaleS(w.id) ? '<button type="button" class="ghost" style="min-height:34px;font-size:13px" onclick="cmSnapRefreshClickS(' + w.id + ')" title="أرقام لقطة اللجنة المجمّدة بقت مخالفة لأصناف المخزن — دوس لتحديثها على الوضع الحالي">🔄 تحديث أرقام اللجنة</button>' : "") + whPlanChipS(w) + '</div>' +
-'<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' + apprBig +
+'<div class="bar" style="margin:7px 0"><i style="width:' + dpct + '%"' + (w.status === "done" ? ' style="background:#15803d"' : "") + '></i></div>' + (whStuckQueueN(w.id) > 0 ? '<div class="warnmsg" style="margin:8px 0">⚠️ فيه ' + num(whStuckQueueN(w.id)) + ' عدّ محفوظ على هذا الجهاز ولسه ما وصلش للسيرفر — المخزن مش هيتقفل قبل المزامنة.' + (onlineNow ? ' <button type="button" class="ghost" onclick="flushQueue()">زامن دلوقتي</button>' : '') + '</div>' : '') + apprBig +
 (function(){ var pb = ""; if ((wKind === "pending" || wKind === "paused") && canCountS()) pb = '<button type="button" class="btn" style="min-height:46px;font-size:15px;padding:8px 20px" onclick="startCount(' + w.id + ')">▶ ابدأ العدّ</button>'; else if (wKind === "active" && canCountS()) pb = '<button type="button" class="btn" style="min-height:46px;font-size:15px;padding:8px 20px" onclick="startCount(' + w.id + ')">🧮 كمّل العدّ</button>'; return pb ? ('<div class="rowflex" style="margin-top:8px">' + pb + '</div>') : ""; })() +
 '<div class="rowflex" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button type="button" class="ghost" style="min-height:40px" onclick="whOpenMoreS(' + w.id + ')">⚙️ كل الأوامر والتفاصيل</button></div>' +
 '<div id="wh-more-' + w.id + '" style="display:none">' +
@@ -17449,7 +17547,7 @@ l.unshift(entry);
 }
 saveReviewListS(l);
 }
-function dismissReviewEntryS(idx){
+async function dismissReviewEntryS(idx){
 var l = loadReviewListS(); var e = l[idx]; if (!e) return;
 var key = reviewKeyOfS(e);
 var itemGone = !e.itemId || !itemById(e.itemId);
@@ -17457,8 +17555,9 @@ var stuck = queue.filter(function(c){ return c.itemId === e.itemId && c.countedQ
 if (itemGone && stuck.length) {
  
 if (!confirm("الصنف ده مش موجود في المخزن دلوقتي، فالعدّ ده مش هيتزامن أبدًا.\n\nموافق = يتشال التنبيه والعدّ المحفوظ على الجهاز نهائيًا.\nإلغاء = يفضل كل حاجة زي ما هي.")) return;
+var queueBeforeReviewDelete = queue.slice();
 queue = queue.filter(function(c){ return stuck.indexOf(c) < 0; });
-saveQueue();
+if (!(await persistQueueS())) { queue = queueBeforeReviewDelete; setMsg(errMsg(new Error("ماقدرناش نثبت حذف العدّ على الجهاز — العدّ ما زال محفوظًا في الشاشة. وصل النت أو فضّي مساحة وجرب تاني."))); return; }
 }
 saveReviewListS(l.filter(function(x){ return reviewKeyOfS(x) !== key; }));
 render();
@@ -17484,12 +17583,13 @@ if (!canDeleteSavedCountS(c.countedBy)) { setMsg(errMsg(new Error("تقدر تح
 var qi = itemById(c.itemId);
 openModal('<h3 style="margin-top:0">🗑 حذف العدّة المحفوظة على الجهاز؟</h3><p class="mut">هيتحذف عدّ «<b>' + esc(savedCountNameS(c)) + '</b>» (' + num(c.countedQty) + ' ' + esc(qi ? qi.unit : "") + ' — عدّه ' + esc(c.countedBy || "—") + (queuedAtMsS(c) ? ' · اتحفظ ' + fmtDT(queuedAtMsS(c)) : '') + ') من الجهاز نهائيًا ومش هيتزامن. أي عدّ متزامن على السيرفر للصنف ده مش هيتلمس.</p><div class="rowflex" style="margin-top:12px"><button type="button" class="danger-btn" onclick="closeModal();doDeleteQueuedCountS(' + idx + ')">أيوه، احذف العدّة المحفوظة</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
-function doDeleteQueuedCountS(idx){
+async function doDeleteQueuedCountS(idx){
 var c = queue[idx]; if (!c) return;
 if (!canDeleteSavedCountS(c.countedBy)) { setMsg(errMsg(new Error("تقدر تحذف عدّاتك المحفوظة بس"))); return; }
+var queueBeforeDelete = queue.slice();
 c.deleted = true;
 queue = queue.filter(function(x){ return x !== c; });
-saveQueue();
+if (!(await persistQueueS())) { c.deleted = false; queue = queueBeforeDelete; render(); setMsg(errMsg(new Error("ماقدرناش نثبت حذف العدّ على الجهاز — العدّ ما زال محفوظًا. وصل النت أو فضّي مساحة وجرب تاني."))); return; }
 removeReviewForQueuedS(c);
 if (lastSavedCount && lastSavedCount.itemId === c.itemId && lastSavedCount.offline) lastSavedCount = null;
 render();
@@ -17501,11 +17601,13 @@ if (syncing) { setMsg(errMsg(new Error("المزامنة شغالة دلوقتي
 if (!queue.every(function(c){ return canDeleteSavedCountS(c.countedBy); })) { setMsg(errMsg(new Error("فيه عدّات محفوظة بتاعة غيرك — حذف الكل للمشرف بس، أو احذف عدّاتك واحدة واحدة"))); return; }
 openModal('<h3 style="margin-top:0">🗑 حذف كل العدّات المحفوظة على الجهاز؟</h3><p class="mut">هيتحذف <b>' + num(queue.length) + '</b> عدّ محفوظ على الجهاز بانتظار المزامنة، ومش هيتزامن أي واحد فيهم. العدّات المتزامنة على السيرفر مش هتتلمس.</p><div class="rowflex" style="margin-top:12px"><button type="button" class="danger-btn" onclick="closeModal();doDeleteAllQueuedCountsS()">أيوه، احذف الكل من الجهاز</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
-function doDeleteAllQueuedCountsS(){
+async function doDeleteAllQueuedCountsS(){
 if (!queue.every(function(c){ return canDeleteSavedCountS(c.countedBy); })) { setMsg(errMsg(new Error("فيه عدّات محفوظة بتاعة غيرك — حذف الكل للمشرف بس"))); return; }
 var n = queue.length;
+var queueBeforeDeleteAll = queue.slice();
 queue.forEach(function(c){ c.deleted = true; removeReviewForQueuedS(c); });
-queue = []; saveQueue();
+queue = [];
+if (!(await persistQueueS())) { queueBeforeDeleteAll.forEach(function(c){ c.deleted = false; }); queue = queueBeforeDeleteAll; render(); setMsg(errMsg(new Error("ماقدرناش نثبت حذف العدّات على الجهاز — العدّات ما زالت محفوظة. وصل النت أو فضّي مساحة وجرب تاني."))); return; }
 if (lastSavedCount && lastSavedCount.offline) lastSavedCount = null;
 render();
 setMsg(okMsg("🗑 اتحذف " + num(n) + " عدّ محفوظ على الجهاز — ومش هيتزامن أي واحد فيهم"));
@@ -17516,13 +17618,14 @@ if (syncing) { setMsg(errMsg(new Error("المزامنة شغالة دلوقتي
 if (!canDeleteSavedCountS(e.by)) { setMsg(errMsg(new Error("تقدر تحذف عدّاتك المحفوظة بس — العدّة دي بتاعة «" + (e.by || "—") + "»، وحذف عدّ غيرك للمشرف بس"))); return; }
 openModal('<h3 style="margin-top:0">🗑 حذف العدّة المحفوظة «' + esc(e.name) + '»؟</h3><p class="mut">هيتشال التنبيه والعدّ المحفوظ على الجهاز (' + num(e.qty) + ' — عدّه ' + esc(e.by || "—") + ') نهائيًا ومش هيتزامن. أي عدّ متزامن على السيرفر مش هيتلمس.</p><div class="rowflex" style="margin-top:12px"><button type="button" class="danger-btn" onclick="closeModal();doDeleteReviewCountS(' + idx + ')">أيوه، احذف العدّة المحفوظة</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
-function doDeleteReviewCountS(idx){
+async function doDeleteReviewCountS(idx){
 var l = loadReviewListS(); var e = l[idx]; if (!e) return;
 if (!canDeleteSavedCountS(e.by)) { setMsg(errMsg(new Error("تقدر تحذف عدّاتك المحفوظة بس"))); return; }
 var key = reviewKeyOfS(e);
+var queueBeforeReviewDelete = queue.slice();
 queue.forEach(function(c){ if (c.itemId === e.itemId && c.countedQty === e.qty && (c.countedBy || "") === (e.by || "")) c.deleted = true; });
 queue = queue.filter(function(c){ return !c.deleted; });
-saveQueue();
+if (!(await persistQueueS())) { queueBeforeReviewDelete.forEach(function(c){ c.deleted = false; }); queue = queueBeforeReviewDelete; render(); setMsg(errMsg(new Error("ماقدرناش نثبت حذف العدّ على الجهاز — العدّ ما زال محفوظًا. وصل النت أو فضّي مساحة وجرب تاني."))); return; }
 saveReviewListS(l.filter(function(x){ return reviewKeyOfS(x) !== key; }));
 render();
 setMsg(okMsg("🗑 اتحذفت العدّة المحفوظة لصنف «" + e.name + "» من الجهاز — ومش هتتزامن"));
@@ -18116,13 +18219,16 @@ var d = qty - Number(it.book_qty);
 var wh = whById(it.warehouse_id);
  
 if (itemAwaitingSecondS(it)){
-return '<div class="card" id="saved-count-view" style="border:2px solid var(--warn,#d97706)"><div class="rowflex"><span style="font-size:22px">🔂</span><b style="flex:1">اتسجلت عدّتك الأولى — مستنية تأكيد عدّاد تاني</b><span class="chip warn" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
-'<p class="small" style="margin:6px 0 0;font-weight:700">الصنف ده عدّ مزدوج، فعدّة واحدة مش بتقفله: عدّتك اتسجلت باسمك، والصنف مش هيتحسب في العدّ الرسمي غير لما عدّاد تاني مختلف يسجّل نفس الرقم. مش محتاج تعيد العدّ.</p>' +
-'<p class="small mut" style="margin:4px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (queuedForItem(it.id).length ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : (lastSavedCount.offline ? ' · ✅ اتزامنت على السيرفر' : "")) + '</p>' +
+var queuedDouble = queuedForItem(it.id).length > 0;
+return '<div class="card" id="saved-count-view" style="border:2px solid var(--warn,#d97706)"><div class="rowflex"><span style="font-size:22px">' + (queuedDouble ? '📴' : '🔂') + '</span><b style="flex:1">' + (queuedDouble ? 'العدّ على الجهاز — لسه ما وصلش للسيرفر' : 'اتسجلت عدّتك الأولى — مستنية تأكيد عدّاد تاني') + '</b><span class="chip warn" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
+'<p class="small" style="margin:6px 0 0;font-weight:700">' + (queuedDouble ? 'الصنف ده عدّ مزدوج، والعدّة لسه على هذا الجهاز فقط؛ مش هتتحسب في الجرد الرسمي لحد ما توصل للسيرفر.' : 'الصنف ده عدّ مزدوج، فعدّة واحدة مش بتقفله: عدّتك اتسجلت باسمك، والصنف مش هيتحسب في العدّ الرسمي غير لما عدّاد تاني مختلف يسجّل نفس الرقم. مش محتاج تعيد العدّ.') + '</p>' +
+'<p class="small mut" style="margin:4px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (queuedDouble ? ' · 📴 محفوظ على هذا الجهاز فقط وهيتزامن أول ما النت يرجع' : (lastSavedCount.offline ? ' · ✅ اتزامنت على السيرفر' : ' · ✅ تأكد التسجيل من السيرفر')) + '</p>' +
 '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="backToCountEntry()">↩️ رجوع للإدخال</button>' + countedNoteBtnS(it, "ضيف ملاحظة على العدّة") + (rec ? '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + rec.id + ')">✏️ تعديل العدد</button>' : "") + '</div></div>';
 }
-return '<div class="card" id="saved-count-view" style="border:2px solid var(--ok,#16a34a);background:#f0fdf4"><div class="rowflex"><span style="font-size:22px">✅</span><b style="flex:1">اتسجل العدّ — ' + esc(it.name) + '</b><span class="chip ok" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
-'<p class="small mut" style="margin:6px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + (d === 0 ? ' · <b style="color:#16a34a">مطابق للدفتري</b>' : ' · <b style="color:var(--danger)">فرق ' + (d > 0 ? "+" : "") + num(d) + ' ' + esc(it.unit) + '</b>') + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (queuedForItem(it.id).length ? ' · 📴 محفوظ على الجهاز وهيتزامن أول ما النت يرجع' : (lastSavedCount.offline ? ' · ✅ اتزامنت على السيرفر' : "")) + '</p>' +
+var queuedHere = queuedForItem(it.id).length > 0;
+var onlyMemory = queuedHere && queuePersistFailedS;
+return '<div class="card" id="saved-count-view" style="border:2px solid ' + (queuedHere ? 'var(--warn,#d97706)' : 'var(--ok,#16a34a)') + ';background:' + (queuedHere ? '#fffbeb' : '#f0fdf4') + '"><div class="rowflex"><span style="font-size:22px">' + (onlyMemory ? '⚠️' : queuedHere ? '📴' : '✅') + '</span><b style="flex:1">' + (onlyMemory ? 'العدّ في ذاكرة الصفحة فقط — ' : queuedHere ? 'العدّ على الجهاز — لسه ما وصلش للسيرفر: ' : 'اتسجل العدّ — ') + esc(it.name) + '</b><span class="chip ' + (queuedHere ? 'warn' : 'ok') + '" style="font-size:15px">' + num(qty) + ' ' + esc(it.unit) + '</span></div>' +
+'<p class="small mut" style="margin:6px 0 0">الدفتري: ' + num(it.book_qty) + ' ' + esc(it.unit) + (d === 0 ? ' · <b style="color:#16a34a">مطابق للدفتري</b>' : ' · <b style="color:var(--danger)">فرق ' + (d > 0 ? "+" : "") + num(d) + ' ' + esc(it.unit) + '</b>') + ' · الوقت: ' + fmtDT(at) + (wh ? ' · ' + esc(wh.name) : "") + (onlyMemory ? ' · ما تقفلش الصفحة؛ وصل النت وزامن فورًا' : queuedHere ? ' · محفوظ على هذا الجهاز فقط وهيتزامن أول ما النت يرجع' : (lastSavedCount.offline ? ' · ✅ اتزامنت على السيرفر' : ' · ✅ تأكد التسجيل من السيرفر')) + '</p>' +
 ((rec && rec.diff_reason) ? '<p class="small" style="margin:4px 0 0;font-weight:700">📝 ' + esc(rec.diff_reason) + '</p>' : "") +
 '<div class="rowflex" style="margin-top:10px"><button type="button" class="btn" onclick="backToCountEntry()">↩️ رجوع للإدخال</button>' + countedNoteBtnS(it, "ضيف ملاحظة على العدّة") +
 (rec ? '<button type="button" class="ghost" onclick="editMyRecordPrompt(' + rec.id + ')">✏️ تعديل العدد</button><button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + rec.id + ')">🗑 مسح التسجيل</button>' : "") +
@@ -18174,11 +18280,11 @@ return rows.map(function(x){
 var it = x.it, r = x.r;
 var d = Number(r.counted_qty) - Number(it.book_qty);
 return '<div class="rowflex" style="border-top:1px solid var(--border);padding:8px 0"><div style="flex:1;min-width:150px"><button type="button" class="ghost" style="border:0;padding:0;min-height:0;font-weight:800;text-align:start" onclick="closeModal();openCountItem(' + it.id + ')" aria-label="فتح عدّ ' + esc(it.name) + '">' + esc(it.name) + '</button>' +
-'<div class="small mut"><span dir="ltr">' + esc(it.sku || "—") + '</span> · عدّه ' + esc(r.counted_by || "—") + ' · ' + fmtDT(r.created_at) + '</div>' +
+'<div class="small mut"><span dir="ltr">' + esc(it.sku || "—") + '</span> · عدّه ' + esc(r.counted_by || "—") + ' · ' + fmtDT(r.created_at) + (r.queued ? ' · 📴 على الجهاز فقط، لم يصل للسيرفر' : ' · ✅ متزامن على السيرفر') + '</div>' +
 (r.diff_reason ? '<div class="small" style="font-weight:700">📝 ' + esc(r.diff_reason) + '</div>' : "") + (it.sheet_note ? '<div class="small" style="font-weight:700">🗒 ' + esc(it.sheet_note) + '</div>' : "") + '</div>' +
 '<span class="chip ' + (d === 0 ? "ok" : "danger") + '">' + num(r.counted_qty) + ' ' + esc(it.unit) + (d !== 0 ? ' · فرق ' + (d > 0 ? "+" : "") + num(d) : ' · مطابق') + '</span>' +
-countedNoteBtnS(it) +
-(canDeleteSavedCountS(r.counted_by) ? '<button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + r.id + ')" aria-label="حذف عدّة ' + esc(it.name) + ' المحفوظة">🗑 حذف العدّة</button>' : '') + '</div>';
+(!r.queued ? countedNoteBtnS(it) : "") +
+(!r.queued && canDeleteSavedCountS(r.counted_by) ? '<button type="button" class="danger-btn" onclick="deleteMyRecordPrompt(' + r.id + ')" aria-label="حذف عدّة ' + esc(it.name) + ' المحفوظة">🗑 حذف العدّة</button>' : '') + '</div>';
 }).join("");
 }
 function recentSearchChangedS(){
@@ -18187,7 +18293,7 @@ box.innerHTML = recentCountedListHtmlS(val("recent-q"));
 }
 function openRecentCountedModalS(){
 var d = recentCountedRowsS(), wh = d.wh, rows = d.rows;
-var h = '<p class="small mut" style="margin:8px 0 0">دي عدّات محفوظة ومتزامنة على السيرفر — تقدر تضيف ملاحظة على أي صنف اتعدّ من زرار «📝 ملاحظة» من غير ما العدد يتغيّر، وصاحب العدّة أو المشرف يقدر يحذف أي عدّة منها بزرار «🗑 حذف العدّة»، والصنف بيتزامن من تسجيلاته الباقية على طول.</p>' +
+var h = '<p class="small mut" style="margin:8px 0 0">القائمة بتوضح آخر العدّات. العدّ اللي عليه «📴 على الجهاز فقط» لسه ما وصلش للسيرفر ومش محسوب في الجرد؛ الباقي متزامن. تقدر تضيف ملاحظة أو تحذف العدّ المتزامن بصلاحيتك.</p>' +
 '<input id="recent-q" class="inp" style="margin-top:10px" placeholder="🔍 ابحث في العدّات الأخيرة بالاسم أو الكود أو Item Type أو رقمه في الكشف…" aria-label="بحث في آخر الأصناف اللي اتعدّت" oninput="recentSearchChangedS()" />' +
 '<div id="recent-list">' + recentCountedListHtmlS("") + '</div>';
 openBigListModalS("🕘 آخر الأصناف اللي اتعدّت" + (wh ? " — " + wh.name : "") + " (" + num(rows.length) + ")", h);
@@ -18825,13 +18931,14 @@ loadZeroPref();
 try { document.body.classList.toggle("count-focused", !!selItemId); document.body.classList.toggle("count-full", !!countFullS); } catch(e){}
  
 if (!countFilter.wh || (countFilter.wh !== "all" && !countWhSelIdS())){ var defWhS = defaultCountWhS(); if (defWhS) countFilter.wh = String(defWhS.id); }
-if (isGoldCounter()) return goldCounterCountHtml();
+if (isGoldCounter()) return deviceOnlyQueueBarS() + goldCounterCountHtml();
 var items = scopedItems();
 var abc = abcClasses();
 var h = "";
 if (simpleModeS()) h += '<div class="simple-count">';
  
  
+h += deviceOnlyQueueBarS();
 h += todayWhStripHtmlS();
 h += countStartBarHtmlS();
  
@@ -18858,8 +18965,8 @@ abcDueTotal = due.A + due.B + due.C;
 }
  
 if (queue.length){
-h += '<div class="card" style="border-color:var(--warn)"><h3>⏳ عدّات محفوظة على الجهاز (' + num(queue.length) + ') — بانتظار المزامنة</h3>' +
-'<p class="small mut" style="margin:4px 0 8px">دي عدّات لسه ما وصلتش السيرفر. تقدر تحذف أي عدّة محفوظة من الجهاز قبل ما تتزامن — الحذف لصاحب العدّة أو المشرف، وبيطلب تأكيد، ومش بيلمس أي عدّ متزامن على السيرفر.</p>' +
+h += '<div class="card" style="border-color:' + (queuePersistFailedS ? 'var(--danger)' : 'var(--warn)') + '"><h3>' + (queuePersistFailedS ? '⚠️ عدّات في ذاكرة الصفحة فقط (' : '⏳ عدّات محفوظة على الجهاز (') + num(queue.length) + ')' + (queuePersistFailedS ? ' — ما تقفلش الصفحة' : ' — بانتظار المزامنة') + '</h3>' +
+'<p class="small mut" style="margin:4px 0 8px">' + (queuePersistFailedS ? 'التخزين على الجهاز فشل؛ وصل النت وزامن فورًا. ما تقفلش الصفحة ولا تعمل تحديث.' : 'دي عدّات لسه ما وصلتش السيرفر. تقدر تحذف أي عدّة محفوظة من الجهاز قبل ما تتزامن — الحذف لصاحب العدّة أو المشرف، وبيطلب تأكيد، ومش بيلمس أي عدّ متزامن على السيرفر.') + '</p>' +
 queue.map(function(c, qi2){ var qi = itemById(c.itemId); return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(savedCountNameS(c)) + '</b>: ' + num(c.countedQty) + ' ' + esc(qi ? qi.unit : "") + '<div class="small mut">عدّه ' + esc(c.countedBy || "—") + (queuedAtMsS(c) ? ' · اتحفظ ' + fmtDT(queuedAtMsS(c)) : '') + '</div></div>' +
 (canDeleteSavedCountS(c.countedBy) ? '<button type="button" class="danger-btn" onclick="deleteQueuedCountPromptS(' + qi2 + ')" aria-label="حذف العدّة المحفوظة لصنف ' + esc(savedCountNameS(c)) + '">🗑 حذف العدّة المحفوظة</button>' : '') + '</div>'; }).join("") +
 '<div class="rowflex" style="margin-top:8px">' +
@@ -19704,7 +19811,7 @@ if (photoFile){ try { payload.photo = await photoFileToBase64S(photoFile); } cat
  
 if (countedBefore && !recountOk) { openRecountConfirm(it, q, rawQ, asForce); return; }
 recountOk = false; pendingForceFlag = false;
-if (!onlineNow) { itemSessionTouchS(it.id); enqueueCount(payload); afterQueuedSave(it, payload); return; }
+if (!onlineNow) { itemSessionTouchS(it.id); await enqueueCount(payload); afterQueuedSave(it, payload); return; }
 try {
 var outcome = await submitCountWithRetryS(it, payload);
 try {
@@ -19762,7 +19869,7 @@ if (contScanS) contScanResume(it.name);
  
 scheduleNextItemSearchS(it.id);
 } catch(e){
-if (isNetErr(e)) { enqueueCount(payload); afterQueuedSave(it, payload, true); }
+if (isNetErr(e)) { await enqueueCount(payload); afterQueuedSave(it, payload, true); }
 else setMsg(errMsg(e));
 }
 }
@@ -47497,6 +47604,8 @@ window.fetch = wrappedFetch;
 if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").then(function(){}, function(e){ pushDiagS.swBootError = (e && e.message) || String(e); }); } catch(e){ pushDiagS.swBootError = (e && e.message) || String(e); } }
 window.addEventListener("online", function(){ onlineNow = true; if (S) { render(); if (queue.length) flushQueue(); try { flushPendingNotesS(); } catch(e){} } });
 window.addEventListener("offline", function(){ onlineNow = false; if (S) render(); });
+window.addEventListener("focus", function(){ try { onlineNow = !!navigator.onLine; if (S && onlineNow && queue.length && !syncing) flushQueue(); } catch(e){} });
+setInterval(function(){ try { if (S && onlineNow && queue.length && !syncing) flushQueue(); } catch(e){} }, 60000);
  
 if (installIsStandalone()) recordInstall();
  
