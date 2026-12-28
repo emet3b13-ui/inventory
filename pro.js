@@ -155,13 +155,14 @@
         kpi("أصناف منخفضة", n(lowN), "تحت حد إعادة الطلب") +
       '</div>' +
       '<div class="pro-card">' +
-        '<input class="pro-input" placeholder="دوّر بالاسم أو SKU أو الباركود" value="' + esc(ST.q) + '" oninput="ProUI.setQ(this.value)">' +
-        '<div class="pro-tabs">' + tabs + '</div>' +
-        '<div class="pro-filters" style="margin:10px 0 0">' +
-          '<label class="pro-field"><span>المخزن</span><select onchange="ProUI.setWh(this.value)"><option value="">كل المخازن</option>' + (ST.ctx.warehouses || []).map(function (w) {
+        '<div class="pro-filters" style="margin:0">' +
+          '<label class="pro-field" style="flex:1;min-width:200px"><span>بحث</span>' +
+            '<input class="pro-input" placeholder="دوّر بالاسم أو SKU أو الباركود" value="' + esc(ST.q) + '" oninput="ProUI.setQ(this.value)"></label>' +
+          '<label class="pro-field" style="flex:none"><span>المخزن</span><select onchange="ProUI.setWh(this.value)"><option value="">كل المخازن</option>' + (ST.ctx.warehouses || []).map(function (w) {
             return '<option value="' + w.id + '"' + (String(ST.wh) === String(w.id) ? " selected" : "") + '>' + esc(w.name) + '</option>';
           }).join("") + '</select></label>' +
         '</div>' +
+        '<div class="pro-tabs">' + tabs + '</div>' +
       '</div>' + banner +
       '<div class="pro-list">' + (ST.items.map(function (r) {
         return '<div class="pro-lrow" onclick="ProUI.openItem(' + r.id + ')"><div class="l1"><span class="nm">' + nm(r.name) + '</span>' +
@@ -260,7 +261,7 @@
       kpi("صافي الفرق", (sum > 0 ? "+" : "") + n(sum), "بمجموع الوحدات") +
     '</div>';
     var body = top + kpis +
-      '<div class="pro-note info"><span>كل صف = رصيد السيرفر قصاد عدّك. التطبيق على الرصيد بيتعمل من حركة مخزنية بعد التأكيد — مش تعديل مباشر على الرصيد.</span></div>' +
+      '<div class="pro-note info"><span>كل صف = رصيد السيرفر قصاد عدّك. التطبيق على الرصيد بيتعمل من حركة مخزنية بعد التأكيد.</span></div>' +
       '<div class="pro-card"><h3>الفرق بين عدّك ورصيد السيرفر <span class="pro-mut">' + n(rows.length) + ' صنف</span></h3>' +
         rows.map(function (d) {
           var diff = Number(d.counted) - Number(d.server);
