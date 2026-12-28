@@ -768,6 +768,18 @@ body.cp-on .support-panel{bottom:168px}
 :root{
   --gold-pos:#15803d; --gold-neg:#dc2626; --gold-zero:#41576e;
 }
+/* ---------- الوضع الأخضر (ثالث وضع اختياري، بيتبع نفس أسماء المتغيرات) ---------- */
+[data-theme="green"]{
+  --bg:#F4F8F6; --surface:#ffffff; --text:#1F2A33; --dim:#4A5C56; --border:#DCE7E1;
+  --accent:#2E7A59; --accent-deep:#1F5C43; --accent-soft:#E8F3EE;
+  --warn:#B7791F; --warn-soft:#FBF3E2; --danger:#C0392B; --danger-soft:#FBECEA;
+  --ok:#4E9F7B; --ok-soft:#E8F3EE; --radius:14px;
+  --quiet:#F0F5F2; --quiet-line:#DFE9E4;
+}
+[data-theme="green"] body{background:var(--bg);color:var(--text)}
+[data-theme="green"] .card.hero{background:linear-gradient(135deg,#1F2A33 0%,#274A3F 58%,#2E7A59 100%);border-color:#1F2A33;box-shadow:0 8px 22px rgba(31,42,51,.20)}
+[data-theme="green"] .card.hero .chip{color:#1F2A33}
+[data-theme="green"] .card.hero .btn{color:#2E7A59}
 [data-theme="dark"]{
   color-scheme:dark;
   --bg:#0f1115; --surface:#171a1f; --text:#e8e6e3; --dim:#a8a29b; --border:#2a2f36;
@@ -3603,7 +3615,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V324";
+var APP_VERSION = "V325";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -32985,7 +32997,7 @@ var b2 = $("invph-send"); if (b2) b2.disabled = false;
  
  
 function savedThemeModeS(){
-try { var v = localStorage.getItem("inv-theme"); if (v === "light" || v === "dark" || v === "company") return v; } catch(e){}
+try { var v = localStorage.getItem("inv-theme"); if (v === "light" || v === "dark" || v === "company" || v === "green") return v; } catch(e){}
 return null;
 }
 function invTheme(){
@@ -33019,7 +33031,7 @@ var st = document.documentElement.style;
 ["--accent", "--accent-deep", "--accent-soft", "--bg", "--border"].forEach(function(k){ st.removeProperty(k); });
 }
 function applyInvTheme(theme, save){
-var mode = theme === "company" || theme === "dark" || theme === "light" ? theme : effectiveThemeModeS();
+var mode = theme === "company" || theme === "dark" || theme === "light" || theme === "green" ? theme : effectiveThemeModeS();
 if (mode === "company" && !companyIdentityAvailableS()) mode = "light";
 var root = document.documentElement;
 clearCompanyThemeVarsS();
@@ -33037,7 +33049,7 @@ root.setAttribute("data-theme", mode);
 try { if (typeof applyGateSettingsS === "function" && typeof appSettingsS !== "undefined" && appSettingsS) applyGateSettingsS(); } catch(e){}
 }
 var meta = document.querySelector('meta[name="theme-color"]');
-if (meta) meta.setAttribute("content", mode === "dark" ? "#0f1115" : (mode === "company" ? String(S.company.accent_color || "#c2410c") : "#c2410c"));
+if (meta) meta.setAttribute("content", mode === "dark" ? "#0f1115" : (mode === "green" ? "#2E7A59" : (mode === "company" ? String(S.company.accent_color || "#c2410c") : "#c2410c")));
 if (save) { try { localStorage.setItem("inv-theme", mode); } catch(e){} }
 return mode;
 }
@@ -33060,6 +33072,7 @@ return '<button type="button" class="' + (mode === m ? "on" : "") + '" onclick="
 return '<span class="theme-seg ' + (extraClass || "") + '" role="group" aria-label="وضع العرض">' +
 btn("light", "☀️ نهاري", "الوضع النهاري") +
 btn("dark", "🌙 ليلي", "الوضع الليلي") +
+btn("green", "🌿 أخضر", "الوضع الأخضر") +
 (companyIdentityAvailableS() ? btn("company", "🏢 الشركة", "هوية الشركة") : "") +
 '</span>';
 }
