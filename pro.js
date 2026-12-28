@@ -395,7 +395,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
             '<div class="pro-rc-c">' + (got.length ? got.map(function (k) { return '<span class="pro-chip">' + esc(permName(k)) + '</span>'; }).join("") : '<span class="pro-mut pro-sm">مفيش صلاحيات</span>') + '</div></div>';
         }).join("");
         body += '<div class="pro-card"><h3>الأدوار والصلاحيات <span class="pro-mut">' + n(list.length) + ' دور · ' + n(keys.length) + ' من ' + n(allKeys.length) + ' صلاحية</span>' +
-          '<button class="pro-btn ghost" style="float:left;margin:0" onclick="ProUI.uall()">' + (ST.uall ? "أهم الصلاحيات" : "كل الصلاحيات") + '</button></h3>' +
+          '<button class="pro-btn ghost pro-toggle-all" style="float:left;margin:0" onclick="ProUI.uall()">' + (ST.uall ? "أهم الصلاحيات" : "كل الصلاحيات") + '</button></h3>' +
           '<div class="pro-mx"><table><thead>' + head_ + '</thead><tbody>' + rows_ + '</tbody></table></div>' +
           '<div class="pro-roles-cards">' + cards_ + '</div>' +
           '<p class="pro-mut pro-sm" style="margin-top:8px">المصفوفة بتتحسب زي التطبيق: صلاحيات الدور الافتراضية في النظام + أي تعديل محفوظ على الشركة. علامة «معدّل» معناها إن للدور صف محفوظ على الشركة.</p></div>';
