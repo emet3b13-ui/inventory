@@ -9770,13 +9770,15 @@ function hdResultsHtmlS(){
 var q = hdNormS(hdSearchQS); if (!q) return "";
 var scr = [];
 navSecsS().forEach(function(x){ x.ids.forEach(function(id){ if (hdNormS(navItemNameS(id) + " " + x.label).indexOf(q) >= 0) scr.push('<button type="button" class="hd-r" onclick="hdSearchClearS();' + navItemClickS(id) + '"><b>' + esc(navItemNameS(id)) + '</b><span>' + x.label + '</span></button>'); }); });
-var items = [], total = 0, list = scopedItems();
+var matches = [], list = scopedItems();
 for (var i = 0; i < list.length; i++){
 var it = list[i];
 if (hdNormS(it.name).indexOf(q) < 0 && hdNormS(it.sku).indexOf(q) < 0 && hdNormS(it.barcode).indexOf(q) < 0) continue;
-total++;
-if (items.length < 8) { var w = (S.warehouses || []).filter(function(x){ return x.id === it.warehouse_id; })[0]; items.push('<button type="button" class="hd-r" onclick="hdOpenItemS(' + Number(it.id) + ')"><b>' + esc(it.name) + '</b><span>' + (it.sku ? '<bdi dir="ltr">' + esc(it.sku) + '</bdi>' : "") + (w ? (it.sku ? "، " : "") + esc(w.name) : "") + '</span></button>'); }
+matches.push(it);
 }
+var total = matches.length;
+matches = itemSortRowsS(matches, "items-screen", { searchQuery:hdSearchQS });
+var items = matches.slice(0, 8).map(function(it){ var w = (S.warehouses || []).filter(function(x){ return x.id === it.warehouse_id; })[0]; return '<button type="button" class="hd-r" onclick="hdOpenItemS(' + Number(it.id) + ')"><b>' + esc(it.name) + '</b><span>' + (it.sku ? '<bdi dir="ltr">' + esc(it.sku) + '</bdi>' : "") + (w ? (it.sku ? "، " : "") + esc(w.name) : "") + '</span></button>'; });
 if (!scr.length && !items.length) return '<p class="hd-none">مفيش نتيجة. جرّب اسم أقصر أو الكود.</p>';
 return (items.length ? '<div class="hd-rt">أصناف' + (total > items.length ? " (أول " + num(items.length) + " من " + num(total) + ")" : "") + '</div>' + items.join("") : "") + (scr.length ? '<div class="hd-rt">شاشات</div>' + scr.slice(0, 6).join("") : "");
 }
@@ -11103,50 +11105,52 @@ if (goldIsDiamond(m)) return num(Number(i.carat_weight || 0)) + " قيراط";
 if (goldIsGram(m)) return num(Number(i.weight_book_g || 0)) + " جم" + (Number(i.stone_weight_g) > 0 ? ' <span class="small mut">· صافي ' + num(goldNet(i, false) || 0) + '</span>' : "");
 return num(Number(i.book_qty || 0)) + " " + esc(i.unit || "قطعة");
 }
-function goldlyItemsTableHtml(items){
-var sorted = itemSortRowsS(goldlyTableItems(), "goldly-items");
-goldlyTotalItems = sorted.length;
-var shown = sorted.slice(0, 10);
-var toks = (goldlySearchQ || "").trim() ? normSearch(goldlySearchQ).split(" ").filter(function(x){ return x; }) : [];
-function match(i){
-if (!toks.length) return true;
-var hay = normSearch([i.name, i.sku, i.karat, goldNormMaterial(i.metal_type || "ذهب")].join(" "));
-return toks.every(function(t){ return hay.indexOf(t) >= 0; });
+function goldlyItemRowHtmlS(i){
+var m = goldNormMaterial(i.metal_type || "ذهب");
+return '<tr data-id="' + Number(i.id) + '" data-q="' + esc(normSearch([i.name, i.sku, i.karat, m].join(" "))) + '"><td dir="ltr" style="white-space:nowrap">' + esc(i.sku || "") + '</td><td><b>' + esc(i.name) + '</b><div class="small mut">' + esc(m) + (i.item_kind ? " · " + esc(i.item_kind) : "") + '</div></td><td>' + (i.karat ? '<span class="chip">' + esc(i.karat) + '</span>' : "—") + '</td><td style="white-space:nowrap">' + goldlyItemWeightHtml(i) + '</td><td>' + goldlyItemStatus(i) + '</td><td style="white-space:nowrap"><button type="button" class="ghost" onclick="openCountItem(' + Number(i.id) + ')">👁️ عرض / تعديل</button></td></tr>';
 }
-var visCount = shown.filter(match).length;
+function goldlySearchRowsS(q){
+var rows = goldlyTableItems();
+var toks = normSearch(q || "").split(" ").filter(Boolean);
+if (toks.length) rows = rows.filter(function(i){
+var hay = normSearch([i.name, i.sku, i.karat, goldNormMaterial(i.metal_type || "ذهب")].join(" "));
+return toks.every(function(t){ return hay.indexOf(t) >= 0; }) || smartItemMatchS(i, q);
+});
+return itemSortRowsS(rows, "goldly-items", { searchQuery:q || "" });
+}
+function goldlyItemsTableHtml(items){
+var sorted = goldlyTableItems();
+goldlyTotalItems = sorted.length;
+var searching = !!normSearch(goldlySearchQ);
+var shown = searching ? goldlySearchRowsS(goldlySearchQ) : itemSortRowsS(sorted, "goldly-items");
+var totalMatches = shown.length;
+shown = shown.slice(0, 10);
 var h = '<div class="card"><div class="rowflex"><h3 style="margin:0;flex:1">💍 الأصناف الذهبية حسب العيار</h3>' +
 (hasPerm("manageItems") ? '<button type="button" class="btn" onclick="goldlyAddItem()">+ إضافة صنف</button>' : "") +
 (hasPerm("export") ? '<button type="button" class="ghost" onclick="goldlyExportCsv()">⬇️ تصدير CSV</button>' : "") + '</div>';
 h += itemSortControlsHtmlS("goldly-items", function(){ render(); });
 h += '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>الكود</th><th>الاسم</th><th>العيار</th><th>الوزن</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody id="goldly-items-body">';
-h += shown.map(function(i){
-var m = goldNormMaterial(i.metal_type || "ذهب");
-var hay = normSearch([i.name, i.sku, i.karat, m].join(" "));
-return '<tr data-q="' + esc(hay) + '"' + (match(i) ? "" : ' style="display:none"') + '><td dir="ltr" style="white-space:nowrap">' + esc(i.sku || "") + '</td><td><b>' + esc(i.name) + '</b><div class="small mut">' + esc(m) + (i.item_kind ? " · " + esc(i.item_kind) : "") + '</div></td><td>' + (i.karat ? '<span class="chip">' + esc(i.karat) + '</span>' : "—") + '</td><td style="white-space:nowrap">' + goldlyItemWeightHtml(i) + '</td><td>' + goldlyItemStatus(i) + '</td><td style="white-space:nowrap"><button type="button" class="ghost" onclick="openCountItem(' + i.id + ')">👁️ عرض / تعديل</button></td></tr>';
-}).join("");
+h += shown.map(goldlyItemRowHtmlS).join("");
 h += '</tbody></table></div>';
-h += '<p class="small mut" id="goldly-items-none" style="display:' + (visCount ? "none" : "block") + '">لا أصناف مطابقة للبحث.</p>';
-h += '<div class="rowflex" style="margin-top:8px"><span class="small mut" id="goldly-items-count">عرض ' + num(visCount) + ' من ' + num(sorted.length) + ' صنف</span><span class="spacer"></span>' +
+h += '<p class="small mut" id="goldly-items-none" style="display:' + (totalMatches ? "none" : "block") + '">لا أصناف مطابقة للبحث.</p>';
+h += '<div class="rowflex" style="margin-top:8px"><span class="small mut" id="goldly-items-count">' + (searching ? 'عرض ' + num(shown.length) + ' من ' + num(totalMatches) + ' مطابق للبحث' : 'عرض ' + num(shown.length) + ' من ' + num(sorted.length) + ' صنف') + '</span><span class="spacer"></span>' +
 (sorted.length > 10 ? '<button type="button" class="ghost" onclick="goTab(\'warehouses\')">عرض الكل ←</button>' : "") + '</div>';
 if (!sorted.length) h += '<p class="mut">مفيش أصناف ذهب مسجّلة لسه — ابدأ بإضافة أول صنف من زر «+ إضافة صنف».</p>';
 return h + '</div>';
 }
 function goldlyFilterTable(q){
 goldlySearchQ = q || "";
-var toks = normSearch(goldlySearchQ).split(" ").filter(function(x){ return x; });
-var rows = document.querySelectorAll("#goldly-items-body tr");
-var vis = 0;
-for (var i = 0; i < rows.length; i++){
-var hay = rows[i].getAttribute("data-q") || "";
-var ok = toks.every(function(t){ return hay.indexOf(t) >= 0; });
-rows[i].style.display = ok ? "" : "none";
-if (ok) vis++;
-}
+var rows = goldlySearchRowsS(goldlySearchQ);
+var totalMatches = rows.length;
+var shown = rows.slice(0, 10);
+var body = document.getElementById("goldly-items-body");
+if (body) body.innerHTML = shown.map(goldlyItemRowHtmlS).join("");
 var n = document.getElementById("goldly-items-none");
-if (n) n.style.display = vis ? "none" : "block";
+if (n) n.style.display = totalMatches ? "none" : "block";
 var c = document.getElementById("goldly-items-count");
-if (c) c.textContent = toks.length ? ("عرض " + arCountS(vis, "صنف") + ' مطابق للبحث') : ("عرض " + vis + " من " + arCountS(goldlyTotalItems, "صنف") + '');
+if (c) c.textContent = normSearch(goldlySearchQ) ? ("عرض " + num(shown.length) + " من " + num(totalMatches) + " مطابق للبحث") : ("عرض " + num(shown.length) + " من " + arCountS(goldlyTotalItems, "صنف"));
 }
+
 function goldlyBuildCsv(items){
 function q(v){ return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }
 var lines = [xlTrHeadersS(["الكود", "الاسم", "الخامة", "العيار", "الوزن", "الوحدة", "الصافي (جم)", "القيمة (ج)", "الحالة"]).map(q).join(",")];
@@ -13226,28 +13230,23 @@ rows.forEach(function(r){
 var hay = normSearch(r.textContent || "");
 var haySq = hay.replace(/[-_/ ]/g, "");
 var hit = !toks.length || toks.every(function(t){ return hay.indexOf(t) >= 0 || haySq.indexOf(t.replace(/[-_/ ]/g, "")) >= 0; });
-if (!hit && toks.length){
-var words = hay.split(" ").filter(Boolean);
-hit = toks.every(function(t){ return t.length >= 3 && words.some(function(w){ return w.indexOf(t.slice(0, 3)) === 0 || (t.length >= 4 && w.indexOf(t.slice(0, t.length - 1)) === 0); }); });
-}
+if (!hit && toks.length){ var words = hay.split(" ").filter(Boolean); hit = toks.every(function(t){ return t.length >= 3 && words.some(function(w){ return w.indexOf(t.slice(0, 3)) === 0 || (t.length >= 4 && w.indexOf(t.slice(0, t.length - 1)) === 0); }); }); }
 r.style.display = hit ? "" : "none";
 if (hit) shown++;
 });
- 
 if (toks.length){
-var hits = [];
-rows.forEach(function(r){ if (r.style.display !== "none") hits.push(r); });
-hits.sort(function(x, y){
-var sx = String(x.getAttribute("data-serial") || "").trim(), sy = String(y.getAttribute("data-serial") || "").trim();
-if (sx && !sy) return -1;
-if (!sx && sy) return 1;
-var c = (sx && sy) ? sx.localeCompare(sy, "en", { numeric: true, sensitivity: "base" }) : 0;
-return c || String(x.textContent || "").localeCompare(String(y.textContent || ""), "ar");
-});
-hits.forEach(function(r, ix){ r.style.order = String(ix); });
-} else {
-rows.forEach(function(r){ r.style.order = ""; });
-}
+var hits = []; rows.forEach(function(r){ if (r.style.display !== "none") hits.push(r); });
+var getItem = function(r){ return itemById(Number(r.getAttribute("data-item-id"))); };
+var groups = itemSearchGroupsS(hits, q, getItem);
+var orderRows = function(a,b){
+var x = getItem(a), y = getItem(b), sx = String(a.getAttribute("data-serial") || "").trim(), sy = String(b.getAttribute("data-serial") || "").trim();
+if (sx && !sy) return -1; if (!sx && sy) return 1;
+var c = (sx && sy) ? sx.localeCompare(sy, "en", { numeric:true, sensitivity:"base" }) : 0;
+return c || String(x && x.name || a.textContent || "").localeCompare(String(y && y.name || b.textContent || ""), "ar");
+};
+var ordered = groups ? groups.map(function(g){ return g.slice().sort(orderRows); }).reduce(function(a,g){ return a.concat(g); },[]) : hits.sort(orderRows);
+ordered.forEach(function(r,ix){ r.style.order = String(ix); });
+} else rows.forEach(function(r){ r.style.order = ""; });
 var note = document.getElementById("it-stack-shown");
 if (note) note.textContent = toks.length ? ("ظاهر " + num(shown) + " صنف مطابق لبحثك — دوس على الصنف اللي عايزه تسجّل عدّه.") : "";
 }
@@ -15550,29 +15549,59 @@ function itemSortValueS(row, key, opts, index){
   if (opts && typeof opts.order === "function") return opts.order(row, index);
   return item && (item.created_at || item.created_at_ms || item.createdAt || item.id) != null ? (item.created_at || item.created_at_ms || item.createdAt || item.id) : index;
 }
-function itemSortRowsS(rows, scope, opts){
-  var list = (rows || []).slice(), st = itemSortGetS(scope);
-  if (st.key === "current") return st.direction === "desc" ? list.reverse() : list;
-  var dir = st.direction === "desc" ? -1 : 1;
-  return list.map(function(row, index){ return { row: row, index: index, value: itemSortValueS(row, st.key, opts, index) }; }).sort(function(a, b){
-    var av = a.value, bv = b.value;
-    if (av == null || av === "") return bv == null || bv === "" ? a.index - b.index : 1;
-    if (bv == null || bv === "") return -1;
-    var cmp;
-    if (st.key === "entry" && typeof av === "number" && typeof bv === "number") cmp = av - bv;
-    else {
-      var as = String(av), bs = String(bv), an = Number(as), bn = Number(bs);
-      cmp = as !== "" && bs !== "" && isFinite(an) && isFinite(bn) ? an - bn : as.localeCompare(bs, /[\u0600-\u06FF]/.test(as + bs) ? "ar" : "en", { numeric: true, sensitivity: "base" });
-    }
-    return cmp ? cmp * dir : a.index - b.index;
-  }).map(function(x){ return x.row; });
+function itemSearchGroupsS(rows, query, getItem){
+var q = normSearch(query || "");
+var toks = q.split(" ").filter(Boolean);
+var list = (rows || []).slice();
+if (!toks.length || !list.length) return null;
+var info = list.map(function(row){
+var item = typeof getItem === "function" ? getItem(row) : row;
+var name = normSearch(item && item.name || "");
+return { row:row, name:name };
+});
+var hasNameMatch = info.some(function(x){ return !!x.name && toks.every(function(t){ return x.name.indexOf(t) >= 0; }); });
+if (!hasNameMatch) return null;
+var groups = [[], [], []];
+info.forEach(function(x){
+var rank = x.name === q ? 0 : (x.name.indexOf(q) === 0 ? 1 : 2);
+groups[rank].push(x.row);
+});
+return groups;
 }
-
+function itemSearchRankRowsS(rows, query, getItem){
+var list = (rows || []).slice();
+var groups = itemSearchGroupsS(list, query, getItem);
+return groups ? groups.reduce(function(out, group){ return out.concat(group); }, []) : list;
+}
+function itemSortRowsS(rows, scope, opts){
+var list = (rows || []).slice(), st = itemSortGetS(scope);
+function sortSelected(input){
+var source = input.slice();
+if (st.key === "current") return st.direction === "desc" ? source.reverse() : source;
+var dir = st.direction === "desc" ? -1 : 1;
+return source.map(function(row, index){ return { row: row, index: index, value: itemSortValueS(row, st.key, opts, index) }; }).sort(function(a, b){
+var av = a.value, bv = b.value;
+if (av == null || av === "") return bv == null || bv === "" ? a.index - b.index : 1;
+if (bv == null || bv === "") return -1;
+var cmp;
+if (st.key === "entry" && typeof av === "number" && typeof bv === "number") cmp = av - bv;
+else {
+var as = String(av), bs = String(bv), an = Number(as), bn = Number(bs);
+cmp = as !== "" && bs !== "" && isFinite(an) && isFinite(bn) ? an - bn : as.localeCompare(bs, /[\u0600-\u06FF]/.test(as + bs) ? "ar" : "en", { numeric: true, sensitivity: "base" });
+}
+return cmp ? cmp * dir : a.index - b.index;
+}).map(function(x){ return x.row; });
+}
+var getItem = opts && (opts.searchItem || opts.item);
+var groups = opts && opts.searchQuery ? itemSearchGroupsS(list, opts.searchQuery, getItem) : null;
+if (!groups) return sortSelected(list);
+return groups.reduce(function(out, group){ return out.concat(sortSelected(group)); }, []);
+}
 function renderItemsOnly(){
 var box = $("wh-items"); if (!box) return;
 var items = scopedItems().filter(function(i){ return i.warehouse_id === whSel; });
 if (whQ) items = items.filter(function(i){ return smartItemMatchS(i, whQ); });
-items = itemSortRowsS(items, "warehouse-items");
+items = itemSortRowsS(items, "warehouse-items", { searchQuery: whQ });
 var cnt = $("wh-count"); if (cnt) cnt.textContent = arCountS(items.length, "صنف") + '';
 if (whQ) whItemsOpenS = true;  
 var tg = $("wh-items-toggle"); if (tg) tg.textContent = whItemsOpenS ? "🔼 طيّ الأصناف" : "🔽 عرض الأصناف";
@@ -17956,10 +17985,7 @@ return pool;
 function computeCountSuggestions(){
 var toks = normSearch(countSearch.q).split(" ").filter(function(x){ return x; });
 var pool = csPoolS();
- 
-if (!toks.length){
-return pool.slice().sort(function(a, b){ return (a.counted_qty == null ? 0 : 1) - (b.counted_qty == null ? 0 : 1); }).slice(0, 300);
-}
+if (!toks.length) return pool.slice().sort(function(a,b){ return (a.counted_qty == null ? 0 : 1) - (b.counted_qty == null ? 0 : 1); }).slice(0, 300);
 var scored = [];
 pool.forEach(function(i){
 var hay = csFields(i).map(normSearch).join(" ");
@@ -17969,36 +17995,37 @@ if (toks.every(function(t){ return csTokenIn(t, hay, haySq); })){
 var q = toks.join(" ");
 var primaries = [normSearch(i.name), normSearch(i.sku), csSquash(normSearch(i.sku))];
 score = 2;
-primaries.forEach(function(primary){
-if (!primary) return;
-var at = primary.indexOf(q);
-if (at === 0) score = Math.min(score, 0);
-else if (at > 0) score = Math.min(score, 1 + at / 1000);
-});
+primaries.forEach(function(primary){ if (!primary) return; var at = primary.indexOf(q); if (at === 0) score = Math.min(score, 0); else if (at > 0) score = Math.min(score, 1 + at / 1000); });
 } else {
 var words = hay.split(" ").filter(function(x){ return x; });
 var loose = toks.every(function(t){ return t.length >= 3 && words.some(function(w){ return w.indexOf(t.slice(0, 3)) === 0 || (t.length >= 4 && w.indexOf(t.slice(0, t.length - 1)) === 0); }); });
 if (loose) score = 5;
 }
-if (score >= 0) scored.push({ i: i, score: score });
+if (score >= 0) scored.push({ i:i, score:score });
 });
- 
-scored.sort(function(a, b){ return serialCmpS(a.i, b.i) || a.score - b.score; });
-return scored.slice(0, 60).map(function(x){ return x.i; });
+if (countSearch.mode !== "code"){
+var rows = scored.map(function(x){ return x.i; });
+var groups = itemSearchGroupsS(rows, countSearch.q);
+if (groups){
+var serialBase = groups.reduce(function(out, group){ return out.concat(serialSortS(group)); }, []);
+return itemSortRowsS(serialBase, "count-list", { searchQuery:countSearch.q }).slice(0, 60);
 }
- 
+}
+scored.sort(function(a,b){ return serialCmpS(a.i,b.i) || a.score-b.score; });
+return scored.slice(0,60).map(function(x){ return x.i; });
+}
 function itemSuggestPool(){
 var pool = scopedItems();
 if (me && isCounterScoped(me)) pool = pool.filter(function(i){ var w = whById(i.warehouse_id); return i.assigned_to === me.name || (w && w.work_mode === "together") || (isFoundItemS(i) && !i.assigned_to); });
 return pool;
 }
-function itemSuggestMatches(q){
+function itemSuggestMatches(q, scope){
 if (!normSearch(q || "")) return [];
 var out = [];
 itemSuggestPool().forEach(function(i){
 if (smartItemMatchS(i, q)) out.push(i);
 });
-return out.slice(0, 8);
+return itemSortRowsS(out, scope || "item-search", { searchQuery:q }).slice(0, 8);
 }
 function itemSuggestListHtml(items, onPick){
 if (!items.length) return '<ul class="cs-list" role="listbox" aria-label="اقتراحات الأصناف"><li class="cs-none">لا توجد نتائج مطابقة</li></ul>';
@@ -18012,7 +18039,7 @@ return '<li role="option"><button type="button" class="cs-item" onmousedown="eve
 function renderWhSuggest(){
 var box = $("wh-suggest"); if (!box) return;
 if (!normSearch(whQ)) { box.innerHTML = ""; return; }
-var matches = itemSuggestMatches(whQ).filter(function(i){ return i.warehouse_id === whSel; });
+var matches = itemSuggestMatches(whQ, "warehouse-items").filter(function(i){ return i.warehouse_id === whSel; });
 box.innerHTML = itemSuggestListHtml(matches, "pickWhSuggest");
 }
 function pickWhSuggest(id){
@@ -18025,7 +18052,7 @@ renderItemsOnly();
 function renderGoldlySuggest(){
 var box = $("goldly-suggest"); if (!box) return;
 if (!normSearch(goldlySearchQ)) { box.innerHTML = ""; return; }
-box.innerHTML = itemSuggestListHtml(itemSuggestMatches(goldlySearchQ), "pickGoldlySuggest");
+box.innerHTML = itemSuggestListHtml(itemSuggestMatches(goldlySearchQ, "goldly-items"), "pickGoldlySuggest");
 }
 function pickGoldlySuggest(id){
 var it = itemById(id); if (!it) return;
@@ -18188,6 +18215,7 @@ var CP_RENDER_CAP_S = 400;
 function cpOptionsHtmlS(it, q, type, selId){
 var pool = cpPoolS(it);
 var matched = pool.filter(function(x){ return cpMatchS(x, q, type); });
+matched = itemSearchRankRowsS(matched, q);
 var shown = matched.slice(0, CP_RENDER_CAP_S);
 var selIn = selId && shown.some(function(x){ return Number(x.id) === Number(selId); });
 var h = '<option value="">— اختار الصنف المقابل —</option>';
@@ -18464,8 +18492,12 @@ return h + '<p class="small mut" style="margin:8px 0 0">دوس «🔽 عرض آ�
  
 function recentCountedListHtmlS(q){
 var rows = recentCountedRowsS(q && q.trim() ? 500 : 10).rows;
-if (q && q.trim()) rows = rows.filter(function(x){ return smartItemMatchS(x.it, q) || normSearch(x.r.counted_by || "").indexOf(normSearch(q)) >= 0; }).slice(0, 50);
-rows = itemSortRowsS(rows, "recent-counted", { item: function(x){ return x.it; }, order: function(x){ return Number(x.r.created_at) || 0; } });
+var searching = !!(q && q.trim());
+if (searching) rows = rows.filter(function(x){ return smartItemMatchS(x.it, q) || normSearch(x.r.counted_by || "").indexOf(normSearch(q)) >= 0; });
+var sortOpts = { item: function(x){ return x.it; }, order: function(x){ return Number(x.r.created_at) || 0; }, searchQuery: q };
+var nameGroups = searching ? itemSearchGroupsS(rows, q, function(x){ return x.it; }) : null;
+if (nameGroups) rows = itemSortRowsS(rows, "recent-counted", sortOpts).slice(0, 50);
+else { if (searching) rows = rows.slice(0, 50); rows = itemSortRowsS(rows, "recent-counted", sortOpts); }
 if (!rows.length) return '<p class="mut small" style="margin:10px 0 0">مفيش صنف معدود مطابق لبحثك في المخزن ده — جرّب اسم أو كود تاني.</p>';
 return rows.map(function(x){
 var it = x.it, r = x.r;
@@ -19436,7 +19468,7 @@ items = sortByItemTypeS(items, countFilter.sort === "code"
  
  
 if (itemSortGetS("count-list").key === "current" && !cfSearching && countFilter.sort !== "serial" && !countFilter.itemType && lastSavedCount && lastSavedCount.itemId){ var liS = -1; for (var lix = 0; lix < items.length; lix++) if (items[lix].id === lastSavedCount.itemId) { liS = lix; break; } if (liS > 0){ var mvS = items.splice(liS, 1)[0]; items.unshift(mvS); } }
-items = itemSortRowsS(items, "count-list");
+items = itemSortRowsS(items, "count-list", { searchQuery: countFilter.q });
 var sortBarS = items.length ? itemSortControlsHtmlS("count-list", renderCountList) : "";
 var zeroNote = zeroHidden ? '<p class="small mut" style="margin:0 0 8px">🙈 فيه ' + num(zeroHidden) + ' صنف رصيده الدفتري صفر مخفي من القايمة — فعّل «إظهار الأصناف اللي بصفر» عشان تشوفهم هنا، أو دور عليهم بالبحث فوق وهتلاقيهم وتقدر تعدّهم عادي.</p>' : "";
 var rowHtmlS = function(i){
@@ -20270,7 +20302,10 @@ var rows = dualRowsS();
 var chips = $("dual-chips"); if (chips) chips.innerHTML = dualStatusChipsS(rows);
 var whSel = $("dual-wh"); if (whSel) whSel.innerHTML = dualWhOptionsS(rows);
 var bulk = $("dual-bulk"); if (bulk) bulk.innerHTML = dualBulkHtmlS(rows);
-var list = dualFilterRowsS(rows).sort(function(a, b){ return serialCmpS(a.it, b.it); });
+var list = dualFilterRowsS(rows);
+var nameGroups = itemSearchGroupsS(list, dualListS.q, function(r){ return r.it; });
+if (nameGroups) list = nameGroups.map(function(g){ return g.slice().sort(function(a,b){ return serialCmpS(a.it,b.it); }); }).reduce(function(a,g){ return a.concat(g); },[]);
+else list.sort(function(a,b){ return serialCmpS(a.it,b.it); });
 var note = dualListS.note ? '<p class="small" style="margin:0 0 8px;font-weight:800;color:' + (dualListS.note.indexOf("⚠️") === 0 ? "var(--danger)" : "#15803d") + '">' + esc(dualListS.note) + '</p>' : "";
 if (!list.length){ body.innerHTML = note + '<p class="mut small" style="margin:10px 0 0">' + esc(dualEmptyMsgS()) + '</p>'; return; }
 var shown = list.slice(0, 400);
@@ -20692,7 +20727,7 @@ function renderDistList(){
 var box = $("dist-list"); if (!box) return;
 var items = scopedItems().filter(function(i){ return i.warehouse_id === distWh; });
 var __dsc2 = pickScopeS(distWh); if (__dsc2) { var __dset2 = scopeIdSetS(__dsc2); items = items.filter(function(i){ return __dset2[i.id]; }); }
-if (distFilter.q) items = items.filter(function(i){ return smartItemMatchS(i, distFilter.q); });
+if (distFilter.q){ items = items.filter(function(i){ return smartItemMatchS(i, distFilter.q); }); items = itemSearchRankRowsS(items, distFilter.q); }
 if (distFilter.status === "uncounted") items = items.filter(function(i){ return i.counted_qty == null; });
 if (distFilter.status === "unassigned") items = items.filter(function(i){ return !i.assigned_to; });
 var people = countingPeopleForWh(distWh);
@@ -20705,7 +20740,7 @@ function renderDistSuggest(){
 var box = $("dist-suggest"); if (!box) return;
 var inp = $("dist-q");
 if (!normSearch(distFilter.q)) { box.innerHTML = ""; if (inp) inp.setAttribute("aria-expanded", "false"); return; }
-var matches = itemSuggestMatches(distFilter.q).filter(function(i){ return i.warehouse_id === distWh; });
+var matches = itemSuggestMatches(distFilter.q, "distribution-search").filter(function(i){ return i.warehouse_id === distWh; });
 if (inp) inp.setAttribute("aria-expanded", "true");
 box.innerHTML = matches.length
 ? '<ul class="cs-list" id="dist-suggest-list" role="listbox" aria-label="اقتراحات الأصناف">' + matches.map(function(i){
@@ -25997,14 +26032,15 @@ if (nc && toks.every(function(t){ return nc.indexOf(t) >= 0; })) codeHit[c.item_
 });
 var reserved = pOn && isSaleView ? partsReservedMapS() : {};
 var makeHasData = pOn && isSaleView && partsCarS.make ? partsFitmentsS.some(function(f){ return f.make === partsCarS.make; }) : false;
-return items.filter(function(i){
+var matches = items.filter(function(i){
 if (reserved[i.id]) return false;
 if (makeHasData && partsFitmentMatchS(i.id, partsCarS) !== true) return false;
 var hay = [i.name, i.sku, i.common_name, i.barcode, i.oem_no, i.alt_no].map(normSearch).join(" ");
 var hit = toks.every(function(t){ return hay.indexOf(t) >= 0; }) || !!codeHit[i.id];
 if (hit && codeHit[i.id]) partsLastSearchFlagsS[i.id] = codeHit[i.id];
 return hit;
-}).slice(0, 30);
+});
+return itemSortRowsS(matches, "shop-search", { searchQuery:q }).slice(0, 30);
 }
 function shopRenderResultsS(){
 var box = $("shop-results"); if (!box) return;
@@ -26199,7 +26235,7 @@ var hay = [i.name, i.sku, i.common_name, i.oem_no, i.alt_no, i.barcode, i.serial
 var nameHit = toks.every(function(t){ return hay.indexOf(t) >= 0; });
 if (nameHit || codeHit[i.id]) out.push({ item: i, codeMatch: codeHit[i.id] || null });
 });
-return out.slice(0, 50);
+return out;
 }
  
 function partsFitmentMatchS(itemId, car){
@@ -26315,7 +26351,7 @@ function partsItemsHtmlS(){
 var canEdit = hasPerm("parts_price");
 var h = '<input class="inp" style="width:100%" placeholder="🔍 ابحث برقم القطعة (OE/OEM/بديل) أو اسم الصنف…" value="' + esc(partsItemQueryS) + '" oninput="partsItemQueryS=this.value;render()" aria-label="بحث في أصناف قطع الغيار" />';
 var res = partsItemQueryS.trim() ? partsSearchS(partsItemQueryS) : S.items.map(function(i){ return { item: i, codeMatch: null }; });
-res = itemSortRowsS(res, "parts-items", { item: function(r){ return r.item; } });
+res = itemSortRowsS(res, "parts-items", { item: function(r){ return r.item; }, searchQuery: partsItemQueryS });
 h += itemSortControlsHtmlS("parts-items", function(){ render(); });
 if (partsItemQueryS.trim() && !res.length) h += '<p class="small mut" style="margin-top:8px">مفيش صنف مطابق — جرّب الرقم من غير شرطات أو اسم الصنف.</p>';
 h += res.slice(0, 10).map(function(r){
@@ -28374,7 +28410,7 @@ else if (prodStateS.status) items = items.filter(function(i){ return prodStatusS
 if (prodStateS.cs === "unc") items = items.filter(function(i){ return i.counted_qty == null; });
 if (prodStateS.cs === "diff") items = items.filter(function(i){ return i.counted_qty != null && Number(i.counted_qty) !== Number(i.book_qty); });
 if (itemSortGetS("items-screen").key === "current") items.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), "ar"); });
-return itemSortRowsS(items, "items-screen");
+return itemSortRowsS(items, "items-screen", { searchQuery: prodStateS.q });
 }
 function prodRenderListS(){
 var box = $("prod-list"); if (!box) return;
@@ -34854,7 +34890,7 @@ function pharmaItemsHtml(){
 var groups = pharmaGroups();
 var q = pharmaItemQ.trim().toLowerCase();
 var shown = q ? groups.filter(function(g){ return (g.name + " " + g.barcode + " " + g.sci).toLowerCase().indexOf(q) >= 0; }) : groups;
-shown = itemSortRowsS(shown, "pharma-items", { item: function(g){ return itemById(g.repId) || g; }, order: function(g){ return Number(g.repId) || 0; } });
+shown = itemSortRowsS(shown, "pharma-items", { item: function(g){ return itemById(g.repId) || g; }, order: function(g){ return Number(g.repId) || 0; }, searchItem: function(g){ return { name:g.name }; }, searchQuery: q });
 var h = '<div class="rowflex" style="margin-bottom:10px"><input id="ph-items-q" class="inp" style="flex:1" type="search" placeholder="ابحث بالاسم أو الباركود أو المادة الفعالة…" value="' + esc(pharmaItemQ) + '" oninput="pharmaItemSearch(this.value)" aria-label="بحث في الأصناف" /></div>';
 if (shown.length) h += itemSortControlsHtmlS("pharma-items", function(){ render(); });
 h += shown.length ? shown.map(function(g){
@@ -36959,11 +36995,12 @@ render();
  
 function goldSaleItems(){
 var q = normSearch(goldSale.q || "");
-return scopedItems().filter(function(i){
+var items = scopedItems().filter(function(i){
 if (!goldItemAvailable(i)) return false;
 if (!q) return true;
 return normSearch([i.name, i.sku, i.barcode, i.common_name, i.metal_type, i.karat].join(" ")).indexOf(q) >= 0;
-}).slice(0, 40);
+});
+return itemSortRowsS(items, "gold-sale", { searchQuery:q }).slice(0, 40);
 }
 function goldSaleSelect(id){
 var it = itemById(Number(id));
@@ -47085,6 +47122,7 @@ if (portalView.cat && p.category !== portalView.cat) return false;
 if (!q) return true;
 return normSearch([p.name, p.category, p.description, p.specs].join(" ")).indexOf(q) >= 0;
 });
+if (q) shown = itemSearchRankRowsS(shown, q);
 return '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">📦 منتجاتنا وخدماتنا</h3>' +
 '<input class="inp gold-touch" type="search" placeholder="دوّر باسم المنتج أو التصنيف…" value="' + esc(portalView.q || "") + '" oninput="portalView.q=this.value;portalRender()" aria-label="بحث في المنتجات" />' +
 (cats.length ? '<div class="gold-chiprow" style="margin-top:10px"><button type="button" class="gold-karat-chip' + (!portalView.cat ? " on" : "") + '" onclick="portalView.cat=\'\';portalRender()">الكل</button>' + cats.map(function(c){ return '<button type="button" class="gold-karat-chip' + (portalView.cat === c ? " on" : "") + '" onclick="portalSetCat(this)" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join("") + '</div>' : "") +
@@ -47109,16 +47147,18 @@ if (portalView.cat && p.category !== portalView.cat) return false;
 if (!q) return true;
 return normSearch([p.name, p.category, p.description, p.specs].join(" ")).indexOf(q) >= 0;
 });
-var s = cpView.sortCat || "pop";
-if (s === "asc" || s === "desc"){
-list = list.slice().sort(function(a, b){
-var pa = cpCatPrice(a), pb = cpCatPrice(b);
-if (pa == null && pb == null) return 0;
-if (pa == null) return 1;
-if (pb == null) return -1;
-return s === "asc" ? pa - pb : pb - pa;
+var groups = q ? itemSearchGroupsS(list, q) : null;
+var sort = cpView.sortCat || "pop";
+var priceSort = function(rows){
+if (sort !== "asc" && sort !== "desc") return rows;
+return rows.slice().sort(function(a,b){
+var pa=cpCatPrice(a),pb=cpCatPrice(b);
+if(pa==null&&pb==null)return 0;if(pa==null)return 1;if(pb==null)return -1;
+return sort==="asc"?pa-pb:pb-pa;
 });
-}
+};
+if (groups) list = groups.map(priceSort).reduce(function(a,g){return a.concat(g)},[]);
+else list = priceSort(list);
 return list;
 }
 function cpCatCardHtml(p){
@@ -47310,6 +47350,7 @@ if (portalView.cat && it.category !== portalView.cat) return false;
 if (!q) return true;
 return normSearch([it.name, it.karat, it.category].join(" ")).indexOf(q) >= 0;
 });
+if (q) shown = itemSearchRankRowsS(shown, q);
 h += '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">💍 كتالوج المحل</h3>' +
 '<input class="inp gold-touch" type="search" placeholder="دوّر باسم القطعة أو العيار…" value="' + esc(portalView.q || "") + '" oninput="portalView.q=this.value;portalRender()" aria-label="بحث في الكتالوج" />' +
 (cats.length ? '<div class="gold-chiprow" style="margin-top:10px"><button type="button" class="gold-karat-chip' + (!portalView.cat ? " on" : "") + '" onclick="portalView.cat=\'\';portalRender()">الكل</button>' + cats.map(function(c){ return '<button type="button" class="gold-karat-chip' + (portalView.cat === c ? " on" : "") + '" onclick="portalSetCat(this)" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join("") + '</div>' : "") +
@@ -52081,7 +52122,9 @@ async function call(f,a,quiet){if(!quiet){s.busy=1;s.err="";R()}try{return await
 async function mine(q){if(!tok())return;try{var n=await rpc("cu_mine",{p_token:tok()});if(s.br)n=n.filter(function(r){return r.slug===s.br});var d=JSON.stringify(n)!==JSON.stringify(s.mine);s.mine=n;if(d&&(s.v==="mine"||s.v==="req"||n.some(function(r){return r.ask}))&&!(document.activeElement&&/TEXTAREA|INPUT/.test(document.activeElement.tagName)&&el.contains(document.activeElement)))R()}catch(e){}}
 async function open(slug){try{var x=await call("cu_shop",{p_slug:slug});s.shop=x;s.seen=[{slug:x.slug,title:x.title,area:x.area,kind:x.kind}].concat(s.seen.filter(function(y){return y.slug!==x.slug})).slice(0,20);K.set("seen",JSON.stringify(s.seen));s.f={day:0,note:"",delivery:x.delivery};s.cart={};s.items=null;s.cat="";s.iq="";s.v="shop";if(o.onShop)o.onShop(x);R();if(x.kind==="booking"){if(x.services[0]&&x.services.length===1)s.f.service=x.services[0].id;slots()}else items(0)}catch(e){s.v=s.br?"closed":"home";R()}}
 async function slots(){if(!s.f.service){s.sl=null;return R()}var k=++iv.s;s.sl=null;R();try{var r=await rpc("cu_slots",{p_slug:s.shop.slug,p_day:day(s.f.day).v,p_service:s.f.service,p_staff:s.f.staff||null});if(k===iv.s){s.sl=r;R()}}catch(e){s.err=e.message;R()}}
-async function items(from){var k=++iv.i;try{var r=await rpc("cu_items",{p_slug:s.shop.slug,p_q:s.iq,p_cat:s.cat,p_from:from});if(k!==iv.i)return;if(from)r.items=s.items.items.concat(r.items);s.items=r;R()}catch(e){s.err=e.message;R()}}
+function cuNormS(v){return String(v||"").toLowerCase().replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/[\u064B-\u0652]/g,"").trim()}
+function cuRankS(rows,q,pick){var list=(rows||[]).slice(),query=cuNormS(q),toks=query.split(/\s+/).filter(Boolean);if(!toks.length)return list;var info=list.map(function(r){var x=pick?pick(r):r;return{r:r,n:cuNormS(x&&x.name||"")}});if(!info.some(function(x){return x.n&&toks.every(function(t){return x.n.indexOf(t)>=0})}))return list;var g=[[],[],[]];info.forEach(function(x){var rank=x.n===query?0:x.n.indexOf(query)===0?1:2;g[rank].push(x.r)});return g.reduce(function(a,b){return a.concat(b)},[])}
+async function items(from){var k=++iv.i;try{var r=await rpc("cu_items",{p_slug:s.shop.slug,p_q:s.iq,p_cat:s.cat,p_from:from});if(k!==iv.i)return;if(from)r.items=s.items.items.concat(r.items);if(s.iq)r.items=cuRankS(r.items,s.iq);s.items=r;R()}catch(e){s.err=e.message;R()}}
 async function dir(){var k=++iv.d;try{var r=await rpc("cu_directory",{p_q:s.q,p_kind:s.kind});if(k===iv.d){s.dir=r;R()}}catch(e){s.dir=[];s.err=navigator.onLine?e.message:"مفيش إنترنت. طلباتك هتظهر لما النت يرجع";R()}}
 async function send(p){var m=s.me;p.name=m.name;p.phone=m.phone;try{var r=await call("cu_send",{p_token:tok(),p_slug:s.shop.slug,p:p});K.set("tok",r.token);K.set("me",JSON.stringify(m));s.cart={};s.f={day:0,note:"",delivery:s.shop.delivery};s.id=r.request.id;s.mine=[r.request].concat(s.mine);s.fresh=1;go("req")}catch(e){if(/اتحجز/.test(e.message)){s.f.min=null;slots()}}}
 var err=function(){return s.err?'<p class="er" role="alert">'+E(s.err)+"</p>":""};

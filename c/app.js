@@ -18,6 +18,8 @@ if(THP)TH=THP;
 document.addEventListener("visibilitychange",function(){document.documentElement.classList.toggle("anim-off",document.hidden)});function L(a,e){return LG==="en"?e:a}
 function E(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function U(v){return encodeURIComponent(String(v==null?"":v))}function DU(v){try{return decodeURIComponent(v)}catch(e){return v}}
+function cuNormS(v){return String(v||"").toLowerCase().replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/[\u064B-\u0652]/g,"").trim()}
+function cuRankS(rows,q,pick){var list=(rows||[]).slice(),query=cuNormS(q),toks=query.split(/\s+/).filter(Boolean);if(!toks.length)return list;var info=list.map(function(r){var x=pick?pick(r):r;return{r:r,n:cuNormS(x&&x.name||"")}});if(!info.some(function(x){return x.n&&toks.every(function(t){return x.n.indexOf(t)>=0})}))return list;var g=[[],[],[]];info.forEach(function(x){var rank=x.n===query?0:x.n.indexOf(query)===0?1:2;g[rank].push(x.r)});return g.reduce(function(a,b){return a.concat(b)},[])}
 function priced(i){return!!i&&Number(i.price)>0}
 function pdate(v){if(v==null||v==="")return null;var d=new Date(typeof v==="string"&&/^\d+$/.test(v.trim())?Number(v):v);return isFinite(d.getTime())?d:null}
 function N(v){return Number(v||0).toLocaleString("en-US",{maximumFractionDigits:2})}
@@ -118,9 +120,9 @@ async function open(slug,p){slug=String(slug);s.items=null;s.cat="";s.iq="";s.f=
 async function slots(auto){if(!s.f.service){s.sl=null;return R()}var k=++iv.s,x=s.shop;s.sl=null;s.near=null;R();
  for(var d=s.f.day;d<s.f.day+(auto?5:1);d++){try{var r=await rpc("cu_slots",{p_slug:x.slug,p_day:day(d).v,p_service:s.f.service,p_staff:s.f.staff||null})}catch(e){s.err=serr(e.message);s.sl=[];return R()}if(k!==iv.s)return;var f=r.filter(function(z){return z.free})[0];if(f||!auto){s.sl=r;s.f.day=d;if(f&&auto)s.near={d:d,m:f.m};return R()}}
  s.sl=[];R()}
-async function list(from){var k=++iv.i,x=s.shop;try{var r=await rpc("cu_items",{p_slug:x.slug,p_q:s.iq,p_cat:s.cat,p_from:from});if(k!==iv.i||s.shop.slug!==x.slug)return;if(from)r.items=s.items.items.concat(r.items);s.items=r;R()}catch(e){if(k!==iv.i)return;s.err=serr(e.message);s.items=s.items||{items:[],cats:[],more:false};R()}}
+async function list(from){var k=++iv.i,x=s.shop;try{var r=await rpc("cu_items",{p_slug:x.slug,p_q:s.iq,p_cat:s.cat,p_from:from});if(k!==iv.i||s.shop.slug!==x.slug)return;if(from)r.items=s.items.items.concat(r.items);if(s.iq)r.items=cuRankS(r.items,s.iq);s.items=r;R()}catch(e){if(k!==iv.i)return;s.err=serr(e.message);s.items=s.items||{items:[],cats:[],more:false};R()}}
 async function dir(){var k=++iv.d,q=s.q.trim();try{var r=await rpc("cu_directory",{p_q:q,p_kind:s.kind});if(k!==iv.d)return;s.dir=r;s.hits=null;if(s.v==="search")R()}catch(e){s.dir=[];s.err=serr(e.message);R();return}
- if(q.length<2)return;var mine=s.seen.filter(function(x){return x.kind!=="booking"&&!x.gone}).slice(0,6);var h=await Promise.all(mine.map(function(x){return rpc("cu_items",{p_slug:x.slug,p_q:q,p_cat:"",p_from:0}).then(function(r){return r.items.slice(0,4).map(function(i){return{x:x,i:i}})},function(){return[]})}));if(k!==iv.d)return;s.hits=[].concat.apply([],h);if(s.v==="search")R()}
+ if(q.length<2)return;var mine=s.seen.filter(function(x){return x.kind!=="booking"&&!x.gone}).slice(0,6);var h=await Promise.all(mine.map(function(x){return rpc("cu_items",{p_slug:x.slug,p_q:q,p_cat:"",p_from:0}).then(function(r){return r.items.slice(0,4).map(function(i){return{x:x,i:i}})},function(){return[]})}));if(k!==iv.d)return;s.hits=cuRankS([].concat.apply([],h),q,function(z){return z.i});if(s.v==="search")R()}
 /* التنبيهات بتتجمع من الفرق بين آخر مرة ودلوقتي */
 function diff(n,ex){var m={};s.mine.forEach(function(r){m[r.id]=r});n.forEach(function(r){var p=m[r.id];if(!p)return;var t="",sm=r.messages.filter(function(z){return z.shop}).length;
   if(ex.quotes&&ex.quotes[r.id]&&ex.quotes[r.id].status==="sent"&&!(s.x.quotes&&s.x.quotes[r.id]&&s.x.quotes[r.id].status==="sent"))t=L("بعتلك عرض سعر","sent you a quote");
