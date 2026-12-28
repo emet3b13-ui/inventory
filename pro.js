@@ -92,7 +92,7 @@
 
     var kpis = '<div class="pro-kpis">' +
       '<div class="pro-kpi"><span>قيمة المخزون</span><b>' + (haveCost ? eg(total) : "—") + '</b><i>' + (haveCost ? "بمتوسط التكلفة" : "مخفية عن دورك") + '</i></div>' +
-      '<div class="pro-kpi"><span>أصناف نافدة</span><b>' + n(out) + '</b><i>رصيد صفر أو بالسالب</i></div>' +
+      '<div class="pro-kpi"><span>أصناف حرجة</span><b>' + n(out) + '</b><i>رصيد صفر أو بالسالب</i></div>' +
       '<div class="pro-kpi"><span>أصناف منخفضة</span><b>' + n(low) + '</b><i>تحت حد إعادة الطلب</i></div>' +
       '<div class="pro-kpi"><span>مسودات الجرد</span><b>' + n(ST.draft.length) + '</b><i>محفوظة على الجهاز</i></div>' +
     '</div>';

@@ -26,7 +26,7 @@ await new Promise(r => setTimeout(r, 300));
 const out = [];
 function check(name, cond){ out.push((cond ? 'PASS ' : 'FAIL ') + name); }
 check('dashboard renders KPIs', el.innerHTML.includes('قيمة المخزون'));
-check('dashboard shows low/out counts', el.innerHTML.includes('أصناف نافدة'));
+check('dashboard shows low/out counts', el.innerHTML.includes('أصناف حرجة'));
 window.ProUI.go('products');
 await new Promise(r => setTimeout(r, 300));
 check('products table renders rows', el.innerHTML.includes('صنف تجربة QA') && el.innerHTML.includes('سير توقيت'));
