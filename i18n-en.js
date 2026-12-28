@@ -3434,3 +3434,60 @@ EN = {
 "المبيعات حسب الموديل": "Sales by car model", "المبيعات حسب الجودة": "Sales by quality", "الراكدة من ٩٠ يوم": "Stale for 90 days",
 "الوصول المتوقع": "Expected arrival", "حالة أمر الشراء": "Purchase order status", "اللي وصل فعلًا": "Actually received",
 };
+
+/* V351: variance reconciliation screen */
+EN["⚖️ تسوية الفروق"] = "⚖️ Variance review";
+EN["تسوية الفروق"] = "Variance review";
+EN["التقرير والمراجعة"] = "Reports and review";
+EN["راجع المحضر"] = "Review the minutes";
+EN["معاينة قيود التسوية"] = "Preview adjustment entries";
+EN["المحضر غير متاح لهذا الحساب."] = "The minutes are not available to this account.";
+EN["معاينة القيم تتطلب صلاحية عرض القيم المالية."] = "Financial preview requires permission to view financial values.";
+EN["لا توجد قيود فروق لمعاينتها"] = "No variance entries to preview";
+EN["ملخص الفروقات"] = "Variance summary";
+EN["إجمالي الأصناف"] = "Total items";
+EN["اتعدّت"] = "Counted";
+EN["أصناف فيها عجز"] = "Items with shortage";
+EN["أصناف فيها زيادة"] = "Items with surplus";
+EN["فرق قيمة"] = "Value difference";
+EN["قيمة الزيادة"] = "Surplus value";
+EN["قيمة العجز"] = "Shortage value";
+EN["صافي الفرق"] = "Net difference";
+EN["زيادة "] = "Surplus ";
+EN["عجز "] = "Shortage ";
+EN["المقارنة جزئية"] = "Partial comparison";
+EN["لسه ما اتعدّوش، والأرقام ممكن تتغير لما يكتمل العدّ."] = "are still uncounted; these numbers may change when counting is complete.";
+EN["مفيش أصناف في النطاق الحالي"] = "No items in the current scope";
+EN["غيّر نطاق القطاع أو راجع المخازن الظاهرة لحسابك."] = "Change the division scope or check the warehouses available to your account.";
+EN["لسه مفيش أصناف اتعدّت"] = "No items have been counted yet";
+EN["المقارنة بين الدفتري والمعدود هتظهر بعد تسجيل أول عدّة."] = "The book-to-count comparison will appear after the first count is recorded.";
+EN["كل الأصناف المعدودة مطابقة للدفتري حتى الآن"] = "All counted items match the book so far";
+EN["كل الأصناف مطابقة للدفتري"] = "All items match the book";
+EN["مفيش فروقات في العدّ المسجل، لكن المقارنة لسه جزئية."] = "There are no differences in the recorded counts, but the comparison is still partial.";
+EN["مفيش فروقات للتسوية أو لمعاينة قيودها."] = "There are no differences to reconcile or preview.";
+EN["فلترة الفروقات"] = "Filter variances";
+EN["القيمة"] = "Value";
+EN["السبب والتوثيق"] = "Reason and evidence";
+EN["السبب غير مسجل"] = "Reason not recorded";
+EN["سبب مسجل"] = "Reason recorded";
+EN["سبب غير مسجل"] = "Reason not recorded";
+EN["مُعلّق"] = "Pending";
+EN["اكتب السبب"] = "Add a reason";
+EN["تغيير السبب"] = "Change reason";
+EN["تسجيل السبب متاح بعد إغلاق العدّ"] = "You can add a reason after counting is closed.";
+EN["الصنف المقابل: "] = "Counterpart item: ";
+EN[" · دفتري "] = " · Book ";
+EN[" · معدود "] = " · Counted ";
+EN[" · لم يُعدّ"] = " · Not counted";
+EN["رقم الإذن: "] = "Permit number: ";
+EN["عدّه: "] = "Counted by: ";
+EN["📷 صورة الإثبات"] = "📷 Evidence photo";
+EN["لا توجد صورة إثبات مسجلة"] = "No evidence photo recorded";
+EN["باركود موثّق: "] = "Verified barcode: ";
+EN["التوثيق والتفاصيل"] = "Evidence and details";
+EN["مفيش فروقات في النوع ده."] = "There are no differences in this type.";
+EN["المعاينة لا ترحّل قيودًا ولا تغيّر الأرصدة."] = "The preview does not post entries or change stock balances.";
+EN["راجع المحضر أو معاينة قيود التسوية بالأزرار أعلاه؛ إجراءات الاعتماد الحالية كما هي."] = "Review the minutes or preview adjustment entries above; the current approval steps are unchanged.";
+
+EN["📄 راجع المحضر"] = "📄 Review the minutes";
+EN["📒 معاينة قيود التسوية"] = "📒 Preview adjustment entries";
