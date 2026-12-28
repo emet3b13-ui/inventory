@@ -19234,23 +19234,23 @@ function invActOptions(obj, value){ return Object.keys(obj).map(function(k){retu
 function invActHtml(id){
 var s=invActView(id); if(!s)return "";
 var prefix="inv-act-"+id, arg="'"+id+"'", demo=id==="inv" && LOCAL_DEMO;
-var h='<section aria-label="سجل النشاط" style="overflow-wrap:anywhere">'+(id==="inv"?'<h3 style="margin-top:0">🧭 سجل النشاط</h3>':'')+
-'<p class="small mut">'+(demo?'معاينة تجريبية على الجهاز فقط. الشركة الحقيقية لا تستخدم السجل المحلي.':'التسجيلات المثبتة في قاعدة البيانات بتظهر بعد المزامنة. الأحداث اللي قبل التفعيل مش موجودة هنا.')+'</p>'+
-'<div class="rowflex" style="flex-wrap:wrap;margin-bottom:10px">'+
+var h='<section class="inv-act-screen" aria-label="سجل النشاط" style="overflow-wrap:anywhere">'+(id==="inv"?'<h3 style="margin-top:0">🧭 سجل النشاط</h3>':'')+
+'<p class="small mut inv-act-note">'+(demo?'معاينة تجريبية على الجهاز فقط. الشركة الحقيقية لا تستخدم السجل المحلي.':'التسجيلات المثبتة في قاعدة البيانات بتظهر بعد المزامنة. الأحداث اللي قبل التفعيل مش موجودة هنا.')+'</p>'+
+'<div class="rowflex inv-act-modes" style="flex-wrap:wrap;margin-bottom:10px">'+
 '<button type="button" class="'+(s.mode==='events'?'btn':'ghost')+'" aria-pressed="'+(s.mode==='events')+'" onclick="invActMode('+arg+',false)">📋 الأحداث</button>'+
 '<button type="button" class="'+(s.mode==='online'?'btn':'ghost')+'" aria-pressed="'+(s.mode==='online')+'" onclick="invActMode('+arg+',true)">🟢 مين متصل دلوقتي</button></div>';
 if(s.mode==='events'){
 var members={}; s.actors.forEach(function(r){members[String(r.member_id)]=r.member_name;});
 if(id==='inv') (S.members||[]).forEach(function(r){if(!members[r.id])members[String(r.id)]=r.name;});
-h+='<form onsubmit="event.preventDefault();invActApply('+arg+')" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px">'+
+h+='<form class="inv-act-filter-grid" onsubmit="event.preventDefault();invActApply('+arg+')" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px">'+
 '<label class="small">العضو<select class="inp" id="'+prefix+'-member" style="width:100%;min-width:0"><option value="">كل الأعضاء</option>'+invActOptions(members,s.member)+'</select></label>'+
 '<label class="small">نوع الحركة<select class="inp" id="'+prefix+'-kind" style="width:100%;min-width:0"><option value="">كل الحركات</option>'+invActOptions(INV_ACT_LABEL,s.kind)+'</select></label>'+
 '<label class="small">التاريخ<input type="date" class="inp" id="'+prefix+'-day" style="width:100%;min-width:0" value="'+esc(s.day)+'"></label>'+
 '<label class="small">بحث في الحركات<input type="search" class="inp" id="'+prefix+'-q" style="width:100%;min-width:0" maxlength="120" value="'+esc(s.q)+'" placeholder="اسم، كود، كمية…"></label>'+
 '<button type="submit" class="btn">تطبيق / تحديث</button><button type="button" class="ghost" onclick="invActClear('+arg+')">مسح الفلاتر</button></form>';
-} else h+='<p class="small mut">نشاط خلال آخر ٣ دقائق من جهاز عليه التطبيق مفتوح وفي الواجهة. دي إشارة تقريبية؛ إغلاق التطبيق أو انقطاع النت بيبان بعد انتهاء المهلة.</p>'+
+} else h+='<p class="small mut inv-act-note inv-act-online-note">نشاط خلال آخر ٣ دقائق من جهاز عليه التطبيق مفتوح وفي الواجهة. دي إشارة تقريبية؛ إغلاق التطبيق أو انقطاع النت بيبان بعد انتهاء المهلة.</p>'+
 '<button type="button" class="ghost" onclick="invActFetch('+arg+',false)">🔄 تحديث المتصلين</button>';
-h+='<div id="'+prefix+'-body" aria-live="polite">'+invActBody(id,s)+'</div></section>';
+h+='<div class="inv-act-feed-wrap" id="'+prefix+'-body" aria-live="polite">'+invActBody(id,s)+'</div></section>';
 if(!s.started && !s.pending) setTimeout(function(){if($(prefix+"-body") && invActViews[id]===s && !s.started)invActFetch(id,false);},0);
 return h;
 }
@@ -19262,23 +19262,23 @@ return ({active:"مسجّل",approved:"معتمد",rejected:"ملغى",pending:"
 }
 function invActBody(id,s){
 if(s.error)return '<p class="warnmsg">'+esc(s.error)+'</p><button type="button" class="ghost" onclick="invActFetch(\''+id+'\',false)">جرّب تاني</button>';
-if(s.pending && !s.rows.length)return '<p class="small mut">جارٍ التحميل…</p>';
-if(!s.rows.length)return '<p class="small mut">'+(s.mode==='online'?'مفيش أعضاء ظهروا متصلين.':'مفيش حركات مطابقة للفلاتر.')+'</p>';
+if(s.pending && !s.rows.length)return '<p class="small mut inv-act-status">جارٍ التحميل…</p>';
+if(!s.rows.length)return '<p class="small mut inv-act-status">'+(s.mode==='online'?'مفيش أعضاء ظهروا متصلين.':'مفيش حركات مطابقة للفلاتر.')+'</p>';
 var summaryHtml="";
 if(s.mode!=='online'&&s.rows.length){
 var byKind={},byMember={};
 s.rows.forEach(function(r){byKind[r.kind]=(byKind[r.kind]||0)+1;byMember[r.member_name]=(byMember[r.member_name]||0)+1;});
 var topKinds=Object.keys(byKind).sort(function(a,b){return byKind[b]-byKind[a];}).slice(0,4).map(function(k){return esc(INV_ACT_LABEL[k]||k)+' '+num(byKind[k]);}).join(' · ');
-summaryHtml='<p class="small" style="margin:0 0 10px;font-weight:700">📊 ملخص '+(s.day?('يوم '+esc(s.day)):'الفلاتر دي')+': '+num(s.rows.length)+' حركة'+(s.more?' (وفيه أقدم)':'')+' من '+num(Object.keys(byMember).length)+' عضو — '+topKinds+'</p>';
+summaryHtml='<p class="small inv-act-summary" style="margin:0 0 10px;font-weight:700">📊 ملخص '+(s.day?('يوم '+esc(s.day)):'الفلاتر دي')+': '+num(s.rows.length)+' حركة'+(s.more?' (وفيه أقدم)':'')+' من '+num(Object.keys(byMember).length)+' عضو — '+topKinds+'</p>';
 }
 var h=summaryHtml+s.rows.map(function(r){
-if(s.mode==='online')return '<article style="border-bottom:1px solid var(--border);padding:10px 0"><b>🟢 '+esc(r.member_name)+'</b><div class="small mut">'+esc(r.device)+' · آخر ظهور '+esc(fmtDT(Date.parse(r.last_seen)))+'</div></article>';
-return '<article style="border-bottom:1px solid var(--border);padding:10px 0"><b>'+esc(INV_ACT_LABEL[r.kind]||r.kind)+'</b>'+
-(r.subject?'<div>'+esc(r.subject)+'</div>':'')+
-(r.before_value!=null||r.after_value!=null?'<div class="small" style="display:flex;gap:14px;flex-wrap:wrap"><span>قبل: <b>'+esc(invActValue(r.before_value))+'</b></span><span>بعد: <b>'+esc(invActValue(r.after_value))+'</b></span></div>':'')+
-'<div class="small mut">'+esc(r.member_name)+' · <time datetime="'+esc(r.occurred_at)+'">'+esc(fmtDT(Date.parse(r.occurred_at)))+'</time>'+(r.device?' · '+esc(r.device):'')+(r.source==='browser'?' · من المتصفح':'')+'</div></article>';
+if(s.mode==='online')return '<article class="inv-act-entry inv-act-online-entry"><b>🟢 '+esc(r.member_name)+'</b><div class="small mut">'+esc(r.device)+' · آخر ظهور '+esc(fmtDT(Date.parse(r.last_seen)))+'</div></article>';
+return '<article class="inv-act-entry"><div class="inv-act-entry-head"><b class="inv-act-kind">'+esc(INV_ACT_LABEL[r.kind]||r.kind)+'</b>'+
+(r.subject?'<span class="inv-act-subject">'+esc(r.subject)+'</span>':'')+'</div>'+
+(r.before_value!=null||r.after_value!=null?'<div class="small inv-act-values" style="display:flex;gap:14px;flex-wrap:wrap"><span>قبل: <b>'+esc(invActValue(r.before_value))+'</b></span><span>بعد: <b>'+esc(invActValue(r.after_value))+'</b></span></div>':'')+
+'<div class="small mut inv-act-meta">'+esc(r.member_name)+' · <time datetime="'+esc(r.occurred_at)+'">'+esc(fmtDT(Date.parse(r.occurred_at)))+'</time>'+(r.device?' · '+esc(r.device):'')+(r.source==='browser'?' · من المتصفح':'')+'</div></article>';
 }).join('');
-return h+(s.more?'<button type="button" class="ghost" onclick="invActFetch(\''+id+'\',true)" '+(s.pending?'disabled':'')+'>عرض الأقدم</button>':'');
+return h+(s.more?'<button type="button" class="ghost inv-act-more" onclick="invActFetch(\''+id+'\',true)" '+(s.pending?'disabled':'')+'>عرض الأقدم</button>':'');
 }
 function invActPaint(id,whole){
 var s=invActView(id); if(!s)return;
@@ -19327,7 +19327,7 @@ var err=String(e);
 s.error=/\(404\)|PGRST202/.test(err)?"سجل النشاط لسه مش متفعّل على الخادم — الدعم يفعّله، والعدّ باقي شغّال.":/\(401\)|\(403\)/.test(err)?"صلاحية قراءة سجل النشاط على الخادم مش مفعّلة للحساب ده.":"سجل النشاط مش متاح دلوقتي. جرّب تاني بعد ما تتأكد من الاتصال؛ العدّ باقي شغّال.";
 } finally { if(invActView(id)===s&&n===s.request){s.pending=false;s.loaded=Date.now();invActPaint(id,false);} }
 }
-function logHtml(){ return invActAllowed()?'<div class="card" id="inv-act-inv-panel">'+invActHtml('inv')+'</div>':''; }
+function logHtml(){ return invActAllowed()?'<div class="card inv-act-panel" id="inv-act-inv-panel">'+invActHtml('inv')+'</div>':''; }
 function ownerActivityHtml(){
 var companies=ownerCache&&ownerCache.companies||[]; if(!companies.length)return "";
 if(!companies.some(function(c){return Number(c.id)===Number(invActOwnerCid);}))invActOwnerCid=companies[0].id;
