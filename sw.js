@@ -4,12 +4,33 @@
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
 var CACHE = "inventory-v125";
-var CORE = ["./", "./supabase-config.js", "./manifest.json", "./xlsx-0.20.3.full.min.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v363.js", "./app-module-sql-v362.js", "./app-ui-guard-v362.js", "./app-accounting-panel-v362.js", "./app-zoom-v362.js", "./app-offline-queue-v362.js", "./app-shop-dashboard-v362.js", "./app-pos-sale-v362.js", "./app-count-adjust-v362.js"];
+var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v364.js", "./app-module-sql-v362.js", "./app-ui-guard-v362.js", "./app-accounting-panel-v362.js", "./app-zoom-v362.js", "./app-offline-queue-v362.js", "./app-shop-dashboard-v362.js", "./app-pos-sale-v362.js", "./app-count-adjust-v362.js"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function (c) {
     return Promise.all(CORE.map(function (u) { return c.add(u).catch(function () {}); }));
   }));
+});
+self.addEventListener("message", function (e) {
+  if (!e.data || e.data.type !== "inventory-warm-xlsx") return;
+  var port = e.ports && e.ports[0];
+  var assets = [
+    "./xlsx-0.20.3.full.min.js",
+    "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js?v=140"
+  ];
+  var work = caches.open(CACHE).then(function (c) {
+    return Promise.all(assets.map(function (asset) {
+      return c.match(asset).then(function (hit) {
+        if (hit) return true;
+        return c.add(asset).then(function () { return true; }).catch(function () { return false; });
+      }).catch(function () { return false; });
+    }));
+  }).then(function (results) {
+    if (port) port.postMessage({ ok: results.every(Boolean), cached: results });
+  }).catch(function () {
+    if (port) port.postMessage({ ok: false, cached: [] });
+  });
+  e.waitUntil(work);
 });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
