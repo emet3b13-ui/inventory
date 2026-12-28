@@ -1,20 +1,36 @@
-/* Inventory Pro — المرحلة ١
-   شاشات جديدة بالكامل في صفحة مستقلة (pro.html). مفيش أي تعديل على index.html
-   ولا على أي شاشة شغالة. القراءة كلها عن طريق دوال `pro_*` المربوطة بالجلسة
-   والشركة، فمحل ما بيشوفش محل تاني. */
+/* Inventory Pro — المرحلة ١ (شاشات جديدة في صفحة مستقلة، والقديم ما اتلمسش)
+   القراءة كلها من دوال pro_* المربوطة بالجلسة: الشركة بتتحدد من العضو اللي داخل،
+   مش من أول شركة في القاعدة. */
 (function () {
   "use strict";
   var CFG = window.INVENTORY_CONFIG || {};
   var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine };
 
+  var SIDE = [
+    ["dash", "لوحة التحكم", 0], ["products", "الأصناف", 0], ["scan", "الجرد", 0],
+    ["soon:transfer", "التحويلات", 1], ["soon:purchase", "المشتريات", 1],
+    ["soon:reports", "التقارير", 1], ["soon:users", "المستخدمين", 1]
+  ];
+  var NAV = [
+    ["dash", "الرئيسية", 0], ["products", "المخزون", 0], ["scan", "الجرد", 0],
+    ["soon:transfer", "التحويلات", 1], ["more", "المزيد", 0]
+  ];
+
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  /* الأسماء اللاتينية جوه نص عربي: عزل ثنائي الاتجاه عشان ما تتكسرش غلط */
+  function nm(s) { return '<bdi dir="auto">' + esc(s) + '</bdi>'; }
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"; }
   function eg(v) { return v == null ? "—" : n(v) + " ج"; }
-
-  function sess() {
-    try { return JSON.parse(localStorage.getItem("inv-session-token") || "{}") || {}; } catch (e) { return {}; }
+  function statusBadge(r) {
+    var qty = Number(r.qty) || 0;
+    if (qty < 0) return '<span class="pro-badge pro-bad">رصيد بالسالب</span>';
+    if (r.status === "out") return '<span class="pro-badge pro-bad">نافد</span>';
+    if (r.status === "low") return '<span class="pro-badge pro-warn">منخفض</span>';
+    return '<span class="pro-badge pro-ok">متاح</span>';
   }
+
+  function sess() { try { return JSON.parse(localStorage.getItem("inv-session-token") || "{}") || {}; } catch (e) { return {}; } }
   function rpc(fn, args) {
     var s = sess();
     if (!s.token) return Promise.reject(new Error("سجّل دخولك من التطبيق الأول — الصفحه دي بتقرا جلستك من هناك"));
@@ -26,7 +42,7 @@
       .then(function (r) { return r.text().then(function (t) { if (!r.ok) throw new Error((JSON.parse(t || "{}").message) || ("خطأ " + r.status)); return t ? JSON.parse(t) : null; }); });
   }
 
-  /* ---------- المسودة المحلية (مسح) ---------- */
+  /* ---------- مسودة الجرد على الجهاز ---------- */
   var DK = "pro:draft";
   function draftLoad() { try { ST.draft = JSON.parse(localStorage.getItem(DK) || "[]") || []; } catch (e) { ST.draft = []; } }
   function draftSave() { try { localStorage.setItem(DK, JSON.stringify(ST.draft)); } catch (e) {} }
@@ -38,24 +54,30 @@
     draftSave();
   }
 
-  /* ---------- الرسم ---------- */
+  /* ---------- الهيكل ---------- */
+  function isOn(v, key) { return v === key || (key.indexOf("soon:") === 0 && v === key); }
   function shell(body) {
-    var side = [["dash", "لوحة التحكم"], ["products", "الأصناف"], ["scan", "الجرد بالمسح"]];
+    var code = sess().code || "";
+    var side = SIDE.map(function (x) {
+      var soon = x[2] === 1;
+      return '<button class="' + (ST.view === x[0] ? "on " : "") + (soon ? "soon" : "") + '"' + (soon ? " disabled" : ' onclick="ProUI.go(\'' + x[0] + '\')"') + '>' +
+        esc(x[1]) + (soon ? '<span class="pro-soon">قريب</span>' : "") + '</button>';
+    }).join("");
+    var nav = NAV.map(function (x) {
+      var soon = x[2] === 1;
+      return '<button class="' + (ST.view === x[0] ? "on " : "") + (soon ? "soon" : "") + '"' + (soon ? " disabled" : ' onclick="ProUI.go(\'' + x[0] + '\')"') + '>' + esc(x[1]) + '</button>';
+    }).join("");
     return '<div class="pro-shell">' +
-      '<aside class="pro-side"><h1>Inventory Pro</h1>' + side.map(function (x) {
-        return '<button class="' + (ST.view === x[0] ? "on" : "") + '" onclick="ProUI.go(\'' + x[0] + '\')">' + x[1] + '</button>';
-      }).join("") + '</aside>' +
+      '<aside class="pro-side"><div class="brand">Inventory Pro</div>' + side +
+        '<div class="side-foot">' + (code ? "الشركة: " + nm(code) + "<br>" : "") +
+        '<button class="pro-link" style="color:rgba(255,255,255,.75);padding:6px 0" onclick="ProUI.theme()">تبديل الثيم</button></div></aside>' +
       '<main class="pro-main">' + body + '</main>' +
-      '<nav class="pro-nav">' + side.map(function (x) {
-        return '<button class="' + (ST.view === x[0] ? "on" : "") + '" onclick="ProUI.go(\'' + x[0] + '\')">' + x[1] + '</button>';
-      }).join("") + '</nav></div>';
+      '<nav class="pro-nav">' + nav + '</nav></div>';
   }
-  function top(title, extra) {
-    return '<div class="pro-top"><h2>' + title + '</h2>' + (extra || "") +
-      '<button class="pro-btn ghost" onclick="ProUI.theme()">' + (document.documentElement.getAttribute("data-pro-theme") === "pro" ? "ثيم الهوية" : "الثيم الأخضر") + '</button></div>';
-  }
+  function head(title, extra) { return '<div class="pro-head"><h1>' + esc(title) + '</h1>' + (extra || "") + '</div>'; }
   function errBox() { return ST.err ? '<div class="pro-err">' + esc(ST.err) + '</div>' : ""; }
 
+  /* ---------- لوحة التحكم ---------- */
   function viewDash() {
     var rows = ST.items, total = 0, low = 0, out = 0, haveCost = ST.ctx && ST.ctx.can_cost;
     rows.forEach(function (r) {
@@ -63,114 +85,159 @@
       if (r.status === "low") low++;
       if (r.status === "out") out++;
     });
-    var inOut = ST.draft.length;
-    var body = top("لوحة التحكم", '<button class="pro-btn" onclick="ProUI.go(\'scan\')">ابدأ الجرد بالمسح</button>') + errBox() +
-      '<div class="pro-kpis">' +
-        '<div class="pro-kpi"><span>قيمة المخزون</span><b class="pro-num">' + (haveCost ? eg(total) : "مخفي عن دورك") + '</b></div>' +
-        '<div class="pro-kpi"><span>أصناف منخفضة</span><b class="pro-num">' + n(low) + '</b></div>' +
-        '<div class="pro-kpi"><span>أصناف نافدة</span><b class="pro-num">' + n(out) + '</b></div>' +
-        '<div class="pro-kpi"><span>مسودات الجرد</span><b class="pro-num">' + n(inOut) + '</b></div>' +
-      '</div>' +
-      '<div class="pro-card" style="margin-top:12px"><b>أول ١٠ أصناف محتاجة انتباه</b>' +
-        (rows.filter(function (r) { return r.status !== "ok"; }).slice(0, 10).map(function (r) {
-          return '<div class="pro-row"><span>' + esc(r.name) + ' <span class="pro-mut">· ' + esc(r.warehouse || "") + '</span></span>' +
-            '<span class="pro-badge ' + (r.status === "out" ? "pro-bad" : "pro-warn") + '">' + (Number(r.qty) < 0 ? "رصيد بالسالب" : r.status === "out" ? "نافد" : "منخفض") + ' <bdi class="pro-num">' + n(r.qty) + '</bdi></span></div>';
-        }).join("") || '<div class="pro-empty">مفيش أصناف محتاجة انتباه — كل الأصناف فوق حد إعادة الطلب.</div>') +
-      '</div>' +
-      '<p class="pro-mut" style="font-size:12px;margin-top:8px">كل رقم فوق من أرصدة الأصناف نفسها (الكمية × متوسط التكلفة) — مفيش رقم محسوب هنا. الرسم الشهري وتنبيهات إعادة الطلب بيوصلوا بعد ما تتراكم حركات.</p>';
+    var need = rows.filter(function (r) { return r.status !== "ok"; });
+    var hour = new Date().getHours();
+    var greet = hour < 12 ? "صباح الخير" : hour < 18 ? "مساء الخير" : "مساء الخير";
+    var code = sess().code || "";
+
+    var kpis = '<div class="pro-kpis">' +
+      '<div class="pro-kpi"><span>قيمة المخزون</span><b class="pro-num">' + (haveCost ? eg(total) : "—") + '</b><i>' + (haveCost ? "بمتوسط التكلفة" : "مخفية عن دورك") + '</i></div>' +
+      '<div class="pro-kpi"><span>أصناف نافدة</span><b class="pro-num">' + n(out) + '</b><i>رصيد صفر أو بالسالب</i></div>' +
+      '<div class="pro-kpi"><span>أصناف منخفضة</span><b class="pro-num">' + n(low) + '</b><i>تحت حد إعادة الطلب</i></div>' +
+      '<div class="pro-kpi"><span>مسودات الجرد</span><b class="pro-num">' + n(ST.draft.length) + '</b><i>محفوظة على الجهاز</i></div>' +
+    '</div>';
+
+    var chart = '<div class="pro-card pro-chart"><h3>الحركة الشهرية</h3>' +
+      '<div style="height:180px;border:1px dashed #DCE3EA;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 18px;color:#64748B;font-size:12.5px">' +
+      'مفيش حركات مخزنية مسجّلة لسه.<br>الرسم بيظهر أول ما تتراكم حركات الوارد والمنصرف.</div>' +
+      '<div class="pro-mut pro-sm" style="margin-top:8px">وارد · منصرف — آخر ٧ شهور</div></div>';
+
+    var reorder = '<div class="pro-card"><h3>محتاج إعادة طلب <span class="pro-mut">' + n(need.length) + ' صنف</span></h3>' +
+      (need.slice(0, 6).map(function (r) {
+        return '<div class="pro-row"><span class="nm">' + nm(r.name) + '<br><span class="pro-mut pro-sm">' + nm(r.warehouse || "") + '</span></span>' +
+          '<span style="text-align:end"><bdi class="pro-num" style="font-weight:700">' + n(r.qty) + '</bdi> ' + statusBadge(r) + '</span></div>';
+      }).join("") || '<div class="pro-empty">مفيش أصناف محتاجة إعادة طلب.</div>') +
+      '<button class="pro-btn wide" style="margin-top:12px" disabled>اعمل أمر شراء<span class="pro-soon">قريب</span></button></div>';
+
+    var adj = '<div class="pro-card"><h3>آخر التسويات</h3><div class="pro-empty">مفيش تسويات مسجّلة — أول تسوية جرد هتظهر هنا.</div></div>';
+
+    var body = '<div class="pro-hello">' + greet + '</div>' +
+      '<p class="pro-sub">' + (code ? "الشركة: " + nm(code) + " · " : "") + "ملخص المخزن النهاردة</p>" +
+      errBox() + kpis +
+      '<button class="pro-btn wide" style="margin-bottom:12px" onclick="ProUI.go(\'scan\')">ابدأ الجرد بالمسح</button>' +
+      '<div class="pro-grid">' + chart + reorder + '</div>' + adj +
+      '<p class="pro-mut pro-sm">كل رقم فوق من أرصدة الأصناف نفسها (الكمية × متوسط التكلفة) — مفيش رقم محسوب هنا.</p>';
     return shell(body);
   }
 
+  /* ---------- الأصناف ---------- */
   function viewProducts() {
-    var body = top("الأصناف", '<button class="pro-btn" onclick="ProUI.reload()">تحديث</button>') + errBox() +
+    var body = head("الأصناف", '<button class="pro-btn ghost" onclick="ProUI.reload()">تحديث</button>') + errBox() +
       '<div class="pro-filters">' +
-        '<input class="pro-input" style="flex:1;min-width:180px" placeholder="دوّر بالاسم أو SKU أو الباركود" value="' + esc(ST.q) + '" oninput="ProUI.setQ(this.value)">' +
+        '<input class="pro-input" style="flex:1;min-width:150px" placeholder="دوّر بالاسم أو SKU أو الباركود" value="' + esc(ST.q) + '" oninput="ProUI.setQ(this.value)">' +
         '<select onchange="ProUI.setWh(this.value)"><option value="">كل المخازن</option>' + (ST.ctx.warehouses || []).map(function (w) {
           return '<option value="' + w.id + '"' + (String(ST.wh) === String(w.id) ? " selected" : "") + '>' + esc(w.name) + '</option>';
         }).join("") + '</select>' +
         '<select onchange="ProUI.setStatus(this.value)">' +
-          ["", "ok", "low", "out"].map(function (s) {
-            var lbl = s === "" ? "كل الحالات" : s === "ok" ? "متاح" : s === "low" ? "منخفض" : "نافد";
-            return '<option value="' + s + '"' + (ST.status === s ? " selected" : "") + '>' + lbl + '</option>';
+          [["", "كل الحالات"], ["ok", "متاح"], ["low", "منخفض"], ["out", "نافد"]].map(function (s) {
+            return '<option value="' + s[0] + '"' + (ST.status === s[0] ? " selected" : "") + '>' + s[1] + '</option>';
           }).join("") + '</select>' +
       '</div>' +
       '<div class="pro-wrap"><table class="pro-tbl"><thead><tr><th>الصنف</th><th>SKU</th><th>المخزن</th><th>الكمية</th><th>حد الطلب</th>' +
         (ST.ctx.can_cost ? '<th>التكلفة</th><th>القيمة</th>' : "") + '<th>الحالة</th></tr></thead><tbody>' +
         (ST.items.map(function (r) {
-          return '<tr onclick="ProUI.openItem(' + r.id + ')" style="cursor:pointer"><td>' + esc(r.name) + '</td><td class="pro-num">' + esc(r.sku || "—") + '</td><td>' + esc(r.warehouse || "—") + '</td>' +
+          return '<tr onclick="ProUI.openItem(' + r.id + ')"><td class="nm-cell" title="' + esc(r.name) + '">' + nm(r.name) + '</td>' +
+            '<td class="pro-num">' + esc(r.sku || "—") + '</td><td>' + nm(r.warehouse || "—") + '</td>' +
             '<td class="pro-num">' + n(r.qty) + '</td><td class="pro-num">' + n(r.reorder) + '</td>' +
             (ST.ctx.can_cost ? '<td class="pro-num">' + eg(r.cost) + '</td><td class="pro-num">' + eg(r.value) + '</td>' : "") +
-            '<td><span class="pro-badge ' + (r.status === "out" ? "pro-bad" : r.status === "low" ? "pro-warn" : "pro-ok") + '">' + (Number(r.qty) < 0 ? "سالب" : r.status === "out" ? "نافد" : r.status === "low" ? "منخفض" : "متاح") + '</span></td></tr>';
+            '<td>' + statusBadge(r) + '</td></tr>';
         }).join("") || '<tr><td colspan="8"><div class="pro-empty">مفيش أصناف مطابقة للفلتر ده.</div></td></tr>') +
       '</tbody></table></div>' +
-      '<p class="pro-mut" style="font-size:12px;margin-top:8px">التكلفة والقيمة بيظهروا حسب صلاحية العضو — أمين المخزن ما بيشوفهمش.</p>';
+      '<p class="pro-mut pro-sm" style="margin-top:8px">' + n(ST.items.length) + ' صنف معروض · التكلفة والقيمة بيظهروا حسب صلاحية العضو.</p>';
     return shell(body);
   }
 
+  /* ---------- كارت الصنف ---------- */
   function viewItem() {
     var it = ST.item;
-    if (!it) return shell(top("كارت الصنف") + '<div class="pro-empty">اختار صنف من جدول الأصناف.</div>');
-    var body = top("كارت الصنف", '<button class="pro-btn ghost" onclick="ProUI.go(\'products\')">رجوع</button>') +
-      '<div class="pro-card"><b style="font-size:18px">' + esc(it.name) + '</b>' +
-        '<p class="pro-mut" style="margin:6px 0"><bdi class="pro-num">' + esc(it.sku || "—") + '</bdi> · باركود <bdi class="pro-num">' + esc(it.barcode || "—") + '</bdi></p>' +
-        '<div class="pro-row"><span>الرصيد في ' + esc(it.warehouse || "") + '</span><b class="pro-num">' + n(it.qty) + ' ' + esc(it.unit || "") + '</b></div>' +
+    if (!it) return shell(head("كارت الصنف") + '<div class="pro-empty">اختار صنف من جدول الأصناف.</div>');
+    var body = head("كارت الصنف", '<button class="pro-btn ghost" onclick="ProUI.go(\'products\')">رجوع</button>') +
+      '<div class="pro-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">' +
+        '<div><b style="font-size:17px">' + nm(it.name) + '</b>' +
+        '<p class="pro-mut pro-sm" style="margin:4px 0 0">SKU <bdi class="pro-num">' + esc(it.sku || "—") + '</bdi> · باركود <bdi class="pro-num">' + esc(it.barcode || "—") + '</bdi></p></div>' +
+        statusBadge(it) + '</div>' +
+        '<div style="margin-top:14px;display:flex;align-items:baseline;gap:8px"><b class="pro-num" style="font-size:32px">' + n(it.qty) + '</b><span class="pro-mut">' + esc(it.unit || "قطعة") + '</span></div>' +
         '<div class="pro-row"><span>حد إعادة الطلب</span><b class="pro-num">' + n(it.reorder) + '</b></div>' +
         (it.cost != null ? '<div class="pro-row"><span>متوسط التكلفة</span><b class="pro-num">' + eg(it.cost) + '</b></div>' : '<div class="pro-row"><span>التكلفة</span><span class="pro-mut">مخفية عن دورك</span></div>') +
         (it.expiry ? '<div class="pro-row"><span>الصلاحية</span><b class="pro-num">' + esc(it.expiry) + '</b></div>' : "") +
       '</div>' +
-      '<div class="pro-card"><b>الرصيد في كل مخزن</b>' +
+      '<div class="pro-card"><h3>الرصيد في كل مخزن</h3>' +
         ((it.balances || []).map(function (b) {
-          return '<div class="pro-row"><span>' + esc(b.warehouse) + '</span><b class="pro-num">' + n(b.qty) + '</b></div>';
+          return '<div class="pro-row"><span>' + nm(b.warehouse) + '</span><b class="pro-num">' + n(b.qty) + '</b></div>';
         }).join("") || '<p class="pro-mut">الصنف ده مش مربوط بكتالوج، فمفيش صفوف تانية تتقارن.</p>') + '</div>' +
-      '<div class="pro-card"><b>آخر الحركات</b>' +
+      '<div class="pro-card"><h3>آخر الحركات</h3>' +
         ((it.movements || []).map(function (m) {
-          return '<div class="pro-row"><span class="pro-mut">' + esc(new Date(Number(m.at)).toLocaleString("ar-EG")) + '</span><b class="pro-num">' + esc(m.kind) + ' · ' + n(m.qty) + '</b></div>';
+          return '<div class="pro-row"><span class="pro-mut pro-sm">' + esc(new Date(Number(m.at)).toLocaleString("ar-EG")) + '</span><b class="pro-num">' + esc(m.kind) + ' · ' + n(m.qty) + '</b></div>';
         }).join("") || '<p class="pro-mut">مفيش حركات مسجّلة للصنف ده.</p>') + '</div>' +
-      '<p class="pro-mut" style="font-size:12px">اقتراح الرف وطباعة الملصق في المرحلة ٣.</p>';
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pro-btn ghost" disabled>اقترح رف تاني<span class="pro-soon">قريب</span></button>' +
+        '<button class="pro-btn ghost" disabled>اطبع ملصق<span class="pro-soon">قريب</span></button></div>';
     return shell(body);
   }
 
+  /* ---------- الجرد بالمسح ---------- */
   function viewScan() {
-    var body = top("الجرد بالمسح", '<button class="pro-btn ghost" onclick="ProUI.clearDraft()">امسح المسودة</button>') +
-      (ST.online ? "" : '<div class="pro-err">إنت أوفلاين — الشغل بيتحفظ في مسودة على الجهاز، وبيترفع لما النت يرجع.</div>') +
-      '<div class="pro-card"><b>امسح الباركود أو اكتب الكود</b>' +
-        '<input class="pro-input" id="pro-code" placeholder="باركود أو SKU" style="margin:10px 0" onkeydown="if(event.key===\'Enter\')ProUI.find()">' +
-        '<div class="pro-row"><span>الكمية المعدودة</span><input class="pro-input" id="pro-qty" type="number" inputmode="decimal" style="width:120px" placeholder="0"></div>' +
-        '<button class="pro-btn" style="margin-top:10px;width:100%" onclick="ProUI.find()">سجّل الصنف</button>' +
+    var body = head("الجرد بالمسح", '<button class="pro-btn ghost" onclick="ProUI.clearDraft()">امسح المسودة</button>') +
+      (ST.online ? "" : '<div class="pro-err">إنت أوفلاين — الشغل بيتحفظ في مسودة على الجهاز، وبيترفع لما النت يرجع.</div>') + errBox() +
+      '<div class="pro-scan"><div class="frame">مسح مستمر · ' + nm((ST.ctx.warehouses || []).map(function (w) { return w.name; }).join(" / ") || "كل المخازن") + '</div>' +
+        '<input id="pro-code" placeholder="باركود أو SKU" onkeydown="if(event.key===\'Enter\')ProUI.find()">' +
+        '<div style="display:flex;gap:8px;margin-top:10px"><input id="pro-qty" type="number" inputmode="decimal" placeholder="الكمية المعدودة" style="flex:1">' +
+        '<button class="pro-btn" style="min-width:120px" onclick="ProUI.find()">سجّل</button></div>' +
       '</div>' +
-      '<div class="pro-card"><b>المسودة (' + ST.draft.length + ')</b>' +
+      '<div class="pro-card"><h3>المسودة <span class="pro-mut">' + n(ST.draft.length) + '</span></h3>' +
         (ST.draft.map(function (d) {
           var diff = Number(d.counted) - Number(d.server);
-          return '<div class="pro-row"><span>' + esc(d.name) + ' <span class="pro-mut">· ' + esc(d.warehouse || "") + '</span></span>' +
+          return '<div class="pro-row"><span class="nm">' + nm(d.name) + '<br><span class="pro-mut pro-sm">' + nm(d.warehouse || "") + '</span></span>' +
             '<span><bdi class="pro-num">' + n(d.counted) + '</bdi> <span class="pro-badge ' + (diff === 0 ? "pro-ok" : diff > 0 ? "pro-warn" : "pro-bad") + '">' + (diff > 0 ? "+" : "") + n(diff) + '</span></span></div>';
         }).join("") || '<div class="pro-empty">مفيش مسح لسه. امسح أول صنف.</div>') +
-        (ST.draft.length ? '<button class="pro-btn" style="margin-top:10px;width:100%" onclick="ProUI.go(\'conflict\')">مراجعة الفروق</button>' : "") +
+        (ST.draft.length ? '<button class="pro-btn wide" style="margin-top:12px" onclick="ProUI.go(\'conflict\')">مراجعة الفروق</button>' : "") +
       '</div>' +
-      '<p class="pro-mut" style="font-size:12px">المسودة ما بترفعش رصيد لوحدها — أي تغيير رصيد بيمشي من حركة مخزنية بعد التأكيد.</p>';
+      '<p class="pro-mut pro-sm">المسودة ما بترفعش رصيد لوحدها — أي تغيير رصيد بيمشي من حركة مخزنية بعد التأكيد.</p>';
     return shell(body);
   }
 
+  /* ---------- تسوية الفروق ---------- */
   function viewConflict() {
     var rows = ST.draft;
-    var body = top("تسوية الفروق", '<button class="pro-btn ghost" onclick="ProUI.go(\'scan\')">رجوع للمسح</button>') +
-      (rows.length ? '<div class="pro-card"><b>الفرق بين عدّك ورصيد السيرفر</b>' +
+    var body = head("تسوية الفروق", '<button class="pro-btn ghost" onclick="ProUI.go(\'scan\')">رجوع للمسح</button>') + errBox() +
+      (rows.length ? '<div class="pro-card"><h3>الفرق بين عدّك ورصيد السيرفر</h3>' +
         rows.map(function (d) {
           var diff = Number(d.counted) - Number(d.server);
-          return '<div class="pro-row"><span>' + esc(d.name) + '</span><span>السيرفر <bdi class="pro-num">' + n(d.server) + '</bdi> · عدّك <bdi class="pro-num">' + n(d.counted) + '</bdi> · فرق <b class="pro-num">' + (diff > 0 ? "+" : "") + n(diff) + '</b></span></div>';
+          return '<div class="pro-row"><span class="nm">' + nm(d.name) + '</span><span class="pro-sm">السيرفر <bdi class="pro-num">' + n(d.server) + '</bdi> · عدّك <bdi class="pro-num">' + n(d.counted) + '</bdi> · فرق <b class="pro-num">' + (diff > 0 ? "+" : "") + n(diff) + '</b></span></div>';
         }).join("") +
-        '<div class="pro-row"><span>المسودة محفوظة على الجهاز لحد ما تختار.</span></div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
           '<button class="pro-btn" onclick="ProUI.resolve(\'recount\')">أعيد العد</button>' +
           '<button class="pro-btn ghost" onclick="ProUI.resolve(\'apply\')">طبّق الفرق على الرصيد الجديد</button>' +
           '<button class="pro-btn ghost" onclick="ProUI.resolve(\'server\')">سيب رصيد السيرفر</button>' +
-        '</div></div>' : '<div class="pro-empty">مفيش فروق — مفيش مسودة فيها عدّ.</div>');
+        '</div></div>' : '<div class="pro-card"><div class="pro-empty">مفيش فروق — مفيش مسودة فيها عدّ.</div></div>');
     return shell(body);
   }
 
-  /* ---------- الحالة والأفعال ---------- */
+  /* ---------- المزيد + شاشات لسه ---------- */
+  function viewMore() {
+    var rows = [["التحويلات", "بين المخازن وحالات النقل"], ["المشتريات", "أوامر شراء وموردين"], ["التقارير", "قيمة المخزون واستيراد Excel"], ["المستخدمين", "الأدوار وسجل التعديلات"], ["الإعدادات", "المخازن وطريقة التكلفة"]];
+    var body = head("المزيد") + '<div class="pro-card">' + rows.map(function (r) {
+      return '<div class="pro-row"><span class="nm">' + esc(r[0]) + '<br><span class="pro-mut pro-sm">' + esc(r[1]) + '</span></span><span class="pro-soon" style="margin:0">قريب</span></div>';
+    }).join("") + '</div><p class="pro-mut pro-sm">الشاشات دي لسه ما اتبنتش — اللي شغال دلوقتي: لوحة التحكم، الأصناف، والجرد بالمسح.</p>';
+    return shell(body);
+  }
+  function viewSoon(key) {
+    var name = String(key || "").replace("soon:", "");
+    var label = { transfer: "التحويلات", purchase: "المشتريات", reports: "التقارير", users: "المستخدمين" }[name] || "الشاشة";
+    return shell(head(label) + '<div class="pro-card"><div class="pro-empty">' + esc(label) + ' لسه ما اتبنتش في المرحلة ١.<span class="pro-soon" style="margin-inline-start:8px">قريب</span></div></div>');
+  }
+
+  /* ---------- الرسم ---------- */
   function render() {
-    var v = ST.view === "dash" ? viewDash() : ST.view === "products" ? viewProducts() : ST.view === "item" ? viewItem() : ST.view === "scan" ? viewScan() : viewConflict();
-    $("app").innerHTML = v;
+    var v = ST.view, body;
+    if (v === "dash") body = viewDash();
+    else if (v === "products") body = viewProducts();
+    else if (v === "item") body = viewItem();
+    else if (v === "scan") body = viewScan();
+    else if (v === "conflict") body = viewConflict();
+    else if (v === "more") body = viewMore();
+    else body = viewSoon(v);
+    $("app").innerHTML = body;
+    if (v === "scan") { var c = $("pro-code"); if (c && c.focus && !ST.err) c.focus(); }
   }
   function needLogin(title, msg) {
     $("app").innerHTML = '<div class="pro-card" style="margin:20px"><b>' + title + '</b><p class="pro-mut">' + msg + '</p>' +
@@ -184,6 +251,7 @@
     $("app").innerHTML = shell('<div class="pro-skel"></div><div class="pro-skel"></div>');
     rpc("pro_ctx", {}).then(function (c) {
       ST.ctx = c || {};
+      if (!localStorage.getItem("pro:theme") && ST.ctx.theme) document.documentElement.setAttribute("data-pro-theme", ST.ctx.theme);
       return load();
     }).catch(function (e) {
       if (/سجّل دخولك|session|JWT|401|403/i.test(String(e.message))) {
@@ -194,7 +262,12 @@
   }
   function load() {
     ST.busy = 1;
-    return rpc("pro_products", { p_warehouse: ST.wh ? Number(ST.wh) : null, p_q: ST.q || null, p_status: ST.status || null })
+    var dash = ST.view === "dash" || ST.view === "item";
+    return rpc("pro_products", {
+      p_warehouse: !dash && ST.wh ? Number(ST.wh) : null,
+      p_q: !dash && ST.q ? ST.q : null,
+      p_status: !dash && ST.status ? ST.status : null
+    })
       .then(function (rows) { ST.items = rows || []; ST.err = ""; ST.busy = 0; render(); })
       .catch(function (e) { ST.busy = 0; ST.err = e.message; render(); });
   }
