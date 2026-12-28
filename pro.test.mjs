@@ -34,12 +34,29 @@ const shopLines = [
 ];
 const shopPays = [ { id: 1, party_id: 1, amount: 100, created_at: 1798393000000, note: 'دفعة' },
   { id: 2, party_id: 3, amount: 100, created_at: 1798397000000, note: 'تحصيل' } ];
+const transfers = [
+  { id: 1, company_id: 35, number: 1, from_warehouse_id: 37, to_warehouse_id: 36, status: 'received', note: '', created_by: 'محمود', created_at: 1798390000000, received_at: 1798390500000 },
+  { id: 2, company_id: 35, number: 2, from_warehouse_id: 36, to_warehouse_id: 37, status: 'sent', note: '', created_by: 'محمود', created_at: 1798391000000 }
+];
+const transferItems = [
+  { id: 1, company_id: 35, transfer_id: 1, from_item_id: 3166, to_item_id: 3169, qty: 5, qty_received: 5, unit_cost: 95 },
+  { id: 2, company_id: 35, transfer_id: 2, from_item_id: 3168, to_item_id: null, qty: 10, qty_received: 4, unit_cost: 1850 }
+];
+const transferMoves = [
+  { id: 1, company_id: 35, item_id: 3166, warehouse_id: 37, kind: 'transfer_out', qty: -5, unit_cost: 95, ref_type: 'transfer', ref_id: null, created_at: 1798390000000, created_by: 'محمود' },
+  { id: 2, company_id: 35, item_id: 3169, warehouse_id: 36, kind: 'transfer_in', qty: 5, unit_cost: 95, ref_type: 'transfer', ref_id: null, created_at: 1798390000000, created_by: 'محمود' },
+  { id: 3, company_id: 35, item_id: 3168, warehouse_id: 36, kind: 'transfer_out', qty: -10, unit_cost: 1850, ref_type: 'transfer', ref_id: null, created_at: 1798391000000, created_by: 'محمود' }
+];
 globalThis.fetch = (url) => {
   const u = String(url);
   if (u.includes('/rest/v1/shop_parties')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopParties)) });
   if (u.includes('/rest/v1/shop_documents')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopDocs)) });
   if (u.includes('/rest/v1/shop_document_lines')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopLines)) });
   if (u.includes('/rest/v1/shop_payments')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopPays)) });
+  if (u.includes('/rest/v1/transfer_items')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(transferItems)) });
+  if (u.includes('/rest/v1/transfers')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(transfers)) });
+  if (u.includes('/rest/v1/stock_moves')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(transferMoves)) });
+  if (u.includes('/rest/v1/warehouses')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(ctx.warehouses)) });
   const fn = String(url).split('/rpc/')[1];
   let body = null;
   if (fn === 'pro_ctx') body = ctx;
@@ -131,4 +148,21 @@ check('sales report by item', el.innerHTML.includes('تقرير البيع حس�
 window.ProUI.stab('unpaid');
 check('unpaid sales report', el.innerHTML.includes('لم تُحصّل') && el.innerHTML.includes('متأخر'));
 check('sales screen states it is read-only', el.innerHTML.includes('الكاشير') && el.innerHTML.includes('قراءة بس'));
+window.ProUI.go('transfers');
+await new Promise(r => setTimeout(r, 600));
+check('transfers screen opens as its own live tab', el.innerHTML.includes('تحويلات مسجّلة') && el.innerHTML.includes('كل التحويلات') && el.innerHTML.includes("ProUI.go('transfers')"));
+check('transfers list shows the document and both warehouses', el.innerHTML.includes('تحويل 1') && el.innerHTML.includes('مخزن QA') && el.innerHTML.includes('المخزن الرئيسي'));
+check('transfers list shows status badges', el.innerHTML.includes('مستلمة') && el.innerHTML.includes('قيد النقل'));
+window.ProUI.ttab('sent');
+check('sent tab lists only in-transit transfers', el.innerHTML.includes('تحويلات قيد النقل') && el.innerHTML.includes('تحويل 2') && !el.innerHTML.includes('تحويل 1 '));
+window.ProUI.ttab('moves');
+check('moves tab lists stock_moves transfers', el.innerHTML.includes('حركات التحويل في سجل الحركات') && el.innerHTML.includes('خارج') && el.innerHTML.includes('داخل'));
+window.ProUI.ttab('rep_wh');
+check('transfers warehouse report', el.innerHTML.includes('تقرير التحويل حسب المخزن') && el.innerHTML.includes('كمية خارجة'));
+window.ProUI.ttab('rep_item');
+check('transfers item report', el.innerHTML.includes('تقرير التحويل حسب الصنف') && el.innerHTML.includes('الصافي'));
+window.ProUI.ttab('rep_diff');
+check('receipt differences report shows the gap', el.innerHTML.includes('فروق الاستلام') && el.innerHTML.includes('6') && el.innerHTML.includes('قيمة الفرق'));
+check('transfers screen states it is read-only', el.innerHTML.includes('قراءة بس'));
+check('transfers screen states the movement rule', el.innerHTML.includes('نفس المرجع') && el.innerHTML.includes('مش بيلمس رصيد الصنف'));
 console.log(out.join('\n'));

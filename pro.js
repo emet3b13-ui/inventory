@@ -4,16 +4,16 @@
 (function () {
   "use strict";
   var CFG = window.INVENTORY_CONFIG || {};
-  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members", uall: 0, pur: null, ptab: "invoices", party: null, stab: "invoices", sparty: null };
+  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members", uall: 0, pur: null, ptab: "invoices", party: null, stab: "invoices", sparty: null, trn: null, ttab: "list" };
 
   var SIDE = [
     ["dash", "لوحة التحكم", 0], ["products", "الأصناف", 0], ["scan", "الجرد", 0],
-    ["soon:transfer", "التحويلات", 1], ["purchases", "المشتريات", 0], ["sales", "المبيعات", 0],
+    ["transfers", "التحويلات", 0], ["purchases", "المشتريات", 0], ["sales", "المبيعات", 0],
     ["reports", "التقارير", 0], ["users", "المستخدمين", 0]
   ];
   var NAV = [
     ["dash", "الرئيسية", 0], ["products", "المخزون", 0], ["scan", "الجرد", 0],
-    ["soon:transfer", "التحويلات", 1], ["more", "المزيد", 0]
+    ["transfers", "التحويلات", 0], ["more", "المزيد", 0]
   ];
 
   function $(id) { return document.getElementById(id); }
@@ -957,11 +957,175 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
   }
 
   /* ---------- المزيد + شاشات لسه ---------- */
+  /* ---------- التحويلات بين المخازن ---------- */
+  var TRN_ST = { draft: "مسودة", sent: "قيد النقل", received: "مستلمة", canceled: "ملغية" };
+  function trnBadge(s) {
+    var cls = s === "received" ? "pro-ok" : s === "sent" ? "pro-warn" : s === "canceled" ? "pro-bad" : "";
+    return '<span class="pro-badge ' + cls + '">' + esc(TRN_ST[s] || s || "—") + '</span>';
+  }
+  function loadTransfers() {
+    ST.busy = 1;
+    var start = ST.ctx ? Promise.resolve(ST.ctx) : rpc("pro_ctx", {});
+    return start.then(function (ctx) {
+      ST.ctx = ctx || ST.ctx;
+      var cid = (ctx || {}).company_id;
+      return Promise.all([
+        sbGet("transfers", "select=*&company_id=eq." + cid + "&order=id.desc&limit=400"),
+        sbGet("transfer_items", "select=*&company_id=eq." + cid + "&order=id.asc&limit=3000"),
+        sbGet("stock_moves", "select=*&company_id=eq." + cid + "&kind=in.(transfer_in,transfer_out)&order=id.desc&limit=800"),
+        ((ctx || {}).warehouses && (ctx || {}).warehouses.length ? Promise.resolve((ctx || {}).warehouses) : sbGet("warehouses", "select=*&company_id=eq." + cid + "&order=id.asc")),
+        rpc("pro_products", {}).catch(function () { return []; })
+      ]);
+    }).then(function (res) {
+      var imap = {};
+      (res[4] || []).forEach(function (r) { if (r && r.id != null) imap[r.id] = r; });
+      ST.trn = { docs: res[0] || [], lines: res[1] || [], moves: res[2] || [], whs: res[3] || [], imap: imap };
+      ST.err = ""; ST.busy = 0; render();
+    }).catch(function (e) { ST.busy = 0; ST.err = e.message; render(); });
+  }
+  function viewTransfers() {
+    var T = ST.trn;
+    var top = head("التحويلات", '<button class="pro-btn ghost" onclick="ProUI.reloadTransfers()">تحديث</button>') + errBox();
+    if (!T) return shell(top + '<div class="pro-skel"></div><div class="pro-skel"></div>');
+    var canMoney = !!(ST.ctx && ST.ctx.can_cost);
+    var docs = T.docs || [], lines = T.lines || [], moves = T.moves || [], whs = T.whs || [];
+    var money = function (v) { return canMoney ? eg(v) : "—"; };
+    var whName = function (id) {
+      for (var i = 0; i < whs.length; i++) if (Number(whs[i].id) === Number(id)) return whs[i].name;
+      return "مخزن " + (id == null ? "—" : id);
+    };
+    var itName = function (id) { var r = T.imap[id]; return r ? r.name : "صنف " + (id == null ? "—" : id); };
+    var itSku = function (id) { var r = T.imap[id]; return r ? (r.sku || "") : ""; };
+    var docById = {};
+    docs.forEach(function (d) { docById[d.id] = d; });
+    var lineBy = {};
+    lines.forEach(function (l) { (lineBy[l.transfer_id] || (lineBy[l.transfer_id] = [])).push(l); });
+    var sentDocs = docs.filter(function (d) { return d.status === "sent"; });
+    var recvDocs = docs.filter(function (d) { return d.status === "received"; });
+    var diffLines = [];
+    lines.forEach(function (l) {
+      var d = docById[l.transfer_id]; if (!d) return;
+      var q = Number(l.qty) || 0, r = Number(l.qty_received) || 0;
+      if (r < q - 0.0005) diffLines.push({ l: l, d: d, missing: r2(q - r) });
+    });
+    var outMoves = moves.filter(function (m) { return m.kind === "transfer_out"; });
+    var inMoves = moves.filter(function (m) { return m.kind === "transfer_in"; });
+    var movedQty = lines.reduce(function (a, l) { return a + (Number(l.qty) || 0); }, 0);
+
+    var kpis = '<div class="pro-kpis">' +
+      kpi("تحويلات مسجّلة", n(docs.length), "مستندات التحويل الجديدة") +
+      kpi("قيد النقل", n(sentDocs.length), "اتبعتت ولسه ما اتستلمتش") +
+      kpi("مستلمة", n(recvDocs.length), "اتأكد استلامها") +
+      kpi("بنود فيها فرق", n(diffLines.length), diffLines.length ? "مرسل أكتر من المستلم" : "كل المستلم مطابق") +
+    '</div>';
+
+    var tab = ST.ttab || "list";
+    var tabs = [["list", "كل التحويلات", docs.length], ["sent", "قيد النقل", sentDocs.length],
+      ["received", "مستلمة", recvDocs.length], ["moves", "حركات المخزن", moves.length],
+      ["rep_wh", "تقرير حسب المخزن", 0], ["rep_item", "تقرير حسب الصنف", 0],
+      ["rep_diff", "فروق الاستلام", diffLines.length]].map(function (t) {
+      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.ttab(\'' + t[0] + '\')">' + esc(t[1]) + (t[2] ? '<u>' + n(t[2]) + '</u>' : '') + '</button>';
+    }).join("");
+
+    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs pro-tabs-wrap" style="margin-top:0">' + tabs + '</div></div>';
+
+    function docRow(d) {
+      var ls = lineBy[d.id] || [];
+      var qty = ls.reduce(function (a, l) { return a + (Number(l.qty) || 0); }, 0);
+      var got = ls.reduce(function (a, l) { return a + (l.qty_received == null ? (Number(l.qty) || 0) : (Number(l.qty_received) || 0)); }, 0);
+      var val = ls.reduce(function (a, l) { return a + (Number(l.qty) || 0) * (Number(l.unit_cost) || 0); }, 0);
+      return '<div class="pro-row"><span class="nm">' + nm("تحويل " + (d.number == null ? "#" + d.id : d.number)) + " " + trnBadge(d.status) +
+        '<br><span class="pro-mut pro-sm">' + nm(whName(d.from_warehouse_id)) + " ← " + nm(whName(d.to_warehouse_id)) +
+        " · " + esc(dstr(d.created_at)) + (d.created_by ? " · " + nm(d.created_by) : "") + '</span></span>' +
+        '<span style="text-align:end"><bdi class="pro-num" style="font-weight:700">' + n(qty) + '</bdi> <span class="pro-mut pro-sm">وحدة</span>' +
+        '<br><span class="pro-mut pro-sm">' + n(ls.length) + ' بند' + (ls.length && got !== qty ? " · مستلم " + n(got) : "") +
+        (canMoney && val ? " · " + eg(val) : "") + '</span></span></div>';
+    }
+
+    if (tab === "list" || tab === "sent" || tab === "received") {
+      var list = tab === "sent" ? sentDocs : tab === "received" ? recvDocs : docs;
+      var title = tab === "sent" ? "تحويلات قيد النقل" : tab === "received" ? "تحويلات مستلمة" : "كل التحويلات";
+      body += '<div class="pro-card"><h3>' + esc(title) + ' <span class="pro-mut">' + n(list.length) + '</span></h3>' +
+        (list.map(docRow).join("") || '<div class="pro-empty">' + (docs.length ? "مفيش تحويلات في الحالة دي." : "مفيش تحويلات مسجّلة بالمستند الجديد لسه — التحويلات القديمة بتظهر في تبويب «حركات المخزن».") + '</div>') +
+        (tab === "received" && list.length ? '<p class="pro-mut pro-sm" style="margin-top:8px">الكمية المستلمة بتتسجل في بند التحويل نفسه (qty_received)، والفرق بيظهر في تبويب «فروق الاستلام».</p>' : '') +
+        '</div>';
+    } else if (tab === "moves") {
+      body += '<div class="pro-card"><h3>حركات التحويل في سجل الحركات <span class="pro-mut">' + n(moves.length) + '</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">الصنف</th><th>المخزن</th><th>الاتجاه</th><th class="rp-n">الكمية</th><th>التاريخ</th><th>بواسطة</th></tr></thead><tbody>' +
+        (moves.slice(0, 200).map(function (m) {
+          var isOut = m.kind === "transfer_out";
+          return '<tr><td class="mx-role">' + nm(itName(m.item_id)) + (itSku(m.item_id) ? ' <span class="pro-mut pro-sm">' + nm(itSku(m.item_id)) + '</span>' : '') + '</td>' +
+            '<td>' + nm(whName(m.warehouse_id)) + '</td>' +
+            '<td>' + (isOut ? '<span class="pro-badge pro-warn">خارج</span>' : '<span class="pro-badge pro-ok">داخل</span>') + '</td>' +
+            '<td class="rp-n">' + n(m.qty) + '</td>' +
+            '<td class="pro-mut pro-sm">' + esc(dstr(m.created_at)) + '</td>' +
+            '<td class="pro-mut pro-sm">' + nm(m.created_by || "—") + '</td></tr>';
+        }).join("") || '<tr><td colspan="6" class="pro-empty">مفيش حركات تحويل بين مخازن مسجّلة.</td></tr>') +
+        '</tbody></table></div>' +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">دي الحركات اللي بيسجلها التطبيق القديم: حركة خارج من المخزن وحركة داخل للمخزن، من غير مستند يربطهم. الرصيد بيتغير بالحركتين دول بس.</p></div>';
+    } else if (tab === "rep_wh") {
+      var byWh = {};
+      moves.forEach(function (m) {
+        var k = m.warehouse_id == null ? "—" : m.warehouse_id;
+        var o = byWh[k] || (byWh[k] = { wh: k, out: 0, inn: 0, nOut: 0, nIn: 0 });
+        if (m.kind === "transfer_out") { o.out += Math.abs(Number(m.qty) || 0); o.nOut++; }
+        else { o.inn += Number(m.qty) || 0; o.nIn++; }
+      });
+      var whRows = Object.keys(byWh).map(function (k) { return byWh[k]; }).sort(function (a, b) { return (b.out + b.inn) - (a.out + a.inn); });
+      var maxWh = whRows.length ? Math.max.apply(null, whRows.map(function (x) { return Math.max(x.out, x.inn); })) : 0;
+      body += '<div class="pro-card"><h3>تقرير التحويل حسب المخزن <span class="pro-mut">' + n(whRows.length) + ' مخزن</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">المخزن</th><th class="rp-n">حركات خارجة</th><th class="rp-n">كمية خارجة</th><th class="rp-n">حركات داخلة</th><th class="rp-n">كمية داخلة</th><th class="rp-b">الحجم</th></tr></thead><tbody>' +
+        (whRows.map(function (x) {
+          return '<tr><td class="mx-role">' + nm(whName(x.wh)) + '</td><td class="rp-n">' + n(x.nOut) + '</td><td class="rp-n">' + n(x.out) + '</td>' +
+            '<td class="rp-n">' + n(x.nIn) + '</td><td class="rp-n">' + n(x.inn) + '</td>' +
+            '<td class="rp-b">' + bar(maxWh > 0 ? (Math.max(x.out, x.inn) / maxWh) * 100 : 0) + '</td></tr>';
+        }).join("") || '<tr><td colspan="6" class="pro-empty">مفيش حركات تحويل في الفترة المسجّلة.</td></tr>') +
+        '</tbody></table></div></div>';
+    } else if (tab === "rep_item") {
+      var byIt = {};
+      moves.forEach(function (m) {
+        var k = m.item_id == null ? "—" : m.item_id;
+        var o = byIt[k] || (byIt[k] = { it: k, out: 0, inn: 0, n: 0 });
+        if (m.kind === "transfer_out") o.out += Math.abs(Number(m.qty) || 0); else o.inn += Number(m.qty) || 0;
+        o.n++;
+      });
+      var itRows = Object.keys(byIt).map(function (k) { return byIt[k]; }).sort(function (a, b) { return (b.out + b.inn) - (a.out + a.inn); }).slice(0, 30);
+      var maxIt = itRows.length ? Math.max.apply(null, itRows.map(function (x) { return Math.max(x.out, x.inn); })) : 0;
+      body += '<div class="pro-card"><h3>تقرير التحويل حسب الصنف <span class="pro-mut">أعلى ' + n(itRows.length) + '</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">الصنف</th><th class="rp-n">حركات</th><th class="rp-n">خرج</th><th class="rp-n">دخل</th><th class="rp-n">الصافي</th><th class="rp-b">الحجم</th></tr></thead><tbody>' +
+        (itRows.map(function (x) {
+          return '<tr><td class="mx-role">' + nm(itName(x.it)) + (itSku(x.it) ? ' <span class="pro-mut pro-sm">' + nm(itSku(x.it)) + '</span>' : '') + '</td>' +
+            '<td class="rp-n">' + n(x.n) + '</td><td class="rp-n">' + n(x.out) + '</td><td class="rp-n">' + n(x.inn) + '</td>' +
+            '<td class="rp-n">' + n(r2(x.inn - x.out)) + '</td><td class="rp-b">' + bar(maxIt > 0 ? (Math.max(x.out, x.inn) / maxIt) * 100 : 0) + '</td></tr>';
+        }).join("") || '<tr><td colspan="6" class="pro-empty">مفيش أصناف اتحولت.</td></tr>') +
+        '</tbody></table></div>' +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">الصافي المفروض يكون صفر لكل صنف: اللي خرج من مخزن دخل مخزن تاني.</p></div>';
+    } else if (tab === "rep_diff") {
+      body += '<div class="pro-card"><h3>فروق الاستلام <span class="pro-mut">' + n(diffLines.length) + ' بند</span></h3>' +
+        '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">الصنف</th><th class="rp-n">التحويل</th><th class="rp-n">المرسل</th><th class="rp-n">المستلم</th><th class="rp-n">الفرق</th>' + (canMoney ? '<th class="rp-n">قيمة الفرق</th>' : '') + '</tr></thead><tbody>' +
+        (diffLines.slice(0, 100).map(function (x) {
+          return '<tr><td class="mx-role">' + nm(itName(x.l.from_item_id)) + (itSku(x.l.from_item_id) ? ' <span class="pro-mut pro-sm">' + nm(itSku(x.l.from_item_id)) + '</span>' : '') + '</td>' +
+            '<td class="rp-n">' + nm(x.d.number == null ? "#" + x.d.id : String(x.d.number)) + '</td>' +
+            '<td class="rp-n">' + n(x.l.qty) + '</td><td class="rp-n">' + n(x.l.qty_received == null ? 0 : x.l.qty_received) + '</td>' +
+            '<td class="rp-n"><span class="pro-badge pro-bad">' + n(x.missing) + '</span></td>' +
+            (canMoney ? '<td class="rp-n">' + eg(r2(x.missing * (Number(x.l.unit_cost) || 0))) + '</td>' : '') + '</tr>';
+        }).join("") || '<tr><td colspan="' + (canMoney ? 6 : 5) + '" class="pro-empty">مفيش فروق استلام — كل اللي اتبعت اتستلم كامل.</td></tr>') +
+        '</tbody></table></div>' +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">الفرق = الكمية المرسلة − الكمية المستلمة على بند التحويل. مش تسوية مخزنية، ولا بيع.</p></div>';
+    }
+
+    body += '<div class="pro-note info"><span>الشاشة دي قراءة بس — إنشاء تحويل جديد لسه مش مبني هنا، والتحويل اللي بيتعمل من التطبيق القديم بيتسجل كحركتين مخزنين من غير مستند، وبيظهر في تبويب «حركات المخزن».</span></div>' +
+      '<div class="pro-note info"><span>مستند التحويل الجديد بيكتب حركة خارج وحركة داخل في سجل الحركات بنفس المرجع، ومش بيلمس رصيد الصنف على طول — عشان أي حركة تفضل مسجّلة.</span></div>';
+    return shell(body);
+  }
+
   function viewMore() {
-    var rows = [["التحويلات", "بين المخازن وحالات النقل"], ["المشتريات", "أوامر شراء وموردين"], ["التقارير", "قيمة المخزون واستيراد Excel"], ["المستخدمين", "الأدوار وسجل التعديلات"], ["الإعدادات", "المخازن وطريقة التكلفة"]];
+    var rows = [["transfers", "التحويلات", "بين المخازن وحالات النقل"], ["purchases", "المشتريات", "فواتير الشراء والموردين"], ["sales", "المبيعات", "فواتير البيع والعملاء"], ["reports", "التقارير", "قيمة المخزون والنواقص"], ["users", "المستخدمين", "الأدوار وسجل التعديلات"]];
     var body = head("المزيد") + '<div class="pro-card">' + rows.map(function (r) {
-      return '<div class="pro-row"><span class="nm">' + esc(r[0]) + '<br><span class="pro-mut pro-sm">' + esc(r[1]) + '</span></span><span class="pro-soon" style="margin:0">قريب</span></div>';
-    }).join("") + '</div><p class="pro-mut pro-sm">الشاشات دي لسه ما اتبنتش — اللي شغال دلوقتي: لوحة التحكم، الأصناف، والجرد بالمسح.</p>';
+      return '<div class="pro-row"><span class="nm">' + esc(r[1]) + '<br><span class="pro-mut pro-sm">' + esc(r[2]) + '</span></span><button class="pro-btn ghost" onclick="ProUI.go(\'' + r[0] + '\')">افتح</button></div>';
+    }).join("") +
+      '<div class="pro-row"><span class="nm">الإعدادات<br><span class="pro-mut pro-sm">المخازن وطريقة التكلفة</span></span><span class="pro-soon" style="margin:0">قريب</span></div>' +
+      '</div>';
     return shell(body);
   }
   function viewSoon(key) {
@@ -981,6 +1145,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     else if (v === "reports") body = viewReports();
     else if (v === "purchases") body = viewPurchases();
     else if (v === "sales") body = viewSales();
+    else if (v === "transfers") body = viewTransfers();
     else if (v === "users") body = viewUsers();
     else if (v === "more") body = viewMore();
     else body = viewSoon(v);
@@ -1027,7 +1192,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
   }
 
   window.ProUI = {
-    go: function (v) { ST.view = v; if (v === "products" || v === "dash" || v === "reports") { load(); } else if (v === "purchases" || v === "sales") { if (ST.pur) render(); else loadPurch(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
+    go: function (v) { ST.view = v; if (v === "products" || v === "dash" || v === "reports") { load(); } else if (v === "purchases" || v === "sales") { if (ST.pur) render(); else loadPurch(); } else if (v === "transfers") { if (ST.trn) render(); else loadTransfers(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
     utab: function (t) { ST.utab = t; render(); },
     uall: function () { ST.uall = ST.uall ? 0 : 1; render(); },
     reload: function () { load(); },
@@ -1052,6 +1217,8 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     reloadUsers: function () { ST.users = null; loadUsers(); },
     reloadPurch: function () { ST.pur = null; loadPurch(); },
     ptab: function (t) { ST.ptab = t; render(); },
+    ttab: function (t) { ST.ttab = t; render(); },
+    reloadTransfers: function () { ST.trn = null; loadTransfers(); },
     stab: function (t) { ST.stab = t; render(); },
     spickParty: function (id) { ST.sparty = id; render(); },
     pickParty: function (id) { ST.party = id; render(); },
