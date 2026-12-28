@@ -4,7 +4,7 @@
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
 var CACHE = "inventory-v125";
-var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v364.js", "./app-module-sql-v362.js", "./app-ui-guard-v362.js", "./app-accounting-panel-v362.js", "./app-zoom-v362.js", "./app-offline-queue-v362.js", "./app-shop-dashboard-v362.js", "./app-pos-sale-v362.js", "./app-count-adjust-v362.js"];
+var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v365.js", "./app-module-sql-v362.js", "./app-ui-guard-v362.js", "./app-accounting-panel-v362.js", "./app-zoom-v362.js", "./app-offline-queue-v362.js", "./app-shop-dashboard-v362.js", "./app-pos-sale-v362.js", "./app-count-adjust-v362.js"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function (c) {
@@ -19,14 +19,17 @@ self.addEventListener("message", function (e) {
     "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js?v=140"
   ];
   var work = caches.open(CACHE).then(function (c) {
-    return Promise.all(assets.map(function (asset) {
-      return c.match(asset).then(function (hit) {
-        if (hit) return true;
-        return c.add(asset).then(function () { return true; }).catch(function () { return false; });
-      }).catch(function () { return false; });
-    }));
+    var results = [];
+    function warmNext(i) {
+      if (i >= assets.length) return Promise.resolve(results);
+      return c.match(assets[i]).then(function (hit) {
+        if (hit) { results.push(true); return; }
+        return c.add(assets[i]).then(function () { results.push(true); }).catch(function () { results.push(false); });
+      }).catch(function () { results.push(false); }).then(function () { return warmNext(i + 1); });
+    }
+    return warmNext(0);
   }).then(function (results) {
-    if (port) port.postMessage({ ok: results.every(Boolean), cached: results });
+    if (port) port.postMessage({ ok: results.length === assets.length && results.every(Boolean), cached: results });
   }).catch(function () {
     if (port) port.postMessage({ ok: false, cached: [] });
   });
