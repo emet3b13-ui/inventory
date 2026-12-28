@@ -3620,7 +3620,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V326";
+var APP_VERSION = "V327";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -5080,6 +5080,11 @@ var alS = await preS.auditLog; if (!alS.ok) throw new Error("audit_log"); S.audi
 auditDenied = false;
 } catch(e){ S.auditLog = []; auditDenied = true; }
 stateFromCache = false;
+companyFinanceModuleOnS = !!LOCAL_DEMO;
+if (!LOCAL_DEMO) {
+try { companyFinanceModuleOnS = !!(await sbRpc("caller_has_module", { p_module_key: "finance" })); }
+catch(e){ companyFinanceModuleOnS = false; try { console.warn("finance module lookup failed", e); } catch(e2){} }
+}
 saveStateCacheS();
 maybeAutoBackup();
 }
@@ -9291,6 +9296,8 @@ var k = companyKindS();
 return k === "shop" ? "shop" : k === "gold" ? "gold" : "stocktake";
 }
 var stocktakeNavOpenS = false;
+var companyFinanceModuleOnS = false;
+function financeModuleOnS(){ return !!companyFinanceModuleOnS; }
 var TABS = [
 ["home", "🏠 الرئيسية", function(){ if (isGoldCompany()) return hasPerm("viewDashboard"); return hasPerm("viewDashboard") || canCountS(); }],
 ["smart", "🧠 مدير التشغيل", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || hasPerm("viewReports")); }],
@@ -9300,8 +9307,8 @@ var TABS = [
 ["products", "📦 المنتجات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || canCountS() || hasPerm("manageItems") || hasPerm("viewReports")); }],
 ["reports-hub", "📊 مركز التقارير", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewMoney") || hasPerm("manageItems")); }],
 ["analytics", "📈 التحليل", function(){ return !isGoldCompany() && (hasPerm("viewReports") || hasPerm("viewDashboard")); }],
-["fin", "📑 القوائم المالية", function(){ return isShopBizS() && hasPerm("viewReports"); }],
-["acct", "📒 دفتر الأستاذ", function(){ return isShopBizS() && (hasPerm("viewReports") || hasPerm("viewMoney")); }],
+["fin", "📑 القوائم المالية", function(){ return financeModuleOnS() && isShopBizS() && hasPerm("viewReports"); }],
+["acct", "📒 دفتر الأستاذ", function(){ return financeModuleOnS() && isShopBizS() && (hasPerm("viewReports") || hasPerm("viewMoney")); }],
 ["custapp", "طلبات العملاء", function(){ return !!(window.CustApp && CustApp.on()); }],
 ["advice", (shopKindS() ? "💡 توصيات صاحب المحل" : "💡 توصيات الإدارة"), function(){ return isShopBizS() && myRoles().indexOf("manager") >= 0 && hasPerm("viewMoney"); }],
 ["settings", "⚙️ الإعدادات", function(){ return !isGoldCompany() && (hasPerm("viewDashboard") || hasPerm("manageItems") || hasPerm("managePermissions")); }],
@@ -9311,7 +9318,7 @@ var TABS = [
 ["requests", "📸 طلبات التعريف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return canCountS() || hasPerm("manageItems"); }],
 ["warehouses", "🏭 المخازن والأصناف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return hasPerm("manageWarehouses") || hasPerm("import"); return hasPerm("manageWarehouses") || hasPerm("manageItems") || hasPerm("import") || hasPerm("viewDashboard"); }],
 ["team", "👥 الفريق", function(){ return hasPerm("manageMembers") || hasPerm("approveMembers") || hasPerm("viewDashboard") || hasPerm("attendance"); }],
-["assets", "🗄️ الأصول", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
+["assets", "🗄️ الأصول", function(){ if (!financeModuleOnS()) return false; if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
 ["compare", "📊 المقارنة", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("viewReports"); }],
 ["reports", "📋 التقارير", function(){ return hasPerm("viewReports"); }],
 ["market", "📈 أسعار الذهب", function(){ return goldMarketCanSee(); }],
@@ -9599,11 +9606,13 @@ TABS.forEach(function(t){ if (t[2]() && screenAllowedS(t[0]) && !planScreenHidde
 var used = { shop: 1 };
 var goldNav = isGoldCompany();
 var out = NAV_SECS_S.map(function(d){
+if (d[0] === "money" && !financeModuleOnS()) return { id: d[0], label: d[1], icon: d[2], ids: [] };
 var ids = ((goldNav && NAV_GOLD_S[d[0]]) || d[3]).filter(function(id){
 if (id.indexOf("gold:") === 0) return !!vis.goldmodule && goldCan(id.slice(5)) && (id !== "gold:goldstock" || !jardOffS());
 if (id.indexOf("shop:") === 0){
 var v = id.slice(5);
 if (!vis.shop) return false;
+if ((v === "accounts" || v === "close") && !financeModuleOnS()) return false;
 if (v === "parts" && !(typeof partsOnS === "function" && partsOnS())) return false;
 return screenAllowedS(SHOP_SCREEN_IDS[v] || "shop");
 }
