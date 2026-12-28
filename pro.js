@@ -121,29 +121,60 @@
   }
 
   /* ---------- الأصناف ---------- */
+  function kpi(label, big, sub) {
+    return '<div class="pro-kpi"><span>' + esc(label) + '</span><b>' + big + '</b><i>' + esc(sub) + '</i></div>';
+  }
   function viewProducts() {
+    var rows = ST.items, canCost = !!(ST.ctx && ST.ctx.can_cost);
+    var totalValue = 0, outN = 0, lowN = 0, okN = 0;
+    rows.forEach(function (r) {
+      if (r.value != null) totalValue += Number(r.value) || 0;
+      if (r.status === "out") outN++;
+      else if (r.status === "low") lowN++;
+      else okN++;
+    });
+    var whName = (ST.ctx.warehouses || []).filter(function (w) { return String(ST.wh) === String(w.id); }).map(function (w) { return w.name; })[0];
+    var stName = { ok: "متاح", low: "منخفضة", out: "حرجة" }[ST.status] || "";
+    var bits = [];
+    if (ST.q) bits.push("بحث «" + ST.q + "»");
+    if (whName) bits.push("مخزن " + whName);
+    if (stName) bits.push(stName);
+    var showCounts = ST.status === "";
+    var tabs = [["", "الكل", rows.length], ["ok", "متاح", okN], ["low", "منخفضة", lowN], ["out", "حرجة", outN]].map(function (t) {
+      return '<button class="pro-tab' + (ST.status === t[0] ? " on" : "") + '" onclick="ProUI.setStatus(\'' + t[0] + '\')">' +
+        esc(t[1]) + (showCounts ? '<u>' + n(t[2]) + '</u>' : "") + '</button>';
+    }).join("");
+    var banner = bits.length ? '<div class="pro-note info"><span>الفلتر شغال: ' + esc(bits.join(" · ")) + ' — ' + n(rows.length) + ' صنف في العرض.</span>' +
+      '<button class="pro-link" style="flex:none" onclick="ProUI.clearFilters()">شيل الفلاتر</button></div>' : "";
+
     var body = head("الأصناف", '<button class="pro-btn ghost" onclick="ProUI.reload()">تحديث</button>') + errBox() +
-      '<div class="pro-filters">' +
-        '<input class="pro-input" style="flex:1;min-width:150px" placeholder="دوّر بالاسم أو SKU أو الباركود" value="' + esc(ST.q) + '" oninput="ProUI.setQ(this.value)">' +
-        '<select onchange="ProUI.setWh(this.value)"><option value="">كل المخازن</option>' + (ST.ctx.warehouses || []).map(function (w) {
-          return '<option value="' + w.id + '"' + (String(ST.wh) === String(w.id) ? " selected" : "") + '>' + esc(w.name) + '</option>';
-        }).join("") + '</select>' +
-        '<select onchange="ProUI.setStatus(this.value)">' +
-          [["", "كل الحالات"], ["ok", "متاح"], ["low", "منخفض"], ["out", "نافد"]].map(function (s) {
-            return '<option value="' + s[0] + '"' + (ST.status === s[0] ? " selected" : "") + '>' + s[1] + '</option>';
-          }).join("") + '</select>' +
+      '<div class="pro-kpis">' +
+        kpi("الأصناف في العرض", n(rows.length), bits.length ? "بعد البحث والفلتر" : "كل أصناف الشركة") +
+        kpi("قيمة المخزون", canCost ? eg(totalValue) : "—", canCost ? "بمتوسط التكلفة" : "مخفية عن دورك") +
+        kpi("أصناف حرجة", n(outN), "رصيد صفر أو بالسالب") +
+        kpi("أصناف منخفضة", n(lowN), "تحت حد إعادة الطلب") +
       '</div>' +
+      '<div class="pro-card">' +
+        '<input class="pro-input" placeholder="دوّر بالاسم أو SKU أو الباركود" value="' + esc(ST.q) + '" oninput="ProUI.setQ(this.value)">' +
+        '<div class="pro-tabs">' + tabs + '</div>' +
+        '<div class="pro-filters" style="margin:10px 0 0">' +
+          '<label class="pro-field"><span>المخزن</span><select onchange="ProUI.setWh(this.value)"><option value="">كل المخازن</option>' + (ST.ctx.warehouses || []).map(function (w) {
+            return '<option value="' + w.id + '"' + (String(ST.wh) === String(w.id) ? " selected" : "") + '>' + esc(w.name) + '</option>';
+          }).join("") + '</select></label>' +
+        '</div>' +
+      '</div>' + banner +
       '<div class="pro-list">' + (ST.items.map(function (r) {
         return '<div class="pro-lrow" onclick="ProUI.openItem(' + r.id + ')"><div class="l1"><span class="nm">' + nm(r.name) + '</span>' +
           '<b class="pro-num" style="font-size:16px">' + n(r.qty) + '</b></div>' +
-          '<div class="l2"><span class="pro-mut pro-sm">SKU <bdi class="pro-num">' + esc(r.sku || '—') + '</bdi> · ' + nm(r.warehouse || '—') + '</span>' + statusBadge(r) + '</div></div>';
+          '<div class="l2"><span class="pro-mut pro-sm">SKU <bdi class="pro-num">' + esc(r.sku || '—') + '</bdi> · ' + nm(r.warehouse || '—') + '</span>' + statusBadge(r) + '</div>' +
+          '<div class="pro-mut pro-sm" style="margin-top:3px">حد الطلب <bdi class="pro-num">' + n(r.reorder) + '</bdi>' + (canCost ? ' · القيمة <bdi class="pro-num">' + eg(r.value) + '</bdi>' : '') + '</div></div>';
       }).join("") || '<div class="pro-empty">مفيش أصناف مطابقة للفلتر ده.</div>') + '</div>' +
       '<div class="pro-wrap"><table class="pro-tbl"><thead><tr><th>الصنف</th><th>SKU</th><th>المخزن</th><th>الكمية</th><th>حد الطلب</th>' +
         (ST.ctx.can_cost ? '<th>التكلفة</th><th>القيمة</th>' : "") + '<th>الحالة</th></tr></thead><tbody>' +
         (ST.items.map(function (r) {
           return '<tr onclick="ProUI.openItem(' + r.id + ')"><td class="nm-cell" title="' + esc(r.name) + '">' + nm(r.name) + '</td>' +
             '<td class="pro-num">' + esc(r.sku || "—") + '</td><td>' + nm(r.warehouse || "—") + '</td>' +
-            '<td class="pro-num">' + n(r.qty) + '</td><td class="pro-num">' + n(r.reorder) + '</td>' +
+            '<td class="pro-num" style="font-weight:700">' + n(r.qty) + '</td><td class="pro-num">' + n(r.reorder) + '</td>' +
             (ST.ctx.can_cost ? '<td class="pro-num">' + eg(r.cost) + '</td><td class="pro-num">' + eg(r.value) + '</td>' : "") +
             '<td>' + statusBadge(r) + '</td></tr>';
         }).join("") || '<tr><td colspan="8"><div class="pro-empty">مفيش أصناف مطابقة للفلتر ده.</div></td></tr>') +
@@ -156,16 +187,27 @@
   function viewItem() {
     var it = ST.item;
     if (!it) return shell(head("كارت الصنف") + '<div class="pro-empty">اختار صنف من جدول الأصناف.</div>');
+    var qty = Number(it.qty) || 0, reorder = Number(it.reorder) || 0;
+    var note;
+    if (qty < 0) note = '<div class="pro-note bad"><span><b>رصيد بالسالب.</b> معناه صرف أكتر من الوارد المسجّل — راجع آخر حركة قبل أي تسوية.</span></div>';
+    else if (qty === 0 || it.status === "out") note = '<div class="pro-note bad"><span><b>الصنف نافد.</b> مفيش رصيد متاح في المخزن، ومحتاج إعادة طلب.</span></div>';
+    else if (reorder > 0 && qty <= reorder) note = '<div class="pro-note warn"><span><b>تحت حد إعادة الطلب (<bdi class="pro-num">' + n(reorder) + '</bdi>).</b> الرصيد قرب يخلص.</span></div>';
+    else note = '<div class="pro-note ok"><span><b>الرصيد متاح.</b> فوق حد إعادة الطلب.</span></div>';
+    var mini = '<div class="pro-mini">' +
+      '<div><span>حد إعادة الطلب</span><b>' + n(reorder) + '</b></div>' +
+      '<div><span>متوسط التكلفة</span><b>' + (it.cost != null ? eg(it.cost) : '—') + '</b></div>' +
+      '<div><span>قيمة الرصيد</span><b>' + (it.value != null ? eg(it.value) : '—') + '</b></div>' +
+      '<div><span>الصلاحية</span><b>' + (it.expiry ? esc(it.expiry) : '—') + '</b></div>' +
+    '</div>';
     var body = head("كارت الصنف", '<button class="pro-btn ghost" onclick="ProUI.go(\'products\')">رجوع</button>') +
       '<div class="pro-card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">' +
         '<div><b style="font-size:17px">' + nm(it.name) + '</b>' +
         '<p class="pro-mut pro-sm" style="margin:4px 0 0">SKU <bdi class="pro-num">' + esc(it.sku || "—") + '</bdi> · باركود <bdi class="pro-num">' + esc(it.barcode || "—") + '</bdi></p></div>' +
         statusBadge(it) + '</div>' +
-        '<div style="margin-top:14px;display:flex;align-items:baseline;gap:8px"><b class="pro-num" style="font-size:32px">' + n(it.qty) + '</b><span class="pro-mut">' + esc(it.unit || "قطعة") + '</span></div>' +
-        '<div class="pro-row"><span>حد إعادة الطلب</span><b class="pro-num">' + n(it.reorder) + '</b></div>' +
-        (it.cost != null ? '<div class="pro-row"><span>متوسط التكلفة</span><b class="pro-num">' + eg(it.cost) + '</b></div>' : '<div class="pro-row"><span>التكلفة</span><span class="pro-mut">مخفية عن دورك</span></div>') +
-        (it.expiry ? '<div class="pro-row"><span>الصلاحية</span><b class="pro-num">' + esc(it.expiry) + '</b></div>' : "") +
-      '</div>' +
+        '<div style="margin-top:12px"><span class="pro-mut pro-sm">الرصيد الحالي</span>' +
+        '<div style="display:flex;align-items:baseline;gap:8px"><b class="pro-num" style="font-size:34px;line-height:1.15">' + n(qty) + '</b><span class="pro-mut">' + esc(it.unit || "قطعة") + '</span></div></div>' +
+        mini +
+      '</div>' + note +
       '<div class="pro-card"><h3>الرصيد في كل مخزن</h3>' +
         ((it.balances || []).map(function (b) {
           return '<div class="pro-row"><span>' + nm(b.warehouse) + '</span><b class="pro-num">' + n(b.qty) + '</b></div>';
@@ -203,17 +245,36 @@
   /* ---------- تسوية الفروق ---------- */
   function viewConflict() {
     var rows = ST.draft;
-    var body = head("تسوية الفروق", '<button class="pro-btn ghost" onclick="ProUI.go(\'scan\')">رجوع للمسح</button>') + errBox() +
-      (rows.length ? '<div class="pro-card"><h3>الفرق بين عدّك ورصيد السيرفر</h3>' +
+    var top = head("تسوية الفروق", '<button class="pro-btn ghost" onclick="ProUI.go(\'scan\')">رجوع للمسح</button>') + errBox();
+    if (!rows.length) return shell(top + '<div class="pro-card"><div class="pro-empty">مفيش فروق — مفيش مسودة فيها عدّ.</div></div>');
+    var up = 0, upSum = 0, down = 0, downSum = 0, sum = 0;
+    rows.forEach(function (d) {
+      var diff = Number(d.counted) - Number(d.server);
+      sum += diff;
+      if (diff > 0) { up++; upSum += diff; } else if (diff < 0) { down++; downSum += diff; }
+    });
+    var kpis = '<div class="pro-kpis">' +
+      kpi("أصناف فيها فرق", n(rows.length), "من مسودة العدّ") +
+      kpi("زيادة", (upSum > 0 ? "+" : "") + n(upSum), n(up) + " صنف عدّك أكتر") +
+      kpi("نقص", n(downSum), n(down) + " صنف عدّك أقل") +
+      kpi("صافي الفرق", (sum > 0 ? "+" : "") + n(sum), "بمجموع الوحدات") +
+    '</div>';
+    var body = top + kpis +
+      '<div class="pro-note info"><span>كل صف = رصيد السيرفر قصاد عدّك. التطبيق على الرصيد بيتعمل من حركة مخزنية بعد التأكيد — مش تعديل مباشر على الرصيد.</span></div>' +
+      '<div class="pro-card"><h3>الفرق بين عدّك ورصيد السيرفر <span class="pro-mut">' + n(rows.length) + ' صنف</span></h3>' +
         rows.map(function (d) {
           var diff = Number(d.counted) - Number(d.server);
-          return '<div class="pro-row"><span class="nm">' + nm(d.name) + '</span><span class="pro-sm">السيرفر <bdi class="pro-num">' + n(d.server) + '</bdi> · عدّك <bdi class="pro-num">' + n(d.counted) + '</bdi> · فرق <b class="pro-num">' + (diff > 0 ? "+" : "") + n(diff) + '</b></span></div>';
+          var cls = diff === 0 ? "pro-ok" : diff > 0 ? "pro-warn" : "pro-bad";
+          return '<div class="pro-drow"><span class="nm">' + nm(d.name) + '<br><span class="pro-mut pro-sm">' + nm(d.warehouse || "") + '</span></span>' +
+            '<span class="nums"><span class="pro-pill">السيرفر <bdi class="pro-num">' + n(d.server) + '</bdi></span>' +
+            '<span class="pro-pill">عدّك <bdi class="pro-num">' + n(d.counted) + '</bdi></span>' +
+            '<span class="pro-diff ' + cls + '">' + (diff > 0 ? "+" : "") + n(diff) + '</span></span></div>';
         }).join("") +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
           '<button class="pro-btn" onclick="ProUI.resolve(\'recount\')">أعيد العد</button>' +
-          '<button class="pro-btn ghost" onclick="ProUI.resolve(\'apply\')">طبّق الفرق على الرصيد الجديد</button>' +
+          '<button class="pro-btn ghost" onclick="ProUI.resolve(\'apply\')">طبّق الفرق على الرصيد الجديد<span class="pro-soon">قريب</span></button>' +
           '<button class="pro-btn ghost" onclick="ProUI.resolve(\'server\')">سيب رصيد السيرفر</button>' +
-        '</div></div>' : '<div class="pro-card"><div class="pro-empty">مفيش فروق — مفيش مسودة فيها عدّ.</div></div>');
+        '</div></div>';
     return shell(body);
   }
 
@@ -283,6 +344,7 @@
     setQ: function (v) { ST.q = v; clearTimeout(window.__pt); window.__pt = setTimeout(load, 350); },
     setWh: function (v) { ST.wh = v; load(); },
     setStatus: function (v) { ST.status = v; load(); },
+    clearFilters: function () { ST.q = ""; ST.wh = ""; ST.status = ""; load(); },
     openItem: function (id) {
       ST.err = "";
       rpc("pro_item", { p_item_id: Number(id) }).then(function (d) { ST.item = d; ST.view = "item"; render(); })
