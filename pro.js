@@ -21,7 +21,7 @@
   /* الأسماء اللاتينية جوه نص عربي: عزل ثنائي الاتجاه عشان ما تتكسرش غلط */
   function nm(s) { return '<bdi dir="auto">' + esc(s) + '</bdi>'; }
   function n(v) { var x = Number(v); return isFinite(x) ? x.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"; }
-  function eg(v) { return v == null ? "—" : '<span class="pro-num">' + n(v) + "</span> ج"; }
+  function eg(v) { return v == null ? "—" : n(v) + " ج"; }
   function statusBadge(r) {
     var qty = Number(r.qty) || 0;
     if (qty < 0) return '<span class="pro-badge pro-bad">رصيد بالسالب</span>';
@@ -91,10 +91,10 @@
     var code = sess().code || "";
 
     var kpis = '<div class="pro-kpis">' +
-      '<div class="pro-kpi"><span>قيمة المخزون</span><b class="pro-num">' + (haveCost ? eg(total) : "—") + '</b><i>' + (haveCost ? "بمتوسط التكلفة" : "مخفية عن دورك") + '</i></div>' +
-      '<div class="pro-kpi"><span>أصناف نافدة</span><b class="pro-num">' + n(out) + '</b><i>رصيد صفر أو بالسالب</i></div>' +
-      '<div class="pro-kpi"><span>أصناف منخفضة</span><b class="pro-num">' + n(low) + '</b><i>تحت حد إعادة الطلب</i></div>' +
-      '<div class="pro-kpi"><span>مسودات الجرد</span><b class="pro-num">' + n(ST.draft.length) + '</b><i>محفوظة على الجهاز</i></div>' +
+      '<div class="pro-kpi"><span>قيمة المخزون</span><b>' + (haveCost ? eg(total) : "—") + '</b><i>' + (haveCost ? "بمتوسط التكلفة" : "مخفية عن دورك") + '</i></div>' +
+      '<div class="pro-kpi"><span>أصناف نافدة</span><b>' + n(out) + '</b><i>رصيد صفر أو بالسالب</i></div>' +
+      '<div class="pro-kpi"><span>أصناف منخفضة</span><b>' + n(low) + '</b><i>تحت حد إعادة الطلب</i></div>' +
+      '<div class="pro-kpi"><span>مسودات الجرد</span><b>' + n(ST.draft.length) + '</b><i>محفوظة على الجهاز</i></div>' +
     '</div>';
 
     var chart = '<div class="pro-card pro-chart"><h3>الحركة الشهرية</h3>' +
