@@ -331,15 +331,20 @@
       (negN ? '<p class="pro-mut pro-sm" style="margin-top:8px">فيهم ' + n(negN) + ' صنف رصيده بالسالب — محسوبين ضمن «نافد».</p>' : "") + '</div>';
 
     /* أعلى الأصناف بالقيمة */
-    var top = rows.slice().sort(function (a, b) { return (Number(b.value) || 0) - (Number(a.value) || 0); }).slice(0, 10);
-    var maxV = top.length ? (Number(top[0].value) || 0) : 0;
-    var topCard = '<div class="pro-card"><h3>أعلى ١٠ أصناف بالقيمة <span class="pro-mut">' + (canCost ? "كمية × متوسط التكلفة" : "الكمية بس — القيمة مخفية عن دورك") + '</span></h3>' +
-      (top.filter(function (r) { return (Number(r.value) || 0) > 0 || (canCost === false && Number(r.qty) > 0); }).map(function (r) {
-        var v = Number(r.value) || 0, pct = maxV > 0 ? (v / maxV) * 100 : 0;
+    var byVal = canCost && total > 0;
+    var top = rows.slice().sort(function (a, b) {
+      return byVal ? (Number(b.value) || 0) - (Number(a.value) || 0) : Math.abs(Number(b.qty) || 0) - Math.abs(Number(a.qty) || 0);
+    }).slice(0, 10);
+    var maxV = top.length ? (byVal ? Number(top[0].value) || 0 : Math.abs(Number(top[0].qty) || 0)) : 0;
+    var topCard = '<div class="pro-card"><h3>أعلى ١٠ أصناف ' + (byVal ? "بالقيمة" : "بالكمية") + ' <span class="pro-mut">' +
+        (byVal ? "كمية × متوسط التكلفة" : (canCost ? "مفيش تكلفة مسجّلة على الشركة لسه — الترتيب بالكمية" : "القيمة مخفية عن دورك — الترتيب بالكمية")) + '</span></h3>' +
+      (top.map(function (r) {
+        var raw = byVal ? (Number(r.value) || 0) : Math.abs(Number(r.qty) || 0);
+        var pct = maxV > 0 ? (raw / maxV) * 100 : 0;
         return '<div class="pro-rpt-row"><span class="nm">' + nm(r.name) + '<br><span class="pro-mut pro-sm">' + nm(r.warehouse || "") + ' · ' + nm(r.sku || "") + '</span></span>' +
-          '<span class="rp-b">' + (canCost ? bar(pct) : "") + '</span>' +
-          '<span class="rp-n">' + (canCost ? eg(v) : n(r.qty) + " قطعة") + '</span></div>';
-      }).join("") || '<div class="pro-empty">مفيش أصناف بقيمة مسجّلة على الشركة دي لسه.</div>') + '</div>';
+          '<span class="rp-b">' + bar(pct) + '</span>' +
+          '<span class="rp-n">' + (byVal ? eg(raw) : n(r.qty) + " قطعة") + '</span></div>';
+      }).join("") || '<div class="pro-empty">مفيش أصناف على الشركة دي لسه.</div>') + '</div>';
 
     /* النواقص */
     var need = rows.filter(function (r) { return r.status !== "ok"; })
