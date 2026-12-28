@@ -305,15 +305,21 @@ tech_engineer: P({ verifyAssets:true, issues:true, attendance:true, pause:true }
 cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_return:true, pos_shift:true, pos_reports:true })
 };
   var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
+  var PERM_SHORT = { count: "العدّ", viewDashboard: "المتابعة", viewReports: "التقارير", viewMoney: "المالية", export: "التصدير", print: "الطباعة", manageWarehouses: "إدارة المخازن", addWarehouse: "مخزن جديد", manageItems: "إدارة الأصناف", manageMembers: "إدارة الأعضاء", approveMembers: "اعتماد الأعضاء", import: "الاستيراد", manageAssets: "الأصول", verifyAssets: "مراجعة الأصول", issues: "الملاحظات", attendance: "الحضور", pause: "إيقاف مؤقت", backup: "نسخة احتياطية", managePermissions: "الصلاحيات", parts_view: "عرض الأصناف", parts_sell: "بيع", parts_cost: "التكلفة", parts_price: "الأسعار", parts_bulk_price: "الجملة", parts_return: "مرتجع", parts_order: "طلبات", parts_settings: "إعدادات الأصناف", pos_sell: "كاشير", pos_void: "إلغاء", pos_discount: "خصم", pos_return: "مرتجع كاشير", pos_shift: "وردية", pos_cash: "الخزنة", pos_cost: "تكلفة الكاشير", pos_reports: "تقارير الكاشير" };
+  function permShort(k) { return PERM_SHORT[k] || permName(k); }
   function roleName(r) { return ROLE_AR[r] || r; }
   function permName(k) { return (typeof PERM_LABEL_AR !== "undefined" && PERM_LABEL_AR[k]) || k; }
-  function overridesOf(m) {
+  function permDiff(m, base) {
     var o = m.overrides;
     if (!o) return 0;
     try { o = typeof o === "string" ? JSON.parse(o) : o; } catch (e) { return 0; }
     if (!o || typeof o !== "object") return 0;
     var c = 0;
-    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) c++;
+    for (var k in o) {
+      if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+      if (typeof o[k] !== "boolean") continue;
+      if (o[k] !== !!base[k]) c++;
+    }
     return c;
   }
   function viewUsers() {
@@ -330,8 +336,16 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     (U.custom_roles || []).forEach(function (c) { if (c && c.key) { customBy[c.key] = c; if (roleList.indexOf(c.key) < 0) roleList.push(c.key); } });
     var mods = 0;
     roleList.forEach(function (r) { if (saved[r] || customBy[r]) mods++; });
+    function eff(role) {
+      var out = {}, dp = DEFAULT_PERMS[role] || {};
+      for (var k in dp) if (Object.prototype.hasOwnProperty.call(dp, k)) out[k] = !!dp[k];
+      var sp = saved[role] || {}, cr = customBy[role];
+      if (cr && cr.perms) { try { sp = typeof cr.perms === "string" ? JSON.parse(cr.perms) : cr.perms; } catch (e) { sp = {}; } }
+      for (var k2 in sp) if (Object.prototype.hasOwnProperty.call(sp, k2) && typeof sp[k2] === "boolean") out[k2] = sp[k2];
+      return out;
+    }
     var tab = ST.utab || "members";
-    var tabs = [["members", "الأعضاء", mem.length], ["roles", "الأدوار والصلاحيات", roles.length], ["audit", "سجل التعديلات", audit.length]].map(function (t) {
+    var tabs = [["members", "الأعضاء", mem.length], ["roles", "الأدوار والصلاحيات", roleList.length], ["audit", "سجل التعديلات", audit.length]].map(function (t) {
       return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.utab(\'' + t[0] + '\')">' + esc(t[1]) + '<u>' + n(t[2]) + '</u></button>';
     }).join("");
     var kpis = '<div class="pro-kpis">' +
@@ -345,30 +359,22 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     if (tab === "members") {
       body += '<div class="pro-card"><h3>الأعضاء <span class="pro-mut">' + n(mem.length) + '</span></h3>' +
         (mem.map(function (m) {
-          var ov = overridesOf(m);
+          var ov = permDiff(m, eff(m.role));
           var st = m.status === "approved" ? '<span class="pro-badge pro-ok">معتمد</span>' : '<span class="pro-badge pro-warn">معلّق</span>';
           return '<div class="pro-row"><span class="nm">' + nm(m.name || "—") +
             '<br><span class="pro-mut pro-sm">' + esc(roleName(m.role)) + (m.title ? " · " + esc(m.title) : "") + '</span></span>' +
             '<span style="text-align:end">' + st +
             (Number(m.temporary) === 1 ? ' <span class="pro-soon" style="margin:0">مؤقت</span>' : "") +
-            (ov ? '<br><span class="pro-mut pro-sm">' + n(ov) + ' صلاحية مخصصة</span>' : "") + '</span></div>';
+            (ov ? '<br><span class="pro-mut pro-sm">' + n(ov) + ' صلاحية مختلفة عن الدور</span>' : "") + '</span></div>';
         }).join("") || '<div class="pro-empty">مفيش أعضاء على الشركة دي.</div>') + '</div>';
     } else if (tab === "roles") {
       if (!U.can_manage) {
         body += '<div class="pro-card"><div class="pro-empty">مصفوفة الصلاحيات بتظهر لمدير الشركة بس.</div></div>';
       } else {
         var list = roleList;
-        function eff(role) {
-          var out = {}, dp = DEFAULT_PERMS[role] || {};
-          for (var k in dp) if (Object.prototype.hasOwnProperty.call(dp, k)) out[k] = !!dp[k];
-          var sp = saved[role] || {}, cr = customBy[role];
-          if (cr && cr.perms) { try { sp = typeof cr.perms === "string" ? JSON.parse(cr.perms) : cr.perms; } catch (e) { sp = {}; } }
-          for (var k2 in sp) if (Object.prototype.hasOwnProperty.call(sp, k2) && typeof sp[k2] === "boolean") out[k2] = sp[k2];
-          return out;
-        }
         var keys = PERM_KEYS.filter(function (k) { return k !== "viewAudit"; });
         var head_ = '<tr><th class="mx-role">الدور</th><th class="mx-perm mx-num">العدد</th>' +
-          keys.map(function (k) { return '<th class="mx-perm"><span class="mx-vert">' + esc(permName(k)) + '</span></th>'; }).join("") + '</tr>';
+          keys.map(function (k) { return '<th class="mx-perm">' + esc(permShort(k)) + '</th>'; }).join("") + '</tr>';
         var rows_ = list.map(function (role) {
           var pm = eff(role), cnt = 0;
           keys.forEach(function (k) { if (pm[k]) cnt++; });
