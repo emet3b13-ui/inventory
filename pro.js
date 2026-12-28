@@ -133,6 +133,11 @@
             return '<option value="' + s[0] + '"' + (ST.status === s[0] ? " selected" : "") + '>' + s[1] + '</option>';
           }).join("") + '</select>' +
       '</div>' +
+      '<div class="pro-list">' + (ST.items.map(function (r) {
+        return '<div class="pro-lrow" onclick="ProUI.openItem(' + r.id + ')"><div class="l1"><span class="nm">' + nm(r.name) + '</span>' +
+          '<b class="pro-num" style="font-size:16px">' + n(r.qty) + '</b></div>' +
+          '<div class="l2"><span class="pro-mut pro-sm">SKU <bdi class="pro-num">' + esc(r.sku || '—') + '</bdi> · ' + nm(r.warehouse || '—') + '</span>' + statusBadge(r) + '</div></div>';
+      }).join("") || '<div class="pro-empty">مفيش أصناف مطابقة للفلتر ده.</div>') + '</div>' +
       '<div class="pro-wrap"><table class="pro-tbl"><thead><tr><th>الصنف</th><th>SKU</th><th>المخزن</th><th>الكمية</th><th>حد الطلب</th>' +
         (ST.ctx.can_cost ? '<th>التكلفة</th><th>القيمة</th>' : "") + '<th>الحالة</th></tr></thead><tbody>' +
         (ST.items.map(function (r) {
