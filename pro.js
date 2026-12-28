@@ -280,18 +280,33 @@
   }
 
   /* ---------- المستخدمين والصلاحيات ---------- */
+  /* ---------- نسخة حرفية من app.html: ROLE_LIST / PERM_KEYS / PERM_LABEL_AR / DEFAULT_PERMS ----------
+     الافتراضي بيتحسب زي ما التطبيق بيحسبه. لو الافتراضي في app.html اتغير، انقل النسخة دي معاه. */
+  var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
+  var PERM_KEYS = ["count","viewDashboard","viewReports","viewMoney","export","print","manageWarehouses","addWarehouse","manageItems","manageMembers","approveMembers","import","manageAssets","verifyAssets","issues","attendance","pause","backup","viewAudit","managePermissions","parts_view","parts_sell","parts_cost","parts_price","parts_bulk_price","parts_return","parts_order","parts_settings","pos_sell","pos_void","pos_discount","pos_return","pos_shift","pos_cash","pos_cost","pos_reports"];
+  var PERM_LABEL_AR = { count: "العدّ", viewDashboard: "عرض لوحة المتابعة", viewReports: "عرض التقارير والقيمة النهائية", viewMoney: "عرض القيمة المالية والأسعار", export: "التصدير", print: "الطباعة", manageWarehouses: "إضافة وتعديل المخازن", addWarehouse: "إضافة مخزن جديد", manageItems: "إضافة وتعديل الأصناف", manageMembers: "إضافة وتعديل الأعضاء", approveMembers: "الموافقة على الأعضاء", import: "الاستيراد", manageAssets: "إدارة الأصول الثابتة", verifyAssets: "التحقق من الأصول", issues: "تسجيل وحسم المشكلات", attendance: "تسجيل الحضور والمغادرة", pause: "إيقاف واستئناف الجرد", backup: "النسخة الاحتياطية والاستعادة", viewAudit: "عرض سجل التدقيق", managePermissions: "إدارة الصلاحيات", parts_view: "عرض قسم قطع الغيار (الأرقام والتوافق والوحدات والطلبيات والضمانات)", parts_sell: "البيع في قسم قطع الغيار", parts_cost: "عرض التكلفة والهامش في قطع الغيار", parts_price: "تعديل سعر صنف في قطع الغيار", parts_bulk_price: "التسعير الجماعي في قطع الغيار", parts_return: "عمل مرتجع في قطع الغيار", parts_order: "الطلبيات الخاصة وأوامر الشراء في قطع الغيار", parts_settings: "إعدادات قسم قطع الغيار", pos_sell: "البيع من الكاشير", pos_void: "إلغاء فاتورة كاشير بعد الدفع", pos_discount: "خصم في الكاشير", pos_return: "مرتجعات الكاشير", pos_shift: "فتح وتقفيل وردية الكاشير", pos_cash: "حركات نقدية (توريد/سحب/مصروف)", pos_cost: "عرض التكلفة وتعديل الأسعار في الكاشير", pos_reports: "تقارير الكاشير والورديات" };
+  function P(o){ var base = { count:false, viewDashboard:false, viewReports:false, viewMoney:false, export:false, print:false, manageWarehouses:false, addWarehouse:false, manageItems:false, manageMembers:false, approveMembers:false, import:false, manageAssets:false, verifyAssets:false, issues:false, attendance:false, pause:false, backup:false, viewAudit:false, managePermissions:false, parts_view:false, parts_sell:false, parts_cost:false, parts_price:false, parts_bulk_price:false, parts_return:false, parts_order:false, parts_settings:false }; for (var k in o) base[k] = o[k]; return base; }
+  var DEFAULT_PERMS = {
+chairman: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
+cfo: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
+ 
+finance_sector_manager: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, managePermissions:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true, parts_settings:true }),
+accountant: P({ count:true, viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, import:true, verifyAssets:true, attendance:true, parts_view:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true }),
+ 
+manager: P({ viewDashboard:true, viewReports:true, viewMoney:true, export:true, print:true, manageWarehouses:true, addWarehouse:true, manageItems:true, manageMembers:true, approveMembers:true, import:true, manageAssets:true, verifyAssets:true, issues:true, backup:true, pause:true, parts_view:true, parts_sell:true, parts_cost:true, parts_price:true, parts_bulk_price:true, parts_return:true, parts_order:true }),
+ 
+division_manager: P({ viewDashboard:true, viewReports:true, viewMoney:false, export:true, print:true, manageWarehouses:true, addWarehouse:true, manageItems:true, import:true, manageAssets:true, issues:true, parts_view:true, parts_sell:true, parts_return:true, parts_order:true }),
+storekeeper: P({ count:true, viewDashboard:true, print:true, manageItems:true, import:true, manageAssets:true, verifyAssets:true, issues:true, attendance:true, parts_view:true, parts_return:true, parts_order:true }),
+counter: P({ count:true, verifyAssets:true, issues:true, attendance:true, pause:true, parts_view:true, parts_sell:true }),
+ 
+ 
+tech_engineer: P({ verifyAssets:true, issues:true, attendance:true, pause:true }),
+ 
+cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_return:true, pos_shift:true, pos_reports:true })
+};
   var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
-  var PERM_AR = {
-    viewDashboard: "لوحة المتابعة", viewReports: "التقارير", viewMoney: "القيم المالية", export: "تصدير", print: "طباعة", import: "استيراد",
-    managePermissions: "إدارة الصلاحيات", manageMembers: "إدارة الفريق", approveMembers: "اعتماد الانضمام", manageWarehouses: "إدارة المخازن",
-    addWarehouse: "إضافة مخزن", manageItems: "إدارة الأصناف", manageAssets: "إدارة الأصول", verifyAssets: "مراجعة الأصول", issues: "الملاحظات",
-    backup: "نسخة احتياطية", pause: "إيقاف مؤقت", count: "العدّ", attendance: "الحضور", parts_view: "عرض الأصناف", parts_sell: "بيع",
-    parts_cost: "التكلفة", parts_price: "الأسعار", parts_bulk_price: "أسعار الجملة", parts_return: "مرتجع", parts_order: "طلبات",
-    parts_settings: "إعدادات الأصناف", pos_sell: "كاشير بيع", pos_void: "إلغاء", pos_discount: "خصم", pos_return: "مرتجع كاشير",
-    pos_shift: "وردية", pos_cash: "الخزنة", pos_cost: "تكلفة الكاشير", pos_reports: "تقارير الكاشير"
-  };
   function roleName(r) { return ROLE_AR[r] || r; }
-  function permName(k) { return PERM_AR[k] || k; }
+  function permName(k) { return (typeof PERM_LABEL_AR !== "undefined" && PERM_LABEL_AR[k]) || k; }
   function overridesOf(m) {
     var o = m.overrides;
     if (!o) return 0;
@@ -308,6 +323,13 @@
     var mem = U.members || [], roles = U.roles || [], audit = U.audit || [];
     var act = 0;
     mem.forEach(function (m) { if (m.status === "approved") act++; });
+    var saved = {}, customBy = {};
+    (roles || []).forEach(function (r) { saved[r.role] = r.perms || {}; });
+    var roleList = ROLE_LIST.slice();
+    (roles || []).forEach(function (r) { if (roleList.indexOf(r.role) < 0) roleList.push(r.role); });
+    (U.custom_roles || []).forEach(function (c) { if (c && c.key) { customBy[c.key] = c; if (roleList.indexOf(c.key) < 0) roleList.push(c.key); } });
+    var mods = 0;
+    roleList.forEach(function (r) { if (saved[r] || customBy[r]) mods++; });
     var tab = ST.utab || "members";
     var tabs = [["members", "الأعضاء", mem.length], ["roles", "الأدوار والصلاحيات", roles.length], ["audit", "سجل التعديلات", audit.length]].map(function (t) {
       return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.utab(\'' + t[0] + '\')">' + esc(t[1]) + '<u>' + n(t[2]) + '</u></button>';
@@ -316,7 +338,7 @@
       kpi("أعضاء الشركة", n(mem.length), "مسجلين على الشركة") +
       kpi("نشطين", n(act), "معتمدين وداخلين") +
       kpi("معلقين", n(mem.length - act), "مستنيين اعتماد") +
-      kpi("أدوار لها صلاحيات", n(roles.length), "محفوظة على الشركة") +
+      kpi("الأدوار", n(roleList.length), n(mods) + " معدّل على الشركة") +
     '</div>';
     var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs" style="margin-top:0">' + tabs + '</div></div>';
 
@@ -335,21 +357,39 @@
       if (!U.can_manage) {
         body += '<div class="pro-card"><div class="pro-empty">مصفوفة الصلاحيات بتظهر لمدير الشركة بس.</div></div>';
       } else {
-        var keys = [];
-        roles.forEach(function (r) {
-          var pm = r.perms || {};
-          for (var k in pm) if (Object.prototype.hasOwnProperty.call(pm, k) && pm[k] && keys.indexOf(k) < 0) keys.push(k);
-        });
-        keys.sort(function (a, b) { return permName(a).localeCompare(permName(b), "ar"); });
-        var head_ = '<tr><th class="mx-role">الدور</th>' + keys.map(function (k) { return '<th class="mx-perm">' + esc(permName(k)) + '</th>'; }).join("") + '</tr>';
-        var rows_ = roles.map(function (r) {
-          var pm = r.perms || {};
-          return '<tr><td class="mx-role">' + esc(roleName(r.role)) + '</td>' +
+        var list = roleList;
+        function eff(role) {
+          var out = {}, dp = DEFAULT_PERMS[role] || {};
+          for (var k in dp) if (Object.prototype.hasOwnProperty.call(dp, k)) out[k] = !!dp[k];
+          var sp = saved[role] || {}, cr = customBy[role];
+          if (cr && cr.perms) { try { sp = typeof cr.perms === "string" ? JSON.parse(cr.perms) : cr.perms; } catch (e) { sp = {}; } }
+          for (var k2 in sp) if (Object.prototype.hasOwnProperty.call(sp, k2) && typeof sp[k2] === "boolean") out[k2] = sp[k2];
+          return out;
+        }
+        var keys = PERM_KEYS.filter(function (k) { return k !== "viewAudit"; });
+        var head_ = '<tr><th class="mx-role">الدور</th><th class="mx-perm mx-num">العدد</th>' +
+          keys.map(function (k) { return '<th class="mx-perm"><span class="mx-vert">' + esc(permName(k)) + '</span></th>'; }).join("") + '</tr>';
+        var rows_ = list.map(function (role) {
+          var pm = eff(role), cnt = 0;
+          keys.forEach(function (k) { if (pm[k]) cnt++; });
+          var isCustom = !!customBy[role], isMod = !!saved[role] && !isCustom;
+          var label = isCustom ? (customBy[role].name || role) : roleName(role);
+          return '<tr><td class="mx-role">' + esc(label) +
+            (isCustom ? ' <span class="pro-soon" style="margin:0">مخصص</span>' : (isMod ? ' <span class="pro-soon" style="margin:0">معدّل</span>' : "")) + '</td>' +
+            '<td class="mx-perm mx-num"><b>' + n(cnt) + '</b></td>' +
             keys.map(function (k) { return '<td class="mx-perm">' + (pm[k] ? '<span class="mx-yes">✓</span>' : '<span class="mx-no">·</span>') + '</td>'; }).join("") + '</tr>';
         }).join("");
-        body += '<div class="pro-card"><h3>الأدوار والصلاحيات <span class="pro-mut">' + n(roles.length) + ' دور · ' + n(keys.length) + ' صلاحية</span></h3>' +
+        var cards_ = list.map(function (role) {
+          var pm = eff(role), got = keys.filter(function (k) { return pm[k]; });
+          var isCustom = !!customBy[role];
+          return '<div class="pro-rolecard"><div class="pro-rc-h"><b>' + esc(isCustom ? (customBy[role].name || role) : roleName(role)) + '</b>' +
+            '<span class="pro-mut pro-sm">' + n(got.length) + ' من ' + n(keys.length) + '</span></div>' +
+            '<div class="pro-rc-c">' + (got.length ? got.map(function (k) { return '<span class="pro-chip">' + esc(permName(k)) + '</span>'; }).join("") : '<span class="pro-mut pro-sm">مفيش صلاحيات</span>') + '</div></div>';
+        }).join("");
+        body += '<div class="pro-card"><h3>الأدوار والصلاحيات <span class="pro-mut">' + n(list.length) + ' دور · ' + n(keys.length) + ' صلاحية · ' + n(mods) + ' معدّل على الشركة</span></h3>' +
           '<div class="pro-mx"><table><thead>' + head_ + '</thead><tbody>' + rows_ + '</tbody></table></div>' +
-          '<p class="pro-mut pro-sm" style="margin-top:8px">الصلاحيات دي محفوظة على الشركة في جدول الأدوار — الشاشة بتقراها زي ما هي، مش بتعيد حسابها.</p></div>';
+          '<div class="pro-roles-cards">' + cards_ + '</div>' +
+          '<p class="pro-mut pro-sm" style="margin-top:8px">المصفوفة بتتحسب زي التطبيق: صلاحيات الدور الافتراضية في النظام + أي تعديل محفوظ على الشركة. علامة «معدّل» معناها إن للدور صف محفوظ على الشركة.</p></div>';
       }
     } else {
       if (!U.can_manage) {

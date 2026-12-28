@@ -52,9 +52,9 @@ check('conflict screen empty state', el.innerHTML.includes('مفيش فروق'))
 window.ProUI.go('users');
 await new Promise(r => setTimeout(r, 300));
 check('users screen renders members', el.innerHTML.includes('محمود الألفي') && el.innerHTML.includes('معتمد') && el.innerHTML.includes('معلّق'));
-check('users screen KPI strip', el.innerHTML.includes('أعضاء الشركة') && el.innerHTML.includes('أدوار لها صلاحيات'));
+check('users screen KPI strip', el.innerHTML.includes('أعضاء الشركة') && el.innerHTML.includes('معدّل على الشركة'));
 window.ProUI.utab('roles');
-check('users roles matrix', el.innerHTML.includes('الأدوار والصلاحيات') && el.innerHTML.includes('القيم المالية'));
+check('users roles matrix', el.innerHTML.includes('الأدوار والصلاحيات') && el.innerHTML.includes('عرض القيمة المالية'));
 window.ProUI.utab('audit');
 check('users audit list', el.innerHTML.includes('سجل التعديلات') && el.innerHTML.includes('role_change'));
 check('users screen is read-only notice', el.innerHTML.includes('قراءة بس'));
