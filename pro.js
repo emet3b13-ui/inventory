@@ -9,7 +9,7 @@
   var SIDE = [
     ["dash", "لوحة التحكم", 0], ["products", "الأصناف", 0], ["scan", "الجرد", 0],
     ["soon:transfer", "التحويلات", 1], ["soon:purchase", "المشتريات", 1],
-    ["soon:reports", "التقارير", 1], ["users", "المستخدمين", 0]
+    ["reports", "التقارير", 0], ["users", "المستخدمين", 0]
   ];
   var NAV = [
     ["dash", "الرئيسية", 0], ["products", "المخزون", 0], ["scan", "الجرد", 0],
@@ -279,6 +279,84 @@
     return shell(body);
   }
 
+  /* ---------- التقارير ---------- */
+  function bar(pct, color) {
+    var w = Math.max(0, Math.min(100, Number(pct) || 0));
+    return '<span class="pro-bar"><i style="width:' + w.toFixed(1) + '%;background:' + (color || "#C2410C") + '"></i></span>';
+  }
+  function viewReports() {
+    var rows = ST.items || [], canCost = !!(ST.ctx && ST.ctx.can_cost);
+    var total = 0, qty = 0, outN = 0, lowN = 0, okN = 0, negN = 0;
+    rows.forEach(function (r) {
+      if (r.value != null) total += Number(r.value) || 0;
+      qty += Number(r.qty) || 0;
+      if (Number(r.qty) < 0) negN++;
+      if (r.status === "out") outN++;
+      else if (r.status === "low") lowN++;
+      else okN++;
+    });
+    var kpis = '<div class="pro-kpis">' +
+      kpi("قيمة المخزون", canCost ? eg(total) : "—", canCost ? "بمتوسط التكلفة" : "مخفية عن دورك") +
+      kpi("أصناف في التقرير", n(rows.length), "صفوف مخزن × صنف") +
+      kpi("إجمالي الكمية", n(qty), "مجموع الأرصدة") +
+      kpi("نواقص", n(outN + lowN), n(outN) + " نافد · " + n(lowN) + " منخفض") +
+    '</div>';
+
+    /* تقرير المخازن */
+    var byWh = {};
+    rows.forEach(function (r) {
+      var k = r.warehouse || "—";
+      var o = byWh[k] || (byWh[k] = { n: 0, qty: 0, val: 0, out: 0 });
+      o.n++; o.qty += Number(r.qty) || 0; o.val += Number(r.value) || 0;
+      if (r.status !== "ok") o.out++;
+    });
+    var whKeys = Object.keys(byWh).sort(function (a, b) { return byWh[b].val - byWh[a].val; });
+    var whRows = whKeys.map(function (k) {
+      var o = byWh[k], pct = total > 0 ? (o.val / total) * 100 : 0;
+      return '<tr><td class="mx-role">' + nm(k) + '</td><td class="rp-n">' + n(o.n) + '</td><td class="rp-n">' + n(o.qty) + '</td>' +
+        '<td class="rp-n">' + (canCost ? eg(o.val) : "—") + '</td><td class="rp-b">' + (canCost ? bar(pct) + ' <span class="pro-mut pro-sm">' + pct.toFixed(1) + '%</span>' : "") + '</td></tr>';
+    }).join("");
+    var whCard = '<div class="pro-card"><h3>تقرير المخازن <span class="pro-mut">' + n(whKeys.length) + ' مخزن</span></h3>' +
+      '<div class="pro-mx"><table class="pro-rpt"><thead><tr><th class="mx-role">المخزن</th><th class="rp-n">أصناف</th><th class="rp-n">كمية</th><th class="rp-n">القيمة</th><th class="rp-b">النسبة من قيمة المخزون</th></tr></thead><tbody>' +
+      whRows + '</tbody></table></div></div>';
+
+    /* توزيع الحالات */
+    var stDef = [["ok", "متاح", okN, "#15803D"], ["low", "منخفض", lowN, "#B45309"], ["out", "نافد", outN, "#B91C1C"]];
+    var stCard = '<div class="pro-card"><h3>توزيع حالات الأصناف</h3>' +
+      stDef.map(function (t) {
+        var pct = rows.length ? (t[2] / rows.length) * 100 : 0;
+        return '<div class="pro-rpt-row"><span class="nm">' + esc(t[1]) + '</span><span class="rp-b">' + bar(pct, t[3]) +
+          '</span><span class="rp-n">' + n(t[2]) + ' <span class="pro-mut pro-sm">' + pct.toFixed(0) + '%</span></span></div>';
+      }).join("") +
+      (negN ? '<p class="pro-mut pro-sm" style="margin-top:8px">فيهم ' + n(negN) + ' صنف رصيده بالسالب — محسوبين ضمن «نافد».</p>' : "") + '</div>';
+
+    /* أعلى الأصناف بالقيمة */
+    var top = rows.slice().sort(function (a, b) { return (Number(b.value) || 0) - (Number(a.value) || 0); }).slice(0, 10);
+    var maxV = top.length ? (Number(top[0].value) || 0) : 0;
+    var topCard = '<div class="pro-card"><h3>أعلى ١٠ أصناف بالقيمة <span class="pro-mut">' + (canCost ? "كمية × متوسط التكلفة" : "الكمية بس — القيمة مخفية عن دورك") + '</span></h3>' +
+      (top.filter(function (r) { return (Number(r.value) || 0) > 0 || (canCost === false && Number(r.qty) > 0); }).map(function (r) {
+        var v = Number(r.value) || 0, pct = maxV > 0 ? (v / maxV) * 100 : 0;
+        return '<div class="pro-rpt-row"><span class="nm">' + nm(r.name) + '<br><span class="pro-mut pro-sm">' + nm(r.warehouse || "") + ' · ' + nm(r.sku || "") + '</span></span>' +
+          '<span class="rp-b">' + (canCost ? bar(pct) : "") + '</span>' +
+          '<span class="rp-n">' + (canCost ? eg(v) : n(r.qty) + " قطعة") + '</span></div>';
+      }).join("") || '<div class="pro-empty">مفيش أصناف بقيمة مسجّلة على الشركة دي لسه.</div>') + '</div>';
+
+    /* النواقص */
+    var need = rows.filter(function (r) { return r.status !== "ok"; })
+      .sort(function (a, b) { return (Number(a.qty) || 0) - (Number(b.qty) || 0); }).slice(0, 15);
+    var needCard = '<div class="pro-card"><h3>النواقص <span class="pro-mut">' + n(outN + lowN) + ' صنف</span></h3>' +
+      (need.map(function (r) {
+        return '<div class="pro-row"><span class="nm">' + nm(r.name) + '<br><span class="pro-mut pro-sm">' + nm(r.warehouse || "") + ' · حد إعادة الطلب ' + n(r.reorder) + '</span></span>' +
+          '<span style="text-align:end"><bdi class="pro-num" style="font-weight:700">' + n(r.qty) + '</bdi> ' + statusBadge(r) + '</span></div>';
+      }).join("") || '<div class="pro-empty">مفيش نواقص — كل الأصناف فوق حد إعادة الطلب.</div>') + '</div>';
+
+    var body = head("التقارير", '<button class="pro-btn ghost" onclick="ProUI.reload()">تحديث</button>' +
+        '<button class="pro-btn ghost" style="margin-inline-start:8px" onclick="ProUI.csv()">نزّل CSV</button>') +
+      errBox() + kpis + whCard + '<div class="pro-grid">' + stCard + needCard + '</div>' + topCard +
+      '<div class="pro-note info"><span>التقرير محسوب من أرصدة الأصناف نفسها (الكمية × متوسط التكلفة) — مفيش رقم مضروب هنا. تقارير الحركة والأرباح محتاجة دالة قراءة لحركات المخزن، ودي مش مبنية في المرحلة دي.</span></div>';
+    return shell(body);
+  }
+
   /* ---------- المستخدمين والصلاحيات ---------- */
   /* ---------- نسخة حرفية من app.html: ROLE_LIST / PERM_KEYS / PERM_LABEL_AR / DEFAULT_PERMS ----------
      الافتراضي بيتحسب زي ما التطبيق بيحسبه. لو الافتراضي في app.html اتغير، انقل النسخة دي معاه. */
@@ -439,6 +517,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     else if (v === "item") body = viewItem();
     else if (v === "scan") body = viewScan();
     else if (v === "conflict") body = viewConflict();
+    else if (v === "reports") body = viewReports();
     else if (v === "users") body = viewUsers();
     else if (v === "more") body = viewMore();
     else body = viewSoon(v);
@@ -468,7 +547,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
   }
   function load() {
     ST.busy = 1;
-    var dash = ST.view === "dash" || ST.view === "item";
+    var dash = ST.view === "dash" || ST.view === "item" || ST.view === "reports";
     return rpc("pro_products", {
       p_warehouse: !dash && ST.wh ? Number(ST.wh) : null,
       p_q: !dash && ST.q ? ST.q : null,
@@ -485,10 +564,28 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
   }
 
   window.ProUI = {
-    go: function (v) { ST.view = v; if (v === "products" || v === "dash") { load(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
+    go: function (v) { ST.view = v; if (v === "products" || v === "dash" || v === "reports") { load(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
     utab: function (t) { ST.utab = t; render(); },
     uall: function () { ST.uall = ST.uall ? 0 : 1; render(); },
     reload: function () { load(); },
+    csv: function () {
+      var rows = ST.items || [], canCost = !!(ST.ctx && ST.ctx.can_cost);
+      var head = ["sku", "name", "warehouse", "qty", "reorder", "status"].concat(canCost ? ["cost", "value"] : []);
+      var lines = [head.join(",")];
+      rows.forEach(function (r) {
+        var cells = [r.sku, r.name, r.warehouse, r.qty, r.reorder, r.status].concat(canCost ? [r.cost, r.value] : []);
+        lines.push(cells.map(function (c) {
+          var v = c == null ? "" : String(c);
+          return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        }).join(","));
+      });
+      var blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "inventory-report-" + new Date().toISOString().slice(0, 10) + ".csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    },
     reloadUsers: function () { ST.users = null; loadUsers(); },
     setQ: function (v) { ST.q = v; clearTimeout(window.__pt); window.__pt = setTimeout(load, 350); },
     setWh: function (v) { ST.wh = v; load(); },

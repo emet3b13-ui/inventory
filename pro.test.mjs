@@ -58,4 +58,10 @@ check('users roles matrix', el.innerHTML.includes('الأدوار والصلاح
 window.ProUI.utab('audit');
 check('users audit list', el.innerHTML.includes('سجل التعديلات') && el.innerHTML.includes('role_change'));
 check('users screen is read-only notice', el.innerHTML.includes('قراءة بس'));
+window.ProUI.go('reports');
+await new Promise(r => setTimeout(r, 400));
+check('reports screen renders warehouse report', el.innerHTML.includes('تقرير المخازن') && el.innerHTML.includes('مخزن QA'));
+check('reports screen shows status split', el.innerHTML.includes('توزيع حالات الأصناف') && el.innerHTML.includes('نافد'));
+check('reports screen shows shortages', el.innerHTML.includes('النواقص'));
+check('reports csv button present', el.innerHTML.includes('نزّل CSV'));
 console.log(out.join('\n'));
