@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V342" />
+<meta name="inventory-version" content="V343" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3673,7 +3673,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V342";
+var APP_VERSION = "V343";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -9658,11 +9658,10 @@ var NAV_SECS_S = [
 ["set", "الإعدادات", "gear", ["settings", "company", "team", "perms", "screens", "coportal", "log", "help"]]
 ];
 var NAV_SECS_STOCKTAKE_S = [
-["home", "الرئيسية", "home", ["home"]],
+["home", "الرئيسية", "home", ["home", "smart", "analytics"]],
 ["stock", "المخازن", "box", ["warehouses", "products"]],
-["jard", "الجرد", "clip", ["count", "countday", "distribute", "requests"]],
-["jard-reports", "تقارير الجرد", "chart", ["reports", "compare"]],
-["dashboards", "الداشبوردس", "chart", ["smart", "analytics"]],
+["jard", "الجرد", "clip", ["count", "countday", "distribute", "requests", "reports", "compare"]],
+["rep", "التقارير", "chart", ["reports-hub"]],
 ["set", "الإعدادات", "gear", ["settings"]]
 ];
  
@@ -28996,7 +28995,11 @@ function hubKeyS(k){ return "inv-hub-" + k + "-" + (S && S.company ? S.company.i
 function hubGetS(k){ try { return JSON.parse(localStorage.getItem(hubKeyS(k)) || "{}") || {}; } catch(e){ return {}; } }
 function hubSetS(k, v){ try { localStorage.setItem(hubKeyS(k), JSON.stringify(v)); } catch(e){} }
 function hubPinS(id){ var p = hubGetS("pin"); if (p[id]) delete p[id]; else p[id] = 1; hubSetS("pin", p); render(); }
-function hubDefsS(){ var off = jardOffS(); return reportDefsS().filter(function(d){ return !off || (!/^mv-/.test(d.id) && d.id !== "count-variance"); }); }
+function hubDefsS(){
+var defs=reportDefsS(),onlyStocktake=moduleOnlyStocktakeS();
+if(onlyStocktake)return defs.filter(function(d){return d.section==="📦 المخزون"||d.section==="📦 الجرد والفروقات";});
+var off=jardOffS();return defs.filter(function(d){return !off||(!/^mv-/.test(d.id)&&d.id!=="count-variance");});
+}
 function hubDashModeS(){ return isShopBizS() && (hubModeS === "dash" || (!hubModeS && jardOffS())) && !hubPreviewS; }
 function hubModeSetS(m){ hubModeS = m; hubPreviewS = ""; render(); window.scrollTo({ top: 0 }); }
 function hubTopIdsS(defs){
@@ -29069,7 +29072,7 @@ var d = hubDashModeS();
 return '<div class="hb-seg" role="group" aria-label="شاشات التقارير"><button type="button" class="' + (d ? "on" : "") + '" aria-pressed="' + d + '" onclick="hubModeSetS(\'dash\')">' + dashNameS() + '</button><button type="button" class="' + (d ? "" : "on") + '" aria-pressed="' + !d + '" onclick="hubModeSetS(\'list\')">كل التقارير</button></div>';
 }
 function reportsHubHtmlS(){
-ensurePlusDataS(); mvSnapsEnsureS(); ensureCollDataS();
+ensurePlusDataS(); mvSnapsEnsureS(); if(!moduleOnlyStocktakeS())ensureCollDataS();
 if (partsOnS()) { ensurePartsDataS(); if (partsLoadingS) dashWaitS(function(){ return partsLoadedS; }); }
 if (isShopBizS() && !shopLoadedS && !shopLoadErrS) dashWaitS(function(){ return shopLoadedS || shopLoadErrS; });
 var b = periodBoundsS();
@@ -29078,7 +29081,7 @@ var defs = hubDefsS(), cur = hubCurS(defs), def = defs.filter(function(d){ retur
 setTimeout(function(){ try { hubFitS(); } catch(e){} }, 0);
 var links = isShopBizS() ? (screenAllowedS("fin") ? '<button type="button" class="ghost" onclick="goTab(\'fin\')">القوائم المالية</button>' : "") + (canAdviceS() && screenAllowedS("advice") ? '<button type="button" class="ghost" onclick="goTab(\'advice\')">توصيات صاحب المحل</button>' : "")
 : '<button type="button" class="ghost" onclick="goTab(\'reports\')">تقارير الجرد (نهائي، مراجع، راكد، يومية)</button>';
-return hubSegHtmlS() + '<div class="hb' + (hubPreviewS ? " opened" : "") + '"><div class="hb-top"><h2>التقارير</h2>' + plusMigMsgHtmlS() + '<p>دوس على تقرير تشوفه زي ما هيتطبع.</p>' + periodPickerHtmlS("render()") + (links ? '<div class="rowflex">' + links + "</div>" : "") + (jardOffS() ? "" : '<details class="hb-jard"' + ((hubJardOpenS == null ? !isShopBizS() : hubJardOpenS) ? " open" : "") + ' ontoggle="hubJardOpenS=this.open"><summary>ملخص الجرد والمحضر</summary>' + hubTopHtmlS() + "</details>") + "</div>" +
+return hubSegHtmlS() + '<div class="hb' + (hubPreviewS ? " opened" : "") + '"><div class="hb-top"><h2>التقارير</h2>' + plusMigMsgHtmlS() + '<p>دوس على تقرير تشوفه زي ما هيتطبع.</p>' + periodPickerHtmlS("render()") + (links ? '<div class="rowflex">' + links + "</div>" : "") + ((jardOffS() && !moduleOnlyStocktakeS()) ? "" : '<details class="hb-jard"' + ((hubJardOpenS == null ? !isShopBizS() : hubJardOpenS) ? " open" : "") + ' ontoggle="hubJardOpenS=this.open"><summary>ملخص الجرد والمحضر</summary>' + hubTopHtmlS() + "</details>") + "</div>" +
 '<div class="hb-side"><label class="hb-q"><input class="inp" type="search" value="' + esc(hubQS) + '" placeholder="دوّر على تقرير" aria-label="دوّر على تقرير" oninput="hubSearchS(this.value)" /></label><div id="hub-list">' + hubListHtmlS(defs, b) + '</div></div><div class="hb-main">' + (def ? hubPreviewHtmlS(def, b) : "") + "</div></div>";
 }
 var dashWaitOnS = false;
@@ -50124,7 +50127,7 @@ var ACTIVITIES={
 var SCREEN_MODULE={};
 KEYS.forEach(function(k){CATALOG[k].screens.forEach(function(s){SCREEN_MODULE[s]=k;});});
 SCREEN_MODULE.smart="analytics";
-var SCREEN_MODULE_ANY={smart:["warehouse","analytics"],analytics:["warehouse","analytics"]};
+var SCREEN_MODULE_ANY={smart:["warehouse","analytics"],analytics:["warehouse","analytics"],"reports-hub":["warehouse","analytics"]};
 SCREEN_MODULE.acct="finance";
 SCREEN_MODULE.screens="core";
 SCREEN_MODULE.custapp="crm_portals";
