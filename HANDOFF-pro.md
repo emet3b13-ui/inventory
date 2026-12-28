@@ -8,10 +8,10 @@
 | بند | القيمة |
 |---|---|
 | الريبو | `git@github.com:emet3b13-ui/inventory.git` (فرع `main`) |
-| آخر كوميت | `4b776f2` — "pro: purchases tabs wrap instead of scrolling sideways" |
+| آخر كوميت | `a40db46` — "pro: purchases tabs wrap instead of scrolling sideways" |
 | صفحة Pro | https://inventory-eg.pages.dev/pro (النسخة اللايف) |
-| توكن الكاش الحالي | `pro.js?v=20261228y` و `pro.css?v=20261228y` (في `pro.html`) |
-| الاختبارات | `node pro.test.mjs` → **40/40 PASS** |
+| توكن الكاش الحالي | `pro.js?v=20261228z` و `pro.css?v=20261228z` (في `pro.html`) |
+| الاختبارات | `node pro.test.mjs` → **42/42 PASS** |
 | التطبيق القديم | `index.html` — **ما اتلمسش خالص**. `app.html` هو نسخة المصدر، بتتنسخ لـ`index.html` مع كل كوميت. |
 
 الشاشات الجديدة كلها في صفحة منفصلة (`pro.html` + `pro.js` + `pro.css`) وبتقرا من دوال `pro_*` في Supabase.
@@ -162,7 +162,7 @@ create table public.purchase_order_lines (
 ```bash
 cd /workspace/inventory
 node --check pro.js
-node pro.test.mjs          # لازم 40/40
+node pro.test.mjs          # لازم 42/42
 # bump التوكن في pro.html، كوميت، push
 git push git@github.com:emet3b13-ui/inventory.git HEAD:main
 sleep 40 && curl -s "https://inventory-eg.pages.dev/pro?r=$RANDOM" | grep -o 'pro.js?v=[0-9a-z]*'
