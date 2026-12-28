@@ -372,7 +372,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
         body += '<div class="pro-card"><div class="pro-empty">مصفوفة الصلاحيات بتظهر لمدير الشركة بس.</div></div>';
       } else {
         var list = roleList;
-        var KEY_MAIN = ["count", "viewDashboard", "viewReports", "viewMoney", "export", "print", "manageWarehouses", "manageItems", "manageMembers", "approveMembers", "parts_view", "parts_sell", "parts_cost", "parts_price", "pos_sell", "pos_cash"];
+        var KEY_MAIN = ["count", "viewDashboard", "viewReports", "viewMoney", "export", "print", "manageWarehouses", "manageItems", "manageMembers", "approveMembers", "parts_sell", "parts_cost", "pos_sell"];
         var allKeys = PERM_KEYS.filter(function (k) { return k !== "viewAudit"; });
         var keys = ST.uall ? allKeys : KEY_MAIN.filter(function (k) { return allKeys.indexOf(k) >= 0; });
         var head_ = '<tr><th class="mx-role">الدور</th><th class="mx-perm mx-num">العدد</th>' +
