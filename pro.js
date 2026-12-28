@@ -376,7 +376,7 @@
       return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.ptab(\'' + t[0] + '\')">' + esc(t[1]) + (t[2] ? '<u>' + n(t[2]) + '</u>' : '') + '</button>';
     }).join("");
 
-    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs" style="margin-top:0">' + tabs + '</div></div>';
+    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs pro-tabs-wrap" style="margin-top:0">' + tabs + '</div></div>';
 
     function docRow(d, extra) {
       var c = docCredit(d), cash = docCash(d);
@@ -716,7 +716,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
       kpi("معلقين", n(mem.length - act), "مستنيين اعتماد") +
       kpi("الأدوار", n(roleList.length), "منها " + n(mods) + " معدّل على الشركة") +
     '</div>';
-    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs" style="margin-top:0">' + tabs + '</div></div>';
+    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs pro-tabs-wrap" style="margin-top:0">' + tabs + '</div></div>';
 
     if (tab === "members") {
       body += '<div class="pro-card"><h3>الأعضاء <span class="pro-mut">' + n(mem.length) + '</span></h3>' +
