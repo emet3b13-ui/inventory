@@ -4,11 +4,11 @@
 (function () {
   "use strict";
   var CFG = window.INVENTORY_CONFIG || {};
-  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members", uall: 0 };
+  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members", uall: 0, pur: null, ptab: "invoices", party: null };
 
   var SIDE = [
     ["dash", "لوحة التحكم", 0], ["products", "الأصناف", 0], ["scan", "الجرد", 0],
-    ["soon:transfer", "التحويلات", 1], ["soon:purchase", "المشتريات", 1],
+    ["soon:transfer", "التحويلات", 1], ["purchases", "المشتريات", 0],
     ["reports", "التقارير", 0], ["users", "المستخدمين", 0]
   ];
   var NAV = [
@@ -40,6 +40,18 @@
     if (s.memberId) h["x-member-id"] = String(s.memberId);
     return fetch(CFG.SUPABASE_URL + "/rest/v1/rpc/" + fn, { method: "POST", headers: h, body: JSON.stringify(args || {}) })
       .then(function (r) { return r.text().then(function (t) { if (!r.ok) throw new Error((JSON.parse(t || "{}").message) || ("خطأ " + r.status)); return t ? JSON.parse(t) : null; }); });
+  }
+
+  /* قراءة نفس الجداول اللي التطبيق بيقراها، بنفس الهيدرز (توكن العضو) — من غير أي دالة جديدة */
+  function sbGet(table, qs) {
+    var s = sess();
+    if (!s.token) return Promise.reject(new Error("سجّل دخولك من التطبيق الأول"));
+    var h = { apikey: CFG.SUPABASE_ANON_KEY, Authorization: "Bearer " + CFG.SUPABASE_ANON_KEY };
+    if (s.code) h["x-company-code"] = s.code;
+    h["x-member-token"] = s.token;
+    if (s.memberId) h["x-member-id"] = String(s.memberId);
+    return fetch(CFG.SUPABASE_URL + "/rest/v1/" + table + "?" + qs, { headers: h })
+      .then(function (r) { return r.text().then(function (t) { if (!r.ok) throw new Error("قراءة " + table + " فشلت (" + r.status + ")"); return t ? JSON.parse(t) : []; }); });
   }
 
   /* ---------- مسودة الجرد على الجهاز ---------- */
@@ -276,6 +288,186 @@
           '<button class="pro-btn ghost" onclick="ProUI.resolve(\'apply\')">طبّق الفرق على الرصيد الجديد<span class="pro-soon">قريب</span></button>' +
           '<button class="pro-btn ghost" onclick="ProUI.resolve(\'server\')">سيب رصيد السيرفر</button>' +
         '</div></div>';
+    return shell(body);
+  }
+
+  /* ---------- المشتريات ---------- */
+  function r2(x) { return Math.round((Number(x) || 0) * 100) / 100; }
+  /* نفس قواعد التطبيق بالحرف: الكاش من paid_amount، والمستند المستلم بياخد صفر آجل، والمرتجع بيقلب الإشارة */
+  function docCash(d) {
+    var total = Number(d.total || 0);
+    if (d.status === "received" || d.status === "historical") return 0;
+    if (d.kind === "sale") return d.payment_type === "cash" ? total : 0;
+    if (d.paid_amount != null) return Math.min(Math.max(Number(d.paid_amount) || 0, 0), total);
+    return d.payment_type === "cash" ? total : 0;
+  }
+  function docCredit(d) {
+    if (d.status === "received" || d.status === "historical") return 0;
+    var c = r2(Number(d.total || 0) - docCash(d));
+    if (d.kind === "return" || d.kind === "purchase_return") return -c;
+    return c;
+  }
+  function partyBal(p) {
+    var P = ST.pur || {}, b = Number(p.opening_balance || 0);
+    (P.docs || []).forEach(function (d) { if (Number(d.party_id) === Number(p.id)) b += docCredit(d); });
+    (P.pays || []).forEach(function (x) { if (Number(x.party_id) === Number(p.id)) b -= Number(x.amount || 0); });
+    return r2(b);
+  }
+  function kindAr(k) { return { purchase: "فاتورة شراء", purchase_return: "مرتجع شراء", sale: "فاتورة بيع", return: "مرتجع بيع" }[k] || k; }
+  function dstr(ts) { return ts ? new Date(Number(ts)).toLocaleDateString("ar-EG") : "—"; }
+  function supplierName(id) {
+    var P = ST.pur || {}, hit = (P.parties || []).filter(function (p) { return Number(p.id) === Number(id); })[0];
+    return hit ? hit.name : "—";
+  }
+  function loadPurch() {
+    ST.busy = 1;
+    var start = ST.ctx ? Promise.resolve(ST.ctx) : rpc("pro_ctx", {});
+    return start.then(function (ctx) {
+      ST.ctx = ctx || ST.ctx;
+      var cid = (ctx || {}).company_id;
+      return Promise.all([
+        sbGet("shop_parties", "select=*&company_id=eq." + cid + "&order=id.asc"),
+        sbGet("shop_documents", "select=*&company_id=eq." + cid + "&order=id.desc&limit=600"),
+        sbGet("shop_document_lines", "select=*&company_id=eq." + cid + "&order=id.asc&limit=3000"),
+        sbGet("shop_payments", "select=*&company_id=eq." + cid + "&order=id.desc&limit=600")
+      ]);
+    }).then(function (res) {
+      ST.pur = { parties: res[0] || [], docs: res[1] || [], lines: res[2] || [], pays: res[3] || [] };
+      ST.err = ""; ST.busy = 0; render();
+    }).catch(function (e) { ST.busy = 0; ST.err = e.message; render(); });
+  }
+  function viewPurchases() {
+    var P = ST.pur;
+    var top = head("المشتريات", '<button class="pro-btn ghost" onclick="ProUI.reloadPurch()">تحديث</button>') + errBox();
+    if (!P) return shell(top + '<div class="pro-skel"></div><div class="pro-skel"></div>');
+    var canMoney = !!(ST.ctx && ST.ctx.can_cost);
+    var parties = (P.parties || []).filter(function (p) { return p.kind !== "customer"; });
+    var docs = P.docs || [], lines = P.lines || [], pays = P.pays || [];
+    var purDocs = docs.filter(function (d) { return d.kind === "purchase"; });
+    var retDocs = docs.filter(function (d) { return d.kind === "purchase_return"; });
+    var lineBy = {};
+    lines.forEach(function (l) { (lineBy[l.document_id] || (lineBy[l.document_id] = [])).push(l); });
+    var money = function (v) { return canMoney ? eg(v) : "—"; };
+
+    var due = 0, creditTotal = 0, cashTotal = 0, overdue = 0;
+    purDocs.forEach(function (d) {
+      var c = docCredit(d);
+      creditTotal += c; cashTotal += docCash(d);
+      if (d.status !== "received" && c > 0.005) {
+        if (d.due_date && Number(d.due_date) < Date.now()) overdue += c;
+      }
+    });
+    var suppBal = 0;
+    parties.forEach(function (p) { var b = partyBal(p); if (b > 0) suppBal += b; });
+    var kpis = '<div class="pro-kpis">' +
+      kpi("الموردين", n(parties.length), "على الشركة") +
+      kpi("فواتير الشراء", n(purDocs.length), canMoney ? "إجمالي " + eg(purDocs.reduce(function (a, d) { return a + Number(d.total || 0); }, 0)) : "القيمة مخفية عن دورك") +
+      kpi("المستحق للموردين", money(suppBal), canMoney ? "أرصدة دائنة" : "مخفية عن دورك") +
+      kpi("آجل متأخر", money(overdue), canMoney ? "فاتورة عدّت تاريخ استحقاقها" : "مخفي عن دورك") +
+    '</div>';
+
+    var tab = ST.ptab || "invoices";
+    var tabs = [["invoices", "فواتير الشراء", purDocs.length], ["receipts", "استلام بضاعة", purDocs.length],
+      ["returns", "مرتجع لمورد", retDocs.length], ["suppliers", "الموردين", parties.length],
+      ["statement", "كشف حساب وأرصدة", parties.length]].map(function (t) {
+      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.ptab(\'' + t[0] + '\')">' + esc(t[1]) + '<u>' + n(t[2]) + '</u></button>';
+    }).join("");
+
+    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs" style="margin-top:0">' + tabs + '</div></div>';
+
+    function docRow(d, extra) {
+      var c = docCredit(d), cash = docCash(d);
+      var st = d.status === "received" ? '<span class="pro-badge pro-ok">مستلم</span>' :
+        d.status === "historical" ? '<span class="pro-badge">قديم</span>' :
+        d.order_status === "partial" ? '<span class="pro-badge pro-warn">استلام جزئي</span>' :
+        d.order_status === "ordered" ? '<span class="pro-badge pro-warn">مطلوب</span>' : "";
+      return '<div class="pro-row"><span class="nm">' + nm(kindAr(d.kind) + " " + (d.number || "")) +
+        (d.supplier_invoice_no ? ' <span class="pro-mut pro-sm">· فاتورة المورد ' + nm(d.supplier_invoice_no) + '</span>' : "") +
+        '<br><span class="pro-mut pro-sm">' + nm(supplierName(d.party_id)) + " · " + esc(dstr(d.created_at)) +
+        (d.due_date ? " · استحقاق " + esc(dstr(d.due_date)) : "") + '</span></span>' +
+        '<span style="text-align:end">' + (canMoney ? '<bdi class="pro-num" style="font-weight:700">' + eg(d.total) + '</bdi>' +
+          '<br><span class="pro-mut pro-sm">' + (d.payment_type === "cash" ? "نقدي" : "آجل") +
+          (canMoney ? " · مدفوع " + eg(cash) + (Math.abs(c) > 0.005 ? " · باقي " + eg(c) : "") : "") + '</span>' : '<span class="pro-mut pro-sm">القيمة مخفية</span>') +
+        ' ' + st + (extra || "") + '</span></div>';
+    }
+
+    if (tab === "invoices") {
+      body += '<div class="pro-card"><h3>فواتير الشراء <span class="pro-mut">' + n(purDocs.length) + '</span></h3>' +
+        (purDocs.map(function (d) { return docRow(d); }).join("") || '<div class="pro-empty">مفيش فواتير شراء مسجّلة.</div>') + '</div>';
+    } else if (tab === "receipts") {
+      var rec = purDocs.map(function (d) {
+        var ls = lineBy[d.id] || [];
+        var ord = 0, got = 0;
+        ls.forEach(function (l) { ord += Number(l.qty) || 0; if (l.received_qty != null) got += Number(l.received_qty) || 0; });
+        return { d: d, ls: ls.length, ord: ord, got: got };
+      }).filter(function (x) { return x.ls > 0; });
+      body += '<div class="pro-card"><h3>استلام بضاعة <span class="pro-mut">' + n(rec.length) + ' فاتورة ليها بنود</span></h3>' +
+        (rec.map(function (x) {
+          var pct = x.ord > 0 ? Math.min(100, (x.got / x.ord) * 100) : 0;
+          return '<div class="pro-row"><span class="nm">' + nm("فاتورة شراء " + (x.d.number || "")) +
+            '<br><span class="pro-mut pro-sm">' + nm(supplierName(x.d.party_id)) + " · " + n(x.ls) + " بند · مستلم " + n(x.got) + " من " + n(x.ord) + '</span></span>' +
+            '<span style="text-align:end;min-width:120px">' + bar(pct, "#15803D") + '<br><span class="pro-mut pro-sm">' + pct.toFixed(0) + '%</span></span></div>';
+        }).join("") || '<div class="pro-empty">مفيش بنود استلام مسجّلة.</div>') +
+        '<p class="pro-mut pro-sm" style="margin-top:8px">نسبة الاستلام محسوبة من received_qty في بنود الفاتورة نفسها.</p></div>';
+    } else if (tab === "returns") {
+      body += '<div class="pro-card"><h3>مرتجع لمورد <span class="pro-mut">' + n(retDocs.length) + '</span></h3>' +
+        (retDocs.map(function (d) { return docRow(d); }).join("") || '<div class="pro-empty">مفيش مرتجعات موردين مسجّلة.</div>') + '</div>';
+    } else if (tab === "suppliers") {
+      body += '<div class="pro-card"><h3>الموردين <span class="pro-mut">' + n(parties.length) + '</span></h3>' +
+        (parties.map(function (p) {
+          var b = partyBal(p);
+          var word = Math.abs(b) <= 0.005 ? '<span class="pro-badge pro-ok">خالص</span>' :
+            b > 0 ? '<span class="pro-badge pro-warn">دائن — له علينا ' + money(b) + '</span>' :
+            '<span class="pro-badge pro-bad">مدين — لنا عنده ' + money(-b) + '</span>';
+          var cnt = purDocs.filter(function (d) { return Number(d.party_id) === Number(p.id); }).length;
+          return '<div class="pro-row"><span class="nm">' + nm(p.name) + (Number(p.active) === 0 ? ' <span class="pro-soon" style="margin:0">موقوف</span>' : "") +
+            '<br><span class="pro-mut pro-sm">' + (p.phone ? nm(p.phone) + " · " : "") + n(cnt) + ' فاتورة شراء' +
+            (canMoney && Number(p.credit_limit) ? " · حد ائتمان " + eg(p.credit_limit) : "") + '</span></span>' +
+            '<span style="text-align:end">' + word + '</span></div>';
+        }).join("") || '<div class="pro-empty">مفيش موردين مسجّلين.</div>') + '</div>';
+    } else {
+      var sel = ST.party || (parties[0] && parties[0].id) || null;
+      var p0 = parties.filter(function (p) { return Number(p.id) === Number(sel); })[0];
+      var opts = parties.map(function (p) {
+        return '<option value="' + p.id + '"' + (Number(p.id) === Number(sel) ? " selected" : "") + '>' + esc(p.name) + '</option>';
+      }).join("");
+      if (!p0) {
+        body += '<div class="pro-card"><div class="pro-empty">مفيش موردين لعرض كشف حساب.</div></div>';
+      } else {
+        var moves = [];
+        docs.forEach(function (d) {
+          if (Number(d.party_id) !== Number(p0.id)) return;
+          if (d.status === "historical" || d.status === "received") return;
+          var cr = docCredit(d);
+          if (Math.abs(cr) <= 0.005 && d.payment_type === "cash") return;
+          moves.push({ at: Number(d.created_at) || 0, label: kindAr(d.kind) + " رقم " + (d.number || "") + (d.supplier_invoice_no ? " — فاتورة المورد " + d.supplier_invoice_no : ""), delta: cr, total: Number(d.total || 0) });
+        });
+        pays.forEach(function (x) {
+          if (Number(x.party_id) !== Number(p0.id)) return;
+          moves.push({ at: Number(x.created_at) || 0, label: "دفعة" + (x.note ? " — " + x.note : ""), delta: -Number(x.amount || 0), total: Number(x.amount || 0) });
+        });
+        moves.sort(function (a, b) { return a.at - b.at; });
+        var run = Number(p0.opening_balance || 0);
+        moves.forEach(function (m) { run = r2(run + m.delta); m.bal = run; });
+        var rows = moves.slice().reverse().slice(0, 40);
+        body += '<div class="pro-card"><h3>كشف حساب مورد <span class="pro-mut">' + nm(p0.name) + '</span></h3>' +
+          '<label class="pro-mut pro-sm" for="pro-party">اختار المورد</label>' +
+          '<select id="pro-party" class="pro-sel" onchange="ProUI.pickParty(this.value)">' + opts + '</select>' +
+          '<div class="pro-kpis" style="margin-top:10px">' +
+            kpi("الرصيد الافتتاحي", money(p0.opening_balance), "من بطاقة المورد") +
+            kpi("الرصيد الحالي", money(run), Math.abs(run) <= 0.005 ? "خالص" : run > 0 ? "دائن — له علينا" : "مدين — لنا عنده") +
+            kpi("عدد الحركات", n(moves.length), "فواتير ومرتجعات ودفعات") +
+          '</div>' +
+          (rows.map(function (m) {
+            return '<div class="pro-row"><span class="nm">' + nm(m.label) + '<br><span class="pro-mut pro-sm">' + esc(dstr(m.at)) + '</span></span>' +
+              '<span style="text-align:end">' + (canMoney ? '<bdi class="pro-num">' + eg(m.delta) + '</bdi><br><span class="pro-mut pro-sm">رصيد ' + eg(m.bal) + '</span>' : '<span class="pro-mut pro-sm">مخفي</span>') + '</span></div>';
+          }).join("") || '<div class="pro-empty">مفيش حركات على المورد ده.</div>') +
+          '<p class="pro-mut pro-sm" style="margin-top:8px">آخر ٤٠ حركة، الأحدث فوق. الرصيد = الافتتاحي + آجل المستندات − الدفعات، بنفس حساب التطبيق.</p></div>';
+      }
+    }
+
+    body += '<div class="pro-note info"><span>الشاشة دي قراءة بس — إنشاء أو تعديل فاتورة شراء أو استلام أو مرتجع لسه من التطبيق الحالي، وأي تغيير هناك هيظهر هنا بعد التحديث.</span></div>' +
+      '<div class="pro-note info"><span>الفرق اللي لسه موجود: استلام البضاعة في التطبيق القديم بيكتب رصيد الصنف على طول من غير حركة مخزن مسجّلة، وجداول المشتريات دي مقروءة بكود الشركة لوحده.</span></div>';
     return shell(body);
   }
 
@@ -523,6 +715,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
     else if (v === "scan") body = viewScan();
     else if (v === "conflict") body = viewConflict();
     else if (v === "reports") body = viewReports();
+    else if (v === "purchases") body = viewPurchases();
     else if (v === "users") body = viewUsers();
     else if (v === "more") body = viewMore();
     else body = viewSoon(v);
@@ -569,7 +762,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
   }
 
   window.ProUI = {
-    go: function (v) { ST.view = v; if (v === "products" || v === "dash" || v === "reports") { load(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
+    go: function (v) { ST.view = v; if (v === "products" || v === "dash" || v === "reports") { load(); } else if (v === "purchases") { if (ST.pur) render(); else loadPurch(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
     utab: function (t) { ST.utab = t; render(); },
     uall: function () { ST.uall = ST.uall ? 0 : 1; render(); },
     reload: function () { load(); },
@@ -592,6 +785,9 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
     },
     reloadUsers: function () { ST.users = null; loadUsers(); },
+    reloadPurch: function () { ST.pur = null; loadPurch(); },
+    ptab: function (t) { ST.ptab = t; render(); },
+    pickParty: function (id) { ST.party = id; render(); },
     setQ: function (v) { ST.q = v; clearTimeout(window.__pt); window.__pt = setTimeout(load, 350); },
     setWh: function (v) { ST.wh = v; load(); },
     setStatus: function (v) { ST.status = v; load(); },

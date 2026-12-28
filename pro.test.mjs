@@ -12,7 +12,26 @@ const items = [
   { id: 3168, sku: 'QA-3', barcode: '622402', name: 'سير توقيت', warehouse: 'المخزن الرئيسي', warehouse_id: 36, qty: 42, reorder: 15, cost: 1850, value: 77700, status: 'ok', product_id: 3 }
 ];
 const ctx = { company_id: 35, member_id: 41, can_cost: true, screens: {}, theme: 'brand', warehouses: [{id:37,name:'مخزن QA'},{id:36,name:'المخزن الرئيسي'}] };
+const shopParties = [
+  { id: 1, company_id: 35, kind: 'supplier', name: 'مورد QA', phone: '0100', opening_balance: 0, credit_limit: 0, active: 1 },
+  { id: 2, company_id: 35, kind: 'supplier', name: 'مورد تاني', phone: '0101', opening_balance: 100, credit_limit: 5000, active: 1 }
+];
+const shopDocs = [
+  { id: 10, company_id: 35, kind: 'purchase', number: 1, party_id: 1, payment_type: 'credit', total: 1000, paid_amount: 400, status: 'confirmed', supplier_invoice_no: 'S-9001', created_at: 1798390000000, due_date: 1798390000000, order_status: 'partial' },
+  { id: 11, company_id: 35, kind: 'purchase_return', number: 1, party_id: 1, payment_type: 'cash', total: 200, status: 'confirmed', created_at: 1798391000000 },
+  { id: 12, company_id: 35, kind: 'purchase', number: 2, party_id: 2, payment_type: 'cash', total: 300, status: 'received', created_at: 1798392000000 }
+];
+const shopLines = [
+  { id: 1, document_id: 10, qty: 10, received_qty: 4, unit_cost: 100 },
+  { id: 2, document_id: 12, qty: 3, received_qty: 3, unit_cost: 100 }
+];
+const shopPays = [ { id: 1, party_id: 1, amount: 100, created_at: 1798393000000, note: 'دفعة' } ];
 globalThis.fetch = (url) => {
+  const u = String(url);
+  if (u.includes('/rest/v1/shop_parties')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopParties)) });
+  if (u.includes('/rest/v1/shop_documents')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopDocs)) });
+  if (u.includes('/rest/v1/shop_document_lines')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopLines)) });
+  if (u.includes('/rest/v1/shop_payments')) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(shopPays)) });
   const fn = String(url).split('/rpc/')[1];
   let body = null;
   if (fn === 'pro_ctx') body = ctx;
@@ -64,4 +83,18 @@ check('reports screen renders warehouse report', el.innerHTML.includes('تقري
 check('reports screen shows status split', el.innerHTML.includes('توزيع حالات الأصناف') && el.innerHTML.includes('نافد'));
 check('reports screen shows shortages', el.innerHTML.includes('النواقص'));
 check('reports csv button present', el.innerHTML.includes('نزّل CSV'));
+window.ProUI.go('purchases');
+await new Promise(r => setTimeout(r, 600));
+check('purchases screen renders invoices tab', el.innerHTML.includes('فواتير الشراء') && el.innerHTML.includes('فاتورة المورد') && el.innerHTML.includes('S-9001'));
+check('purchases KPI strip', el.innerHTML.includes('المستحق للموردين') && el.innerHTML.includes('آجل متأخر'));
+window.ProUI.ptab('suppliers');
+check('suppliers tab shows balances', el.innerHTML.includes('مورد QA') && (el.innerHTML.includes('دائن') || el.innerHTML.includes('خالص')));
+window.ProUI.ptab('receipts');
+check('receipts tab shows received progress', el.innerHTML.includes('استلام بضاعة') && el.innerHTML.includes('مستلم'));
+window.ProUI.ptab('returns');
+check('returns tab lists purchase returns', el.innerHTML.includes('مرتجع لمورد') && el.innerHTML.includes('مرتجع شراء'));
+window.ProUI.ptab('statement');
+check('statement tab shows running balance', el.innerHTML.includes('كشف حساب مورد') && el.innerHTML.includes('الرصيد الحالي'));
+check('purchases screen states it is read-only', el.innerHTML.includes('قراءة بس'));
+check('purchases screen states the known gaps', el.innerHTML.includes('من غير حركة مخزن'));
 console.log(out.join('\n'));
