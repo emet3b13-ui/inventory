@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#c2410c" />
-<meta name="inventory-version" content="V328" />
+<meta name="inventory-version" content="V329" />
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src https:; media-src 'self' data: blob: https:; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdn.onesignal.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
@@ -3027,7 +3027,7 @@ var res = await fetch(SB_URL + "/storage/v1/object/" + bucket + "/" + key, { met
 if (!res.ok) throw await apiErr(res);
 return key;
 }
-function pubUrl(bucket, key){ if (LOCAL_DEMO) { var lu = ldbBlobUrl(key); if (lu) return lu; } return key ? STORE_PUBLIC + bucket + "/" + key : null; }
+function pubUrl(bucket, key){ if (LOCAL_DEMO) { var lu = ldbBlobUrl(key); if (lu) return lu; } /* حاوية «photos» خاصة: أي حد بينادي عليها من هنا بياخد رابط موقّع بدل العام — شبكة أمان لو فضل مكان بينادي pubUrl */ if (bucket === "photos") return photoUrl(key); return key ? STORE_PUBLIC + bucket + "/" + key : null; }
  
 function sbSignedFullUrl(su){
 var s = String(su || "");
@@ -3036,6 +3036,58 @@ if (/^https?:\/\//i.test(s)) return s;
 if (s.indexOf("/storage/v1/") === 0) return SB_URL + s;
 return SB_URL + "/storage/v1" + (s.charAt(0) === "/" ? s : "/" + s);
 }
+
+/* ---------- روابط موقّعة لحاوية «photos» (بقت خاصة) ---------- */
+/* حاوية «photos» بقت خاصة وقراءتها مقصورة على مجلد الشركة زي الكتابة بالظبط، فمفيش
+   روابط عامة للصور خلاص. photoUrl(key) بيرجع رابط موقّع قصير العمر من نفس بوابة
+   التوقيع اللي صور الأعضاء بتستخدمها: الطلب بيتبعت بهيدر x-company-code وسياسة
+   الحاوية بتتأكد إن أول مجلد في المفتاح هو شركة الكود قبل ما توقّع. المفاتيح اللي
+   لسه مش موقّعة بتتجمّع وتتوقّع جماعيًا (١٠٠ مفتاح في الطلب) وبعدها الشاشة بتترسم
+   تاني، فأي صورة بتظهر في اللحظة اللي بعدها — مفيش صورة مكسورة ومفيش رابط عام.
+   الرابط بيتجدد تلقائيًا قبل انتهاء صلاحيته (ساعة) بـ ٥ دقايق. */
+var PHOTO_SIGNED = {}, PHOTO_SIGNED_AT = {}, PHOTO_PENDING = {};
+var PHOTO_SIGN_TTL = 3600, photoSignTimer = null, photoSignBusy = false;
+function photoUrl(key){
+if (!key) return "";
+if (LOCAL_DEMO) { var lu = ldbBlobUrl(key); return lu || ""; }
+var u = PHOTO_SIGNED[key] || "";
+if (!u || (Date.now() - (PHOTO_SIGNED_AT[key] || 0)) > (PHOTO_SIGN_TTL - 300) * 1000) { PHOTO_PENDING[key] = 1; schedulePhotoSignS(); }
+return u;
+}
+function schedulePhotoSignS(){
+if (photoSignTimer || photoSignBusy) return;
+photoSignTimer = setTimeout(function(){ photoSignTimer = null; flushPhotoSignS(); }, 40);
+}
+async function signPhotoKeysS(keys){
+var out = {};
+for (var i = 0; i < keys.length; i += 100) {
+try {
+var res = await fetch(SB_URL + "/storage/v1/object/sign/photos", { method: "POST", headers: baseHeaders(), body: JSON.stringify({ expiresIn: PHOTO_SIGN_TTL, paths: keys.slice(i, i + 100) }) });
+if (!res.ok) continue;
+var rows = await res.json();
+(rows || []).forEach(function(r){ if (r && r.path && r.signedURL) out[r.path] = sbSignedFullUrl(r.signedURL); });
+} catch(e){}
+}
+return out;
+}
+async function flushPhotoSignS(){
+if (photoSignBusy || !companyCode) return;
+var keys = Object.keys(PHOTO_PENDING);
+if (!keys.length) return;
+keys.forEach(function(k){ delete PHOTO_PENDING[k]; });
+photoSignBusy = true;
+try {
+var got = await signPhotoKeysS(keys);
+var n = 0;
+for (var k in got) { PHOTO_SIGNED[k] = got[k]; PHOTO_SIGNED_AT[k] = Date.now(); n++; }
+/* رابط جديد جاهز: بنرسم الشاشة تاني عشان كل <img>/<a> كان مستني المفتاح ده ياخده */
+if (n && typeof S !== "undefined" && S && typeof render === "function") { try { render(); } catch(e){} }
+} finally {
+photoSignBusy = false;
+if (Object.keys(PHOTO_PENDING).length) schedulePhotoSignS();
+}
+}
+function resetPhotoSignS(){ PHOTO_SIGNED = {}; PHOTO_SIGNED_AT = {}; PHOTO_PENDING = {}; }
  
 function memberByName(name){ return S ? (S.members.find(function(m){ return m.name === name; }) || null) : null; }
 function avatarHtml(m, size){
@@ -3620,7 +3672,7 @@ function ldbBlobUrl(key){ if (!key) return null; var b = ldbLoad().blobs[key]; r
 
  
  
-var APP_VERSION = "V328";
+var APP_VERSION = "V329";
 var ROLE_LIST = ["chairman", "cfo", "finance_sector_manager", "accountant", "manager", "division_manager", "storekeeper", "counter", "tech_engineer", "cashier", "supervisor"];
  
 var WH_APPROVER_ROLES = ["manager", "accountant", "cfo", "finance_sector_manager"];
@@ -5052,6 +5104,19 @@ S.members.forEach(function(m){ if (m.photo) m.photoUrl = signedMap[m.photo] || "
 } catch(e){}
  
 S.signatures.forEach(function(s){ s.sigUrl = ""; });
+/* صور الأصناف والفروقات (والشعارات القديمة اللي مفاتيحها بتبدأ بـ signatures/ ولسه
+   في حاوية «photos») بتتوقّع مرة واحدة وقت التحميل: محضر الجرد والتقارير بتتبني
+   مرة واحدة وبتتطبع، فمينفعش الصورة توصل بعد الطباعة */
+try {
+var prePhotoKeys = [];
+S.items.forEach(function(it){ if (it.photo_blob_key && prePhotoKeys.indexOf(it.photo_blob_key) < 0) prePhotoKeys.push(it.photo_blob_key); if (it.diff_photo_key && prePhotoKeys.indexOf(it.diff_photo_key) < 0) prePhotoKeys.push(it.diff_photo_key); });
+S.signatures.forEach(function(sg){ if (sg.blob_key && sg.blob_key.indexOf("signatures/") === 0 && prePhotoKeys.indexOf(sg.blob_key) < 0) prePhotoKeys.push(sg.blob_key); });
+if (prePhotoKeys.length) {
+var prePhotoMap = await signPhotoKeysS(prePhotoKeys);
+for (var pk in prePhotoMap) { PHOTO_SIGNED[pk] = prePhotoMap[pk]; PHOTO_SIGNED_AT[pk] = Date.now(); }
+}
+} catch(e){}
+
 if (LOCAL_DEMO) { S.signatures.forEach(function(s){ if (s.blob_key) s.sigUrl = ldbBlobUrl(s.blob_key) || ""; }); }
 else try {
 var sigKeys = [];
@@ -7150,6 +7215,7 @@ var b2 = $("reg-legacy-btn"); if (b2) { b2.disabled = false; b2.textContent = "�
 var cacheGenS = 0;
 function resetCompanyCachesS(){
 cacheGenS++;
+try { resetPhotoSignS(); } catch(e){}
 shopLoadedS = false; shopLoadingS = false; shopForCompanyS = 0; shopLoadErrS = "";
 shopPartiesS = []; shopDocsS = []; shopLinesS = []; shopPaymentsS = []; shopShiftsS = []; shopExpensesS = [];
 shopViewS = "home"; shopCartS = []; shopWhS = 0; shopPartySelS = 0; shopQueryS = ""; shopNoteS = ""; shopScanMsgS = "";
@@ -11858,7 +11924,7 @@ var latestAll = countedItems.slice().sort(function(a, b){ return Number(b.counte
 var latest = latestCountsOpenS ? latestAll : latestAll.slice(0, 5);
 if (latest.length) h += '<div class="card"><h3>🕐 آخر العدّات</h3><div class="tblwrap"><table><thead><tr><th>الصنف</th><th>المخزن</th><th>دفتري</th><th>معدود</th><th>الفرق</th><th>مين عدّه</th><th>إمتى</th></tr></thead><tbody>' + latest.map(function(i){
 var d = Number(i.counted_qty) - Number(i.book_qty);
-return '<tr><td><b>' + esc(i.name) + '</b>' + (i.diff_photo_key ? ' <a href="' + esc(pubUrl("photos", i.diff_photo_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer">📷</a>' : "") + '</td><td>' + esc((whById(i.warehouse_id) || {}).name || "") + '</td><td>' + num(i.book_qty) + '</td><td>' + num(i.counted_qty) + '</td><td>' + (d === 0 ? '<span class="chip ok">مطابق</span>' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span>' : '<span class="chip danger">عجز ' + num(-d) + '</span>') + '</td><td>' + avatarHtmlByName(i.counted_by, 24) + ' ' + esc(i.counted_by) + '</td><td class="small mut">' + fmtDT(i.counted_at) + '</td></tr>';
+return '<tr><td><b>' + esc(i.name) + '</b>' + (i.diff_photo_key ? ' <a href="' + esc(photoUrl(i.diff_photo_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer">📷</a>' : "") + '</td><td>' + esc((whById(i.warehouse_id) || {}).name || "") + '</td><td>' + num(i.book_qty) + '</td><td>' + num(i.counted_qty) + '</td><td>' + (d === 0 ? '<span class="chip ok">مطابق</span>' : d > 0 ? '<span class="chip warn">زيادة ' + num(d) + '</span>' : '<span class="chip danger">عجز ' + num(-d) + '</span>') + '</td><td>' + avatarHtmlByName(i.counted_by, 24) + ' ' + esc(i.counted_by) + '</td><td class="small mut">' + fmtDT(i.counted_at) + '</td></tr>';
 }).join("") + '</tbody></table></div>' + (latestAll.length > 5 ? '<div style="margin-top:10px"><button type="button" class="ghost" aria-expanded="' + (latestCountsOpenS ? "true" : "false") + '" onclick="toggleLatestCountsS()">' + (latestCountsOpenS ? "طيّ ▲" : "المزيد ▼ — عرض كل العدّات (" + num(latestAll.length) + ")") + '</button></div>' : "") + '</div>';
  
 h += '<div class="card" id="issues-panel"><h3>🚨 مشكلات الطوارئ أثناء الجرد</h3>';
@@ -17909,7 +17975,7 @@ box.innerHTML = '<ul class="cs-list" id="count-suggest-list" role="listbox" aria
 countSuggestItems.map(function(i, ix){
 var wh = whById(i.warehouse_id);
 return '<li role="option" id="cs-opt-' + i.id + '" aria-selected="' + (ix === countSearch.idx ? "true" : "false") + '"><button type="button" class="cs-item' + (ix === countSearch.idx ? " on" : "") + '" onmousedown="event.preventDefault();pickSuggestion(' + i.id + ')" onmouseenter="csHoverS(' + ix + ', this)">' +
-(i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:36px;height:36px;border-radius:9px;object-fit:cover" />' : "") +
+(i.photo_blob_key ? '<img src="' + esc(photoUrl(i.photo_blob_key)) + '" alt="" style="width:36px;height:36px;border-radius:9px;object-fit:cover" />' : "") +
 '<span style="flex:1 1 180px;min-width:0"><span class="nm">' + esc(i.name) + (sheetSerialTextS(i) ? ' <span class="chip" style="background:var(--accent-soft);color:var(--accent-deep);font-weight:900">' + esc(sheetSerialTextS(i)) + '</span>' : "") + '</span><span class="meta">' + esc(i.sku) + (itemTypeOfS(i) ? ' · 🏷️ ' + esc(itemTypeOfS(i)) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (wh ? ' · ' + esc(wh.name) : "") + ' · الدفتري: ' + num(i.book_qty) + ' ' + esc(i.unit) + (i.common_name ? ' · شائع: ' + esc(i.common_name) : "") + '</span></span>' +
 (itemAwaitingSecondS(i) ? '<span class="chip warn">🔂 عدّة أولى مستنية تأكيدك</span>' : i.counted_qty != null ? '<span class="chip">تم عدّه: ' + num(i.counted_qty) + '</span>' : '<span class="chip grey">لم يُعدّ</span>') + (i.origin === "found_new" ? '<span class="chip ok">➕ إضافة جديدة — في قائمة الأصناف</span>' : i.origin === "found_skip" ? '<span class="chip grey">🚫 لم تُضَف للسيستم — في قائمة الأصناف</span>' : '') + (itemNeedsDoubleS(i) ? '<span class="chip" style="background:#7c2d12;color:#fff">🔂 عدّ مزدوج</span>' : '') +
 '</button></li>';
@@ -18811,7 +18877,7 @@ if (r.status === "pending" && (myRoles().indexOf("manager") >= 0 || !me)){
 var pool = r.warehouse_id ? S.items.filter(function(i){ return i.warehouse_id === r.warehouse_id; }) : S.items;
 ans = '<div class="rowflex" style="margin-top:6px"><select id="idn-item-' + r.id + '" class="inp" style="flex:1;min-width:180px"><option value="">— اختار الصنف على السيستم —</option>' + pool.map(function(i){ return '<option value="' + i.id + '">' + esc(i.name) + ' (' + esc(i.sku) + ')</option>'; }).join("") + '</select><button type="button" class="btn" onclick="answerIdentify(' + r.id + ')">رد بالتعريف</button></div>';
 }
-return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' + (r.photo_blob_key ? '<a href="' + esc(pubUrl("photos", r.photo_blob_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer"><img src="' + esc(pubUrl("photos", r.photo_blob_key)) + '" alt="صورة صنف للتعريف" style="width:56px;height:56px;object-fit:cover;border-radius:10px" /></a>' : "") + '<div style="flex:1"><b>' + esc(r.asked_by) + '</b> <span class="small mut">' + fmtDT(r.created_at) + (r.warehouse_id ? ' · ' + esc((whById(r.warehouse_id) || {}).name || "") : "") + '</span>' + (r.note ? '<div class="small">' + esc(r.note) + '</div>' : "") + (r.status === "answered" ? '<div class="small">✅ الرد: <b>' + esc(r.answer_name) + '</b> · كود ' + esc(r.answer_sku) + ' · مكان: ' + esc(r.answer_location) + ' — ردّ ' + esc(r.answered_by) + '</div>' : '<span class="chip warn">⏳ مستني الرد</span>') + ans + '</div></div>';
+return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' + (r.photo_blob_key ? '<a href="' + esc(photoUrl(r.photo_blob_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer"><img src="' + esc(photoUrl(r.photo_blob_key)) + '" alt="صورة صنف للتعريف" style="width:56px;height:56px;object-fit:cover;border-radius:10px" /></a>' : "") + '<div style="flex:1"><b>' + esc(r.asked_by) + '</b> <span class="small mut">' + fmtDT(r.created_at) + (r.warehouse_id ? ' · ' + esc((whById(r.warehouse_id) || {}).name || "") : "") + '</span>' + (r.note ? '<div class="small">' + esc(r.note) + '</div>' : "") + (r.status === "answered" ? '<div class="small">✅ الرد: <b>' + esc(r.answer_name) + '</b> · كود ' + esc(r.answer_sku) + ' · مكان: ' + esc(r.answer_location) + ' — ردّ ' + esc(r.answered_by) + '</div>' : '<span class="chip warn">⏳ مستني الرد</span>') + ans + '</div></div>';
 }).join("") : '<p class="mut small">مفيش طلبات تعريف لسه.</p>') + '</div>';
 return h;
 }
@@ -18995,7 +19061,7 @@ if (Number(i.arrived_qty) > 0) chips += '<span class="chip ok">📥 وصل +' + 
 if (i.origin === "found_new") chips += '<span class="chip ok">إضافة جديدة</span> ';
 if (i.origin === "found_skip") chips += '<span class="chip grey">لم تُضَف للسيستم</span> ';
 return '<div class="itemrow' + (i.id === selItemId ? " hl" : "") + '" id="count-item-' + i.id + '"' + (conflict ? ' style="border:2px solid var(--danger);background:#fff7f7"' : '') + '><div class="rowflex">' +
-(i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : "") +
+(i.photo_blob_key ? '<img src="' + esc(photoUrl(i.photo_blob_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : "") +
 '<div style="flex:1;min-width:170px"><b>' + (conflict ? '⚖️ ' : '') + esc(i.name) + '</b> ' + sheetSerialChipS(i) + ' <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' + (i.common_name ? '<div class="small mut">الدارج: ' + esc(i.common_name) + '</div>' : "") + '<div class="small mut">' + esc((whById(i.warehouse_id) || {}).name || "") + (itemTypeOfS(i) ? ' · Item Type: ' + esc(itemTypeOfS(i)) : "") + (i.zone ? ' · منطقة ' + esc(i.zone) : "") + (i.assigned_to ? ' · بيعدّه ' + esc(i.assigned_to) : "") + (i.expiry_date ? ' · صلاحية ' + esc(i.expiry_date) : "") + (i.size || i.color ? ' · ' + esc(i.size) + ' ' + esc(i.color) : "") + (i.oem_no ? ' · OEM ' + esc(i.oem_no) : "") + (i.car_brand || i.car_model ? ' · 🚗 ' + esc([i.car_brand, i.car_model].filter(Boolean).join(" ")) : "") + '</div></div>' +
 '<span class="small">دفتري <b>' + num(i.book_qty) + '</b> ' + esc(i.unit) + (i.counted_qty != null ? ' · معدود <b>' + num(i.counted_qty) + '</b>' : "") + '</span>' + chips +
 countedNoteBtnS(i) +
@@ -19104,13 +19170,13 @@ if (contScanS){
  
 h += '<div style="border:2px solid var(--accent);background:var(--accent-soft);border-radius:14px;padding:10px;margin-bottom:10px"><div class="rowflex"><b style="color:var(--accent)">🔁 الوضع المتتابع — اتأكد إن ده الصنف اللي في إيدك قبل ما تعدّ:</b><span class="spacer"></span><button type="button" class="danger-btn" onclick="toggleContScan()">⏹ إيقاف الوضع المتتابع</button></div>' +
 (it.photo_blob_key
-? '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="width:100%;max-height:230px;object-fit:cover;border-radius:12px;margin:8px 0" />'
+? '<img src="' + esc(photoUrl(it.photo_blob_key)) + '" alt="صورة الصنف" style="width:100%;max-height:230px;object-fit:cover;border-radius:12px;margin:8px 0" />'
 : '<div style="border:1.5px dashed var(--border);background:#fff;border-radius:12px;padding:22px 12px;text-align:center;margin:8px 0" role="img" aria-label="لا توجد صورة مسجّلة للصنف">📷 <b>الصنف ده ملوش صورة مسجّلة</b> — اتأكد من الاسم والكود اللي تحت إنه نفس الصنف اللي في إيدك</div>') +
 '<div style="font-size:22px;font-weight:900;line-height:1.3">' + esc(it.name) + '</div>' +
 '<div class="small" style="font-weight:700">الكود: <span dir="ltr">' + esc(it.sku || "—") + '</span>' + (it.sheet_serial ? ' · 🔢 رقمه في الكشف: ' + esc(it.sheet_serial) : "") + (it.barcode ? ' · الباركود: <span dir="ltr">🏷 ' + esc(it.barcode) + '</span>' : "") + ' · 📍 ' + esc((whById(it.warehouse_id) || {}).name || "") + (it.zone ? ' — منطقة ' + esc(it.zone) : "") + '</div></div>';
 }
 h += '<div class="rowflex"><b style="font-size:18px">' + esc(it.name) + '</b> <span class="small mut" dir="ltr">' + esc(it.sku) + '</span>' + (it.sheet_serial ? ' <span class="chip grey">🔢 مسلسل ' + esc(it.sheet_serial) + '</span>' : "") + (abc[it.id] ? ' <span class="chip grey">فئة ' + abc[it.id] + '</span>' : "") + '<span class="spacer"></span><button type="button" class="ghost" onclick="selItemId=null;render()">✖ إغلاق</button></div>';
-if (it.photo_blob_key) h += '<img src="' + esc(pubUrl("photos", it.photo_blob_key)) + '" alt="صورة الصنف" style="max-height:130px;border-radius:12px;margin:8px 0" />';
+if (it.photo_blob_key) h += '<img src="' + esc(photoUrl(it.photo_blob_key)) + '" alt="صورة الصنف" style="max-height:130px;border-radius:12px;margin:8px 0" />';
 h += '<div class="grid g2" style="margin:10px 0"><div class="kpi"><b>' + num(it.book_qty) + ' ' + esc(it.unit) + '</b><span>الكمية الدفترية</span></div><div class="kpi"><b>' + (it.counted_qty != null ? num(it.counted_qty) + ' ' + esc(it.unit) : "—") + '</b><span>المعدود حتى الآن' + (it.counted_by ? ' — ' + esc(it.counted_by) : "") + (it.counted_at ? ' · ' + fmtDT(it.counted_at) : "") + '</span></div></div>';
 h += zeroTwinHtmlS(it);
 h += '<div class="rowflex" style="margin:8px 0"><button type="button" class="ghost" onclick="openCountItemBarcodeS(' + it.id + ')">🏷️ باركود الصنف — اطبعه دلوقتي أو احفظه لبعد الجرد</button>' + (bcLaterHasS(it.id) ? '<span class="chip ok">📌 محفوظ في قائمة طباعة بعد الجرد</span>' : "") + '</div>';
@@ -20737,7 +20803,7 @@ var pend = scoped.filter(function(a){ return a.status === "pending"; }).length;
 var miss = scoped.filter(function(a){ return a.status === "missing"; }).length;
 h += '<div class="card"><h3>🗄️ الأصول الثابتة (' + scoped.length + ') — لسه ماتحققش منها ' + pend + ' · مفقودة ' + miss + '</h3>';
 h += scoped.length ? scoped.map(function(a){
-return '<div class="itemrow"><div class="rowflex">' + (a.photo_blob_key ? '<a href="' + esc(pubUrl("photos", a.photo_blob_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer"><img src="' + esc(pubUrl("photos", a.photo_blob_key)) + '" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:10px" /></a>' : "") +
+return '<div class="itemrow"><div class="rowflex">' + (a.photo_blob_key ? '<a href="' + esc(photoUrl(a.photo_blob_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer"><img src="' + esc(photoUrl(a.photo_blob_key)) + '" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:10px" /></a>' : "") +
 '<div style="flex:1;min-width:160px"><b>' + esc(a.name) + '</b> <span class="small mut" dir="ltr">' + esc(a.serial) + '</span><div class="small mut">' + esc(a.category) + (a.location ? ' · 📍 ' + esc(a.location) : "") + ' · الحالة: ' + COND_AR[a.condition] + (a.verified_by ? ' · تحقق: ' + esc(a.verified_by) + ' ' + fmtDT(a.verified_at) : "") + (a.note ? ' · ' + esc(a.note) : "") + '</div></div>' +
 (a.status === "verified" ? '<span class="chip ok">✅ موجود واتحقق منه</span>' : a.status === "missing" ? '<span class="chip danger">❌ مفقود</span>' : '<span class="chip warn">⏳ لسه ماتحققش</span>') +
 (hasPerm("verifyAssets") ? '<button type="button" class="ghost" onclick="verifyAsset(' + a.id + ',\'verified\')">✅ موجود</button><button type="button" class="ghost" onclick="verifyAsset(' + a.id + ',\'missing\')">❌ مفقود</button>' : "") +
@@ -21159,7 +21225,7 @@ if (!vr.length) return '<p class="mut small">مفيش فروقات وزن — ك
 return '<h3 class="secttl">⚖️ فروقات الوزن (المعدود − الدفتري) — مرتبة من الأكبر قيمة</h3><div class="tblwrap"><table><thead><tr><th>الصنف</th><th>الخامة / العيار</th><th>دفتري</th><th>معدود</th><th>الفرق</th>' + (showMoney ? '<th>القيمة</th>' : '') + '<th>السبب الموثق</th><th>الحالة</th><th>مين عدّه</th><th>إثبات</th></tr></thead><tbody>' + vr.map(function(r){
 var m = goldNormMaterial(r.i.metal_type || "ذهب");
 function wv(v, counted){ if (goldIsDiamond(m)) return num(goldCarat(r.i, counted) != null && counted ? goldCarat(r.i, true) : Number(r.i.carat_weight || 0)) + " قيراط"; if (goldIsGram(m)) return num(counted && goldGross(r.i, true) != null ? goldGross(r.i, true) : Number(r.i.weight_book_g || 0)) + " جم"; return num(counted ? (r.i.counted_qty != null ? r.i.counted_qty : r.i.book_qty) : r.i.book_qty) + " قطعة"; }
-return '<tr><td><b>' + esc(r.i.name) + '</b><div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + esc(m) + (r.i.karat ? ' عيار ' + esc(r.i.karat) : '') + '</td><td>' + wv(0, false) + '</td><td>' + wv(0, true) + '</td><td>' + goldDiffChip(r.d, r.unit, "زيادة", "عجز") + '</td>' + (showMoney ? '<td>' + money(r.val) + '</td>' : '') + '<td class="small">' + esc(r.i.diff_reason || "") + '</td><td>' + (Number(r.i.gold_needs_confirm) === 1 ? '<span class="chip warn">⚠️ يحتاج تأكيد عدّاد تاني</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by || "") + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(pubUrl("photos", r.i.diff_photo_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer">📷 صورة</a>' : (r.d !== 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
+return '<tr><td><b>' + esc(r.i.name) + '</b><div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + esc(m) + (r.i.karat ? ' عيار ' + esc(r.i.karat) : '') + '</td><td>' + wv(0, false) + '</td><td>' + wv(0, true) + '</td><td>' + goldDiffChip(r.d, r.unit, "زيادة", "عجز") + '</td>' + (showMoney ? '<td>' + money(r.val) + '</td>' : '') + '<td class="small">' + esc(r.i.diff_reason || "") + '</td><td>' + (Number(r.i.gold_needs_confirm) === 1 ? '<span class="chip warn">⚠️ يحتاج تأكيد عدّاد تاني</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by || "") + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(photoUrl(r.i.diff_photo_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer">📷 صورة</a>' : (r.d !== 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
 }).join("") + '</tbody></table></div>';
 }
 function goldReportHtml(items){
@@ -21645,7 +21711,7 @@ return '<td style="border:1px solid ' + P.cellBorder + ';padding:10px;text-align
 if (stKP === "proxy" && sg){
 return '<td style="border:1px solid ' + P.cellBorder + ';padding:10px;text-align:center;width:' + sigW + '%"><b>' + CHAIN_LABEL_S[r] + '</b><br><span style="font-size:12px">✔ وُقّع بالإنابة<br><b>' + esc(sg.signer_name || "") + '</b><br>بالإنابة عن: ' + esc(xP.about || "") + '<br>السبب: ' + esc(xP.reason || "") + '<br>' + (xP.at ? fmtDT(xP.at) : "") + '</span></td>';
 }
-var src2 = sg ? (sg.sigUrl || (sg.blob_key && sg.blob_key.indexOf("signatures/") === 0 ? pubUrl("photos", sg.blob_key) : "")) : "";
+var src2 = sg ? (sg.sigUrl || (sg.blob_key && sg.blob_key.indexOf("signatures/") === 0 ? photoUrl(sg.blob_key) : "")) : "";
 if (!sg){
  
 var seatNm = seat.name || "";
@@ -21967,7 +22033,7 @@ function rowHtml(r, kind, idx){
 var cp = r.i.diff_counterpart_id ? itemById(r.i.diff_counterpart_id) : null;
 var pctTxt = num(r._pct) + '٪';
 var big = idx === 0;
-return '<tr' + (big ? ' class="var-biggest"' : (r._hot ? ' style="background:' + (kind === "short" ? "var(--danger-soft)" : "var(--accent-soft)") + '"' : '')) + '><td>' + (big ? '<span title="أكبر بند في القسم">🔥</span> ' : (r._hot ? '<span title="من أكبر البنود عاملة المشكلة">🔥</span> ' : '')) + '<b>' + esc(r.i.name) + '</b>' + (big ? '<span class="var-biggest-tag">الأكبر في ' + (kind === "short" ? "العجز" : "الزيادة") + '</span>' : '') + '<div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + num(r.i.book_qty) + '</td><td>' + num(r.i.counted_qty) + '</td><td>' + (r.d > 0 ? '<span class="chip warn">زيادة ' + num(r.d) + '</span>' : '<span class="chip danger">عجز ' + num(-r.d) + '</span>') + '</td><td>' + moneyCell(r.val) + '</td><td><b>' + pctTxt + '</b>' + (r._hot ? '<div class="small" style="font-weight:800;color:' + (kind === "short" ? "var(--danger)" : "var(--accent-deep)") + '">🔥 من أكبر البنود</div>' : '') + '</td><td class="small">' + esc(r.i.diff_reason) + (canChangeReasonS(r.i) ? '<div style="margin-top:6px"><button type="button" class="ghost small no-print" onclick="changeReasonPromptS(' + r.i.id + ')">✏️ تغيير السبب</button></div>' : '') + '</td><td class="small">' + (cp ? esc(cp.name) + ' (دفتري ' + num(cp.book_qty) + (cp.counted_qty != null ? ' / معدود ' + num(cp.counted_qty) : ' / لسه متعدش') + ')' : "—") + '</td><td>' + esc(r.i.diff_permit_no || "—") + '</td><td>' + (Number(r.i.diff_pending) === 1 ? '<span class="chip warn">⏳ معلّق</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by) + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(pubUrl("photos", r.i.diff_photo_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer">📷 صورة</a>' : (r.d !== 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
+return '<tr' + (big ? ' class="var-biggest"' : (r._hot ? ' style="background:' + (kind === "short" ? "var(--danger-soft)" : "var(--accent-soft)") + '"' : '')) + '><td>' + (big ? '<span title="أكبر بند في القسم">🔥</span> ' : (r._hot ? '<span title="من أكبر البنود عاملة المشكلة">🔥</span> ' : '')) + '<b>' + esc(r.i.name) + '</b>' + (big ? '<span class="var-biggest-tag">الأكبر في ' + (kind === "short" ? "العجز" : "الزيادة") + '</span>' : '') + '<div class="small mut" dir="ltr">' + esc(r.i.sku) + '</div></td><td>' + num(r.i.book_qty) + '</td><td>' + num(r.i.counted_qty) + '</td><td>' + (r.d > 0 ? '<span class="chip warn">زيادة ' + num(r.d) + '</span>' : '<span class="chip danger">عجز ' + num(-r.d) + '</span>') + '</td><td>' + moneyCell(r.val) + '</td><td><b>' + pctTxt + '</b>' + (r._hot ? '<div class="small" style="font-weight:800;color:' + (kind === "short" ? "var(--danger)" : "var(--accent-deep)") + '">🔥 من أكبر البنود</div>' : '') + '</td><td class="small">' + esc(r.i.diff_reason) + (canChangeReasonS(r.i) ? '<div style="margin-top:6px"><button type="button" class="ghost small no-print" onclick="changeReasonPromptS(' + r.i.id + ')">✏️ تغيير السبب</button></div>' : '') + '</td><td class="small">' + (cp ? esc(cp.name) + ' (دفتري ' + num(cp.book_qty) + (cp.counted_qty != null ? ' / معدود ' + num(cp.counted_qty) : ' / لسه متعدش') + ')' : "—") + '</td><td>' + esc(r.i.diff_permit_no || "—") + '</td><td>' + (Number(r.i.diff_pending) === 1 ? '<span class="chip warn">⏳ معلّق</span>' : "مُراجع") + '</td><td>' + esc(r.i.counted_by) + '</td><td>' + (r.i.diff_photo_key ? '<a href="' + esc(photoUrl(r.i.diff_photo_key)) + '" target="_blank" rel="noopener noreferrer" rel="noreferrer">📷 صورة</a>' : (r.d !== 0 ? '<span style="color:var(--warn);font-weight:700">⚠ بدون صورة</span>' : "—")) + (r.i.diff_barcode ? '<div class="small mut">🏷 باركود موثّق: <b dir="ltr">' + esc(r.i.diff_barcode) + '</b></div>' : "") + '</td></tr>';
 }
 function sectionHtml(kind){
 var g = varianceGroupS(vr, kind);
@@ -22776,7 +22842,7 @@ cmSignSeatsS().forEach(function(sr0){ var sr = [sr0.key, ROLE_AR_S[sr0.role] + (
 var sig = sigOkS(S.signatures.find(function(s){ return s.role === sr[0]; }));
 var mine = me && seatHasS(me, sr[0]);
  
-var sigSrc = sig ? (sig.sigUrl || (sig.blob_key && sig.blob_key.indexOf("signatures/") === 0 ? pubUrl("photos", sig.blob_key) : "")) : "";
+var sigSrc = sig ? (sig.sigUrl || (sig.blob_key && sig.blob_key.indexOf("signatures/") === 0 ? photoUrl(sig.blob_key) : "")) : "";
 h += '<div style="border:1px solid var(--border);border-radius:14px;padding:12px;text-align:center"><b>' + sr[1] + '</b>' +
 (sig ? '<div>' + (sigSrc ? '<img src="' + esc(sigSrc) + '" alt="توقيع ' + sr[1] + '" style="max-height:80px;max-width:100%" onerror="sigImgErr(this)" /><p class="sig-err small" style="display:none;color:var(--danger);font-weight:700">⚠️ تعذّر تحميل صورة التوقيع — حدّث الصفحة، ولو فضلت كده أعد التوقيع من جديد</p>' : '<p class="small" style="color:var(--danger);font-weight:700">⚠️ تعذّر تحميل صورة التوقيع — حدّث الصفحة، ولو فضلت كده أعد التوقيع من جديد</p>') + '<div class="small mut">' + (String(sig.signer_name || "") !== String(sr0.name || "") ? 'وقّع: ' + esc(sig.signer_name) + ' · ' : "") + fmtDT(sig.created_at) + '</div>' + (myRoles().indexOf("manager") >= 0 ? '<button type="button" class="danger-btn" onclick="removeSignature(\'' + sr[0] + '\')">حذف التوقيع</button>' : "") + '</div>'
 : '<p class="mut small">لسه مفيش توقيع</p>') +
@@ -25260,6 +25326,9 @@ try { if (typeof modulePosOnS === "function" && modulePosOnS()) posShiftsRows = 
 var expenses = await sbSelectAll("shop_expenses", { select: "*", company_id: "eq." + cid, order: "id.desc" });
 if (gen !== cacheGenS) return;  
 shopPartiesS = parties; shopDocsS = docs; shopLinesS = lines;
+/* صور فواتير المحل بتتوقّع أول ما قايمة الفواتير تتحمّل — النافذة بتتبني مرة واحدة،
+   فلو التوقيع اتأخر الصورة كانت بتظهر فاضية لحد ما الشاشة تترسم تاني */
+try { var docPk = (docs || []).filter(function(d){ return d && d.photo_key; }).map(function(d){ return d.photo_key; }); if (docPk.length) signPhotoKeysS(docPk).then(function(m){ for (var k in m) { PHOTO_SIGNED[k] = m[k]; PHOTO_SIGNED_AT[k] = Date.now(); } }); } catch(e){}
 shopPaymentsS = payments; shopShiftsS = shifts; shopExpensesS = expenses;
 posShiftsS = posShiftsRows;
 shopLoadedS = true; shopForCompanyS = cid; shopLoadErrS = "";
@@ -33021,7 +33090,7 @@ return null;
 }
 function invPhotoStoredUrlS(d){
 if (!d) return "";
-if (d.photo_key) return pubUrl("photos", d.photo_key) || "";
+if (d.photo_key) return photoUrl(d.photo_key) || "";
 return d.photo_url || "";
 }
 function invPhotoBtnHtmlS(d, small, extraClass){
@@ -33099,7 +33168,7 @@ shopDocsS.forEach(function(x){ if (Number(x.id) === Number(d.id)) x.photo_key = 
 if (typeof goldReceipt !== "undefined" && goldReceipt && goldReceipt.doc && Number(goldReceipt.doc.id) === Number(d.id)) goldReceipt.doc.photo_key = key;
 if (typeof shopReceiptS !== "undefined" && shopReceiptS && Number(shopReceiptS.id) === Number(d.id)) shopReceiptS.photo_key = key;
 invPhotoS.stored = true;
-invPhotoS.storedUrl = pubUrl("photos", key) || invPhotoS.storedUrl;
+invPhotoS.storedUrl = photoUrl(key) || invPhotoS.storedUrl;
 try { await logAudit("تصوير فاتورة ورقية — إرسال للعميل", "فاتورة رقم " + d.number + " — اتحفظت صورتها على المستند — بواسطة " + (me ? me.name : "")); } catch(e){}
 return true;
 } catch(e){ return false; }
@@ -33766,6 +33835,9 @@ var rates = await sbSelectAll("gold_rates", { select: "*", company_id: "eq." + c
 var moves = await sbSelectAll("gold_gram_moves", { select: "*", company_id: "eq." + cid, order: "id.desc" });
 if (gen !== cacheGenS) return;  
 shopPartiesS = parties; shopDocsS = docs; shopLinesS = lines;
+/* صور فواتير المحل بتتوقّع أول ما قايمة الفواتير تتحمّل — النافذة بتتبني مرة واحدة،
+   فلو التوقيع اتأخر الصورة كانت بتظهر فاضية لحد ما الشاشة تترسم تاني */
+try { var docPk = (docs || []).filter(function(d){ return d && d.photo_key; }).map(function(d){ return d.photo_key; }); if (docPk.length) signPhotoKeysS(docPk).then(function(m){ for (var k in m) { PHOTO_SIGNED[k] = m[k]; PHOTO_SIGNED_AT[k] = Date.now(); } }); } catch(e){}
 shopPaymentsS = payments; shopShiftsS = shifts; shopExpensesS = expenses;
 goldRates = rates; goldMoves = moves;
 try { goldTreasury = await sbSelectAll("gold_treasury_moves", { select: "*", company_id: "eq." + cid, order: "id.desc" }); goldTreasuryMig = false; }
@@ -35289,10 +35361,10 @@ var s = Object.assign(cpSettingsDefault(), setRow || {});
 var compOut = { name: company.name, logoUrl: company.logo_blob_key ? pubUrl("company-logos", company.logo_blob_key) : null, color: String(company.invoice_color || company.accent_color || ""), website: String(s.website || company.website || ""), businessType: company.business_type || "" };
 if (Number(s.portal_enabled) === 0) return { closed: true, kind: "company", company: compOut };
 var products = (d.tables.company_portal_products || []).filter(function(p){ return Number(p.company_id) === Number(cid) && Number(p.active) !== 0; }).slice().sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(p){
-return { id: p.id, name: p.name || "", category: p.category || "", description: p.description || "", specs: p.specs || "", photoUrl: p.image_key ? pubUrl("photos", p.image_key) : (p.image_url || null), available: p.available == null ? true : Number(p.available) !== 0, price: (p.price != null && Number(p.price) > 0) ? Number(p.price) : null, source: "catalog" };
+return { id: p.id, name: p.name || "", category: p.category || "", description: p.description || "", specs: p.specs || "", photoUrl: p.image_key ? photoUrl(p.image_key) : (p.image_url || null), available: p.available == null ? true : Number(p.available) !== 0, price: (p.price != null && Number(p.price) > 0) ? Number(p.price) : null, source: "catalog" };
 });
 (d.tables.items || []).filter(function(it){ return Number(it.company_id) === Number(cid) && Number(it.portal_visible || 0) === 1 && Number(it.book_qty || 0) > 0; }).forEach(function(it){
-products.push({ id: "item-" + it.id, name: it.name || "", category: it.category || "", description: it.portal_desc || "", specs: "", photoUrl: it.photo_blob_key ? pubUrl("photos", it.photo_blob_key) : null, available: true, source: "item" });
+products.push({ id: "item-" + it.id, name: it.name || "", category: it.category || "", description: it.portal_desc || "", specs: "", photoUrl: it.photo_blob_key ? photoUrl(it.photo_blob_key) : null, available: true, source: "item" });
 });
 var branches = (d.tables.company_portal_branches || []).filter(function(b){ return Number(b.company_id) === Number(cid) && Number(b.active) !== 0; }).slice().sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(b){
 var mapUrl = String(b.map_url || "");
@@ -35516,7 +35588,7 @@ h += '<div class="card"><h3 style="margin-top:0">🖼️ القطع اللي ت�
 var avail = goldItemAvailable(i);
 var on = Number(i.portal_visible || 0) === 1;
 return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' +
-(i.photo_blob_key ? '<img src="' + esc(pubUrl("photos", i.photo_blob_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : '<span style="font-size:24px">💍</span>') +
+(i.photo_blob_key ? '<img src="' + esc(photoUrl(i.photo_blob_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : '<span style="font-size:24px">💍</span>') +
 '<div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut">' + esc(goldNormMaterial(i.metal_type || "ذهب")) + (i.karat ? ' عيار ' + esc(i.karat) : '') + ' · ' + num(goldNet(i, false) || 0) + ' جم' + (avail ? '' : ' · <b style="color:var(--danger)">مباعة/خلصت — مش هتظهر</b>') + '</span></div>' +
 '<label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" style="width:22px;height:22px" ' + (on ? "checked" : "") + ' onchange="goldPortalToggleVis(' + i.id + ',this.checked)" aria-label="إظهار ' + esc(i.name) + ' في البوابة" /> تظهر</label>' +
 '<select class="inp" style="max-width:120px" onchange="goldPortalMakingMode(' + i.id + ',this.value)" aria-label="طريقة مصنعية ' + esc(i.name) + ' في البوابة">' +
@@ -35575,7 +35647,7 @@ return '<label class="small" style="display:flex;align-items:center;gap:6px;bord
 '<button type="button" class="ghost gold-touch" onclick="goldPortal.recoDraft=null;render()">إلغاء</button></div></div>' : "") +
 (goldPortal.recos.length ? '<div style="margin-top:10px">' + goldPortal.recos.map(function(r){
 return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' +
-(r.image_key ? '<img src="' + esc(pubUrl("photos", r.image_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : (r.image_url ? '<img src="' + esc(r.image_url) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : '<span style="font-size:24px">💡</span>')) +
+(r.image_key ? '<img src="' + esc(photoUrl(r.image_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : (r.image_url ? '<img src="' + esc(r.image_url) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : '<span style="font-size:24px">💡</span>')) +
 '<div style="flex:1;min-width:150px"><b>' + esc(r.title) + '</b> <span class="small mut">' + esc(r.audience === "registered" ? "للمسجّلين" : "للكل") + ' · ترتيب ' + num(r.sort_order || 0) + (Number(r.expires_at) > 0 ? ' · تنتهي ' + esc(fmtDT(r.expires_at)) : '') + (Number(r.active) === 0 ? ' · <b style="color:var(--danger)">موقوفة</b>' : '') + '</span><div class="small mut">' + esc(String(r.body || "").slice(0, 90)) + '</div></div>' +
 '<label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" style="width:22px;height:22px" ' + (Number(r.active) !== 0 ? "checked" : "") + ' onchange="goldPortalRecoToggle(' + r.id + ',this.checked)" aria-label="نشر ' + esc(r.title) + '" /> منشورة</label>' +
 '<button type="button" class="ghost gold-touch" onclick="goldPortalRecoEdit(' + r.id + ')">✏️ تعديل</button>' +
@@ -35596,7 +35668,7 @@ h += '<div class="card"><h3 style="margin-top:0">📣 إعلانات البوا�
 '</div><div class="rowflex" style="margin-top:10px"><button type="button" class="btn gold-touch" onclick="goldPortalAdSave()">💾 حفظ الإعلان</button>' +
 '<button type="button" class="ghost gold-touch" onclick="goldPortal.adDraft=null;render()">إلغاء</button></div></div>' : "") +
 (goldPortal.ads.length ? '<div style="margin-top:10px">' + goldPortal.ads.map(function(a){
-var url = a.media_key ? pubUrl("photos", a.media_key) : "";
+var url = a.media_key ? photoUrl(a.media_key) : "";
 return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' +
 (a.media_type === "video" ? '<video src="' + esc(url) + '" muted loop playsinline style="width:64px;height:44px;border-radius:9px;object-fit:cover;background:#000"></video>' : '<img src="' + esc(url) + '" alt="" style="width:64px;height:44px;border-radius:9px;object-fit:cover" />') +
 '<div style="flex:1;min-width:140px"><b>' + esc(a.title || (a.media_type === "video" ? "إعلان فيديو" : "إعلان صورة")) + '</b> <span class="small mut">ترتيب ' + num(a.sort_order || 0) + (Number(a.expires_at) > 0 ? ' · ينتهي ' + esc(fmtDT(a.expires_at)) : '') + (Number(a.active) === 0 ? ' · <b style="color:var(--danger)">موقوف</b>' : '') + '</span></div>' +
@@ -35686,7 +35758,7 @@ return '<div style="border-top:1px solid var(--border);margin-top:12px;padding-t
 '<button type="button" class="ghost gold-touch" onclick="goldPortalPlaylistDelete(' + pl.id + ')">' + (goldPortal.plConfirmId === pl.id ? "⚠️ متأكد؟ دوس تاني" : "🗑️ حذف") + '</button>' +
 '<button type="button" class="btn gold-touch" onclick="goldPortal.epDraft={id:0,playlist_id:' + pl.id + ',title:\'\',source_type:\'upload\',media_key:\'\',link_url:\'\',thumb_key:\'\',thumb_url:\'\',sort_order:' + eps.length + ',active:1,in_ads:0};render()">➕ حلقة</button></div>' +
 (eps.length ? eps.map(function(e){
-var thumb = e.thumb_key ? pubUrl("photos", e.thumb_key) : (e.thumb_url || "");
+var thumb = e.thumb_key ? photoUrl(e.thumb_key) : (e.thumb_url || "");
 return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:7px 0">' +
 (thumb ? '<img src="' + esc(thumb) + '" alt="" style="width:56px;height:38px;border-radius:8px;object-fit:cover" />' : '<span style="font-size:22px">🎞️</span>') +
 '<div style="flex:1;min-width:140px"><b>' + esc(e.title) + '</b> <span class="small mut">' + esc({ upload: "رفع", youtube: "يوتيوب", facebook: "فيسبوك", tiktok: "تيك توك", link: "لينك" }[e.source_type] || e.source_type) + ' · ترتيب ' + num(e.sort_order || 0) + (Number(e.in_ads) === 1 ? ' · 📣 في الإعلانات' : '') + (Number(e.active) === 0 ? ' · <b style="color:var(--danger)">موقوفة</b>' : '') + '</span></div>' +
@@ -35719,7 +35791,7 @@ h += '<div class="card"><h3 style="margin-top:0">🛍️ كتالوج منتجا
 '<button type="button" class="ghost gold-touch" onclick="goldPortal.prodDraft=null;render()">إلغاء</button></div></div>' : "") +
 (goldPortal.products.length ? '<div style="margin-top:10px">' + goldPortal.products.map(function(p){
 return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0">' +
-(p.image_key ? '<img src="' + esc(pubUrl("photos", p.image_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : '<span style="font-size:24px">💍</span>')) +
+(p.image_key ? '<img src="' + esc(photoUrl(p.image_key)) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="" style="width:44px;height:44px;border-radius:9px;object-fit:cover" />' : '<span style="font-size:24px">💍</span>')) +
 '<div style="flex:1;min-width:150px"><b>' + esc(p.name) + '</b> <span class="small mut">' + esc(p.category || "") + ' · ترتيب ' + num(p.sort_order || 0) + (Number(p.active) === 0 ? ' · <b style="color:var(--danger)">موقوف</b>' : '') + '</span><div class="small mut">' + esc(String(p.description || "").slice(0, 90)) + '</div></div>' +
 '<label class="small" style="display:flex;align-items:center;gap:6px"><input type="checkbox" style="width:22px;height:22px" ' + (Number(p.active == null ? 1 : p.active) !== 0 ? "checked" : "") + ' onchange="goldPortalProdToggle(' + p.id + ',this.checked)" aria-label="نشر ' + esc(p.name) + '" /> منشور</label>' +
 '<button type="button" class="ghost gold-touch" onclick="goldPortalProdEdit(' + p.id + ')">✏️ تعديل</button>' +
@@ -44928,17 +45000,17 @@ makingValue: it.portal_making_mode ? Number(it.portal_making_value || 0) : st.ma
 stampMode: "per_g", stampValue: st.stampPerG,
 taxableBase: st.taxableBase, vatRate: st.vatRate, noVat: false, discount: 0
 });
-return { id: it.id, _wh: it.warehouse_id != null ? Number(it.warehouse_id) : null, name: it.name || "", photoUrl: it.photo_blob_key ? pubUrl("photos", it.photo_blob_key) : null, karat: it.karat || "", category: it.item_kind || it.category || "", weight: calc.net, unit: isDiamond ? "قيراط" : "جم", price: stale ? null : { gold: calc.goldValue, making: calc.making, stamp: calc.stamp, vat: calc.vat, vatRate: calc.vatRate, total: calc.total } };
+return { id: it.id, _wh: it.warehouse_id != null ? Number(it.warehouse_id) : null, name: it.name || "", photoUrl: it.photo_blob_key ? photoUrl(it.photo_blob_key) : null, karat: it.karat || "", category: it.item_kind || it.category || "", weight: calc.net, unit: isDiamond ? "قيراط" : "جم", price: stale ? null : { gold: calc.goldValue, making: calc.making, stamp: calc.stamp, vat: calc.vat, vatRate: calc.vatRate, total: calc.total } };
 }).filter(function(x){ return x.price == null || x.price.total > 0; });
 }
-var products = (d.tables.gold_portal_products || []).filter(function(p){ return Number(p.company_id) === Number(cid) && Number(p.active == null ? 1 : p.active) !== 0; }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(p){ return { id: p.id, name: p.name || "", category: p.category || "", description: p.description || "", photoUrl: p.image_key ? pubUrl("photos", p.image_key) : (p.image_url || null) }; }).filter(function(p){ return p.name; });
+var products = (d.tables.gold_portal_products || []).filter(function(p){ return Number(p.company_id) === Number(cid) && Number(p.active == null ? 1 : p.active) !== 0; }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(p){ return { id: p.id, name: p.name || "", category: p.category || "", description: p.description || "", photoUrl: p.image_key ? photoUrl(p.image_key) : (p.image_url || null) }; }).filter(function(p){ return p.name; });
 var social = {};
 if (settings.social_facebook) social.facebook = settings.social_facebook;
 if (settings.social_instagram) social.instagram = settings.social_instagram;
 if (settings.social_tiktok) social.tiktok = settings.social_tiktok;
 if (settings.social_website) social.website = settings.social_website;
 if (settings.social_location) social.location = settings.social_location;
-var ads = (d.tables.gold_portal_ads || []).filter(function(a){ return Number(a.company_id) === Number(cid) && Number(a.active) !== 0 && a.media_key && !(Number(a.expires_at) > 0 && Number(a.expires_at) < Date.now()); }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(a){ return { id: a.id, type: a.media_type === "video" ? "video" : "image", mediaUrl: pubUrl("photos", a.media_key), title: a.title || "", linkUrl: a.link_url || "" }; });
+var ads = (d.tables.gold_portal_ads || []).filter(function(a){ return Number(a.company_id) === Number(cid) && Number(a.active) !== 0 && a.media_key && !(Number(a.expires_at) > 0 && Number(a.expires_at) < Date.now()); }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(a){ return { id: a.id, type: a.media_type === "video" ? "video" : "image", mediaUrl: photoUrl(a.media_key), title: a.title || "", linkUrl: a.link_url || "" }; });
 var branches = (d.tables.gold_portal_branches || []).filter(function(b){ return Number(b.company_id) === Number(cid) && Number(b.active) !== 0; }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(b){
 var mapUrl = b.map_url || "";
 if (!mapUrl && b.lat != null && b.lng != null) mapUrl = "https://www.google.com/maps/search/?api=1&query=" + b.lat + "," + b.lng;
@@ -44948,10 +45020,10 @@ return { id: b.id, name: b.name || "", address: b.address || "", phone: b.phone 
 var whToBr = {};
 branches.forEach(function(b){ if (b.warehouseId != null) { (whToBr[b.warehouseId] = whToBr[b.warehouseId] || []).push(b.id); } });
 items.forEach(function(x){ x.branchIds = x._wh != null ? (whToBr[x._wh] || []) : []; delete x._wh; });
-var recos = (d.tables.gold_portal_recos || []).filter(function(r){ return Number(r.company_id) === Number(cid) && Number(r.active) !== 0 && !(Number(r.expires_at) > 0 && Number(r.expires_at) < Date.now()); }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(r){ return { id: r.id, title: r.title || "", body: r.body || "", imageUrl: r.image_key ? pubUrl("photos", r.image_key) : (r.image_url || null), category: r.category || "", itemIds: Array.isArray(r.item_ids) ? r.item_ids.map(Number) : [], audience: r.audience === "registered" ? "registered" : "all" }; });
+var recos = (d.tables.gold_portal_recos || []).filter(function(r){ return Number(r.company_id) === Number(cid) && Number(r.active) !== 0 && !(Number(r.expires_at) > 0 && Number(r.expires_at) < Date.now()); }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(r){ return { id: r.id, title: r.title || "", body: r.body || "", imageUrl: r.image_key ? photoUrl(r.image_key) : (r.image_url || null), category: r.category || "", itemIds: Array.isArray(r.item_ids) ? r.item_ids.map(Number) : [], audience: r.audience === "registered" ? "registered" : "all" }; });
 var playlists = (d.tables.gold_portal_playlists || []).filter(function(pl){ return Number(pl.company_id) === Number(cid) && Number(pl.active) !== 0; }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(pl){
 var eps = (d.tables.gold_portal_episodes || []).filter(function(e){ return Number(e.company_id) === Number(cid) && Number(e.playlist_id) === Number(pl.id) && Number(e.active) !== 0; }).sort(function(a, b){ return (a.sort_order || 0) - (b.sort_order || 0); }).map(function(e){
-return { id: e.id, playlistId: Number(e.playlist_id), title: e.title || "", type: ["upload", "youtube", "facebook", "tiktok", "link"].indexOf(e.source_type) >= 0 ? e.source_type : "link", mediaUrl: e.media_key ? pubUrl("photos", e.media_key) : null, linkUrl: e.link_url || "", thumbUrl: e.thumb_key ? pubUrl("photos", e.thumb_key) : (e.thumb_url || null), inAds: Number(e.in_ads) === 1 };
+return { id: e.id, playlistId: Number(e.playlist_id), title: e.title || "", type: ["upload", "youtube", "facebook", "tiktok", "link"].indexOf(e.source_type) >= 0 ? e.source_type : "link", mediaUrl: e.media_key ? photoUrl(e.media_key) : null, linkUrl: e.link_url || "", thumbUrl: e.thumb_key ? photoUrl(e.thumb_key) : (e.thumb_url || null), inAds: Number(e.in_ads) === 1 };
 });
 eps.forEach(function(ep){ if (ep.inAds && ep.type === "upload" && ep.mediaUrl) ads.push({ id: "ep-" + ep.id, type: "video", mediaUrl: ep.mediaUrl, title: "🎬 " + ep.title, linkUrl: "", ep: { playlistId: ep.playlistId, episodeId: ep.id } }); });
 return { id: pl.id, name: pl.name || "", description: pl.description || "", episodes: eps };
