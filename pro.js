@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var CFG = window.INVENTORY_CONFIG || {};
-  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members" };
+  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members", uall: 0 };
 
   var SIDE = [
     ["dash", "لوحة التحكم", 0], ["products", "الأصناف", 0], ["scan", "الجرد", 0],
@@ -352,7 +352,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
       kpi("أعضاء الشركة", n(mem.length), "مسجلين على الشركة") +
       kpi("نشطين", n(act), "معتمدين وداخلين") +
       kpi("معلقين", n(mem.length - act), "مستنيين اعتماد") +
-      kpi("الأدوار", n(roleList.length), n(mods) + " معدّل على الشركة") +
+      kpi("الأدوار", n(roleList.length), "منها " + n(mods) + " معدّل على الشركة") +
     '</div>';
     var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs" style="margin-top:0">' + tabs + '</div></div>';
 
@@ -372,7 +372,9 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
         body += '<div class="pro-card"><div class="pro-empty">مصفوفة الصلاحيات بتظهر لمدير الشركة بس.</div></div>';
       } else {
         var list = roleList;
-        var keys = PERM_KEYS.filter(function (k) { return k !== "viewAudit"; });
+        var KEY_MAIN = ["count", "viewDashboard", "viewReports", "viewMoney", "export", "print", "manageWarehouses", "manageItems", "manageMembers", "approveMembers", "parts_view", "parts_sell", "parts_cost", "parts_price", "pos_sell", "pos_cash"];
+        var allKeys = PERM_KEYS.filter(function (k) { return k !== "viewAudit"; });
+        var keys = ST.uall ? allKeys : KEY_MAIN.filter(function (k) { return allKeys.indexOf(k) >= 0; });
         var head_ = '<tr><th class="mx-role">الدور</th><th class="mx-perm mx-num">العدد</th>' +
           keys.map(function (k) { return '<th class="mx-perm">' + esc(permShort(k)) + '</th>'; }).join("") + '</tr>';
         var rows_ = list.map(function (role) {
@@ -386,13 +388,14 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
             keys.map(function (k) { return '<td class="mx-perm">' + (pm[k] ? '<span class="mx-yes">✓</span>' : '<span class="mx-no">·</span>') + '</td>'; }).join("") + '</tr>';
         }).join("");
         var cards_ = list.map(function (role) {
-          var pm = eff(role), got = keys.filter(function (k) { return pm[k]; });
+          var pm = eff(role), got = allKeys.filter(function (k) { return pm[k]; });
           var isCustom = !!customBy[role];
           return '<div class="pro-rolecard"><div class="pro-rc-h"><b>' + esc(isCustom ? (customBy[role].name || role) : roleName(role)) + '</b>' +
-            '<span class="pro-mut pro-sm">' + n(got.length) + ' من ' + n(keys.length) + '</span></div>' +
+            '<span class="pro-mut pro-sm">' + n(got.length) + ' من ' + n(allKeys.length) + '</span></div>' +
             '<div class="pro-rc-c">' + (got.length ? got.map(function (k) { return '<span class="pro-chip">' + esc(permName(k)) + '</span>'; }).join("") : '<span class="pro-mut pro-sm">مفيش صلاحيات</span>') + '</div></div>';
         }).join("");
-        body += '<div class="pro-card"><h3>الأدوار والصلاحيات <span class="pro-mut">' + n(list.length) + ' دور · ' + n(keys.length) + ' صلاحية · ' + n(mods) + ' معدّل على الشركة</span></h3>' +
+        body += '<div class="pro-card"><h3>الأدوار والصلاحيات <span class="pro-mut">' + n(list.length) + ' دور · ' + n(keys.length) + ' من ' + n(allKeys.length) + ' صلاحية</span>' +
+          '<button class="pro-btn ghost" style="float:left;margin:0" onclick="ProUI.uall()">' + (ST.uall ? "أهم الصلاحيات" : "كل الصلاحيات") + '</button></h3>' +
           '<div class="pro-mx"><table><thead>' + head_ + '</thead><tbody>' + rows_ + '</tbody></table></div>' +
           '<div class="pro-roles-cards">' + cards_ + '</div>' +
           '<p class="pro-mut pro-sm" style="margin-top:8px">المصفوفة بتتحسب زي التطبيق: صلاحيات الدور الافتراضية في النظام + أي تعديل محفوظ على الشركة. علامة «معدّل» معناها إن للدور صف محفوظ على الشركة.</p></div>';
@@ -484,6 +487,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
   window.ProUI = {
     go: function (v) { ST.view = v; if (v === "products" || v === "dash") { load(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
     utab: function (t) { ST.utab = t; render(); },
+    uall: function () { ST.uall = ST.uall ? 0 : 1; render(); },
     reload: function () { load(); },
     reloadUsers: function () { ST.users = null; loadUsers(); },
     setQ: function (v) { ST.q = v; clearTimeout(window.__pt); window.__pt = setTimeout(load, 350); },
