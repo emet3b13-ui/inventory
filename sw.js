@@ -3,8 +3,8 @@
    هو اللي بيستقبل الـ push وبيعرض الإشعار (عنوان ونص وأيقونة) والضغط عليه بيفتح التطبيق.
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
-var CACHE = "inventory-v123";
-var CORE = ["./", "./supabase-config.js", "./manifest.json", "./xlsx-0.20.3.full.min.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
+var CACHE = "inventory-v124";
+var CORE = ["./", "./supabase-config.js", "./manifest.json", "./xlsx-0.20.3.full.min.js", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./app-core-v362.js", "./app-module-sql-v362.js", "./app-ui-guard-v362.js", "./app-accounting-panel-v362.js", "./app-zoom-v362.js", "./app-offline-queue-v362.js", "./app-shop-dashboard-v362.js", "./app-pos-sale-v362.js", "./app-count-adjust-v362.js"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function (c) {
