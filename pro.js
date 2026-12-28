@@ -428,7 +428,7 @@
             (canMoney && Number(p.credit_limit) ? " · حد ائتمان " + eg(p.credit_limit) : "") + '</span></span>' +
             '<span style="text-align:end">' + word + '</span></div>';
         }).join("") || '<div class="pro-empty">مفيش موردين مسجّلين.</div>') + '</div>';
-    } else {
+    } else if (tab === "statement") {
       var sel = ST.party || (parties[0] && parties[0].id) || null;
       var p0 = parties.filter(function (p) { return Number(p.id) === Number(sel); })[0];
       var opts = parties.map(function (p) {
@@ -855,7 +855,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
             (canMoney && Number(p.credit_limit) ? " · حد ائتمان " + eg(p.credit_limit) : "") + '</span></span>' +
             '<span style="text-align:end">' + word + '</span></div>';
         }).join("") || '<div class="pro-empty">مفيش عملاء مسجّلين على الشركة دي.</div>') + '</div>';
-    } else {
+    } else if (tab === "statement") {
       var sel = ST.sparty || (parties[0] && parties[0].id) || null;
       var p0 = parties.filter(function (p) { return Number(p.id) === Number(sel); })[0];
       var opts = parties.map(function (p) {
