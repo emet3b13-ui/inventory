@@ -1035,7 +1035,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
       var got = ls.reduce(function (a, l) { return a + (l.qty_received == null ? (Number(l.qty) || 0) : (Number(l.qty_received) || 0)); }, 0);
       var val = ls.reduce(function (a, l) { return a + (Number(l.qty) || 0) * (Number(l.unit_cost) || 0); }, 0);
       return '<div class="pro-row"><span class="nm">' + nm("تحويل " + (d.number == null ? "#" + d.id : d.number)) + " " + trnBadge(d.status) +
-        '<br><span class="pro-mut pro-sm">' + nm(whName(d.from_warehouse_id)) + " ← " + nm(whName(d.to_warehouse_id)) +
+        '<br><span class="pro-mut pro-sm">من ' + nm(whName(d.from_warehouse_id)) + " إلى " + nm(whName(d.to_warehouse_id)) +
         " · " + esc(dstr(d.created_at)) + (d.created_by ? " · " + nm(d.created_by) : "") + '</span></span>' +
         '<span style="text-align:end"><bdi class="pro-num" style="font-weight:700">' + n(qty) + '</bdi> <span class="pro-mut pro-sm">وحدة</span>' +
         '<br><span class="pro-mut pro-sm">' + n(ls.length) + ' بند' + (ls.length && got !== qty ? " · مستلم " + n(got) : "") +
@@ -1057,7 +1057,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
           return '<tr><td class="mx-role">' + nm(itName(m.item_id)) + (itSku(m.item_id) ? ' <span class="pro-mut pro-sm">' + nm(itSku(m.item_id)) + '</span>' : '') + '</td>' +
             '<td>' + nm(whName(m.warehouse_id)) + '</td>' +
             '<td>' + (isOut ? '<span class="pro-badge pro-warn">خارج</span>' : '<span class="pro-badge pro-ok">داخل</span>') + '</td>' +
-            '<td class="rp-n">' + n(m.qty) + '</td>' +
+            '<td class="rp-n">' + n(Math.abs(Number(m.qty) || 0)) + '</td>' +
             '<td class="pro-mut pro-sm">' + esc(dstr(m.created_at)) + '</td>' +
             '<td class="pro-mut pro-sm">' + nm(m.created_by || "—") + '</td></tr>';
         }).join("") || '<tr><td colspan="6" class="pro-empty">مفيش حركات تحويل بين مخازن مسجّلة.</td></tr>') +
