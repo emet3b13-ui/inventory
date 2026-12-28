@@ -4,12 +4,12 @@
 (function () {
   "use strict";
   var CFG = window.INVENTORY_CONFIG || {};
-  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine };
+  var ST = { ctx: null, view: "dash", items: [], q: "", wh: "", status: "", item: null, draft: [], busy: 0, err: "", online: navigator.onLine, users: null, utab: "members" };
 
   var SIDE = [
     ["dash", "لوحة التحكم", 0], ["products", "الأصناف", 0], ["scan", "الجرد", 0],
     ["soon:transfer", "التحويلات", 1], ["soon:purchase", "المشتريات", 1],
-    ["soon:reports", "التقارير", 1], ["soon:users", "المستخدمين", 1]
+    ["soon:reports", "التقارير", 1], ["users", "المستخدمين", 0]
   ];
   var NAV = [
     ["dash", "الرئيسية", 0], ["products", "المخزون", 0], ["scan", "الجرد", 0],
@@ -279,6 +279,95 @@
     return shell(body);
   }
 
+  /* ---------- المستخدمين والصلاحيات ---------- */
+  var ROLE_AR = { chairman: "رئيس مجلس الإدارة", cfo: "المدير المالي", finance_sector_manager: "مدير القطاع المالي", accountant: "محاسب", manager: "مشرف جرد", division_manager: "مدير مخازن القطاع", storekeeper: "أمين مخزن", counter: "عدّاد", tech_engineer: "مهندس فني", cashier: "كاشير", supervisor: "مشرف البرنامج" };
+  var PERM_AR = {
+    viewDashboard: "لوحة المتابعة", viewReports: "التقارير", viewMoney: "القيم المالية", export: "تصدير", print: "طباعة", import: "استيراد",
+    managePermissions: "إدارة الصلاحيات", manageMembers: "إدارة الفريق", approveMembers: "اعتماد الانضمام", manageWarehouses: "إدارة المخازن",
+    addWarehouse: "إضافة مخزن", manageItems: "إدارة الأصناف", manageAssets: "إدارة الأصول", verifyAssets: "مراجعة الأصول", issues: "الملاحظات",
+    backup: "نسخة احتياطية", pause: "إيقاف مؤقت", count: "العدّ", attendance: "الحضور", parts_view: "عرض الأصناف", parts_sell: "بيع",
+    parts_cost: "التكلفة", parts_price: "الأسعار", parts_bulk_price: "أسعار الجملة", parts_return: "مرتجع", parts_order: "طلبات",
+    parts_settings: "إعدادات الأصناف", pos_sell: "كاشير بيع", pos_void: "إلغاء", pos_discount: "خصم", pos_return: "مرتجع كاشير",
+    pos_shift: "وردية", pos_cash: "الخزنة", pos_cost: "تكلفة الكاشير", pos_reports: "تقارير الكاشير"
+  };
+  function roleName(r) { return ROLE_AR[r] || r; }
+  function permName(k) { return PERM_AR[k] || k; }
+  function overridesOf(m) {
+    var o = m.overrides;
+    if (!o) return 0;
+    try { o = typeof o === "string" ? JSON.parse(o) : o; } catch (e) { return 0; }
+    if (!o || typeof o !== "object") return 0;
+    var c = 0;
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) c++;
+    return c;
+  }
+  function viewUsers() {
+    var U = ST.users;
+    var top = head("المستخدمين والصلاحيات", '<button class="pro-btn ghost" onclick="ProUI.reloadUsers()">تحديث</button>') + errBox();
+    if (!U) return shell(top + '<div class="pro-skel"></div><div class="pro-skel"></div>');
+    var mem = U.members || [], roles = U.roles || [], audit = U.audit || [];
+    var act = 0;
+    mem.forEach(function (m) { if (m.status === "approved") act++; });
+    var tab = ST.utab || "members";
+    var tabs = [["members", "الأعضاء", mem.length], ["roles", "الأدوار والصلاحيات", roles.length], ["audit", "سجل التعديلات", audit.length]].map(function (t) {
+      return '<button class="pro-tab' + (tab === t[0] ? " on" : "") + '" onclick="ProUI.utab(\'' + t[0] + '\')">' + esc(t[1]) + '<u>' + n(t[2]) + '</u></button>';
+    }).join("");
+    var kpis = '<div class="pro-kpis">' +
+      kpi("أعضاء الشركة", n(mem.length), "مسجلين على الشركة") +
+      kpi("نشطين", n(act), "معتمدين وداخلين") +
+      kpi("معلقين", n(mem.length - act), "مستنيين اعتماد") +
+      kpi("أدوار لها صلاحيات", n(roles.length), "محفوظة على الشركة") +
+    '</div>';
+    var body = top + kpis + '<div class="pro-card" style="padding-bottom:12px"><div class="pro-tabs" style="margin-top:0">' + tabs + '</div></div>';
+
+    if (tab === "members") {
+      body += '<div class="pro-card"><h3>الأعضاء <span class="pro-mut">' + n(mem.length) + '</span></h3>' +
+        (mem.map(function (m) {
+          var ov = overridesOf(m);
+          var st = m.status === "approved" ? '<span class="pro-badge pro-ok">معتمد</span>' : '<span class="pro-badge pro-warn">معلّق</span>';
+          return '<div class="pro-row"><span class="nm">' + nm(m.name || "—") +
+            '<br><span class="pro-mut pro-sm">' + esc(roleName(m.role)) + (m.title ? " · " + esc(m.title) : "") + '</span></span>' +
+            '<span style="text-align:end">' + st +
+            (Number(m.temporary) === 1 ? ' <span class="pro-soon" style="margin:0">مؤقت</span>' : "") +
+            (ov ? '<br><span class="pro-mut pro-sm">' + n(ov) + ' صلاحية مخصصة</span>' : "") + '</span></div>';
+        }).join("") || '<div class="pro-empty">مفيش أعضاء على الشركة دي.</div>') + '</div>';
+    } else if (tab === "roles") {
+      if (!U.can_manage) {
+        body += '<div class="pro-card"><div class="pro-empty">مصفوفة الصلاحيات بتظهر لمدير الشركة بس.</div></div>';
+      } else {
+        var keys = [];
+        roles.forEach(function (r) {
+          var pm = r.perms || {};
+          for (var k in pm) if (Object.prototype.hasOwnProperty.call(pm, k) && pm[k] && keys.indexOf(k) < 0) keys.push(k);
+        });
+        keys.sort(function (a, b) { return permName(a).localeCompare(permName(b), "ar"); });
+        var head_ = '<tr><th class="mx-role">الدور</th>' + keys.map(function (k) { return '<th class="mx-perm">' + esc(permName(k)) + '</th>'; }).join("") + '</tr>';
+        var rows_ = roles.map(function (r) {
+          var pm = r.perms || {};
+          return '<tr><td class="mx-role">' + esc(roleName(r.role)) + '</td>' +
+            keys.map(function (k) { return '<td class="mx-perm">' + (pm[k] ? '<span class="mx-yes">✓</span>' : '<span class="mx-no">·</span>') + '</td>'; }).join("") + '</tr>';
+        }).join("");
+        body += '<div class="pro-card"><h3>الأدوار والصلاحيات <span class="pro-mut">' + n(roles.length) + ' دور · ' + n(keys.length) + ' صلاحية</span></h3>' +
+          '<div class="pro-mx"><table><thead>' + head_ + '</thead><tbody>' + rows_ + '</tbody></table></div>' +
+          '<p class="pro-mut pro-sm" style="margin-top:8px">الصلاحيات دي محفوظة على الشركة في جدول الأدوار — الشاشة بتقراها زي ما هي، مش بتعيد حسابها.</p></div>';
+      }
+    } else {
+      if (!U.can_manage) {
+        body += '<div class="pro-card"><div class="pro-empty">سجل التعديلات بيظهر لمدير الشركة بس.</div></div>';
+      } else {
+        body += '<div class="pro-card"><h3>سجل التعديلات <span class="pro-mut">آخر ' + n(audit.length) + '</span></h3>' +
+          (audit.map(function (a) {
+            var when = a.at ? new Date(Number(a.at) || a.at).toLocaleString("ar-EG") : "";
+            return '<div class="pro-row"><span class="nm">' + nm(a.action || "—") +
+              '<br><span class="pro-mut pro-sm">' + nm(String(a.detail || "").slice(0, 90)) + '</span></span>' +
+              '<span class="pro-mut pro-sm" style="white-space:nowrap">' + esc(when) + '</span></div>';
+          }).join("") || '<div class="pro-empty">مفيش تعديلات مسجلة لسه.</div>') + '</div>';
+      }
+    }
+    body += '<div class="pro-note info"><span>الشاشة دي قراءة بس في المرحلة دي. تعديل الأعضاء والصلاحيات لسه من التطبيق الحالي — وأي تعديل هيتعمل هناك هيظهر هنا بعد التحديث.</span></div>';
+    return shell(body);
+  }
+
   /* ---------- المزيد + شاشات لسه ---------- */
   function viewMore() {
     var rows = [["التحويلات", "بين المخازن وحالات النقل"], ["المشتريات", "أوامر شراء وموردين"], ["التقارير", "قيمة المخزون واستيراد Excel"], ["المستخدمين", "الأدوار وسجل التعديلات"], ["الإعدادات", "المخازن وطريقة التكلفة"]];
@@ -301,6 +390,7 @@
     else if (v === "item") body = viewItem();
     else if (v === "scan") body = viewScan();
     else if (v === "conflict") body = viewConflict();
+    else if (v === "users") body = viewUsers();
     else if (v === "more") body = viewMore();
     else body = viewSoon(v);
     $("app").innerHTML = body;
@@ -339,9 +429,17 @@
       .catch(function (e) { ST.busy = 0; ST.err = e.message; render(); });
   }
 
+  function loadUsers() {
+    ST.busy = 1;
+    return rpc("pro_users", {}).then(function (d) { ST.users = d || {}; ST.err = ""; ST.busy = 0; render(); })
+      .catch(function (e) { ST.busy = 0; ST.err = e.message; render(); });
+  }
+
   window.ProUI = {
-    go: function (v) { ST.view = v; if (v === "products" || v === "dash") { load(); } else render(); },
+    go: function (v) { ST.view = v; if (v === "products" || v === "dash") { load(); } else if (v === "users") { if (ST.users) render(); else loadUsers(); } else render(); },
+    utab: function (t) { ST.utab = t; render(); },
     reload: function () { load(); },
+    reloadUsers: function () { ST.users = null; loadUsers(); },
     setQ: function (v) { ST.q = v; clearTimeout(window.__pt); window.__pt = setTimeout(load, 350); },
     setWh: function (v) { ST.wh = v; load(); },
     setStatus: function (v) { ST.status = v; load(); },

@@ -17,6 +17,12 @@ globalThis.fetch = (url) => {
   let body = null;
   if (fn === 'pro_ctx') body = ctx;
   else if (fn === 'pro_products') body = items;
+  else if (fn === 'pro_users') body = { can_manage: true, me: 41, members: [
+      { id: 41, name: 'محمود الألفي', role: 'chairman', roles: ['chairman'], status: 'approved', temporary: 0, title: 'مدير', overrides: { parts_cost: true }, created_at: 1798390000000 },
+      { id: 42, name: 'أحمد QA', role: 'storekeeper', roles: ['storekeeper'], status: 'pending', temporary: 1, title: 'أمين', overrides: {}, created_at: 1798390000000 } ],
+    roles: [ { role: 'chairman', perms: { viewDashboard: true, viewMoney: true, parts_cost: true }, updated_at: 1798390000000 },
+             { role: 'storekeeper', perms: { parts_view: true, parts_sell: true }, updated_at: 1798390000000 } ],
+    custom_roles: [], audit: [ { action: 'role_change', detail: 'storekeeper <- counter', at: 1798390000000 } ] };
   else if (fn === 'pro_item') body = { ...items[0], balances: [{warehouse:'مخزن QA',qty:8}], movements: [{at: 1798397588053, kind:'in', qty:10, cost:95}] };
   return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(body)) });
 };
@@ -43,4 +49,13 @@ check('scan screen renders draft area', el.innerHTML.includes('المسودة'))
 window.ProUI.go('conflict');
 await new Promise(r => setTimeout(r, 100));
 check('conflict screen empty state', el.innerHTML.includes('مفيش فروق'));
+window.ProUI.go('users');
+await new Promise(r => setTimeout(r, 300));
+check('users screen renders members', el.innerHTML.includes('محمود الألفي') && el.innerHTML.includes('معتمد') && el.innerHTML.includes('معلّق'));
+check('users screen KPI strip', el.innerHTML.includes('أعضاء الشركة') && el.innerHTML.includes('أدوار لها صلاحيات'));
+window.ProUI.utab('roles');
+check('users roles matrix', el.innerHTML.includes('الأدوار والصلاحيات') && el.innerHTML.includes('القيم المالية'));
+window.ProUI.utab('audit');
+check('users audit list', el.innerHTML.includes('سجل التعديلات') && el.innerHTML.includes('role_change'));
+check('users screen is read-only notice', el.innerHTML.includes('قراءة بس'));
 console.log(out.join('\n'));
