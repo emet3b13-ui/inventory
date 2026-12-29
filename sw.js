@@ -4,7 +4,7 @@
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
 var CACHE = "inventory-v125";
-var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v380.js", "./app-modules-v366.js", "./app-chunk-gold-v366.js", "./app-chunk-pharma-v366.js", "./app-chunk-pos-v366.js", "./app-chunk-portal-v366.js", "./app-chunk-reports-v367.js", "./app-chunk-settings-v368.js", "./app-chunk-warehouses-v370.js", "./app-chunk-acct-v371.js", "./i18n-en.js"];
+var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v381.js", "./app-modules-v366.js", "./app-chunk-gold-v366.js", "./app-chunk-pharma-v366.js", "./app-chunk-pos-v366.js", "./app-chunk-portal-v366.js", "./app-chunk-reports-v367.js", "./app-chunk-settings-v368.js", "./app-chunk-warehouses-v370.js", "./app-chunk-acct-v371.js", "./i18n-en.js"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function (c) {
