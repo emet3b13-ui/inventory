@@ -4,7 +4,7 @@
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
 var CACHE = "inventory-v125";
-var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v365.js", "./app-module-sql-v362.js", "./app-ui-guard-v362.js", "./app-accounting-panel-v362.js", "./app-zoom-v362.js", "./app-offline-queue-v362.js", "./app-shop-dashboard-v362.js", "./app-pos-sale-v362.js", "./app-count-adjust-v362.js"];
+var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v366.js", "./app-modules-v366.js", "./app-chunk-gold-v366.js", "./app-chunk-pharma-v366.js", "./app-chunk-pos-v366.js", "./app-chunk-portal-v366.js"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function (c) {
