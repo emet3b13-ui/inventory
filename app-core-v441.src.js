@@ -9819,6 +9819,7 @@ async function whZeroBulkAndCloseS(id){
 try {
 if (whStuckQueueN(id) > 0) throw new Error("المخزن مش هيتقفل قبل ما العدّات المحفوظة على هذا الجهاز توصل للسيرفر");
 closeModal();
+opChipS("⏳ جارٍ تسجيل الأصناف بصفر واعتماد المخزن…", "info");
 var meN = (me && me.name) ? me.name : "";
 var fresh = await sbSelectAll("items", { select: "*", company_id: "eq." + S.company.id, warehouse_id: "eq." + id });
 var zeros = fresh.filter(function(i){ return i.counted_qty == null && Number(i.book_qty || 0) === 0 && i.origin !== "found_skip"; });
@@ -9842,6 +9843,12 @@ await setWhStatus(id, "done");
 } catch(e){ setMsg(errMsg(e)); }
 }
 async function setWhStatus(id, status){
+var _whPrevS = null;
+if (status === "done"){
+var _wO = whById(id);
+if (_wO){ _whPrevS = _wO.status; _wO.status = "done"; try { render(); } catch(eR0){} }
+opChipS("⏳ جارٍ اعتماد المخزن…", "info");
+}
 try {
 try { sbSetOpS("اعتماد المخزن «" + (((whById(id) || {}).name) || id) + "»"); } catch(e0){}
 if (status === "done"){
@@ -9867,6 +9874,7 @@ var devText = "";
 if (status === "done") { try { var acctCountTxt = await applyCountToBooksS(id); if (acctCountTxt) devText = acctCountTxt; } catch(eAC){ try { logAudit("ترحيل الجرد للدفتر", "المخزن #" + id + " — تعذّر: " + (eAC && eAC.message ? eAC.message : eAC)); } catch(eAC2){} } }
 if (status === "done") { try { devText = (devText ? devText + " · " : "") + (await planOnWarehouseDoneS(id)); } catch(e){} }
 logAudit("تغيير حالة مخزن", "المخزن #" + id + " بقى " + status); await refresh(true); setMsg(okMsg((status === "active" ? "▶️ بدأ جرد المخزن" : status === "done" ? "اتقفل المخزن واتسجّل مكتمل" : "اتحدثت حالة المخزن") + (devText ? " " + devText : "")));
+if (status === "done") opChipS("✅ المخزن اتعتمد", "ok", 3500);
 if (status === "done" && !suppressApproveModalS) {
 var wDone2 = whById(id);
 openModal('<h3 style="margin-top:0">✅ اتعتمد مخزن «' + esc(wDone2 ? wDone2.name : "") + '»</h3>' +
@@ -9874,7 +9882,10 @@ openModal('<h3 style="margin-top:0">✅ اتعتمد مخزن «' + esc(wDone2 ?
 '<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" style="flex:1;justify-content:center;min-height:54px;font-size:17px" onclick="closeModal();printOfficialMinutes(' + id + ')">🖨️ اطبع المحضر — إمضاء حية</button>' +
 '<button type="button" class="ghost" onclick="closeModal()">بعدين</button></div>');
 }
-} catch(e){ setMsg(errMsg(e)); }
+} catch(e){
+if (_whPrevS != null){ var _wB = whById(id); if (_wB){ _wB.status = _whPrevS; try { render(); } catch(eR1){} } }
+if (status === "done") opChipS("⚠️ الاعتماد ما تمّش — راجع السبب", "err", 5000);
+setMsg(errMsg(e)); }
  
 try { sbSetOpS(""); } catch(e9){}
 }
