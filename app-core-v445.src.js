@@ -7921,6 +7921,7 @@ var b = function(label, js, cls){ return '<button type="button" class="hd-mi' + 
 return '<span class="hd-user"><button type="button" class="hd-ub" aria-haspopup="true" aria-expanded="' + (hdMenuOpenS ? "true" : "false") + '" onclick="hdMenuToggleS(event)">' + avatarHtml(me, 32) + '<b>' + esc(String(me.name || "").split(" ")[0]) + '</b></button>' +
 '<div class="hd-menu"' + (hdMenuOpenS ? "" : " hidden") + '><div class="hd-mh"><b>' + esc(me.name) + '</b><span>' + (adminMode ? (adminRole ? esc(goldRoleLabel(adminRole)) : "أدمن") : esc(rolesLabel(me))) + (Number(me.temporary) === 1 ? "، مساعد مؤقت" : "") + '</span></div>' +
 (!adminMode ? b("بياناتي", "hdMenuCloseS();openMyProfile()") : "") +
+b("🤖 المساعد", "hdMenuCloseS();assistOpenS()") +
 b("تحديث البيانات", "hdMenuCloseS();refresh()") +
 (hasPerm("pause") ? (S.paused ? b("استئناف الجرد", "hdMenuCloseS();setPaused(false)") : b("إيقاف الجرد (صلاة)", "hdMenuCloseS();pausePrompt()")) : "") +
 '<div class="hd-mr">' + themeBtnHtml("") + '</div><div class="hd-mr">' + langBtnHtml() + '<button type="button" class="ghost reload-btn2" onclick="hardReloadAppS(this)">تحديث التطبيق</button></div>' +
@@ -19190,6 +19191,71 @@ lines.push('"' + nm + '",' + Number(r.attended||0) + ',' + Number(r.expected||0)
 download("حضور-" + payMonthKeyS() + ".csv", "\ufeff" + lines.join("\n"), "text/csv;charset=utf-8");
 opChipS("⬇️ اتنزل ملف الحضور", "ok", 3000);
 } catch(e){ setMsg(errMsg(e)); }
+}
+
+/* ================= V446: المساعد جوه التطبيق (مرحلة ١ — دليل ذكي بيتصفح بدالك) ================= */
+var ASSIST_S = [
+{ k: ["اعتمد مخزن", "اعتماد المخزن", "اقفل الجرد", "إغلاق الجرد", "اقفل مخزن"], t: "اعتماد المخزن وإقفال الجرد", a: "من تبويب «🧮 العدّ» افتح المخزن، وهتلاقي زر «✅ اعتماد المخزن». قبل الاعتماد بيظهرلك قائمة تحقق بأرقام الناقص والتعارضات — دوس على أي رقم يوديك لقائمته. الاعتماد نفسه بيلزم كل صنف يكون معدود.", tab: "count" },
+{ k: ["ابدأ جرد", "جرد جديد", "ابدا العد", "أبدأ العد", "جرد"], t: "تبدأ جرد إزاي", a: "تبويب «🧮 العدّ» فيه المخازن؛ تختار المخزن وتدوس ابدأ. بعدها كل صنف بتعدّه بكتابة الكمية أو بمسح الباركود، والحفظ بيدخل الطابور لو النت قطع.", tab: "count" },
+{ k: ["أضيف صنف", "اضافة صنف", "صنف جديد", "اضف منتج"], t: "إضافة صنف جديد", a: "تبويب «🏭 المخازن والأصناف» — من هناك تضيف صنف أو تعدّل أصناف موجودة، ومنه كمان استيراد شيت الأصناف.", tab: "warehouses" },
+{ k: ["استيراد", "شيت", "اكسل", "excel", "csv"], t: "استيراد شيت أصناف", a: "الاستيراد في تبويب «🏭 المخازن والأصناف»: تنزّل نموذج الشيت، تملّاه، وترفعه. الصفوف اللي فيها مشكلة بتظهرلك قبل الحفظ مش بعدُه.", tab: "warehouses" },
+{ k: ["حضور", "انصراف", "اسجل حضور", "سيلفي", "بصمة"], t: "تسجيل حضورك وانصرافك", a: "من تبويب «👥 الفريق» — كارت «🕐 حضوري» فيه زر «📸 سجّل حضورك»: تاخد سيلفي، التطبيق بيحدد موقعك، وتختار المخزن. آخر اليوم نفس الكارت فيه «📸 سجّل انصرافك».", tab: "team", fn: "attPunchOpenS_in" },
+{ k: ["راتب", "كشف الراتب", "مرتب", "رواتب"], t: "كشف الراتب", a: "من «👥 الفريق» ← ملف الموظف ← زر «💰 كشف راتب الشهر». الكشف بيحسب الأساسي والبدلات والغياب والتأخير والضريبة، والتأمينات بتظهر «مش محسوبة» لحد ما تحدد النسبة في إعدادات الرواتب.", tab: "team" },
+{ k: ["ضريبة", "تأمينات", "شرائح", "إعدادات الرواتب"], t: "إعدادات الضريبة والتأمينات", a: "من ملف الموظف أو من كشف الراتب فيه زر «⚙️ إعدادات الرواتب»: شرائح الضريبة والإعفاء ونسبة التأمينات والحد الأدنى والأقصى، وكل قيمة جنبها مصدرها وتاريخه. وكمان سياسة الخصم للغياب والتأخير وأساس الشهر.", tab: "team", fn: "openPayrollSettingsS" },
+{ k: ["صلاحيات", "أدوار", "دور", "أمنع", "اسمح"], t: "الصلاحيات والأدوار", a: "من «👥 الفريق» تفتح العضو وتحدد أدواره؛ صلاحيات العضو هي اتحاد أدواره. اللي مش معاه «عرض القيمة المالية» مش هيشوف أي مبلغ ولا هيقدر يطبعه.", tab: "team" },
+{ k: ["تقرير", "تقارير", "كشف", "تصدير"], t: "التقارير", a: "«📊 مركز التقارير» فيه تقارير الجرد والفروقات والقيمة النهائية، وكل تقرير بيتصدّر. تقرير حضور الموظفين الشهري في تبويب «👥 الفريق».", tab: "reports-hub" },
+{ k: ["نسخة احتياطية", "باك اب", "استعادة"], t: "النسخة الاحتياطية", a: "من «⚙️ الإعدادات» — تنزيل نسخة كاملة، والاستعادة من نفس المكان. النسخة بتنزل على جهازك كملف.", tab: "settings" },
+{ k: ["مقارنة", "قارن", "سنة اللي فاتت"], t: "المقارنة بين السنين", a: "تبويب «📊 المقارنة» بيقارن أرصدة السنة الحالية باللي فاتت ويكشف العجز والزيادة.", tab: "compare" },
+{ k: ["بيع", "كاشير", "فاتورة", "فاتورة بيع"], t: "البيع والكاشير", a: "تبويب «🏪 المحل» فيه الكاشير والفواتير والعملاء؛ الوردية بتتفتح وتتقفل من نفس المكان.", tab: "shop" },
+{ k: ["عميل", "عملاء", "مورد", "موردين"], t: "العملاء والموردين", a: "من تبويب «🏪 المحل» — أرصدة العملاء والموردين وكشوفهم، والفواتير والدفعات.", tab: "shop" },
+{ k: ["أصل", "أصول", "اصل ثابت"], t: "الأصول الثابتة", a: "تبويب «🗄️ الأصول» — تسجيل الأصل والتحقق منه أثناء الجرد.", tab: "assets" },
+{ k: ["تعريف", "صنف مش عارفه", "طلب تعريف"], t: "طلبات التعريف", a: "تبويب «📸 طلبات التعريف»: تصوّر الصنف وتبعت الطلب، والمشرف يرد بالاسم والكود والمكان.", tab: "requests" },
+{ k: ["ذهب", "سعر الذهب"], t: "أسعار الذهب", a: "تبويب «📈 أسعار الذهب» لشركات الذهب — الأسعار اليومية والحركة.", tab: "market" },
+{ k: ["دخول", "كود الشركة", "باركود الشركة"], t: "الدخول على الشركة", a: "شاشة الدخول بتقبل كود الشركة، أو مسح باركود الشركة بكاميرا الموبايل من برّه التطبيق — بيفتح شركتك على طول.", tab: "home" },
+{ k: ["أوفلاين", "النت قطع", "مفيش نت"], t: "لو النت قطع", a: "العدّ بيكمل عادي: الحفظ بيروح طابور على الجهاز وبيترفع لوحده أول ما النت يرجع، وبيظهرلك شيب بالحالة. سجلات الحضور والرواتب محتاجة نت.", tab: "count" }
+];
+function assistOpenS(){
+openModal('<h3 style="margin-top:0">🤖 المساعد</h3>' +
+'<p class="small mut" style="margin:0 0 8px;line-height:1.8">اسألني عن أي حاجة في التطبيق — هقولك مكانها وأوديك على الشاشة.</p>' +
+'<input id="as-q" class="inp" placeholder="مثال: إزاي أعتمد مخزن؟ / كشف الراتب فين؟" oninput="assistAskS()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();assistAskS();}" />' +
+'<div id="as-res" style="margin-top:10px"></div>' +
+'<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
+try { var i0 = document.getElementById("as-q"); if (i0) i0.focus(); } catch(e){}
+assistAskS();
+}
+function assistMatchS(q){
+var nq = normAr(q);
+var scored = [];
+ASSIST_S.forEach(function(e){
+var sc = 0;
+e.k.forEach(function(k){ var nk = normAr(k); if (!nk) return; if (nq.indexOf(nk) >= 0) sc += nk.length; });
+if (sc > 0) scored.push({ e: e, sc: sc });
+});
+if (!nq) scored = ASSIST_S.map(function(e){ return { e: e, sc: 1 }; });
+scored.sort(function(a, b){ return b.sc - a.sc; });
+return scored.slice(0, 5).map(function(x){ return x.e; });
+}
+function assistAskS(){
+var el = document.getElementById("as-res"); if (!el) return;
+var q = "";
+try { q = (val("as-q") || "").trim(); } catch(e){ q = ""; }
+var list = assistMatchS(q);
+window.__assistListS = list;
+if (!list.length){ el.innerHTML = '<p class="small mut">مفيش نتيجة للكلمة دي. جرّب كلمة أبسط: «حضور» · «راتب» · «استيراد» · «اعتماد».</p>'; return; }
+el.innerHTML = list.map(function(e, i){
+return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px"><b>' + esc(e.t) + '</b>' +
+'<div class="small" style="margin:4px 0;line-height:1.8">' + esc(e.a) + '</div>' +
+'<button type="button" class="ghost" style="padding:4px 12px" onclick="assistGoS(' + i + ')">روح للشاشة ←</button></div>';
+}).join("");
+}
+function assistGoS(i){
+var e = (window.__assistListS || [])[i]; if (!e) return;
+try { closeModal(); } catch(x){}
+try { if (e.tab){ tab = e.tab; bellOpen = false; mobileMenuOpen = false; render(); window.scrollTo({ top: 0 }); } } catch(x){}
+try {
+if (e.fn === "attPunchOpenS_in") attPunchOpenS("in");
+else if (e.fn && typeof window[e.fn] === "function") window[e.fn]();
+} catch(x){}
 }
 
 function teamHtml(){
