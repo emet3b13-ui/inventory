@@ -19182,17 +19182,7 @@ return '<tr class="team-member-row"><td data-label="الاسم" class="team-memb
 if (!hideMembersGold) h += '</div>';
  
 if (hasPerm("attendance") || hasPerm("viewDashboard")){
-var myOpen = me ? S.attendance.find(function(a){ return a.member_name === me.name && !a.check_out_at; }) : null;
-h += '<div class="card"><h3>🕐 حضور العدّادين وانصرافهم</h3>';
-if (me && hasPerm("attendance")){
-h += '<div class="rowflex"><select id="att-wh" class="inp" style="max-width:240px">' + sectorWarehousesS().map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select>' +
-(myOpen ? '<span class="chip ok">أنت مسجّل حضور في «' + esc((whById(myOpen.warehouse_id) || {}).name || "") + '» من ' + fmtDT(myOpen.check_in_at) + '</span><button type="button" class="btn" onclick="checkOut()">تسجيل انصراف</button>' : '<button type="button" class="btn" onclick="checkIn()">تسجيل حضور بالموقع</button>') + '</div>';
-}
-var attOwner = adminMode && !adminRole;
-h += S.attendance.length ? '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>العضو</th><th>المخزن</th><th>الحضور</th><th>الانصراف</th><th>الموقع</th>' + (attOwner ? '<th></th>' : "") + '</tr></thead><tbody>' + S.attendance.slice(0, 20).map(function(a){
-return '<tr><td>' + avatarHtmlByName(a.member_name, 26) + ' ' + esc(a.member_name) + '</td><td>' + esc((whById(a.warehouse_id) || {}).name || "") + '</td><td>' + fmtDT(a.check_in_at) + '</td><td>' + (a.check_out_at ? fmtDT(a.check_out_at) : '<span class="chip ok">لسه شغّال</span>') + '</td><td class="small">' + (a.lat ? '<a target="_blank" rel="noopener noreferrer" rel="noreferrer" href="https://www.google.com/maps?q=' + a.lat + ',' + a.lng + '">📍 موقع الحضور</a>' : "—") + '</td>' + (attOwner ? '<td><button type="button" class="danger-btn" onclick="deleteAttendancePrompt(' + a.id + ')" aria-label="حذف سجل حضور ' + esc(a.member_name) + '">حذف</button></td>' : "") + '</tr>';
-}).join("") + '</tbody></table></div>' : '<p class="mut small">مفيش تسجيلات حضور.</p>';
-h += '</div>';
+h += attCardS();
 }
 h = founderLockNoteS() + h;
 return h;
@@ -19349,6 +19339,157 @@ await refresh(true); setMsg(okMsg("🕐 اتسجل انصرافك — يوم ج�
 } catch(e){ setMsg(errMsg(e)); }
 }
  
+/* ================= V443: الحضور بالسيلفي والموقع (مرحلة ١ من HR) ================= */
+var ATT_PENDING_S = null;
+var ATT_SELFIE = { blob: null, url: "" };
+var ATT_GEO = { pos: null, done: false };
+function attPhotoKeyS(rowId, kind){ return "att/" + (S && S.company ? S.company.id : 0) + "/" + rowId + "-" + (kind === "out" ? "out" : "in") + ".jpg"; }
+function attTimeS(ms){ if (!ms) return "—"; try { return new Date(Number(ms)).toLocaleTimeString(langIsEn() ? "en-GB" : "ar-EG-u-nu-latn", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); } catch(e){ return "—"; } }
+function attPhotoThumbS(key, size){
+var u = ""; try { u = photoUrl(key) || ""; } catch(e){ u = ""; }
+if (!u) return "";
+return '<img src="' + esc(u) + '" alt="صورة السجل" loading="lazy" style="width:' + size + 'px;height:' + size + 'px;object-fit:cover;border-radius:10px;border:1px solid var(--border);vertical-align:middle" onerror="this.style.display=\'none\'" />';
+}
+function attShrinkS(file){
+return new Promise(function(res){
+try {
+var img = new Image(), url = URL.createObjectURL(file);
+img.onload = function(){
+try {
+var max = 900, sc = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+var c = document.createElement("canvas");
+c.width = Math.max(1, Math.round((img.width || max) * sc)); c.height = Math.max(1, Math.round((img.height || max) * sc));
+c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+c.toBlob(function(b){ try { URL.revokeObjectURL(url); } catch(e){} res(b || file); }, "image/jpeg", 0.82);
+} catch(e){ try { URL.revokeObjectURL(url); } catch(e2){} res(file); }
+};
+img.onerror = function(){ try { URL.revokeObjectURL(url); } catch(e){} res(file); };
+img.src = url;
+} catch(e){ res(file); }
+});
+}
+function attSelfiePickS(inp){
+try {
+var f = inp && inp.files && inp.files[0];
+if (!f) return;
+ATT_SELFIE = { blob: f, url: "" };
+try { ATT_SELFIE.url = URL.createObjectURL(f); } catch(e){}
+var prev = document.getElementById("att-selfie-prev");
+if (prev) prev.innerHTML = (ATT_SELFIE.url ? '<img src="' + esc(ATT_SELFIE.url) + '" alt="السيلفي" style="width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid var(--border);margin-top:6px" />' : "") + ' <span class="chip ok">✅ الصورة اتاخدت</span> <button type="button" class="ghost" style="padding:4px 10px" onclick="attSelfieResetS()">غيّرها</button>';
+var btn = document.getElementById("att-confirm"); if (btn) btn.disabled = false;
+} catch(e){}
+}
+function attSelfieResetS(){
+ATT_SELFIE = { blob: null, url: "" };
+var prev = document.getElementById("att-selfie-prev"); if (prev) prev.innerHTML = "";
+var inp = document.getElementById("att-selfie"); if (inp) { try { inp.value = ""; } catch(e){} }
+var btn = document.getElementById("att-confirm"); if (btn) btn.disabled = true;
+}
+function attGeoStartS(){
+ATT_GEO = { pos: null, done: false };
+var el = document.getElementById("att-geo");
+if (!navigator.geolocation){ if (el) el.textContent = "📍 المتصفح مش بيدعم تحديد الموقع — هيتسجل من غير موقع"; return; }
+if (el) el.textContent = "📍 جاري تحديد موقعك…";
+navigator.geolocation.getCurrentPosition(function(p){
+ATT_GEO = { pos: { lat: p.coords.latitude, lng: p.coords.longitude }, done: true };
+var e2 = document.getElementById("att-geo");
+if (e2) e2.innerHTML = '📍 موقعك اتحدد ✓ <a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q=' + p.coords.latitude + ',' + p.coords.longitude + '">افتح الخريطة</a>' + (p.coords.accuracy ? ' <span class="small mut">(دقة ~' + Math.round(p.coords.accuracy) + ' م)</span>' : "");
+}, function(){
+var e2 = document.getElementById("att-geo");
+if (e2) e2.textContent = "📍 المتصفح رفض إذن الموقع — تقدر تسجّل من غير موقع، بس المشرف هيشوف إن مفيش موقع";
+}, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+}
+function attPunchOpenS(kind){
+if (!me) return;
+var isOut = kind === "out";
+var open = isOut ? S.attendance.find(function(a){ return a.member_name === me.name && !a.check_out_at; }) : null;
+if (isOut && !open){ setMsg(errMsg(new Error("مفيش حضور مفتوح تسجّل عليه انصراف"))); return; }
+var whs = sectorWarehousesS();
+var body = '<div class="biglist" role="dialog" aria-modal="true"><div class="biglist-head"><h3>' + (isOut ? "📸 تسجيل انصرافك" : "📸 تسجيل حضورك") + '</h3><button type="button" class="biglist-x" onclick="closeModal()" aria-label="إغلاق">✖</button></div>' +
+'<p class="small mut" style="margin:0 0 8px;line-height:1.8">صورة سيلفي وموقعك بيتسجلوا مع الوقت. الصورة بتربط السجل بيك، والمشرف بيشوفها في كشف الحضور.</p>' +
+'<label class="lbl" for="att-selfie">📷 صورة سيلفي (لازم)</label><input id="att-selfie" type="file" accept="image/*" capture="user" class="inp" onchange="attSelfiePickS(this)" />' +
+'<div id="att-selfie-prev" style="margin-top:4px"></div>' +
+(isOut ? '<div class="card" style="margin:10px 0;padding:10px"><b>حضورك المفتوح</b><div class="small mut">من ' + fmtDT(open.check_in_at) + ' في «' + esc((whById(open.warehouse_id) || {}).name || "") + '»</div></div>'
+       : '<label class="lbl" for="att-wh">المخزن</label><select id="att-wh" class="inp">' + whs.map(function(w){ return '<option value="' + w.id + '">' + esc(w.name) + '</option>'; }).join("") + '</select>') +
+'<div id="att-geo" class="small mut" style="margin-top:10px">📍 جاري تحديد موقعك…</div>' +
+'<div class="rowflex" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="att-confirm" disabled onclick="attPunchGoS(\'' + (isOut ? "out" : "in") + '\')">' + (isOut ? "✅ سجّل انصرافي" : "✅ سجّل حضوري") + '</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div></div>';
+ATT_SELFIE = { blob: null, url: "" };
+openModal(body);
+attGeoStartS();
+}
+async function attPunchGoS(kind){
+if (!me || ATT_PENDING_S) return;
+if (!ATT_SELFIE.blob){ setMsg(errMsg(new Error("لازم صورة سيلفي عشان تسجّل"))); return; }
+var isOut = kind === "out";
+var open = isOut ? S.attendance.find(function(a){ return a.member_name === me.name && !a.check_out_at; }) : null;
+if (isOut && !open){ setMsg(errMsg(new Error("مفيش حضور مفتوح تسجّل عليه انصراف"))); return; }
+var whId = isOut ? null : Number(val("att-wh"));
+var btn = document.getElementById("att-confirm"); opBtnBusyS(btn, "⏳ جارٍ…");
+ATT_PENDING_S = kind;
+opChipS(isOut ? "⏳ جارٍ تسجيل انصرافك…" : "⏳ جارٍ تسجيل حضورك…", "info");
+try { closeModal(); } catch(e){}
+try { render(); } catch(e){}
+var pos = ATT_GEO.pos;
+var photoOk = false, rowId = null, warn = "";
+try {
+var blob = await attShrinkS(ATT_SELFIE.blob);
+var now = Date.now();
+if (isOut){
+rowId = open.id;
+await sbUpdate("attendance", { id: "eq." + open.id, company_id: "eq." + S.company.id }, { check_out_at: now, out_lat: pos ? pos.lat : null, out_lng: pos ? pos.lng : null });
+} else {
+var ins = await sbInsert("attendance", [{ company_id: S.company.id, member_name: me.name, warehouse_id: whId, check_in_at: now, check_out_at: null, lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, out_lat: null, out_lng: null }]);
+rowId = (ins && ins[0] && ins[0].id) ? ins[0].id : null;
+}
+if (rowId){ try { await sbUpload("photos", attPhotoKeyS(rowId, kind), blob); photoOk = true; } catch(eP){ warn = " — الصورة ما اترفعتش (النت)، التسجيل نفسه اتسجل"; } }
+ATT_PENDING_S = null;
+await refresh(true);
+opChipS(isOut ? "✅ اتسجل انصرافك" : "✅ اتسجل حضورك", "ok", 4000);
+setMsg(okMsg((isOut ? "🕐 اتسجل انصرافك " + attTimeS(Date.now()) : "🕐 اتسجل حضورك " + attTimeS(Date.now())) + (pos ? " بموقعك" : " (من غير موقع — المتصفح رفض الإذن)") + warn));
+} catch(e){
+ATT_PENDING_S = null;
+try { render(); } catch(e2){}
+opChipS("⚠️ التسجيل ما تمّش — جرّب تاني", "err", 5000);
+setMsg(errMsg(e));
+} finally {
+ATT_SELFIE = { blob: null, url: "" }; ATT_GEO = { pos: null, done: false };
+}
+}
+function attCardS(){
+var h = "";
+var mine = me ? S.attendance.filter(function(a){ return a.member_name === me.name; }).slice(0, 12) : [];
+var open = me ? S.attendance.find(function(a){ return a.member_name === me.name && !a.check_out_at; }) : null;
+h += '<div class="card"><h3>🕐 حضوري</h3>';
+if (!me){ h += '<p class="mut small">سجّل دخولك الأول.</p>'; }
+else if (ATT_PENDING_S){
+h += '<p class="chip ok">⏳ ' + (ATT_PENDING_S === "out" ? "جارٍ تسجيل انصرافك…" : "جارٍ تسجيل حضورك…") + '</p>';
+} else if (open){
+h += '<div class="rowflex" style="gap:10px;align-items:center;flex-wrap:wrap">' + attPhotoThumbS(attPhotoKeyS(open.id, "in"), 56) +
+'<div><b>أنت مسجّل حضور</b><div class="small mut">من ' + fmtDT(open.check_in_at) + ' · «' + esc((whById(open.warehouse_id) || {}).name || "") + '»</div></div>' +
+'<span class="spacer"></span><button type="button" class="btn" onclick="attPunchOpenS(\'out\')">📸 سجّل انصرافك</button></div>';
+} else {
+h += '<p class="small mut" style="margin-top:0;line-height:1.8">مفيش حضور مفتوح. سجّل حضورك بصورة سيلفي وموقعك من موبايلك.</p>' +
+'<button type="button" class="btn" style="min-height:54px;font-size:17px" onclick="attPunchOpenS(\'in\')">📸 سجّل حضورك</button>';
+}
+if (mine.length){
+h += '<div class="tblwrap" style="margin-top:12px"><table><thead><tr><th>اليوم</th><th>المخزن</th><th>حضور</th><th>انصراف</th><th>صور</th></tr></thead><tbody>' + mine.map(function(a){
+var kin = attPhotoThumbS(attPhotoKeyS(a.id, "in"), 34), kout = a.check_out_at ? attPhotoThumbS(attPhotoKeyS(a.id, "out"), 34) : "";
+return '<tr><td>' + fmtD(a.check_in_at) + '</td><td>' + esc((whById(a.warehouse_id) || {}).name || "") + '</td><td>' + attTimeS(a.check_in_at) + '</td><td>' + (a.check_out_at ? attTimeS(a.check_out_at) : '<span class="chip ok">مفتوح</span>') + '</td><td>' + (kin || kout ? kin + " " + kout : '<span class="small mut">—</span>') + '</td></tr>';
+}).join("") + '</tbody></table></div>';
+}
+h += '</div>';
+if (hasPerm("viewDashboard") || (adminMode && !adminRole)){
+var attOwner = adminMode && !adminRole;
+h += '<div class="card"><h3>🕐 حضور الفريق وانصرافه</h3>';
+h += S.attendance.length ? '<div class="tblwrap"><table><thead><tr><th>العضو</th><th>المخزن</th><th>الحضور</th><th>الانصراف</th><th>الموقع</th><th>صور</th>' + (attOwner ? '<th></th>' : "") + '</tr></thead><tbody>' + S.attendance.slice(0, 30).map(function(a){
+var kin = attPhotoThumbS(attPhotoKeyS(a.id, "in"), 30), kout = a.check_out_at ? attPhotoThumbS(attPhotoKeyS(a.id, "out"), 30) : "";
+return '<tr><td>' + avatarHtmlByName(a.member_name, 26) + ' ' + esc(a.member_name) + '</td><td>' + esc((whById(a.warehouse_id) || {}).name || "") + '</td><td>' + fmtDT(a.check_in_at) + '</td><td>' + (a.check_out_at ? fmtDT(a.check_out_at) : '<span class="chip ok">لسه شغّال</span>') + '</td><td class="small">' + (a.lat ? '<a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q=' + a.lat + ',' + a.lng + '">افتح الموقع</a>' : '<span class="mut">—</span>') + '</td><td>' + (kin || kout ? kin + " " + kout : '<span class="small mut">—</span>') + '</td>' + (attOwner ? '<td><button type="button" class="ghost" style="padding:2px 8px" onclick="deleteAttendancePrompt(' + a.id + ')">🗑️</button></td>' : "") + '</tr>';
+}).join("") + '</tbody></table></div>' : '<p class="mut small">مفيش تسجيلات حضور.</p>';
+h += '</div>';
+}
+return h;
+}
+
 function deleteAttendancePrompt(id){
 if (!(adminMode && !adminRole)) return;
 var a = S.attendance.find(function(x){ return x.id === id; });
