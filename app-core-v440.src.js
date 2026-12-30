@@ -8709,7 +8709,7 @@ h += '<div style="border:1px solid var(--border);border-radius:14px;margin-top:8
 '<button type="button" style="width:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--accent-soft);border:0;padding:10px 12px;cursor:pointer;text-align:right;font:inherit" aria-expanded="' + (open ? "true" : "false") + '" aria-label="أصناف ' + esc(parts[0]) + ' — ' + esc(parts[1]) + '" onclick="toggleCdUncS(\'' + gk + '\')">' +
 '<b>🏭 ' + esc(parts[0]) + '</b><span class="chip grey">' + esc(parts[1]) + '</span><span class="chip danger">' + num(grp.length) + ' صنف لسه ماتعدّش</span><span class="spacer"></span><span class="small" style="font-weight:700;color:var(--accent)">' + (open ? "🔼 طيّ الأصناف" : "🔽 عرض الأصناف") + '</span></button>' +
 (open
-? '<div style="padding:10px 12px 4px">' + grp.map(function(i){ return '<span style="display:inline-block;border:1px solid var(--border);background:var(--bg);border-radius:999px;padding:3px 10px;margin:0 0 6px 6px;font-size:13px">' + esc(i.name) + (i.sku ? ' <span class="mut" dir="ltr">' + esc(i.sku) + '</span>' : "") + '</span>'; }).join("") + '</div>'
+? '<div style="padding:10px 12px 4px">' + grp.map(function(i){ return '<span style="display:inline-block;border:1px solid var(--border);background:var(--bg);border-radius:999px;padding:3px 10px;margin:0 0 6px 6px;font-size:13px">' + esc(i.name) + (sheetSerialTextS(i) ? ' <span style="color:var(--accent-deep);font-weight:800">' + esc(sheetSerialTextS(i)) + '</span>' : "") + (i.sku ? ' <span class="mut" dir="ltr">' + esc(i.sku) + '</span>' : "") + '</span>'; }).join("") + '</div>'
 : '<p class="small mut" style="margin:0;padding:8px 12px">القايمة مطوية عشان الشاشة متطولش — أول أصناف: ' + preview + ' — دوس «🔽 عرض الأصناف» فوق عشان تشوف الـ' + arCountS(num(grp.length), "صنف") + ' كلهم.</p>') +
 '</div>';
 });
@@ -8884,6 +8884,11 @@ loadWxBadgeS();
 }
 async function setPaused(paused, reason){
 if (!canPauseS()){ setMsg(errMsg(new Error("إيقاف واستئناف الجرد للمشرف والعدّاد والفني بس"))); return; }
+/* V438: الشاشة تستجيب فورًا — الشبكة بعد كده */
+var _prevPauseS = { paused: S.paused, reason: S.pauseReason, at: S.pausedAt };
+S.paused = !!paused; S.pauseReason = paused ? (reason || "") : ""; S.pausedAt = paused ? Date.now() : null;
+try { render(); } catch(e){}
+opChipS(paused ? "⏸️ بيوقف الجرد…" : "▶️ بيرجّع الجرد…", "info");
 try {
 await sbInsert("campaign_state", [{ id: S.company.id, company_id: S.company.id, paused: paused ? 1 : 0, pause_reason: paused ? (reason || "") : "", paused_at: paused ? Date.now() : null }], { upsert: true, onConflict: "id" });
  
@@ -8900,9 +8905,14 @@ if (rows.length) await sbInsert("notices", rows);
 var pushTxt = paused ? ("الجرد اتوقف مؤقتًا" + (reason ? " — " + reason : "") + ". أوقفه " + who + " الساعة " + when) : ("الجرد اشتغل تاني. شغّله " + who + " الساعة " + when);
 try { pushSendS({ title: paused ? "الجرد اتوقف مؤقتًا" : "الجرد اشتغل تاني", body: pushTxt, url: "./?push=count" }); } catch(e2){}
 } catch(e3){}
+opChipS(paused ? "⏸️ اتوقف" : "▶️ رجع شغّال", "ok", 1500);
 await refresh(true);
 setMsg(okMsg(paused ? "⏸️ اتوقف الجرد مؤقتًا — واتنبّه العدّادين باسم اللي أوقفه" : "▶️ الجرد اشتغل تاني — واتنبّه العدّادين"));
-} catch(e){ setMsg(errMsg(e)); }
+} catch(e){
+try { S.paused = _prevPauseS.paused; S.pauseReason = _prevPauseS.reason; S.pausedAt = _prevPauseS.at; render(); } catch(e0){}
+opChipS("⚠️ مش اتحفظ — جرّب تاني", "err", 3000);
+setMsg(errMsg(e));
+}
 }
 function pausePrompt(){
 openModal('<h3 style="margin-top:0">⏸️ إيقاف الجرد مؤقتًا</h3><label class="lbl" for="pause-reason">سبب الإيقاف</label><input id="pause-reason" class="inp" value="استراحة صلاة" maxlength="120" /><div class="rowflex" style="margin-top:14px"><button type="button" class="btn" onclick="var _pr=val(\'pause-reason\');closeModal();setPaused(true,_pr)">إيقاف الجرد</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
@@ -9597,6 +9607,15 @@ if (conflicts.length) h += conflictsLinkS();
 if (conflicts.length) h += conflictsHtml(conflicts);
 if (pendingN) h += '<div class="warnmsg">⏳ فيه ' + num(pendingN) + ' فرق معلّق مستني إقفال إذن/حركة — راجعهم من تبويب التقارير (فروقات معلّقة).</div>';
 } else {
+/* V437: لو مفيش مخزن حالي، نوضّح بالعربي بدل ما كارت الاعتماد يختفي من غير سبب */
+h += '<div class="card" id="no-cur-wh-card" style="border:2px solid var(--accent);background:var(--accent-soft)">' +
+'<h3 style="margin-top:0">🏭 مفيش مخزن حالي مفتوح</h3>' +
+'<p class="small" style="margin:0 0 10px;line-height:1.8">كارت «الاعتماد والتوقيع» وزرار «اقفل المخزن وطلّع المحضر» بيظهروا لما يكون فيه مخزن شغّال. دلوقتي كل المخازن إما خلصت واتقفلت، أو مفيش مخزن مخطط لقطاعك.</p>' +
+'<div class="rowflex" style="flex-wrap:wrap;gap:8px">' +
+'<button type="button" class="btn" onclick="tab=\'warehouses\';render();window.scrollTo({top:0})">🏭 افتح تبويب المخازن</button>' +
+'<button type="button" class="ghost" onclick="tab=\'reports\';render();window.scrollTo({top:0})">📋 المحضر والتقارير</button>' +
+'</div>' +
+'<p class="small mut" style="margin:10px 0 0">لو المخزن اللي بتعدّه لسه شغّال ومش ظاهر هنا، اعمل تحديث للصفحة — أو افتحه من تبويب المخازن مباشرة.</p></div>';
 h += '<div class="grid g4">' +
 '<div class="kpi"><b>' + numZ(pct) + '٪</b><span>نسبة إنجاز الجرد (' + num(countedItems.length) + ' / ' + arCountS(num(items.length), "صنف") + ')</span></div>' +
 '<div class="kpi"><b>' + num(sectorWarehousesS().filter(function(w){ return w.status === "done"; }).length) + ' / ' + num(sectorWarehousesS().length) + '</b><span>مخازن خلصت جردها</span></div>' +
@@ -16029,7 +16048,7 @@ var wh = whById(list[0].warehouse_id);
 h += '<h4 style="margin:12px 0 4px">🏭 ' + esc(wh ? wh.name : "مخزن") + ' — فاضل ' + arCountS(num(list.length), "صنف") + ' ماتعدّش</h4>';
 h += list.slice(0, 200).map(function(i){
 var zero = uncIsZeroBookS(i);
-return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' +
+return '<div class="rowflex" style="border-top:1px solid var(--border);padding:7px 0"><div style="flex:1;min-width:150px"><b>' + esc(i.name) + '</b> ' + sheetSerialChipS(i) + ' <span class="small mut" dir="ltr">' + esc(i.sku) + '</span>' +
 ' <span class="chip ' + (zero ? "danger" : "grey") + '">' + (zero ? "رصيد صفر" : "دفتري " + num(i.book_qty) + " " + esc(i.unit)) + '</span>' +
 '<div class="small mut">' + [i.zone ? 'منطقة ' + esc(i.zone) : '', i.assigned_to ? 'مُسند إلى ' + esc(i.assigned_to) : ''].filter(function(x){ return !!x; }).join(' · ') + '</div></div>' +
 (canCountItem(i) ? '<button type="button" class="btn" onclick="uncGoCountS(' + i.id + ')">🧮 عدّ</button>' : "") + '</div>';
@@ -17536,6 +17555,42 @@ return await submitCountPayload(it, payload);
 function pauseBlockMsgS(){
 return "⏸️ الجرد متوقف مؤقتًا" + (S.pauseReason ? " — " + S.pauseReason : "") + (S.pausedAt ? " · من " + fmtDT(S.pausedAt) : "") + " — تسجيل العدّ مقفول لحد الاستئناف. باقي التطبيق شغّال عادي (الاعتماد والطباعة والتقارير والاستيراد).";
 }
+/* V438 — استجابة فورية: شريحة حالة غير معطِّلة + زرار بيغيّر شكله على طول */
+var opChipTimerS = null;
+function opChipS(text, kind, ms){
+try {
+var el = document.getElementById("op-chip");
+if (!el){
+el = document.createElement("div");
+el.id = "op-chip";
+el.setAttribute("role", "status");
+el.setAttribute("aria-live", "polite");
+el.style.cssText = "position:fixed;inset-inline:0;bottom:14px;margin:0 auto;width:max-content;max-width:92vw;z-index:9999;padding:8px 16px;border-radius:999px;font-weight:800;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.18);transition:opacity .25s;pointer-events:none";
+document.body.appendChild(el);
+}
+var bg = kind === "ok" ? "#16a34a" : kind === "warn" ? "#b45309" : kind === "err" ? "#b91c1c" : "#1f2937";
+el.style.background = bg; el.style.color = "#fff"; el.style.opacity = "1";
+el.textContent = text || "";
+if (opChipTimerS) { clearTimeout(opChipTimerS); opChipTimerS = null; }
+if (ms) opChipTimerS = setTimeout(function(){ try { el.style.opacity = "0"; } catch(e){} }, ms);
+} catch(e){}
+}
+function opBtnBusyS(btn, text){
+try {
+if (!btn) return;
+btn.disabled = true;
+if (!btn.getAttribute("data-label")) btn.setAttribute("data-label", btn.textContent || "");
+btn.textContent = text || "⏳ جارٍ…";
+} catch(e){}
+}
+function opBtnResetS(btn){
+try {
+if (!btn) return;
+btn.disabled = false;
+var l = btn.getAttribute("data-label");
+if (l) { btn.textContent = l; btn.removeAttribute("data-label"); }
+} catch(e){}
+}
 async function saveCount(force){
  
 if (S.paused){ setMsg(errMsg(new Error(pauseBlockMsgS()))); return; }
@@ -17607,12 +17662,22 @@ if (gwv !== "" && gwv != null) weightNote = (weightNote ? weightNote + " · " : 
 if (gcv !== "" && gcv != null) weightNote = (weightNote ? weightNote + " · " : "") + "قيراط معدود " + gcv + " (دفتري " + num(Number(it.carat_weight || 0)) + " قيراط)";
 }
  
+/* V438: رد فوري على الشاشة قبل أي شبكة */
+var saveBtnS = $("c-save");
+opBtnBusyS(saveBtnS, "⏳ جار الحفظ…");
+opChipS("⏳ جار الحفظ…", "info");
+var _prevCountS = { q: it.counted_qty, by: it.counted_by, at: it.counted_at };
+try {
+it.counted_qty = q; it.counted_by = recorder || (me ? me.name : ""); it.counted_at = Date.now();
+render();
+} catch(e){}
+try { await new Promise(function(r){ requestAnimationFrame(function(){ r(); }); }); } catch(e){}
 var payload = { companyId: (S && S.company ? S.company.id : 0), itemId: it.id, itemName: it.name, itemSku: it.sku || "", warehouseId: it.warehouse_id, warehouseName: (whById(it.warehouse_id) || {}).name || "", countedQty: q, countedBy: recorder, method: countMethod, weightNote: weightNote, diffReason: storedReason, reasonCode: reasonCode, diffCounterpartId: counterpartId, diffPermitNo: permitNo, diffPending: pending, diffBarcode: diffScannedBarcode || "", force: asForce, photo: null, queuedAt: new Date().toISOString() };
 if (photoFile){ try { payload.photo = await photoFileToBase64S(photoFile); } catch(e){ payload.photo = null; } }
  
 if (countedBefore && !recountOk) { openRecountConfirm(it, q, rawQ, asForce); return; }
 recountOk = false; pendingForceFlag = false;
-if (!onlineNow) { itemSessionTouchS(it.id); await enqueueCount(payload); afterQueuedSave(it, payload); return; }
+if (!onlineNow) { itemSessionTouchS(it.id); await enqueueCount(payload); opChipS("📴 محفوظ على الجهاز — هيترفع لوحده أول ما النت يرجع", "warn", 4000); afterQueuedSave(it, payload); return; }
 try {
 var outcome = await submitCountWithRetryS(it, payload);
 try {
@@ -17634,6 +17699,7 @@ itemSessionTouchS(it.id);
 if (outcome === "pending") itemSessionSetS(it.id, null);
 lastSavedCount = { itemId: it.id, qty: q, at: Date.now(), offline: false };
 try { countDraftClearS(it.id); countBatchClearS(it.id); } catch(e){}
+opChipS("✅ اتحفظ", "ok", 1400);
 await refresh(true);
 tab = "count"; render();
 if (outcome === "conflict") pushSendS({ roles: ["manager", "accountant"], title: "تعارض في صنف «" + it.name + "»", body: "صنف «" + it.name + "» اتسجل بكميات مختلفة من أكتر من عدّاد. العدّ الرسمي واقف لحد ما تحسم التسجيل الصح من شاشة يوم الجرد.", url: "./?push=countday", dedupeKey: "conflict-" + S.company.id + "-" + it.id });
@@ -17671,6 +17737,8 @@ if (contScanS) contScanResume(it.name);
 scheduleNextItemSearchS(it.id);
 } catch(e){
 queueResolvedNoticeS = null;
+try { if (typeof _prevCountS !== "undefined" && _prevCountS) { it.counted_qty = _prevCountS.q; it.counted_by = _prevCountS.by; it.counted_at = _prevCountS.at; } } catch(eR){}
+opChipS("⚠️ مش اتحفظ لسه — بيعيد المحاولة", "err", 3500);
 var failureText = countFailureTextS(e);
 var reviewRequired = !isNetErr(e);
 payload.lastError = failureText;
@@ -18915,6 +18983,7 @@ return h;
 }
 async function approveMember(id){
 var m = S.members.find(function(x){ return x.id === id; });
+opChipS("⏳ بيتم الاعتماد…", "info");
 try {
  
 var patch = { status: "approved" };
@@ -18928,7 +18997,7 @@ if (roles.indexOf("storekeeper") < 0) patch.warehouse_id = null;
 }
 await sbUpdate("members", { id: "eq." + id, company_id: "eq." + S.company.id }, patch);
 if (m) { var nm = { name: m.name, role: patch.role || m.role, roles: patch.roles || m.roles }; await notifyMember(m.name, "✅", "تمت الموافقة على انضمامك لفريق «" + S.company.name + "» بدور " + rolesLabel(nm) + " — اختار اسمك من شاشة الدخول وادخل رقمك السري (PIN) وابدأ الشغل.", "ok"); }
-logAudit("اعتماد عضو", m ? m.name : ""); await refresh(true); setMsg(okMsg("✅ اتعتمد العضو بالدور النهائي — وصله إشعار بالموافقة"));
+logAudit("اعتماد عضو", m ? m.name : ""); opChipS("✅ اتعتمد", "ok", 1500); await refresh(true); setMsg(okMsg("✅ اتعتمد العضو بالدور النهائي — وصله إشعار بالموافقة"));
 } catch(e){ setMsg(errMsg(e)); }
 }
 async function removeMember(id){
@@ -20763,7 +20832,7 @@ var g = groups[key];
 return '<section class="count-sheet"><h2 style="margin:0 0 4px">🧾 كشف عدّ ورقي — ' + esc(S.company.name) + '</h2>' +
 '<p style="margin:2px 0"><b>المخزن:</b> ' + esc(w.name) + ' · <b>المنطقة:</b> ' + esc(g.zone || "بدون منطقة") + ' · <b>العدّاد:</b> ' + esc(g.counter || "غير مُسند") + ' · <b>التاريخ:</b> ' + esc(todayCairo()) + '</p>' +
 '<table><thead><tr><th style="width:36px">م</th><th>الصنف</th><th>الكود</th><th style="width:90px">المتوقع</th><th style="width:90px">الفعلي</th><th>ملاحظات</th></tr></thead><tbody>' +
-g.rows.map(function(i, idx){ return '<tr><td>' + (idx + 1) + '</td><td>' + esc(i.name) + (i.common_name ? ' <span style="color:#555">(' + esc(i.common_name) + ')</span>' : "") + '</td><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + num(i.book_qty) + ' ' + esc(i.unit) + '</td><td></td><td></td></tr>'; }).join("") +
+g.rows.map(function(i, idx){ return '<tr><td>' + (idx + 1) + '</td><td>' + esc(i.name) + (sheetSerialTextS(i) ? ' <span style="color:#7a3b00;font-weight:800">(' + esc(sheetSerialTextS(i)) + ')</span>' : "") + (i.common_name ? ' <span style="color:#555">(' + esc(i.common_name) + ')</span>' : "") + '</td><td dir="ltr" style="text-align:left">' + esc(i.sku) + '</td><td>' + num(i.book_qty) + ' ' + esc(i.unit) + '</td><td></td><td></td></tr>'; }).join("") +
 '</tbody></table><p style="margin-top:14px">توقيع العدّاد: ______________ · توقيع أمين المخزن: ______________ · توقيع المشرف: ______________</p></section>';
 }).join("");
 pa.innerHTML = h;
