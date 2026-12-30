@@ -19150,12 +19150,55 @@ if (hasPerm("viewPayroll") && hr.baseSalary) bits.push(money(Number(hr.baseSalar
 return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:8px 0"><b>' + esc(m.name) + '</b><span class="small mut">' + (bits.length ? bits.join(" · ") : "لسه مفيش بيانات تعاقد") + '</span><span class="spacer"></span><button type="button" class="ghost" onclick="hrOpenS(' + m.id + ')">👤 ملف الموظف</button></div>';
 }).join("") + '</div>';
 }
+/* ================= V445: مرحلة ٣ — لوحة HR للمشرف ================= */
+function hrDashS(){
+if (!(hasPerm("manageMembers") || hasPerm("viewPayroll") || hasPerm("viewDashboard"))) return "";
+var b = hrMonthBoundsS();
+var ready = false; try { ready = attEnsureMonthS(b.from, b.to); } catch(e){ ready = false; }
+if (!ready) return '<div class="card"><h3>📊 حضور الشهر لكل موظف</h3><p class="small mut" style="margin:0">⏳ بجيب سجلات الحضور…</p></div>';
+var res = null; try { res = attMonthSummaryS(b.from, b.to); } catch(e){ res = null; }
+if (!res || !res.rows) return "";
+var rows = res.rows.slice();
+rows.sort(function(x, y){ return (Number(y.absent||0) - Number(x.absent||0)) || (Number(y.lateMin||0) - Number(x.lateMin||0)); });
+var totalAbsent = 0, totalLate = 0;
+rows.forEach(function(r){ totalAbsent += Number(r.absent||0); totalLate += Number(r.lateMin||0); });
+var h = '<div class="card"><h3>📊 حضور الشهر لكل موظف — ' + esc(payMonthKeyS()) + '</h3>' +
+'<p class="small mut" style="margin-top:0;line-height:1.8">من سجلات الحضور الفعلية، والأيام المتوقعة من مواعيد العمل الرسمية. إجمالي الشهر: ' + num(totalAbsent) + ' يوم غياب · ' + num(totalLate) + ' دقيقة تأخير. مرتب بالأسوأ الأول.</p>';
+h += '<div class="tblwrap"><table><thead><tr><th>الموظف</th><th>حضور</th><th>غياب</th><th>تأخير</th><th>ساعات</th><th></th></tr></thead><tbody>' + rows.map(function(r){
+var m = null;
+for (var i = 0; i < (S.members||[]).length; i++) if (String(S.members[i].name) === String(r.name)) { m = S.members[i]; break; }
+return '<tr><td><b>' + esc(r.name) + '</b></td><td>' + num(r.attended) + ' / ' + num(r.expected) + '</td>' +
+'<td>' + (Number(r.absent) > 0 ? '<b style="color:var(--danger)">' + num(r.absent) + '</b>' : num(r.absent)) + '</td>' +
+'<td>' + (Number(r.lateMin) > 0 ? num(r.lateMin) + ' دقيقة' : '<span class="mut">—</span>') + '</td>' +
+'<td>' + (Math.round(Number(r.hours||0) * 10) / 10) + '</td>' +
+'<td>' + (m ? '<button type="button" class="ghost" style="padding:2px 10px" onclick="hrOpenS(' + m.id + ')">ملفه</button>' : '<span class="small mut">—</span>') + '</td></tr>';
+}).join("") + '</tbody></table></div>' +
+'<div class="rowflex" style="margin-top:10px"><button type="button" class="ghost" onclick="hrDashExportS()">⬇️ تصدير حضور الشهر (CSV)</button></div></div>';
+return h;
+}
+function hrDashExportS(){
+try {
+var b = hrMonthBoundsS();
+if (!attEnsureMonthS(b.from, b.to)) { setMsg(errMsg(new Error("لسه بجيب سجلات الحضور — جرّب بعد ثانية"))); return; }
+var res = attMonthSummaryS(b.from, b.to);
+var rows = (res && res.rows) ? res.rows.slice() : [];
+var lines = ['الموظف,الحضور,المتوقع,الغياب,دقائق التأخير,الساعات'];
+rows.forEach(function(r){
+var nm = String(r.name || "").replace(/"/g, '""');
+lines.push('"' + nm + '",' + Number(r.attended||0) + ',' + Number(r.expected||0) + ',' + Number(r.absent||0) + ',' + Number(r.lateMin||0) + ',' + (Math.round(Number(r.hours||0)*10)/10));
+});
+download("حضور-" + payMonthKeyS() + ".csv", "\ufeff" + lines.join("\n"), "text/csv;charset=utf-8");
+opChipS("⬇️ اتنزل ملف الحضور", "ok", 3000);
+} catch(e){ setMsg(errMsg(e)); }
+}
+
 function teamHtml(){
 var hideMembersGold = isGoldCompany() && (isGoldCounter() || isGoldAccountant());
 var pending = S.members.filter(function(m){ return m.status === "pending"; });
 var approved = S.members.filter(function(m){ return m.status === "approved" && memberShownS(m); });
 var h = "";
 h += hrCardHtmlS();
+h += hrDashS();
 if (hasPerm("approveMembers") || hasPerm("manageMembers")){
 h += '<div class="card" style="border-color:var(--warn)"><h3>🔑 طلبات إعادة تعيين رقم سري مستنية موافقتك (<span id="pin-reset-count">…</span>)</h3><p class="small mut" style="margin-top:0">العضو اللي نسي رقمه بيدوس «نسيت الـ PIN» فبيوصلك طلبه هنا. لما توافق، التطبيق بيفتح واتساب على رقمه برسالة فيها رابط إعادة التعيين — ابعت الرسالة، والرابط صالح ٣٠ دقيقة ولمرة واحدة.</p><div id="pin-reset-list" class="small mut">جارٍ التحميل…</div></div>';
 }
