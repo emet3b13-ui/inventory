@@ -1,7 +1,7 @@
 /* لوحة المالك — عامل خدمة مستقل تمامًا عن تطبيق المحل.
    نطاقه /owner/ بس، وكاشه باسمه، وعمره ما بيرجّع index.html بتاع التطبيق. */
-var CACHE = "inventory-owner-v1";
-var CORE = ["/owner/", "/owner/index.html", "/owner/manifest-owner.json", "/app-core-v451.js", "/icon-192.png", "/icon-512.png"];
+var CACHE = "inventory-owner-v2";
+var CORE = ["/owner/", "/owner/index.html", "/owner/manifest-owner.json", "/app-core-v452.js", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", function(e){
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function(c){ return Promise.all(CORE.map(function(u){ return c.add(u).catch(function(){}); })); }));
