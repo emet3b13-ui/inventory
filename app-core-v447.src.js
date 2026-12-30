@@ -7749,7 +7749,6 @@ var TABS = [
 ["requests", "📸 طلبات التعريف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return canCountS() || hasPerm("manageItems"); }],
 ["warehouses", "🏭 المخازن والأصناف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return hasPerm("manageWarehouses") || hasPerm("import"); return hasPerm("manageWarehouses") || hasPerm("manageItems") || hasPerm("import") || hasPerm("viewDashboard"); }],
 ["team", "👥 الفريق", function(){ return hasPerm("manageMembers") || hasPerm("approveMembers") || hasPerm("viewDashboard") || hasPerm("attendance"); }],
-["cams", "📹 الكاميرات", function(){ return hasPerm("viewDashboard"); }],
 ["assets", "🗄️ الأصول", function(){ if (!financeModuleOnS()) return false; if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
 ["compare", "📊 المقارنة", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("viewReports"); }],
 ["reports", "📋 التقارير", function(){ return hasPerm("viewReports"); }],
@@ -8038,7 +8037,7 @@ goldmodule: "كل شاشات الدهب", market: "سعر الدهب العال�
 warehouses: "المخازن ورفع الشيت", products: "المنتجات",
 count: "العدّ", countday: "جدول الجرد", distribute: "توزيع المهام", requests: "طلبات التعريف", analytics: "تحليل الفروقات", reports: "المحضر والتقرير النهائي", compare: "المقارنة",
 fin: "القوائم المالية", assets: "الأصول", "reports-hub": "مركز التقارير", advice: "التوصيات",
-smart: "مدير التشغيل", settings: "الإعدادات", company: "الشركة", team: "الفريق", perms: "الصلاحيات", screens: "شاشات الأعضاء", coportal: "صفحة العملاء", custapp: "طلبات العملاء", log: "سجل النشاط", help: "التعليمات"
+smart: "مدير التشغيل", settings: "الإعدادات", cams: "الكاميرات", company: "الشركة", team: "الفريق", perms: "الصلاحيات", screens: "شاشات الأعضاء", coportal: "صفحة العملاء", custapp: "طلبات العملاء", log: "سجل النشاط", help: "التعليمات"
 };
 var navOpenSecS = "";
  
@@ -8773,7 +8772,7 @@ case "analytics": return analyticsHtmlS();
 case "fin": return finHtmlS();
 case "acct": return acctHtmlS();
 case "advice": return adviceHtmlS();
-case "settings": return settingsHtmlS();
+case "settings": return settingsHtmlS() + camsHtml();
 case "countday": return countDayHtml();
 case "count": return countHtml();
 case "distribute": return distributeHtml();
@@ -8781,7 +8780,6 @@ case "requests": return requestsHtml();
 case "log": return logHtml();
 case "warehouses": return warehousesHtml();
 case "team": setTimeout(function(){ try { if (typeof pinResetPendingRender === "function") pinResetPendingRender(); } catch(e){} }, 80); return teamHtml();
-case "cams": return camsHtml();
 case "assets": return assetsHtml();
 case "compare": return compareHtml();
 case "reports": return reportsHtml();
