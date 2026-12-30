@@ -1,7 +1,7 @@
 /* لوحة المالك — عامل الخدمة على دومينها الخاص.
    نطاقه الموقع كله لأنه الموقع كله هو اللوحة، وكاشه باسمه، وعمره ما بيرجّع صفحة تطبيق المحل. */
-var CACHE = "owner-inventory-v1";
-var CORE = ["/", "/index.html", "/manifest.json", "/app-core-v452.js", "/icon-192.png", "/icon-512.png"];
+var CACHE = "owner-inventory-v2";
+var CORE = ["/", "/index.html", "/manifest.json", "/app-core-v453.js", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", function(e){
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function(c){ return Promise.all(CORE.map(function(u){ return c.add(u).catch(function(){}); })); }));
