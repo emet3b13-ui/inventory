@@ -40513,6 +40513,8 @@ var portalParam = portalParams.get("portal");
 if (portalParam) { portalJoinIntent = portalParams.get("join") === "1"; renderPortal(normalizeGateCode(portalParam)); return; }
 } catch(e){}
 if (configMissing()){ renderGate(""); return; }
+/* V450: تطبيق لوحة المالك منفصل — owner.html بيدخل على بوابة صاحب التطبيق مباشرة */
+try { if (window.__OWNER_APP__){ try { if (typeof renderOwnerGate === "function") renderOwnerGate(); } catch(eO){ renderGate(""); } return; } } catch(e){ }
  
 try { await googleHandleCallbackS(); } catch(e){}
  
