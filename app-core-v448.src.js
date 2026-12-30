@@ -19080,8 +19080,8 @@ var today = workCairoNowS(Date.now()).date;
 openModal('<h3 style="margin-top:0">➕ سجل حضور ناقص — ' + esc(m.name) + '</h3>' +
 '<p class="small mut" style="margin:0 0 8px">لما الموظف ينسى يبصم، سجّل له اليوم هنا — بيتسجل في سجل النشاط باسمك.</p>' +
 '<label class="lbl">اليوم</label><input id="ha-date" class="inp" type="date" value="' + esc(today) + '" />' +
-'<label class="lbl">وقت الحضور</label><input id="ha-in" class="inp" type="time" value="09:00" />' +
-'<label class="lbl">وقت الانصراف</label><input id="ha-out" class="inp" type="time" value="16:30" />' +
+'<label class="lbl" for="ha-in">وقت الحضور</label><select id="ha-in" class="inp">' + camTimeOptsS("09:00") + '</select>' +
+'<label class="lbl" for="ha-out">وقت الانصراف</label><select id="ha-out" class="inp">' + camTimeOptsS("16:30") + '</select>' +
 '<p id="ha-err" class="small" style="color:var(--danger);font-weight:700"></p>' +
 '<div class="rowflex" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button type="button" class="btn" onclick="hrAttSaveS(' + memberId + ')">💾 سجّل</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
 }
@@ -19263,6 +19263,16 @@ function camsS(){ try { return (companySettingsS && Array.isArray(companySetting
 async function camsSaveS(list){ await saveSettingsS({ cameras: list }); }
 function camAlertsS(){ try { return (companySettingsS && companySettingsS.camAlerts && typeof companySettingsS.camAlerts === "object") ? companySettingsS.camAlerts : {}; } catch(e){ return {}; } }
 function camUrlOkS(u){ try { var x = String(u || "").trim(); return /^https?:\/\//i.test(x); } catch(e){ return false; } }
+function camArDigitsS(t){ return String(t || "").replace(/[0-9]/g, function(d){ return "٠١٢٣٤٥٦٧٨٩".charAt(Number(d)); }); }
+function camTimeOptsS(cur){
+var val = String(cur || "").trim();
+var list = [];
+for (var h = 0; h < 24; h++){ for (var m = 0; m < 60; m += 30){ var hh = (h < 10 ? "0" : "") + h; var mm = (m < 10 ? "0" : "") + m; list.push(hh + ":" + mm); } }
+if (val && list.indexOf(val) < 0) list.push(val);
+list.sort();
+return list.map(function(t){ return '<option value="' + t + '"' + (t === val ? " selected" : "") + '>' + camArDigitsS(t) + '</option>'; }).join("");
+}
+
 function camsHtml(){
 if (!hasPerm("viewDashboard")) return '<div class="card"><p class="mut">شاشة الكاميرات لصاحب صلاحية لوحة المتابعة.</p></div>';
 var list = camsS();
@@ -19288,8 +19298,8 @@ h += '<div class="card"><h3>🔔 قواعد التنبيه</h3>' +
 '<p class="small mut" style="margin-top:0;line-height:1.8">التنبيه بيظهر جوه التطبيق وفي مركز التنبيهات. التنبيهات دي شغالة والتطبيق مفتوح على جهاز؛ المراقبة على مدار الساعة محتاجة خدمة تشغيل مستمرة (مش مفعّلة دلوقتي).</p>' +
 '<label class="switchrow"><input type="checkbox" class="big"' + (al.enabled ? " checked" : "") + ' onchange="camAlertSetS(\'enabled\', this.checked)" /> 🔔 فعّل تنبيهات الكاميرات</label>' +
 '<label class="switchrow"><input type="checkbox" class="big"' + (al.hoursOn ? " checked" : "") + ' onchange="camAlertSetS(\'hoursOn\', this.checked)" /> 🕒 نبّه لو الكاميرا مش بترد في مواعيد محددة</label>' +
-'<div class="grid g2"><div><label class="lbl">من الساعة</label><input id="cam-from" class="inp" type="time" value="' + esc(al.from || "22:00") + '" onchange="camAlertSetS(\'from\', val(\'cam-from\'))" /></div>' +
-'<div><label class="lbl">لحد الساعة</label><input id="cam-to" class="inp" type="time" value="' + esc(al.to || "07:00") + '" onchange="camAlertSetS(\'to\', val(\'cam-to\'))" /></div></div>' +
+'<div class="grid g2"><div><label class="lbl" for="cam-from">من الساعة</label><select id="cam-from" class="inp" onchange="camAlertSetS(\'from\', val(\'cam-from\'))">' + camTimeOptsS(al.from || "22:00") + '</select></div>' +
+'<div><label class="lbl" for="cam-to">لحد الساعة</label><select id="cam-to" class="inp" onchange="camAlertSetS(\'to\', val(\'cam-to\'))">' + camTimeOptsS(al.to || "07:00") + '</select></div></div>' +
 '<p class="small mut" style="margin:8px 0 0">المقصود بالتنبيه هنا: الكاميرا بقت مش بترد (الشبكة أو الكهربا). تنبيه «فيه حركة» أو «فيه زحمة» محتاج تحليل صورة على السيرفر — تحت.</p></div>';
 
 h += '<div class="card" style="border-color:var(--warn)"><h3>👥 عدّ الأشخاص وتنبيهات الزحمة</h3>' +
