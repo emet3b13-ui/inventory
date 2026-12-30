@@ -5124,6 +5124,27 @@ await sbInsert("company_settings", [{ company_id: cid, settings: { pharma_chroni
 { id: "chdemo2", name: "أستاذ سامح رؤوف", phone: "01234567890", med: "لانتوس سولوستار 100 وحدة/مل", everyDays: 30, lastDate: new Date(now - 18 * 864e5).toLocaleDateString("en-CA"), note: "قلم واحد" }
 ] }, updated_at: now }], { upsert: true, onConflict: "company_id" });
 }
+/* V441: حضور ديمو لشهر حالي عشان كشف الراتب يطلع بأرقام واقعية */
+try {
+var _attRows = [];
+var _now = new Date();
+var _y = _now.getFullYear(), _mo = _now.getMonth();
+for (var _d = 1; _d <= _now.getDate(); _d++){
+var _dt = new Date(_y, _mo, _d);
+if (_dt.getDay() === 5) continue;
+var _in = new Date(_y, _mo, _d, 9, 5, 0).getTime();
+var _out = new Date(_y, _mo, _d, 16, 35, 0).getTime();
+_attRows.push({ company_id: cid, member_name: "أحمد سامي", warehouse_id: wh1.id, check_in_at: _in, check_out_at: _out, lat: null, lng: null, out_lat: null, out_lng: null });
+}
+if (_attRows.length) await sbInsert("attendance", _attRows);
+} catch(eAtt){}
+/* V441: موظفين ديمو براتب أساسي عشان كشف الراتب يفتح ويتجرّب */
+try {
+var _csRows = await sbSelect("company_settings", { select: "*", company_id: "eq." + cid });
+var _csSt = (_csRows && _csRows[0] && _csRows[0].settings) ? _csRows[0].settings : {};
+_csSt.hrMembers = { "1": { baseSalary: 12000, jobTitle: "مدير مالي", hiredAt: "2023-03-01", insuranceNo: "INS-1001" }, "2": { baseSalary: 8000, jobTitle: "مشرف جرد", hiredAt: "2024-01-15", insuranceNo: "INS-1002" }, "4": { baseSalary: 5500, jobTitle: "عدّاد", hiredAt: "2025-06-01", insuranceNo: "INS-1004" } };
+await sbInsert("company_settings", [{ company_id: cid, settings: _csSt, updated_at: now }], { upsert: true, onConflict: "company_id" });
+} catch(eHRSeed){}
 try { await seedDemoMoreS(bt, cid, wh1, wh2, now, today, demoPhotoKey); } catch(e){ DEMO_SEED_GAP_S = true; try { console.error("demo extra seed", e); } catch(e2){} }
 await sbInsert("attendance", [{ company_id: cid, member_name: "سارة محمود", warehouse_id: wh1.id, check_in_at: h(1), check_out_at: null, lat: null, lng: null, out_lat: null, out_lng: null }]);
 GREG_READY = true;
@@ -18893,12 +18914,11 @@ rows.push(["ضريبة الشهر", money(c.tax)]);
 if (cfg.insOn){
 rows.push(["أجر الاشتراك التأميني المستخدم", money(c.insBase) + (c.insBase !== c.gross ? " (محدود بحد أدنى " + money(cfg.insMinBase) + " / أقصى " + money(cfg.insMaxBase) + ")" : "")]);
 rows.push(["نسبة التأمينات (حصة الموظف)", (c.insRate == null ? "⚠️ مش محددة — التأمينات مش محسوبة" : num(c.insRate) + "٪")]);
-rows.push(["تأمينات الشهر", money(c.ins)]);
+rows.push(["تأمينات الشهر", (c.insRate == null ? "مش محسوبة — النسبة مش محددة في الإعدادات" : money(c.ins))]);
 } else rows.push(["التأمينات", "مقفولة من الإعدادات"]);
-rows.push(["الصافي", money(c.net)]);
-return '<div class="card" style="margin-top:10px"><b>🧮 أساس الحساب</b><table class="pp-t kv"><tbody>' +
-rows.map(function(r){ return '<tr><td>' + r[0] + '</td><td class="n">' + r[1] + '</td></tr>'; }).join("") +
-'</tbody></table><p class="small mut" style="margin:8px 0 0">الضريبة: ' + esc(cfg.taxSource) + '</p><p class="small mut" style="margin:2px 0 0">التأمينات: ' + esc(cfg.insSource) + '</p><p class="small mut" style="margin:2px 0 0">' + esc(cfg.insRateSource) + '</p></div>';
+rows.push(["الصافي بعد الضريبة والتأمينات (قبل خصومات الحضور والإضافات)", money(c.net)]);
+return '<div class="card" style="margin-top:10px"><b>🧮 أساس الحساب</b>' +
+rows.map(function(r){ return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-bottom:1px solid var(--border);padding:5px 0"><span style="flex:1 1 150px;min-width:0;line-height:1.6">' + r[0] + '</span><b style="flex:0 0 auto;white-space:nowrap">' + r[1] + '</b></div>'; }).join("") + '<p class="small mut" style="margin:8px 0 0">الضريبة: ' + esc(cfg.taxSource) + '</p><p class="small mut" style="margin:2px 0 0">التأمينات: ' + esc(cfg.insSource) + '</p><p class="small mut" style="margin:2px 0 0">' + esc(cfg.insRateSource) + '</p></div>';
 }
 function payCalcS(memberId){
 var m = null;
