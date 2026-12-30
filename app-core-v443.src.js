@@ -18725,7 +18725,9 @@ var h = '<h3 style="margin-top:0">👤 ملف الموظف — ' + esc(m.name) +
 '<label class="lbl">تاريخ التعيين</label><input id="hr-hire" class="inp" type="date" value="' + esc(hr.hireDate || "") + '" />' +
 '<label class="lbl">نوع العقد</label><select id="hr-type" class="inp">' +
 ["دائم", "مؤقت", "تحت التجربة", "بالساعة", "بالعمولة"].map(function(t){ return '<option value="' + t + '"' + (hr.contractType === t ? " selected" : "") + '>' + t + '</option>'; }).join("") + '</select>' +
-(canPay ? '<label class="lbl">الراتب الأساسي (ج)</label><input id="hr-salary" class="inp" type="number" min="0" step="any" value="' + esc(hr.baseSalary == null ? "" : hr.baseSalary) + '" />' : '<p class="small mut" style="margin-top:8px">الراتب مش ظاهر ليك — محتاج صلاحية «عرض رواتب الموظفين».</p>') +
+(canPay ? '<label class="lbl">الراتب الأساسي (ج)</label><input id="hr-salary" class="inp" type="number" min="0" step="any" value="' + esc(hr.baseSalary == null ? "" : hr.baseSalary) + '" />' +
+'<label class="lbl">بدلات ثابتة شهريًا (ج)</label><input id="hr-allow" class="inp" type="number" min="0" step="any" value="' + esc(hr.allowances == null ? "" : hr.allowances) + '" />' +
+'<label class="lbl">إجازات مدفوعة في الشهر (يوم)</label><input id="hr-leave" class="inp" type="number" min="0" step="any" value="' + esc(hr.leaveDays == null ? "" : hr.leaveDays) + '" />' : '<p class="small mut" style="margin-top:8px">الراتب مش ظاهر ليك — محتاج صلاحية «عرض رواتب الموظفين».</p>') +
 '<label class="lbl">رقم التأمينات (اختياري)</label><input id="hr-ins" class="inp" value="' + esc(hr.insuranceNo || "") + '" />' +
 '<label class="lbl">ملاحظات</label><input id="hr-note" class="inp" value="' + esc(hr.note || "") + '" />' +
 '<div class="rowflex" style="margin-top:12px;flex-wrap:wrap;gap:8px">' +
@@ -18986,17 +18988,21 @@ var dailyRate = basisDays > 0 ? base / basisDays : 0;
 var minuteRate = (dailyHours > 0 && basisDays > 0) ? base / (basisDays * dailyHours * 60) : 0;
 var graceMin = Math.max(0, Number(pcfg.graceMinutes) || 0);
 var effLateMin = Math.max(0, lateMin - graceMin);
-var autoAbsence = (pcfg.absencePolicy === "none") ? 0 : Math.round(absent * dailyRate * 100) / 100;
+var allowances = Math.max(0, Number(hr.allowances || 0));
+var leaveDays = Math.max(0, Number(hr.leaveDays || 0));
+var unpaidAbsent = Math.max(0, absent - leaveDays);
+var autoAbsence = (pcfg.absencePolicy === "none") ? 0 : Math.round(unpaidAbsent * dailyRate * 100) / 100;
 var autoLate = (pcfg.latePolicy === "none") ? 0 : Math.round(effLateMin * minuteRate * 100) / 100;
 var bonus = Number(saved.bonus || 0), overtime = Number(saved.overtime || 0), otherDed = Number(saved.otherDed || 0);
 var absenceDed = saved.absenceDed != null ? Number(saved.absenceDed) : autoAbsence;
 var lateDed = saved.lateDed != null ? Number(saved.lateDed) : autoLate;
-var gross = Math.round((base + bonus + overtime) * 100) / 100;
+var gross = Math.round((base + allowances + bonus + overtime) * 100) / 100;
 var net = Math.round((gross - absenceDed - lateDed - otherDed) * 100) / 100;
 return { member: m, base: base, expected: expected, attended: attended, absent: absent, lateMin: lateMin, hours: hours,
 basisDays: basisDays, daysInMonth: daysInMonth, graceMin: graceMin, effLateMin: effLateMin, monthBasis: pcfg.monthBasis, absencePolicy: pcfg.absencePolicy, latePolicy: pcfg.latePolicy,
 dailyHours: dailyHours, dailyRate: Math.round(dailyRate * 100) / 100, autoAbsence: autoAbsence, autoLate: autoLate,
-absenceDed: absenceDed, lateDed: lateDed, bonus: bonus, overtime: overtime, otherDed: otherDed, gross: gross, net: net, saved: saved };
+absenceDed: absenceDed, lateDed: lateDed, bonus: bonus, overtime: overtime, otherDed: otherDed, gross: gross, net: net, saved: saved,
+allowances: allowances, leaveDays: leaveDays, unpaidAbsent: unpaidAbsent };
 }
 var payOpenMemberS = 0;
 function paySlipOpenS(memberId){
@@ -19011,7 +19017,7 @@ var c = payCalcS(memberId); if (!c) return;
 if (!c.base) { setMsg(errMsg(new Error("ملف الموظف مفيهوش راتب أساسي — اكتبه من ملف الموظف الأول"))); return; }
 var mk = payMonthKeyS();
 openModal('<h3 style="margin-top:0">💰 كشف راتب ' + esc(c.member.name) + ' — شهر ' + esc(mk) + '</h3>' +
-'<p class="small mut" style="margin:0 0 8px">الأرقام دي محسوبة من الراتب الأساسي (' + money(c.base) + ') وحضور الشهر (' + num(c.attended) + ' من ' + num(c.expected) + ' يوم، تأخير ' + num(c.lateMin) + ' دقيقة). الخصومات المحسوبة تلقائي تقدر تعدّلها، وأي إضافات أو خصومات تانية تكتبها بنفسك.</p>' +
+'<p class="small mut" style="margin:0 0 8px">الأرقام دي محسوبة من الراتب الأساسي (' + money(c.base) + ')' + (c.allowances > 0 ? ' + بدلات (' + money(c.allowances) + ')' : '') + ' وحضور الشهر (' + num(c.attended) + ' من ' + num(c.expected) + ' يوم، تأخير ' + num(c.lateMin) + ' دقيقة). الخصومات المحسوبة تلقائي تقدر تعدّلها، وأي إضافات أو خصومات تانية تكتبها بنفسك.</p>' +
 '<div class="grid g2">' +
 '<div><label class="lbl">خصم الغياب (محسوب ' + money(c.autoAbsence) + ')</label><input id="pr-abs" class="inp" type="number" step="any" min="0" value="' + c.absenceDed + '" /></div>' +
 '<div><label class="lbl">خصم التأخير (محسوب ' + money(c.autoLate) + ')</label><input id="pr-late" class="inp" type="number" step="any" min="0" value="' + c.lateDed + '" /></div>' +
@@ -19103,6 +19109,8 @@ render();
 async function hrSaveFromModalS(memberId){
 var patch = { jobTitle: val("hr-title").trim(), hireDate: val("hr-hire"), contractType: val("hr-type"), insuranceNo: val("hr-ins").trim(), note: val("hr-note").trim() };
 if ($("hr-salary")) patch.baseSalary = Number(val("hr-salary")) || 0;
+if ($("hr-allow")) patch.allowances = Number(val("hr-allow")) || 0;
+if ($("hr-leave")) patch.leaveDays = Math.max(0, Number(val("hr-leave")) || 0);
 try { await hrSaveS(memberId, patch); closeModal(); setMsg(okMsg("✅ اتحفظ ملف الموظف")); render(); }
 catch(e){ setMsg(errMsg(e)); }
 }
