@@ -7749,6 +7749,7 @@ var TABS = [
 ["requests", "📸 طلبات التعريف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; return canCountS() || hasPerm("manageItems"); }],
 ["warehouses", "🏭 المخازن والأصناف", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return hasPerm("manageWarehouses") || hasPerm("import"); return hasPerm("manageWarehouses") || hasPerm("manageItems") || hasPerm("import") || hasPerm("viewDashboard"); }],
 ["team", "👥 الفريق", function(){ return hasPerm("manageMembers") || hasPerm("approveMembers") || hasPerm("viewDashboard") || hasPerm("attendance"); }],
+["cams", "📹 الكاميرات", function(){ return hasPerm("viewDashboard"); }],
 ["assets", "🗄️ الأصول", function(){ if (!financeModuleOnS()) return false; if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("manageAssets") || hasPerm("verifyAssets"); }],
 ["compare", "📊 المقارنة", function(){ if (isGoldCompany() && !goldInventoryOn()) return false; if (isGoldCompany()) return isGoldManager(); return hasPerm("viewReports"); }],
 ["reports", "📋 التقارير", function(){ return hasPerm("viewReports"); }],
@@ -8780,6 +8781,7 @@ case "requests": return requestsHtml();
 case "log": return logHtml();
 case "warehouses": return warehousesHtml();
 case "team": setTimeout(function(){ try { if (typeof pinResetPendingRender === "function") pinResetPendingRender(); } catch(e){} }, 80); return teamHtml();
+case "cams": return camsHtml();
 case "assets": return assetsHtml();
 case "compare": return compareHtml();
 case "reports": return reportsHtml();
@@ -19256,6 +19258,126 @@ try {
 if (e.fn === "attPunchOpenS_in") attPunchOpenS("in");
 else if (e.fn && typeof window[e.fn] === "function") window[e.fn]();
 } catch(x){}
+}
+
+/* ================= V447: الكاميرات (مرحلة ١ — سجل ومشاهدة وقواعد تنبيه) ================= */
+function camsS(){ try { return (companySettingsS && Array.isArray(companySettingsS.cameras)) ? companySettingsS.cameras : []; } catch(e){ return []; } }
+async function camsSaveS(list){ await saveSettingsS({ cameras: list }); }
+function camAlertsS(){ try { return (companySettingsS && companySettingsS.camAlerts && typeof companySettingsS.camAlerts === "object") ? companySettingsS.camAlerts : {}; } catch(e){ return {}; } }
+function camUrlOkS(u){ try { var x = String(u || "").trim(); return /^https?:\/\//i.test(x); } catch(e){ return false; } }
+function camsHtml(){
+if (!hasPerm("viewDashboard")) return '<div class="card"><p class="mut">شاشة الكاميرات لصاحب صلاحية لوحة المتابعة.</p></div>';
+var list = camsS();
+var al = camAlertsS();
+var h = '<div class="card"><h3>📹 كاميرات المحل (' + num(list.length) + ')</h3>' +
+'<p class="small mut" style="margin-top:0;line-height:1.8">سجّل كل كاميرا باسمها ومكانها ورابطها. المشاهدة من المتصفح بتشتغل بالصورة اللحظية (لقطة بتتحدث) أو بملف فيديو مباشر. الكاميرات اللي بتطلع RTSP محتاجة جهاز تسجيل بيحوّلها لصورة أو رابط فيديو.</p>';
+if (!list.length) h += '<p class="small mut">مفيش كاميرات مسجلة لسه — ابدأ بكاميرا المدخل.</p>';
+h += list.map(function(c, i){
+var ok = camUrlOkS(c.url);
+return '<div class="rowflex" style="border-bottom:1px solid var(--border);padding:10px 0;gap:8px;flex-wrap:wrap"><b>' + esc(c.name || "كاميرا") + '</b>' +
+'<span class="small mut">' + esc(c.place || "من غير مكان") + ' · ' + (c.kind === "video" ? "فيديو" : "لقطة") + '</span>' +
+'<span class="chip ' + (ok ? "ok" : "warn") + '">' + (ok ? "الرابط متسجل" : "الرابط ناقص") + '</span>' +
+'<span class="spacer"></span>' +
+'<button type="button" class="ghost" style="padding:4px 10px" onclick="camViewS(' + i + ')">👁️ شوف</button>' +
+'<button type="button" class="ghost" style="padding:4px 10px" onclick="camFormS(' + i + ')">✏️ تعديل</button>' +
+'<button type="button" class="ghost" style="padding:4px 10px" onclick="camDelS(' + i + ')">🗑️</button></div>';
+}).join("");
+h += '<div class="rowflex" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button type="button" class="btn" onclick="camFormS(-1)">➕ ضيف كاميرا</button>' +
+(list.length ? '<button type="button" class="ghost" onclick="camsTestAllS()">🔌 اختبر الاتصال بالكاميرات</button>' : "") + '</div>' +
+'<div id="cam-test-res" class="small mut" style="margin-top:8px"></div></div>';
+
+h += '<div class="card"><h3>🔔 قواعد التنبيه</h3>' +
+'<p class="small mut" style="margin-top:0;line-height:1.8">التنبيه بيظهر جوه التطبيق وفي مركز التنبيهات. التنبيهات دي شغالة والتطبيق مفتوح على جهاز؛ المراقبة على مدار الساعة محتاجة خدمة تشغيل مستمرة (مش مفعّلة دلوقتي).</p>' +
+'<label class="switchrow"><input type="checkbox" class="big"' + (al.enabled ? " checked" : "") + ' onchange="camAlertSetS(\'enabled\', this.checked)" /> 🔔 فعّل تنبيهات الكاميرات</label>' +
+'<label class="switchrow"><input type="checkbox" class="big"' + (al.hoursOn ? " checked" : "") + ' onchange="camAlertSetS(\'hoursOn\', this.checked)" /> 🕒 نبّه لو الكاميرا مش بترد في مواعيد محددة</label>' +
+'<div class="grid g2"><div><label class="lbl">من الساعة</label><input id="cam-from" class="inp" type="time" value="' + esc(al.from || "22:00") + '" onchange="camAlertSetS(\'from\', val(\'cam-from\'))" /></div>' +
+'<div><label class="lbl">لحد الساعة</label><input id="cam-to" class="inp" type="time" value="' + esc(al.to || "07:00") + '" onchange="camAlertSetS(\'to\', val(\'cam-to\'))" /></div></div>' +
+'<p class="small mut" style="margin:8px 0 0">المقصود بالتنبيه هنا: الكاميرا بقت مش بترد (الشبكة أو الكهربا). تنبيه «فيه حركة» أو «فيه زحمة» محتاج تحليل صورة على السيرفر — تحت.</p></div>';
+
+h += '<div class="card" style="border-color:var(--warn)"><h3>👥 عدّ الأشخاص وتنبيهات الزحمة</h3>' +
+'<p class="small mut" style="margin-top:0;line-height:1.8">مش مفعّل. عدّ الناس في صورة الكاميرا وتنبيه الزحمة محتاجين خدمة تحليل صورة على السيرفر (ميزانية شهرية منفصلة) — مش ممكن من المتصفح. اللي شغال دلوقتي: سجل الكاميرات، المشاهدة، والتنبيه على انقطاع الكاميرا في المواعيد اللي تحددها.</p>' +
+'<p class="small" style="margin:6px 0 0;color:var(--danger);font-weight:700">مش هيفعّل نفسه ولا هيظهر تنبيه زحمة وهمي — لحد ما تقرر الخدمة.</p></div>';
+return h;
+}
+function camFormS(i){
+var list = camsS();
+var c = (i >= 0 && list[i]) ? list[i] : { name: "", place: "", kind: "snapshot", url: "" };
+openModal('<h3 style="margin-top:0">📹 ' + (i >= 0 ? "تعديل كاميرا" : "كاميرا جديدة") + '</h3>' +
+'<label class="lbl" for="cam-name">اسم الكاميرا</label><input id="cam-name" class="inp" maxlength="60" value="' + esc(c.name || "") + '" placeholder="كاميرا المدخل" />' +
+'<label class="lbl" for="cam-place">المكان</label><input id="cam-place" class="inp" maxlength="60" value="' + esc(c.place || "") + '" placeholder="الباب الرئيسي" />' +
+'<label class="lbl" for="cam-kind">نوع البث</label><select id="cam-kind" class="inp"><option value="snapshot"' + (c.kind !== "video" ? " selected" : "") + '>صورة لحظية (بتتحدث كل ثواني)</option><option value="video"' + (c.kind === "video" ? " selected" : "") + '>فيديو مباشر (ملف mp4/webm)</option></select>' +
+'<label class="lbl" for="cam-url">رابط الكاميرا</label><input id="cam-url" class="inp" dir="ltr" value="' + esc(c.url || "") + '" placeholder="http://…/snapshot.jpg" />' +
+'<p class="small mut" style="margin:6px 0 0">لو الكاميرا بتطلع RTSP، حوّلها من جهاز التسجيل لصورة لحظية (snapshot) أو رابط فيديو، والصق الرابط هنا.</p>' +
+'<div class="rowflex" style="margin-top:12px"><button type="button" class="btn" onclick="camSaveS(' + i + ')">💾 حفظ</button><button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
+}
+async function camSaveS(i){
+try {
+var name = val("cam-name").trim(), place = val("cam-place").trim(), kind = val("cam-kind"), url = val("cam-url").trim();
+if (!name) { setMsg(errMsg(new Error("اكتب اسم للكاميرا"))); return; }
+if (url && !camUrlOkS(url)) { setMsg(errMsg(new Error("الرابط لازم يبدأ بـ http:// أو https://"))); return; }
+var list = camsS().slice();
+if (i >= 0 && list[i]) list[i] = { name: name, place: place, kind: kind, url: url };
+else list.push({ name: name, place: place, kind: kind, url: url });
+await camsSaveS(list);
+closeModal(); render(); opChipS("✅ اتحفظت الكاميرا", "ok", 3000);
+} catch(e){ setMsg(errMsg(e)); }
+}
+async function camDelS(i){
+try {
+var list = camsS().slice(); var c = list[i]; if (!c) return;
+list.splice(i, 1); await camsSaveS(list); render();
+opChipS("🗑️ اتحذفت «" + (c.name || "كاميرا") + "»", "ok", 3000);
+} catch(e){ setMsg(errMsg(e)); }
+}
+function camViewS(i){
+var c = camsS()[i]; if (!c) return;
+if (!camUrlOkS(c.url)) { setMsg(errMsg(new Error("الكاميرا دي مفيهاش رابط — عدّلها وحدد رابطها الأول"))); return; }
+var inner = c.kind === "video"
+? '<video src="' + esc(c.url) + '" controls autoplay muted playsinline style="width:100%;border-radius:12px;background:#000"></video>'
+: '<img id="cam-live" src="' + esc(c.url) + '" alt="' + esc(c.name || "كاميرا") + '" style="width:100%;border-radius:12px;background:#000;min-height:180px;object-fit:contain" onerror="var e=document.getElementById(\'cam-live-msg\'); if(e) e.textContent=\'⚠️ الصورة مش بتوصل — الرابط غلط أو الكاميرا مقفولة\'" />' +
+'<p id="cam-live-msg" class="small mut" style="margin:6px 0 0">لقطة لحظية — بتتحدث كل ٥ ثواني.</p>';
+openModal('<h3 style="margin-top:0">📹 ' + esc(c.name || "كاميرا") + (c.place ? ' — ' + esc(c.place) : "") + '</h3>' + inner +
+'<div class="rowflex" style="margin-top:10px"><button type="button" class="ghost" onclick="camPingS(' + i + ')">🔌 اختبر الاتصال</button><button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
+if (c.kind !== "video"){
+try {
+if (window.__camTimer) clearInterval(window.__camTimer);
+window.__camTimer = setInterval(function(){
+var el = document.getElementById("cam-live");
+if (!el) { clearInterval(window.__camTimer); window.__camTimer = null; return; }
+el.src = c.url + (c.url.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now();
+}, 5000);
+} catch(e){}
+}
+}
+function camPingS(i){
+var c = camsS()[i]; if (!c || !camUrlOkS(c.url)) return;
+opChipS("⏳ بختبر الاتصال…", "info");
+var done = false;
+var to = setTimeout(function(){ if (!done){ done = true; opChipS("⚠️ الكاميرا مش بترد", "err", 5000); } }, 6000);
+fetch(c.url, { method: "GET", mode: "no-cors", cache: "no-store" }).then(function(){ if (done) return; done = true; clearTimeout(to); opChipS("✅ الكاميرا بترد", "ok", 4000); })
+.catch(function(){ if (done) return; done = true; clearTimeout(to); opChipS("⚠️ الكاميرا مش بترد", "err", 5000); });
+}
+function camsTestAllS(){
+var list = camsS(); var el = document.getElementById("cam-test-res");
+if (!list.length || !el) return;
+el.textContent = "⏳ بختبر " + list.length + " كاميرا…";
+var out = [];
+var pending = list.length;
+list.forEach(function(c, i){
+if (!camUrlOkS(c.url)) { out[i] = "⚠️ " + (c.name || "كاميرا") + ": مفيش رابط"; if (--pending === 0) el.textContent = out.join(" · "); return; }
+var done = false;
+var to = setTimeout(function(){ if (done) return; done = true; out[i] = "⚠️ " + (c.name || "كاميرا") + ": مش بترد"; if (--pending === 0) el.textContent = out.join(" · "); }, 6000);
+fetch(c.url, { method: "GET", mode: "no-cors", cache: "no-store" }).then(function(){ if (done) return; done = true; clearTimeout(to); out[i] = "✅ " + (c.name || "كاميرا") + ": بترد"; if (--pending === 0) el.textContent = out.join(" · "); })
+.catch(function(){ if (done) return; done = true; clearTimeout(to); out[i] = "⚠️ " + (c.name || "كاميرا") + ": مش بترد"; if (--pending === 0) el.textContent = out.join(" · "); });
+});
+}
+async function camAlertSetS(key, v){
+try {
+var al = camAlertsS(); var next = {}; for (var k in al) next[k] = al[k];
+next[key] = v;
+await saveSettingsS({ camAlerts: next }, true);
+opChipS("✅ اتحفظت قاعدة التنبيه", "ok", 2500);
+} catch(e){ setMsg(errMsg(e)); }
 }
 
 function teamHtml(){
