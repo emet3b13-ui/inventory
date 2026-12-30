@@ -4,7 +4,7 @@
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
 /* V402: اسم الكاش مربوط بنسخة الكود — كاش واحد بس، ومفيش نسخ قديمة بتفضل جوه */
-var CACHE = "inventory-v452";
+var CACHE = "inventory-v452-owner-split";
 var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v452.js", "./app-chunk-sql-v409.js", "./app-modules-v427.js", "./app-chunk-gold-v366.js", "./app-chunk-pharma-v366.js", "./app-chunk-pos-v366.js", "./app-chunk-portal-v366.js", "./app-chunk-reports-v419.js", "./app-chunk-settings-v411.js", "./app-chunk-warehouses-v370.js", "./app-chunk-acct-v371.js", "./i18n-en.js"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
@@ -50,8 +50,6 @@ self.addEventListener("fetch", function (e) {
   if (url.pathname.indexOf("version.json") >= 0) return; // فحص النسخة دايمًا طازج من الشبكة، عمره ما يتكاش
   /* صفحة Inventory Pro مستقلة — ما بتعديش من الـSW عشان ما تترجعش index.html من الكاش */
   if (url.pathname === "/pro.html" || url.pathname === "/pro") return;
-  /* لوحة المالك تطبيق منفصل على /owner/ — الـSW ده ما بيتدخلش في أي طلب تحته، وليه عامله الخاص */
-  if (url.pathname === "/owner" || url.pathname.indexOf("/owner/") === 0) return;
   /* تنقّل الصفحات (فتح التطبيق): سباق سريع بين الشبكة والكاش —
      لو الشبكة ردّت في ٩٠٠ms بنفتح بالنسخة المنشورة الجديدة على طول، ولو بطيئة
      بنفتح فورًا من آخر نسخة محفوظة (فتح لحظي بدل شاشة فاضية لحد ٣٫٥ ثانية زي قبل كده)
