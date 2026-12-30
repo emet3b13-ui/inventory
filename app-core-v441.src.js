@@ -18819,6 +18819,13 @@ openModal('<h3 style="margin-top:0">⚙️ إعدادات الضريبة وال�
 '</div>' +
 '<p class="small mut" style="margin:6px 0 0">' + esc(cfg.insSource) + '</p>' +
 '<p class="small" style="margin:4px 0 0;color:var(--warn);font-weight:700">' + esc(cfg.insRateSource) + '</p>' +
+'<div style="margin-top:16px;border-top:2px solid var(--border);padding-top:12px"><b>🧾 خصومات الحضور وأساس الشهر</b>' +
+'<p class="small mut" style="margin:4px 0 8px">القيم دي هي اللي الكشف بيحسب بيها الغياب والتأخير. الافتراضي هو اللي كان شغّال قبل كده بالظبط.</p>' +
+'<label class="lbl" for="prs-absence">خصم الغياب</label><select id="prs-absence" class="inp"><option value="full_day"' + (cfg.absencePolicy !== "none" ? " selected" : "") + '>بأجر يوم كامل عن كل يوم غياب (الافتراضي)</option><option value="none"' + (cfg.absencePolicy === "none" ? " selected" : "") + '>من غير خصم غياب</option></select>' +
+'<label class="lbl" for="prs-late" style="margin-top:8px">خصم التأخير</label><select id="prs-late" class="inp"><option value="minute"' + (cfg.latePolicy !== "none" ? " selected" : "") + '>بالدقيقة (الافتراضي)</option><option value="none"' + (cfg.latePolicy === "none" ? " selected" : "") + '>من غير خصم تأخير</option></select>' +
+'<label class="lbl" for="prs-grace" style="margin-top:8px">سماحية التأخير (دقيقة في الشهر)</label><input id="prs-grace" class="inp" type="number" min="0" step="1" value="' + Number(cfg.graceMinutes || 0) + '" />' +
+'<label class="lbl" for="prs-basis" style="margin-top:8px">أساس حساب اليوم</label><select id="prs-basis" class="inp"><option value="official"' + (cfg.monthBasis !== "calendar" ? " selected" : "") + '>أيام العمل الرسمية للشركة (الافتراضي)</option><option value="calendar"' + (cfg.monthBasis === "calendar" ? " selected" : "") + '>كل أيام الشهر</option></select>' +
+'<p class="small mut" style="margin:6px 0 0">مصدر القيم دي: إعدادات الشركة نفسها — مفيش رقم رسمي من برّه بيفرضها، فهي قرار محمود.</p></div>' +
 '<div class="rowflex" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button type="button" class="btn" onclick="savePayrollSettingsS()">💾 حفظ الإعدادات</button>' +
 '<button type="button" class="ghost" onclick="resetPayrollSettingsS()">↩️ رجوع للقيم الافتراضية</button>' +
 '<button type="button" class="ghost" onclick="closeModal()">إغلاق</button></div>');
@@ -18840,6 +18847,10 @@ insOn: !!($("prs-inson") && $("prs-inson").checked),
 insEmployeeRate: String(val("prs-insrate") || "").trim() === "" ? null : Number(val("prs-insrate")),
 insMinBase: Number(val("prs-insmin") || 0),
 insMaxBase: Number(val("prs-insmax") || 0),
+absencePolicy: (val("prs-absence") || "full_day"),
+latePolicy: (val("prs-late") || "minute"),
+graceMinutes: Math.max(0, Number(val("prs-grace") || 0)),
+monthBasis: (val("prs-basis") || "official"),
 taxSource: payrollCfgS().taxSource,
 insSource: payrollCfgS().insSource,
 insRateSource: payrollCfgS().insRateSource
@@ -18899,6 +18910,19 @@ if (rate != null && isFinite(rate)) out.ins = Math.round(base * rate / 100 * 100
 out.net = Math.round((g - out.tax - out.ins) * 100) / 100;
 return out;
 }
+function payDeductionBasisHtmlS(c, cfg){
+cfg = cfg || payrollCfgS();
+var rows = [];
+rows.push(["أساس الشهر", (cfg.monthBasis === "calendar" ? "كل أيام الشهر (" + num(c.daysInMonth) + " يوم)" : "أيام العمل الرسمية (" + num(c.basisDays) + " يوم)")]);
+rows.push(["أجر اليوم / أجر الدقيقة", money(c.dailyRate) + " / " + money(Math.round((c.dailyRate / Math.max(0.5, c.dailyHours) / 60) * 100) / 100)]);
+rows.push(["أيام الحضور والغياب", num(c.attended) + " حاضر · " + num(c.absent) + " غايب"]);
+rows.push(["خصم الغياب", (cfg.absencePolicy === "none" ? "مقفول من الإعدادات" : num(c.absent) + " يوم × " + money(c.dailyRate) + " = " + money(c.absenceDed))]);
+rows.push(["دقايق التأخير", num(c.lateMin) + " دقيقة" + (c.graceMin ? " — سماحية " + num(c.graceMin) + " دقيقة، الباقي " + num(c.effLateMin) : "")]);
+rows.push(["خصم التأخير", (cfg.latePolicy === "none" ? "مقفول من الإعدادات" : money(c.lateDed))]);
+return '<div class="card" style="margin-top:10px"><b>🧾 أساس خصومات الحضور</b>' +
+rows.map(function(r){ return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-bottom:1px solid var(--border);padding:5px 0"><span style="flex:1 1 150px;min-width:0;line-height:1.6">' + r[0] + '</span><b style="flex:0 0 auto;white-space:nowrap">' + r[1] + '</b></div>'; }).join("") +
+'<p class="small mut" style="margin:8px 0 0">الغياب والتأخير بيتحسبوا حسب إعدادات الشركة: الغياب ' + (cfg.absencePolicy === "none" ? "من غير خصم" : "بأجر يوم كامل") + ' · التأخير ' + (cfg.latePolicy === "none" ? "من غير خصم" : "بالدقيقة") + ' · السماحية ' + num(cfg.graceMinutes || 0) + ' دقيقة في الشهر · أساس الشهر ' + (cfg.monthBasis === "calendar" ? "كل أيام الشهر" : "أيام العمل الرسمية") + '.</p></div>';
+}
 function payrollBasisHtmlS(c, cfg){
 cfg = cfg || payrollCfgS();
 var rows = [];
@@ -18939,16 +18963,27 @@ var mine = res.rows.filter(function(r){ return String(r.name) === String(m.name)
 if (mine) { attended = mine.attended; absent = mine.absent; lateMin = mine.lateMin; hours = mine.hours; }
 }
 } catch(e){}
-var dailyRate = expected > 0 ? base / expected : 0;
-var minuteRate = (dailyHours > 0 && expected > 0) ? base / (expected * dailyHours * 60) : 0;
-var autoAbsence = Math.round(absent * dailyRate * 100) / 100;
-var autoLate = Math.round(lateMin * minuteRate * 100) / 100;
+var pcfg = payrollCfgS();
+var daysInMonth = 0;
+try {
+var _cd = workCairoNowS(Date.now()).date.split("-");
+daysInMonth = new Date(Number(_cd[0]), Number(_cd[1]), 0).getDate();
+} catch(e){ daysInMonth = expected || 30; }
+if (!daysInMonth || !isFinite(daysInMonth)) daysInMonth = expected || 30;
+var basisDays = (pcfg.monthBasis === "calendar") ? daysInMonth : expected;
+var dailyRate = basisDays > 0 ? base / basisDays : 0;
+var minuteRate = (dailyHours > 0 && basisDays > 0) ? base / (basisDays * dailyHours * 60) : 0;
+var graceMin = Math.max(0, Number(pcfg.graceMinutes) || 0);
+var effLateMin = Math.max(0, lateMin - graceMin);
+var autoAbsence = (pcfg.absencePolicy === "none") ? 0 : Math.round(absent * dailyRate * 100) / 100;
+var autoLate = (pcfg.latePolicy === "none") ? 0 : Math.round(effLateMin * minuteRate * 100) / 100;
 var bonus = Number(saved.bonus || 0), overtime = Number(saved.overtime || 0), otherDed = Number(saved.otherDed || 0);
 var absenceDed = saved.absenceDed != null ? Number(saved.absenceDed) : autoAbsence;
 var lateDed = saved.lateDed != null ? Number(saved.lateDed) : autoLate;
 var gross = Math.round((base + bonus + overtime) * 100) / 100;
 var net = Math.round((gross - absenceDed - lateDed - otherDed) * 100) / 100;
 return { member: m, base: base, expected: expected, attended: attended, absent: absent, lateMin: lateMin, hours: hours,
+basisDays: basisDays, daysInMonth: daysInMonth, graceMin: graceMin, effLateMin: effLateMin, monthBasis: pcfg.monthBasis, absencePolicy: pcfg.absencePolicy, latePolicy: pcfg.latePolicy,
 dailyHours: dailyHours, dailyRate: Math.round(dailyRate * 100) / 100, autoAbsence: autoAbsence, autoLate: autoLate,
 absenceDed: absenceDed, lateDed: lateDed, bonus: bonus, overtime: overtime, otherDed: otherDed, gross: gross, net: net, saved: saved };
 }
@@ -18976,8 +19011,8 @@ openModal('<h3 style="margin-top:0">💰 كشف راتب ' + esc(c.member.name) 
 '</div>' +
 ((c.attended === 0 && c.absent > 0) ? '<p class="small" style="color:var(--danger);font-weight:700;margin:8px 0 0">⚠️ مفيش أي سجل حضور للموظف الشهر ده، فالغياب محسوب كامل — سجّل حضوره من «➕ سجل حضور ناقص» أو صفّر خصم الغياب قبل الحفظ.</p>' : '') +
 (function(){ var _cfg = payrollCfgS(); var _pc = payrollCalcS(c.gross, _cfg); var _net = Math.round((c.net - _pc.tax - _pc.ins) * 100) / 100;
-return '<div class="card" style="margin-top:10px"><b>الصافي بعد الضريبة والتأمينات: <span id="pr-net">' + money(_net) + '</span></b><div class="small mut">إجمالي ' + money(c.gross) + ' − خصومات ' + money(Math.round((c.gross - c.net) * 100) / 100) + ' − ضريبة ' + money(_pc.tax) + ' − تأمينات ' + money(_pc.ins) + '</div></div>' + payrollBasisHtmlS(_pc, _cfg) +
-'<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="openPayrollSettingsS()">⚙️ إعدادات الضريبة والتأمينات</button></div>'; })() +
+return '<div class="card" style="margin-top:10px"><b>الصافي بعد الضريبة والتأمينات: <span id="pr-net">' + money(_net) + '</span></b><div class="small mut">إجمالي ' + money(c.gross) + ' − خصومات ' + money(Math.round((c.gross - c.net) * 100) / 100) + ' − ضريبة ' + money(_pc.tax) + ' − تأمينات ' + (_pc.insRate == null ? "مش محسوبة" : money(_pc.ins)) + '</div></div>' + payrollBasisHtmlS(_pc, _cfg) + payDeductionBasisHtmlS(c, _cfg) +
+'<div class="rowflex" style="margin-top:8px"><button type="button" class="ghost" onclick="openPayrollSettingsS()">⚙️ إعدادات الرواتب</button></div>'; })() +
 '<div class="rowflex" style="margin-top:10px;flex-wrap:wrap;gap:8px">' +
 '<button type="button" class="btn" onclick="paySlipSaveS(' + memberId + ')">💾 حفظ الكشف</button>' +
 '<button type="button" class="ghost" onclick="paySlipPrintS(' + memberId + ')">🖨️ طباعة / PDF</button>' +
