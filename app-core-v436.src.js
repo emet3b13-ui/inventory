@@ -34308,6 +34308,7 @@ OWNER_SECTION_IDS.forEach(function(id){ if (typeof ownerSecParsed[id] === "boole
 var OW_VIEWS_S = [
 ["today", "النهارده", "home", [["notifs", "النهارده"]]],
 ["companies", "الشركات", "building", [["companies", "كل الشركات"], ["members", "أعضاء كل الشركات"]]],
+["countlock", "نافذة العدّ", "cal", [["countlock", "نافذة عدّ استثنائية"]]],
 ["billing", "الفواتير", "receipt", [["billing", "الباقات والفواتير"]]],
 ["support", "الدعم", "chat", [["support", "محادثات الدعم"]]],
 ["analytics", "التحليلات", "chart", [["analytics", "أرقام التطبيق"], ["activity", "سجل النشاط"], ["installs", "التثبيتات"], ["guests", "الزوار"]]],
@@ -34988,6 +34989,7 @@ var h = '';
 if (false) h += '<div class="card" style="border:2px solid var(--warn);background:#fff7e6"><div class="rowflex"><b style="font-size:17px">🆕 في ' + num(pendingCount) + ' شركة جديدة مستنية تفعيلك</b><span class="spacer"></span><button type="button" class="btn" onclick="ownerShowPendingCompanies()">عرض الشركات للتفعيل</button></div><p class="small mut" style="margin:6px 0 0">الشركات دي اتسجلت ولسه متفعّلتش — فريقها مش هيقدر يدخل بالكود لحد ما تفعّلها من قسم الشركات تحت.</p></div>';
 if (ownerSecNowS === "notifs") h += ownerTodayHtmlS(d) + regOwnerSectionHtml(d) + ownerNotifsHtml(notifs, notifReadSet, unreadNotifs);
 if (ownerSecNowS === "billing") h += ownerPlanPreviewCardHtmlS();
+if (ownerSecNowS === "countlock") h += ownerCountHoursCardHtmlS();
 if (ownerSecNowS === "companies") h += ownerCountHoursCardHtmlS();
  
 var fTaken = companies.filter(function(c){ return Number(c.founders) === 1; }).length;
