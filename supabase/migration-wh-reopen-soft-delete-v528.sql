@@ -49,7 +49,7 @@ begin
   if coalesce(btrim(p_reason), '') = '' then
     raise exception 'سبب إعادة الفتح مطلوب';
   end if;
-  if not (public.is_owner() or p_company_id = public.req_company_id()) then
+  if not (public.is_owner() or p_company_id = coalesce(public.req_company_id(), -1)) then
     raise exception 'غير مسموح بإعادة فتح مخزن شركة تانية';
   end if;
 
@@ -102,7 +102,7 @@ begin
   if coalesce(btrim(p_reason), '') = '' then
     raise exception 'سبب الحذف مطلوب';
   end if;
-  if not (public.is_owner() or p_company_id = public.req_company_id()) then
+  if not (public.is_owner() or p_company_id = coalesce(public.req_company_id(), -1)) then
     raise exception 'غير مسموح بحذف صنف شركة تانية';
   end if;
 
@@ -143,7 +143,7 @@ set search_path to 'public'
 as $$
 declare v_it public.items%rowtype;
 begin
-  if not (public.is_owner() or p_company_id = public.req_company_id()) then
+  if not (public.is_owner() or p_company_id = coalesce(public.req_company_id(), -1)) then
     raise exception 'غير مسموح';
   end if;
   select * into v_it from public.items where id = p_item_id and company_id = p_company_id;
