@@ -273,9 +273,7 @@ function screenWelcome() {
     <div class="absolute bottom-24 -right-20 w-64 h-64 rounded-full" style="background:rgba(255,255,255,0.06);"></div>
 
     <div class="relative z-10 flex items-center justify-between">
-      <div class="w-11 h-11 rounded-2xl bg-white flex items-center justify-center shadow-lg" style="color:var(--p);">
-        ${svgIcon('box', 24)}
-      </div>
+      <img src="redesign-logo.png" alt="Inventory" width="36" height="36" style="display:block;width:36px;height:36px;flex:none;filter:drop-shadow(0 8px 18px rgba(0,0,0,.38))">
       <button onclick="showToast('تم تجهيز اللغة الإنجليزية في النسخة النهائية')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer" style="background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.22);">
         ${svgIcon('globe', 14)} English
       </button>
@@ -349,7 +347,7 @@ function screenAuth() {
         ${svgIcon('back', 18)}
       </button>
       <div class="flex items-center gap-2">
-        <div class="w-7 h-7 rounded-lg hero-grad text-white flex items-center justify-center">${svgIcon('box', 15)}</div>
+        <img src="redesign-logo.png" alt="Inventory" width="30" height="30" style="display:block;width:30px;height:30px;flex:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.2))">
         <span class="font-extrabold text-base">مخزني</span>
       </div>
       <span class="text-xs font-bold px-2.5 py-1 rounded-full" style="background:var(--p-soft);color:var(--p);">عربي</span>
@@ -479,7 +477,7 @@ function screenHome() {
       <div class="absolute -top-10 -left-10 w-40 h-40 rounded-full" style="background:rgba(255,255,255,0.08);"></div>
       <div class="relative z-10 flex items-center justify-between mb-5">
         <div class="flex items-center gap-2.5">
-          <div class="w-10 h-10 rounded-2xl bg-white flex items-center justify-center shadow" style="color:var(--p);">${svgIcon('store', 20)}</div>
+          <img src="redesign-logo.png" alt="Inventory" width="34" height="34" style="display:block;width:34px;height:34px;flex:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.28))">
           <div class="leading-tight">
             <div class="text-sm font-extrabold">محل النور</div>
             <div class="text-xs text-white/80">صباح الخير يا أحمد</div>

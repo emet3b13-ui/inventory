@@ -91,7 +91,7 @@
     <div class="wa-segs relative z-10">${segs}</div>
 
     <div class="wa-head relative z-10">
-      <div class="wa-logo" style="color:var(--p);">${svgIcon('box', 24)}</div>
+      <div class="wa-logo"><img src="redesign-logo.png" alt="Inventory" width="36" height="36" style="display:block;width:36px;height:36px"></div>
       <button class="wa-pill" onclick="showToast('تم تجهيز اللغة الإنجليزية في النسخة النهائية')">
         ${svgIcon('globe', 14)} English
       </button>
