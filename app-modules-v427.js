@@ -801,14 +801,25 @@ document.addEventListener("DOMContentLoaded",sync);sync();
   "use strict";
 
    
-  var offQ = [], revQ = [];
+  var offQ = [], revQ = [], offLoadedKey = null;
   function offKey(){ return "inv-offline-pos-" + (S && S.company ? S.company.id : 0); }
   function revKey(){ return "inv-offline-pos-review-" + (S && S.company ? S.company.id : 0); }
   function offLoad(){
     try { var r = localStorage.getItem(offKey()); var p = r ? JSON.parse(r) : []; offQ = Array.isArray(p) ? p : []; } catch(e){ offQ = []; }
     try { var r2 = localStorage.getItem(revKey()); var p2 = r2 ? JSON.parse(r2) : []; revQ = Array.isArray(p2) ? p2 : []; } catch(e){ revQ = []; }
+    offLoadedKey = offKey();
   }
-  function offSave(){ try { localStorage.setItem(offKey(), JSON.stringify(offQ)); } catch(e){} }
+  /* V569 — ممنوع نكتب طابور فاضي فوق طابور مش متحمّل (ده كان بيمسح فواتير الأوفلاين وقت الإقلاع) */
+  function offSave(){
+    var k = offKey();
+    try {
+      if (offLoadedKey !== k && !offQ.length) {
+        var raw = localStorage.getItem(k);
+        if (raw && raw !== "[]") return;
+      }
+    } catch(e){}
+    try { localStorage.setItem(offKey(), JSON.stringify(offQ)); } catch(e){}
+  }
   function revSave(){ try { localStorage.setItem(revKey(), JSON.stringify(revQ)); } catch(e){} }
   function offCount(){ return offQ.length; }
   function revCount(){ return revQ.length; }
