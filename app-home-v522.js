@@ -17,6 +17,8 @@
     var greet = hero.previousElementSibling;
     while (greet && greet.tagName === 'STYLE') greet = greet.previousElementSibling;
     if (greet) greet.classList.add('home-greet');
+    var lg = document.querySelector('header.top img.logo');
+    if (lg && lg.getAttribute('src') !== 'redesign-logo.png') lg.setAttribute('src', 'redesign-logo.png');
     for (i = 0; i < cards.length; i++) {
       if (cards[i] !== hero && cards[i].querySelector('button')) cards[i].classList.add('home-row');
     }
