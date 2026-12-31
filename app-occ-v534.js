@@ -46,7 +46,8 @@
     var v = document.getElementById('view');
     if (!v) return;
     var old = document.getElementById('occ-card-v534');
-    var isHome = !!(v.querySelector('.v96-card') || v.querySelector('.mv-ht')) && !v.querySelector('.items-screen') && !v.querySelector('.cm-top');
+    var isHome = (typeof tab !== 'undefined' && tab) ? tab === 'home'
+      : (!!(v.querySelector('.v96-card') || v.querySelector('.mv-ht')) && !v.querySelector('.items-screen') && !v.querySelector('.cm-top'));
     if (!on() || !isHome) { if (old) old.remove(); return; }
     var n = nextOcc();
     if (!n) { if (old) old.remove(); return; }
@@ -80,7 +81,8 @@
     var v = document.getElementById('view');
     if (!v) return;
     var old = document.getElementById('occ-set-v534');
-    var isSettings = !!(v.innerText || '').indexOf('إعدادات الشركة') >= 0;
+    var isSettings = (typeof tab !== 'undefined' && tab) ? tab === 'settings'
+      : (!!(v.innerText || '').indexOf('إعدادات الشركة') >= 0);
     if (!isSettings || !isOwnerish()) { if (old) old.remove(); return; }
     if (old) return;
     var el = document.createElement('div');
@@ -94,6 +96,8 @@
     if (!isOwnerish()) { try { setMsg(errMsg(new Error('المفتاح ده لصاحب المحل أو المدير بس'))) } catch (e) { } return; }
     var next = !on();
     try { saveSettingsS({ occasionsOn: next }); } catch (e) { }
+    var sw = document.querySelector('#occ-set-v534 .occ-sw');
+    if (sw) { sw.className = 'occ-sw' + (next ? ' on' : ''); sw.textContent = next ? 'مفعّلة' : 'مقفولة'; sw.setAttribute('aria-pressed', next ? 'true' : 'false'); }
     setTimeout(function () { settingsCard(); homeCard(); }, 300);
     try { setMsg(okMsg(next ? '🎉 المناسبات اتفعّلت' : 'المناسبات اتقفلت')) } catch (e) { }
   };
