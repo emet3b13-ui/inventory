@@ -1,51 +1,42 @@
 # خطة فرع تسجيل الشركات — `feat/registration-flow-v1`
 
-**حالة:** مسودة للموافقة. مفيش أي تنفيذ ولا تغيير على قاعدة البيانات قبل الموافقة.
+**حالة:** مسودة معدّلة بعد ملاحظة محمود («موضوع التسجيل قبل الكود زي أي أبلكيشن»). مفيش تنفيذ قبل الموافقة.
 
-## المسار المطلوب (زي ما اتحدد)
-1. زائر جديد → «سجّل شركتك» من شاشة الدخول.
-2. يختار: **عنده كود شركة** (عضو جديد) أو **يعمل شركة جديدة** (صاحب محل).
-3. عضو جديد: يدخل كود الشركة → يختار اسمه أو يكتبه → يبعت **طلب انضمام**.
-4. صاحب المحل/المدير: يشوف الطلبات في شاشة الأعضاء → يوافق أو يرفض.
-5. بعد الموافقة: العضو يحدد رقمه السري (PIN) ويدخل.
+## المسار
+1. **حساب الأول:** الزائر يعمل حساب بنفسه (بريد أو موبايل + كلمة سر) زي أي أبلكيشن — الحساب في Supabase Auth، إحنا مش بنخزن كلمات السر.
+2. **الكود دعوة:** بعد الحساب يكتب كود الشركة → يتعمل طلب انضمام مربوط بحسابه.
+3. **صاحب المحل يوافق** على العضو من شاشة الأعضاء (أو يرفض).
+4. بعد الموافقة: العضو يدخل على الشركة بحسابه. الـPIN يبقى **اختياري/إضافي** (تأكيد سريع على الجهاز)، مش بديل الحساب.
+5. **الدخول القديم** (كود شركة → اسم → PIN) يفضل شغال زي ما هو بالتوازي لحد ما الجديد يثبت.
 
-## شكل قاعدة البيانات (مقترح)
-جدول جديد واحد + ٣ دوال:
-
+## شكل قاعدة البيانات
+- **مفيش جدول كلمات سر:** `auth.users` بتاعة Supabase.
+- جدول ربط واحد:
 ```sql
-create table if not exists join_requests (
-  id            bigserial primary key,
-  company_id    bigint not null references companies(id) on delete cascade,
-  name          text   not null,
-  phone         text,
-  note          text,
-  status        text   not null default 'pending',  -- pending | approved | rejected
-  created_at    timestamptz not null default now(),
-  decided_by    bigint,
-  decided_at    timestamptz
+create table if not exists company_joins (
+  id          bigserial primary key,
+  company_id  bigint not null references companies(id) on delete cascade,
+  user_id     uuid   not null,
+  name        text   not null,
+  phone       text,
+  status      text   not null default 'pending',  -- pending | approved | rejected
+  created_at  timestamptz not null default now(),
+  decided_by  bigint,
+  decided_at  timestamptz
 );
-create index if not exists join_requests_company_status on join_requests(company_id, status);
+create index if not exists company_joins_company_status on company_joins(company_id, status);
+create unique index if not exists company_joins_unique on company_joins(company_id, user_id);
 ```
+- دوال `security definer` مع **نفس قاعدة V530**: `coalesce(<guard>, -1)` في كل فحص صلاحية، واختبار رفض قبل الإنتاج:
+  - `join_company(p_code text, p_name text, p_phone text)` — لازم `auth.uid()` مش null؛ بيدوّر على الشركة بالكود ويعمل صف pending. مفيش قراءة لأي بيانات شركة.
+  - `approve_join(p_id bigint)` / `reject_join(p_id bigint)` — لازم توكن مدير/صاحب محل في نفس الشركة.
+- RLS: `select` لأعضاء الشركة بس، `insert` ممنوع مباشرة (الدالة بس).
 
-- `request_join(p_code text, p_name text, p_phone text)` — anon: بيدوّر على الشركة بالكود، بيعمل صف `pending`. مفيش قراءة لأي بيانات شركة.
-- `approve_join(p_id bigint)` — محتاج توكن مدير/صاحب المحل، بيحوّل الصف لـ`approved` وبيرجّع اسم العضو.
-- `reject_join(p_id bigint)` — نفس الحماية، بيحوّل لـ`rejected`.
-- RLS على الجدول: `select` لأعضاء الشركة بس (بنفس نمط `req_company_id()` مع `coalesce(...,-1)` اللي اتصلح في V530)، و`insert` ممنوع مباشرة (الدالة بس).
+## الرجوع والتحقق
+`supabase/migration-company-joins-v1.sql` · `supabase/rollback-company-joins-v1.sql` (drop الدوال + الجدول) · `supabase/verify-company-joins-v1.sql` (وجود الدوال + اختبار «غير مسموح» من غير توكن).
 
-**مفيش تعديل على جداول موجودة** — الجدول جديد بالكامل.
-
-## ملفات الرجوع والتحقق
-- `supabase/migration-join-requests-v1.sql`
-- `supabase/rollback-join-requests-v1.sql` (drop functions + drop table)
-- `supabase/verify-join-requests-v1.sql` (عدد الصفوف، وجود الدوال، اختبار حماية anon)
-
-## الشاشات
-- تعديل شاشة الدخول: زرارين واضحين («عندي كود شركة» / «سجّل شركتي»).
-- شاشة طلبات الانضمام لصاحب المحل (جوه الإعدادات → الأعضاء): الاسم، الهاتف، وقت الطلب، موافقة/رفض.
-- شارة عدد الطلبات المعلقة على أيقونة الأعضاء.
-
-## التحقق قبل النشر
-1. على الديمو: كل الشاشات الجديدة تفتح من غير أخطاء JS على 390 و1280.
-2. على شركة اختبار (مش سيجما): طلب انضمام حقيقي من متصفح تاني → موافقة من المدير → دخول العضو.
-3. اختبار الحماية: محاولة `approve_join` من غير توكن → «غير مسموح».
-4. أرقام قبل/بعد للجدول والشركة.
+## التحقق قبل أي نشر
+1. الديمو 390/1280: الشاشات الجديدة تفتح، صفر أخطاء JS.
+2. شركة اختبار: حساب جديد → كود → طلب → موافقة من المدير → دخول.
+3. اختبار حماية: `approve_join` من غير توكن ومن غير `auth.uid()` → «غير مسموح» في الحالتين.
+4. الدخول القديم لسه شغال (كود → اسم → PIN) — اختبار رجوع.
