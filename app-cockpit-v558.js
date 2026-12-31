@@ -21,6 +21,22 @@
 
   function num(v) { var x = Number(v); return isFinite(x) ? x : 0; }
   function fmt(v) { return Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function tabName() { try { return (typeof tab !== 'undefined') ? String(tab) : ''; } catch (e) { return ''; } }
+  function isRealHome(v) { return tabName() === 'home' && !!v && !v.querySelector('.home-hero'); }
+  /* الرئيسية القديمة فيها تكرار مع الكوكبيت — بنخفي التكرار بس، وأي حاجة ليها قيمة بتفضل */
+  function tidyHome(v) {
+    if (!isRealHome(v)) return;
+    Array.prototype.slice.call(v.children).forEach(function (e) {
+      if (e.id === 'ckp-v558') return;
+      var t = e.innerText || '';
+      var hide = false;
+      if (e.classList.contains('card') && /النهاردة/.test(t) && /مبيعات/.test(t) && /الدرج/.test(t)) hide = true;      /* أرقامها في الـ4 كروت */
+      if (e.classList.contains('rowflex') && /محتاج منك حاجة/.test(t)) hide = true;                                     /* بديلها «محتاج تصرف» */
+      if (e.classList.contains('card') && /مفيش أصناف خلصت/.test(t)) hide = true;                                       /* مكرر */
+      if (e.classList.contains('card') && /الوردية مفتوحة النهاردة/.test(t)) hide = true;                               /* مكرر */
+      if (hide) { e.style.display = 'none'; e.setAttribute('data-ckp-hide', '1'); }
+    });
+  }
   function compId() { try { return (typeof S !== 'undefined' && S && S.company) ? S.company.id : 0; } catch (e) { return 0; } }
   function items() { try { return (typeof S !== 'undefined' && S && S.items) ? S.items : []; } catch (e) { return []; } }
 
@@ -32,7 +48,14 @@
   function heroVals() {
     try {
       var v = document.getElementById('view'); if (!v) return [];
-      var hero = v.querySelector('.home-hero'); if (!hero) return [];
+      var hero = v.querySelector('.home-hero');
+      if (!hero) {
+        hero = Array.prototype.filter.call(v.children, function (e) {
+          var t = e.innerText || '';
+          return e.classList.contains('card') && /النهاردة/.test(t) && /مبيعات/.test(t) && /الربح/.test(t);
+        })[0];
+      }
+      if (!hero) return [];
       var cells = Array.prototype.filter.call(hero.querySelectorAll('div'), function (e) {
         return /font-size:\s*19px/.test(e.getAttribute('style') || '');
       });
@@ -153,14 +176,14 @@
   function build() {
     var v = document.getElementById('view');
     if (!v) return;
-    var isHome = !!v.querySelector('.home-hero');
+    var isHome = !!v.querySelector('.home-hero') || tabName() === 'home';
     var old = document.getElementById('ckp-v558');
     var bg = document.getElementById('ckp-bg-v558');
     if (!isHome) { if (old) old.remove(); if (bg) bg.remove(); return; }
     if (!bg) { bg = document.createElement('div'); bg.id = 'ckp-bg-v558'; bg.innerHTML = '<i></i><i></i><i></i>'; document.body.appendChild(bg); }
 
     var hv = heroVals();
-    var sales = hv[0] || '', profit = hv[1] || '', inv = invValue();
+    var sales = hv[0] || '', profit = hv[1] || '', drawer = hv[2] || '', inv = invValue();
     var low = lowItems(), due = dueInvoices(), shift = openShift();
 
     var alerts = [];
@@ -178,7 +201,7 @@
       + '<div class="ckp-g4">'
       + '<div class="ckp-mini"><div class="ckp-ic">🛒</div><b>' + (sales || '—') + '</b><span>مبيعات النهاردة</span></div>'
       + '<div class="ckp-mini"><div class="ckp-ic">📈</div><b>' + (profit || '—') + '</b><span>الربح</span></div>'
-      + '<div class="ckp-mini"><div class="ckp-ic">💵</div><b>' + (CB && CB.cash ? CB.cash : '—') + '</b><span>كاش (من الورديات)</span></div>'
+      + '<div class="ckp-mini"><div class="ckp-ic">💵</div><b>' + (CB && CB.cash ? CB.cash : '—') + '</b><span>كاش (من الورديات)</span>' + (drawer ? '<em>الدرج ' + drawer + ' ج</em>' : '') + '</div>'
       + '<div class="ckp-mini"><div class="ckp-ic">🏦</div><b>' + (CB && CB.bank ? CB.bank : '—') + '</b><span>حركة البنك</span><em>صافي حركة، مش رصيد</em></div>'
       + '</div>'
       + '<div class="ckp-sec">محتاج تصرف <i>' + (alerts.length === 1 ? 'حاجة واحدة' : (alerts.length ? alerts.length + ' حاجات' : 'مفيش')) + '</i></div>'
@@ -220,7 +243,9 @@
       if (!it) return;
       try { goTab(it.getAttribute('data-tab')); } catch (e) { }
     });
-    v.insertBefore(el, v.firstChild);
+    if (isRealHome(v) && v.firstElementChild) v.insertBefore(el, v.firstElementChild.nextSibling);
+    else v.insertBefore(el, v.firstChild);
+    tidyHome(v);
   }
 
   function tick() { try { loadCashBank(); build(); } catch (e) { } }
