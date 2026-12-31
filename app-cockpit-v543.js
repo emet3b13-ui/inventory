@@ -57,10 +57,18 @@
         }).then(function (r) { return r.json(); }).then(function (d) {
           if (d && typeof d.cash === 'number') {
             CB = { cash: fmt(d.cash), bank: fmt(d.bank_movement || 0), note: 'من الورديات' };
-            tick();
-          }
-        }).catch(function () { });
+          } else { CB = null; localCashBank(); }
+          var o1 = document.getElementById('ckp-v543'); if (o1) o1.remove();
+          tick();
+        }).catch(function () { CB = null; localCashBank(); var o2 = document.getElementById('ckp-v543'); if (o2) o2.remove(); tick(); });
       } else {
+        localCashBank();
+      }
+    } catch (e) { }
+  }
+  function localCashBank() {
+    try {
+      {
         var ldb = JSON.parse(localStorage.getItem('inv-local-db-v1') || 'null');
         if (ldb && ldb.tables) {
           var t = ldb.tables, cash = 0, bank = 0, now = Date.now();
