@@ -123,18 +123,18 @@
     var cur = remGet().map(function (r) { return r.id; });
     var box = document.createElement('div');
     box.id = 'ckp-rem-modal';
-    box.innerHTML = '<div class="box"><h4>⏰ حدّد تذكير</h4><p>التنبيه يظهر على الرئيسية في وقته. محفوظ على الجهاز ده.</p>'
+    box.innerHTML = '<div class="ckp-box"><h4>⏰ حدّد تذكير</h4><p>التنبيه يظهر على الرئيسية في وقته. محفوظ على الجهاز ده.</p>'
       + REM_TYPES.map(function (r) {
-          return '<div class="opt' + (cur.indexOf(r.id) >= 0 ? ' on' : '') + '" data-id="' + r.id + '"><span>' + r.e + '</span>' + r.t + '<span class="k">' + r.k + '</span></div>';
+          return '<div class="ckp-opt' + (cur.indexOf(r.id) >= 0 ? ' on' : '') + '" data-id="' + r.id + '"><span>' + r.e + '</span>' + r.t + '<span class="ckp-k">' + r.k + '</span></div>';
         }).join('')
-      + '<div class="btns"><button class="cancel">إلغاء</button><button class="save">حفظ</button></div></div>';
+      + '<div class="ckp-btns"><button class="ckp-cancel">إلغاء</button><button class="ckp-save">حفظ</button></div></div>';
     document.body.appendChild(box);
     box.addEventListener('click', function (ev) {
-      if (ev.target === box || ev.target.closest('.cancel')) { box.remove(); return; }
-      var opt = ev.target.closest('.opt');
+      if (ev.target === box || ev.target.closest('.ckp-cancel')) { box.remove(); return; }
+      var opt = ev.target.closest('.ckp-opt');
       if (opt) { opt.classList.toggle('on'); return; }
-      if (ev.target.closest('.save')) {
-        var picked = Array.prototype.map.call(box.querySelectorAll('.opt.on'), function (o) { return o.getAttribute('data-id'); });
+      if (ev.target.closest('.ckp-save')) {
+        var picked = Array.prototype.map.call(box.querySelectorAll('.ckp-opt.on'), function (o) { return o.getAttribute('data-id'); });
         remSet(picked.map(function (id) { var d = REM_TYPES.filter(function (x) { return x.id === id; })[0]; return { id: id, t: d.t, at: Date.now() }; }));
         box.remove();
         var o = document.getElementById('ckp-v558'); if (o) o.remove();
@@ -166,41 +166,41 @@
     var el = document.createElement('div');
     el.id = 'ckp-v558';
     el.innerHTML =
-      '<div class="hero"><div class="lbl">💎 قيمة المخزون</div>'
-      + '<div class="big">' + (inv || '—') + '<small>ج</small></div>'
-      + '<div class="meta">' + (inv ? 'بمتوسط التكلفة · ' + items().length + ' صنف' : 'لسه مش محسوب') + '</div></div>'
-      + '<div class="g4">'
-      + '<div class="mini"><div class="ic">🛒</div><b>' + (sales || '—') + '</b><span>مبيعات النهاردة</span></div>'
-      + '<div class="mini"><div class="ic">📈</div><b>' + (profit || '—') + '</b><span>الربح</span></div>'
-      + '<div class="mini"><div class="ic">💵</div><b>' + (CB && CB.cash ? CB.cash : '—') + '</b><span>كاش (من الورديات)</span></div>'
-      + '<div class="mini"><div class="ic">🏦</div><b>' + (CB && CB.bank ? CB.bank : '—') + '</b><span>حركة البنك</span><em>صافي حركة، مش رصيد</em></div>'
+      '<div class="ckp-hero"><div class="ckp-lbl">💎 قيمة المخزون</div>'
+      + '<div class="ckp-big">' + (inv || '—') + '<small>ج</small></div>'
+      + '<div class="ckp-meta">' + (inv ? 'بمتوسط التكلفة · ' + items().length + ' صنف' : 'لسه مش محسوب') + '</div></div>'
+      + '<div class="ckp-g4">'
+      + '<div class="ckp-mini"><div class="ckp-ic">🛒</div><b>' + (sales || '—') + '</b><span>مبيعات النهاردة</span></div>'
+      + '<div class="ckp-mini"><div class="ckp-ic">📈</div><b>' + (profit || '—') + '</b><span>الربح</span></div>'
+      + '<div class="ckp-mini"><div class="ckp-ic">💵</div><b>' + (CB && CB.cash ? CB.cash : '—') + '</b><span>كاش (من الورديات)</span></div>'
+      + '<div class="ckp-mini"><div class="ckp-ic">🏦</div><b>' + (CB && CB.bank ? CB.bank : '—') + '</b><span>حركة البنك</span><em>صافي حركة، مش رصيد</em></div>'
       + '</div>'
-      + '<div class="sec">محتاج تصرف <i>' + (alerts.length ? alerts.length + ' حاجات' : 'مفيش') + '</i></div>'
-      + '<div class="card">'
+      + '<div class="ckp-sec">محتاج تصرف <i>' + (alerts.length === 1 ? 'حاجة واحدة' : (alerts.length ? alerts.length + ' حاجات' : 'مفيش')) + '</i></div>'
+      + '<div class="ckp-card">'
       + (alerts.length ? alerts.map(function (a) {
-          return '<div class="row" data-tab="' + a.tab + '"><div class="ic">' + a.ic + '</div><div class="tx"><b>' + a.b + '</b><span>' + a.s + '</span></div><div class="go">' + a.go + ' ←</div></div>';
-        }).join('') : '<div class="empty">مفيش حاجة مستعجلة النهاردة ✅</div>')
+          return '<div class="ckp-row" data-tab="' + a.tab + '"><div class="ckp-ic">' + a.ic + '</div><div class="ckp-tx"><b>' + a.b + '</b><span>' + a.s + '</span></div><div class="ckp-go">' + a.go + ' ←</div></div>';
+        }).join('') : '<div class="ckp-empty">مفيش حاجة مستعجلة النهاردة ✅</div>')
       + '</div>'
-      + '<div class="sec">تذكير</div>'
-      + '<div class="card"><div class="pills">'
+      + '<div class="ckp-sec">تذكير</div>'
+      + '<div class="ckp-card"><div class="ckp-pills">'
       + REM_TYPES.map(function (r) {
           var on = rems.some(function (x) { return x.id === r.id; });
-          return '<span class="pill' + (on ? ' on' : '') + '" data-rem="' + r.id + '">' + r.e + ' ' + r.t + (on ? '<small>مفعّل</small>' : '') + '</span>';
+          return '<span class="ckp-pill' + (on ? ' on' : '') + '" data-rem="' + r.id + '">' + r.e + ' ' + r.t + (on ? '<small>مفعّل</small>' : '') + '</span>';
         }).join('')
-      + '</div><button class="cta">⏰ حدّد تذكير</button></div>'
-      + '<div class="tree"><h3>🧩 كل الموديولات <span>دوس على أي موديول</span></h3>'
+      + '</div><button class="ckp-cta">⏰ حدّد تذكير</button></div>'
+      + '<div class="ckp-tree"><h3>🧩 كل الموديولات <span>دوس على أي موديول</span></h3>'
       + GROUPS.map(function (g) {
-          return '<div class="grp"><b><span class="e">' + g.e + '</span>' + g.t + '</b><div class="items">'
+          return '<div class="ckp-grp"><b><span class="ckp-e">' + g.e + '</span>' + g.t + '</b><div class="ckp-items">'
             + g.items.map(function (it) {
-                return it[3] ? '<div class="it soon"><span class="e">' + it[1] + '</span>' + it[2] + '</div>'
-                  : '<div class="it" data-tab="' + it[0] + '"><span class="e">' + it[1] + '</span>' + it[2] + '</div>';
+                return it[3] ? '<div class="ckp-it soon"><span class="ckp-e">' + it[1] + '</span>' + it[2] + '</div>'
+                  : '<div class="ckp-it" data-tab="' + it[0] + '"><span class="ckp-e">' + it[1] + '</span>' + it[2] + '</div>';
               }).join('') + '</div></div>';
         }).join('')
       + '</div>';
 
     el.addEventListener('click', function (ev) {
-      if (ev.target.closest('.cta')) { openRemModal(); return; }
-      var pill = ev.target.closest('.pill[data-rem]');
+      if (ev.target.closest('.ckp-cta')) { openRemModal(); return; }
+      var pill = ev.target.closest('.ckp-pill[data-rem]');
       if (pill) {
         var id = pill.getAttribute('data-rem'), cur = remGet();
         var has = cur.some(function (x) { return x.id === id; });
