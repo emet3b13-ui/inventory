@@ -187,6 +187,7 @@
 
   /* ---- وضع اختبار محلي (?dualtest=1) لصفوف صناعية — مش بيتفعّل في الاستخدام العادي ---- */
   if (TEST && !window.__dualTestRows) {
+    window.__dualTestRecs = {};
     var zones = ['منطقة A', 'منطقة B', 'منطقة C'], bys = ['منى خالد', 'أحمد سمير', 'كريم فؤاد'];
     window.__dualTestRows = [];
     for (var n = 0; n < 23; n++) {
@@ -195,6 +196,19 @@
         id: 90000 + n, name: 'صنف تجريبي رقم ' + (n + 1), sku: 'TST-' + (1000 + n), unit: 'قطعة',
         warehouse_id: n % 2 ? 2 : 1, zone: zones[n % 3], book_qty: 10 + n, counted_qty: st === 'done' ? 10 + n : null
       } });
+      var id = 90000 + n;
+      if (st === 'conflict') {
+        window.__dualTestRecs[id] = [
+          { counted_qty: 10 + n, counted_by: bys[n % 3], created_at: Date.now() - 3600e3, status: 'pending' },
+          { counted_qty: 12 + n, counted_by: bys[(n + 1) % 3], created_at: Date.now() - 600e3, status: 'pending' }
+        ];
+      } else if (st !== 'open') {
+        window.__dualTestRecs[id] = [{ counted_qty: 10 + n, counted_by: bys[n % 3], created_at: Date.now() - 1800e3, status: st === 'done' ? 'approved' : 'pending' }];
+      }
     }
+    var origItemRecords = window.itemRecords;
+    window.itemRecords = function (id) { return window.__dualTestRecs[id] || (origItemRecords ? origItemRecords(id) : []); };
+    window.dualRowsS = function () { return window.__dualTestRows; };
+    rowsAll = function () { return window.__dualTestRows; };
   }
 })();
