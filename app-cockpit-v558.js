@@ -95,26 +95,34 @@
   }
   function dueInvoices() {
     try {
-      var invs = (typeof S !== 'undefined' && S && S.invoices) ? S.invoices : [];
+      var docs = (typeof S !== 'undefined' && S && (S.invoices || S.shopDocuments)) ? (S.invoices || S.shopDocuments) : [];
       var lim = Date.now() + 7 * 864e5;
-      return invs.filter(function (v) {
-        var d = v.due_date || v.due || null;
+      return docs.filter(function (v) {
+        if (!v) return false;
+        var kind = String(v.kind || v.type || '').toLowerCase();
+        if (kind && kind.indexOf('purch') < 0) return false;
+        if (String(v.status || '') === 'void' || String(v.status || '') === 'cancelled') return false;
+        var d = v.due_date;
         if (!d) return false;
         var t = typeof d === 'number' ? d : Date.parse(d);
         if (!isFinite(t)) return false;
-        var rem = num(v.total) - num(v.paid) - num(v.paid_total);
+        var paid = num(v.paid_amount) || num(v.paid) || num(v.paid_total);
+        var rem = num(v.total) - paid;
         return rem > 0.5 && t <= lim;
       });
     } catch (e) { return []; }
   }
   function openShift() {
     try {
-      var arr = (typeof S !== 'undefined' && S && (S.shopShifts || S.shifts)) ? (S.shopShifts || S.shifts) : [];
-      return arr.filter(function (s) { return s && !s.closed_at; });
-    } catch (e) { return []; }
+      if (typeof shopOpenShiftS === 'function') { var sh = shopOpenShiftS(); return sh ? [sh] : []; }
+    } catch (e) { }
+    return [];
   }
 
-  /* ===== تذكيرات على الجهاز ===== */
+  /* ===== تذكيرات على الجهاز =====
+     ملاحظة مؤقتة: محفوظة في localStorage بمفتاح inv-reminders-<companyId>.
+     المطلوب بعدين: تتنقل لـ company_settings.settings.reminders بقراءة-تعديل-كتابة
+     على المفتاح لوحده (من غير لمس باقي settings) + ملف رجوع قبل النشر. */
   function remKey() { return 'inv-reminders-' + compId(); }
   function remGet() { try { var a = JSON.parse(localStorage.getItem(remKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function remSet(a) { try { localStorage.setItem(remKey(), JSON.stringify(a)); } catch (e) { } }
