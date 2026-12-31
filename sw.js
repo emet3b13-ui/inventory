@@ -4,8 +4,8 @@
    لو الاستيراد فشل (مفيش نت وقت تثبيت العامل مثلًا) التطبيق بيكمل عادي من غير دفع. */
 try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch (e) {}
 /* V402: اسم الكاش مربوط بنسخة الكود — كاش واحد بس، ومفيش نسخ قديمة بتفضل جوه */
-var CACHE = "inventory-v461";
-var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v459.js", "./app-chunk-sql-v409.js", "./app-modules-v427.js", "./app-chunk-gold-v366.js", "./app-chunk-pharma-v366.js", "./app-chunk-pos-v366.js", "./app-chunk-portal-v366.js", "./app-chunk-reports-v419.js", "./app-chunk-settings-v411.js", "./app-chunk-warehouses-v370.js", "./app-chunk-acct-v371.js", "./app-theme-v458.css", "./app-theme-v458.js", "./app-theme-v459.css", "./app-theme-v459.js", "./i18n-en.js"];
+var CACHE = "inventory-v530";
+var CORE = ["./", "./supabase-config.js", "./manifest.json", "./icon-192.png", "./jsbarcode-3.12.3-all.min.js", "./app-core-v459.js", "./app-chunk-sql-v409.js", "./app-modules-v427.js", "./app-chunk-gold-v366.js", "./app-chunk-pharma-v366.js", "./app-chunk-pos-v366.js", "./app-chunk-portal-v366.js", "./app-chunk-reports-v419.js", "./app-chunk-settings-v411.js", "./app-chunk-warehouses-v370.js", "./app-chunk-acct-v371.js", "./app-theme-v458.css", "./app-theme-v458.js", "./app-theme-v459.css", "./app-theme-v459.js", "./app-shell-v521.css", "./app-shell-v521.js", "./app-home-v522.css", "./app-home-v522.js", "./app-items-v523.css", "./app-itemcard-v524.css", "./app-dual-v525.css", "./app-dual-v525.js", "./app-count-idle-v526.css", "./app-count-idle-v526.js", "./app-ticker-v527.css", "./app-ticker-v527.js", "./app-reopen-v528.css", "./app-reopen-v528.js", "./app-itemdelete-v529.css", "./app-itemdelete-v529.js", "./i18n-en.js"];
 self.addEventListener("install", function (e) {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(function (c) {

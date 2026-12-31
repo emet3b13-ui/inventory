@@ -54,12 +54,17 @@
     openModal(html);
   }
 
-  window.reopenWhConfirmS = function (whId) {
+  window.reopenWhConfirmS = async function (whId) {
     var el = document.getElementById('ro-reason'), err = document.getElementById('ro-err');
     var reason = (el && el.value || '').trim();
     if (reason.length < 3) { if (err) err.textContent = 'اكتب سبب واضح (٣ حروف على الأقل) — السبب بيتطبع في المحضر.'; return; }
     if (!canReopen()) { if (err) err.textContent = 'إعادة فتح المخزن للمشرف أو المدير بس.'; return; }
     var snap = snapshot(whId, reason);
+    try {
+      if (typeof sbRpc === 'function') {
+        await sbRpc('wh_reopen', { p_company_id: Number(S.company.id), p_warehouse_id: Number(whId), p_reason: reason, p_actor: (typeof me !== 'undefined' && me && me.name) || '' });
+      }
+    } catch (eSrv) { /* السيرفر مش جاهز؟ محلي */ }
     try { logAudit('إعادة فتح مخزن 🔓', 'مخزن «' + snap.warehouse + '» — السبب: ' + reason + ' — اتحفظت نسخة ' + snap.version + ' قبل التعديل'); } catch (e) { }
     closeModal();
     try {

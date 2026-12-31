@@ -71,11 +71,21 @@
       + '<button type="button" class="ghost" onclick="closeModal()">إلغاء</button></div>');
   };
 
-  window.doSoftDeleteS = function (id) {
+  window.doSoftDeleteS = async function (id) {
     var el = document.getElementById('del-reason'), err = document.getElementById('del-err');
     var reason = (el && el.value || '').trim();
     if (reason.length < 3) { if (err) err.textContent = 'اكتب سبب واضح (٣ حروف على الأقل).'; return; }
     var it = null; try { it = itemById(id); } catch (e) { }
+    var srvOK = false;
+    try {
+      if (typeof sbRpc === 'function') {
+        await sbRpc('item_soft_delete', { p_company_id: Number(S.company.id), p_item_id: Number(id), p_reason: reason, p_actor: (typeof me !== 'undefined' && me && me.name) || '' });
+        srvOK = true;
+      }
+    } catch (eSrv) {
+      if (err) { err.textContent = 'السيرفر رفض الحذف: ' + ((eSrv && eSrv.message) || 'سبب غير معروف'); return; }
+      return;
+    }
     var h = hidden();
     h[id] = { name: it ? it.name : ('#' + id), at: Date.now(), by: (typeof me !== 'undefined' && me && me.name) || '', reason: reason };
     if (!setHidden(h)) { if (err) err.textContent = 'مقدرتش أحفظ الحذف على الجهاز — جرّب تاني.'; return; }
@@ -85,9 +95,10 @@
     try { render(); } catch (e) { }
   };
 
-  window.restoreItemS = function (id) {
+  window.restoreItemS = async function (id) {
     var h = hidden(); var rec = h[id];
     if (!rec) return;
+    try { if (typeof sbRpc === 'function') await sbRpc('item_restore', { p_company_id: Number(S.company.id), p_item_id: Number(id), p_actor: (typeof me !== 'undefined' && me && me.name) || '' }); } catch (e) { }
     delete h[id]; setHidden(h);
     try { logAudit('استرجاع صنف محذوف ↩️', '«' + rec.name + '» — اترجع بعد حذف ناعم'); } catch (e) { }
     try { setMsg(okMsg('↩️ رجع «' + rec.name + '»')) } catch (e) { }
