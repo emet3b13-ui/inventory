@@ -82,6 +82,8 @@
   function mount() {
     var tick = document.querySelector('.ticker');
     if (!tick) return;
+    if (getComputedStyle(tick).display === 'none') tick.style.display = 'block';
+    tick.style.minHeight = '34px';
     var old = tick.querySelector('.track');
     if (old) old.style.display = 'none';
     var bar = tick.querySelector('#ticker-v527');
