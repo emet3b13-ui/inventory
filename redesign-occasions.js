@@ -364,7 +364,7 @@ function paintNav(){
   if (chip) chip.textContent = ocOcc().name;
 }
 
-function goScreen(id){ state.screen = id; refresh(); var b = document.querySelector('#phone-body .phone-scroll, #phone-body .occ-splash'); if (b) b.scrollTop = 0; window.scrollTo(0,0); }
+function goScreen(id){ if (!ocIsOwner() && ['card','calendar','custom'].indexOf(id) >= 0) return; state.screen = id; refresh(); var b = document.querySelector('#phone-body .phone-scroll, #phone-body .occ-splash'); if (b) b.scrollTop = 0; window.scrollTo(0,0); }
 
 /* ---------- التنقل (نفس نمط باقي الصفحات) ---------- */
 (function(){
