@@ -30,7 +30,7 @@
       if (!v) return '';
       var hero = v.querySelector('.home-hero') || v;
       var txt = (hero.innerText || '').replace(/\s+/g, ' ');
-      var m = new RegExp(label + '\\s*[:\\u00a0]?\\s*([\\d\\u0660-\\u0669][\\d\\u0660-\\u0669,.]*)').exec(txt);
+      var m = new RegExp(label + '[^\\d\\u0660-\\u0669]{0,40}([\\d\\u0660-\\u0669][\\d\\u0660-\\u0669,.]*)').exec(txt);
       return m ? m[1] : '';
     } catch (e) { return ''; }
   }
