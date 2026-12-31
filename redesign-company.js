@@ -109,7 +109,7 @@ function companyNav(active) {
     { id: 'c_count', label: 'الجرد', icon: 'clip' },
     { id: 'c_reports', label: 'التقارير', icon: 'chart' },
   ];
-  return '<nav class="relative shrink-0 h-[70px] px-4 flex items-center justify-around z-20 bottom-nav-shadow" style="background:var(--app-surface);border-top-left-radius:24px;border-top-right-radius:24px;">' +
+  return '<nav class="company-nav relative shrink-0 h-[70px] px-4 flex items-center justify-around z-20 bottom-nav-shadow" style="background:var(--app-surface);border-top-left-radius:24px;border-top-right-radius:24px;">' +
     items.map(function (it) {
       var act = active === it.id;
       return '<button onclick="goScreen(\'' + it.id + '\')" class="flex flex-col items-center justify-center gap-0.5 w-24 py-1 cursor-pointer transition">' +
@@ -177,9 +177,9 @@ function cHome() {
       </div>
     </div>
 
-    <div class="px-5 -mt-10 space-y-3 relative z-10">
+    <div class="px-5 -mt-10 space-y-3 relative z-10 c-body">
       <!-- ملخص الحسابات -->
-      <div class="app-card p-4 space-y-3">
+      <div class="app-card p-4 space-y-3 c-sec-a">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <span class="w-8 h-8 rounded-xl inline-flex items-center justify-center" style="background:var(--p-soft);color:var(--p);">${svgIcon('wallet', 16)}</span>
@@ -203,7 +203,7 @@ function cHome() {
       </div>
 
       <!-- الموديولات -->
-      <div class="grid grid-cols-4 gap-2">
+      <div class="grid grid-cols-4 gap-2 c-sec-d">
         ${modules.map(function (m) {
           return '<button onclick="goScreen(\'' + m.go + '\')" class="app-card py-3 px-1 flex flex-col items-center gap-1.5 cursor-pointer">' +
             '<span class="w-10 h-10 rounded-2xl flex items-center justify-center" style="background:' + m.bg + ';color:' + m.col + ';">' + svgIcon(m.ic, 20) + '</span>' +
@@ -213,7 +213,7 @@ function cHome() {
       </div>
 
       <!-- حالة الجرد -->
-      <div class="app-card p-4 space-y-3">
+      <div class="app-card p-4 space-y-3 c-sec-b">
         <div class="flex items-center justify-between">
           <span class="text-[13px] font-extrabold">حالة الجرد</span>
           <button onclick="goScreen('c_count')" class="text-[11px] font-bold cursor-pointer" style="color:var(--p);">متابعة العدّ ←</button>
@@ -234,7 +234,7 @@ function cHome() {
       </div>
 
       <!-- المتأخرات وأعمار الديون -->
-      <div class="app-card p-4 space-y-3">
+      <div class="app-card p-4 space-y-3 c-sec-c">
         <div class="flex items-center justify-between">
           <span class="text-[13px] font-extrabold">المتأخرات</span>
           <span class="text-[13px] font-extrabold tabular" style="color:var(--app-danger);">${fmt(46800)} ج</span>
@@ -283,9 +283,9 @@ function cCount() {
       </div>
     </div>
 
-    <div class="px-5 -mt-9 space-y-3 relative z-10">
+    <div class="px-5 -mt-9 space-y-3 relative z-10 c-body c-body-count">
       <!-- إنجاز العدّ -->
-      <div class="app-card p-4">
+      <div class="app-card p-4 c-sec-a">
         <div class="flex items-center gap-4">
           ${ringSvg(65, 84, 9, 'var(--p)', 'var(--p-soft)', 'مكتمل')}
           <div class="flex-1 min-w-0 space-y-1">
@@ -304,7 +304,8 @@ function cCount() {
       </div>
 
       <!-- المخازن -->
-      <div class="flex items-center justify-between px-1">
+      <div class="c-wh space-y-3">
+      <div class="c-wh-head flex items-center justify-between px-1">
         <h3 class="text-sm font-extrabold">المخازن</h3>
         <button onclick="showToast('إضافة مخزن جديد — في التصميم الكامل')" class="text-[11px] font-bold cursor-pointer" style="color:var(--p);">+ مخزن</button>
       </div>
@@ -330,6 +331,7 @@ function cCount() {
 
       <div class="rounded-2xl px-3.5 py-2.5 text-[11px] font-semibold flex items-center gap-2" style="background:var(--app-surface-2);color:var(--app-muted);">
         ${svgIcon('sync', 15)}<span>آخر مزامنة للعدّ من الموبايل: 9:41 ص · 3 أجهزة متصلة</span>
+      </div>
       </div>
     </div>
   </div>
@@ -364,7 +366,7 @@ function cReports() {
   var rows = data[state.repTab];
 
   return `
-  <div class="phone-scroll flex-1 px-5 pt-2.5 pb-24 space-y-4">
+  <div class="phone-scroll flex-1 px-5 pt-2.5 pb-24 space-y-4 c-rep-page">
     <div class="flex items-center justify-between">
       <button onclick="goScreen('c_home')" class="w-9 h-9 rounded-xl app-card flex items-center justify-center cursor-pointer">${svgIcon('back', 18)}</button>
       <div class="text-center leading-tight">
@@ -375,7 +377,7 @@ function cReports() {
     </div>
 
     <!-- KPI مزدوج -->
-    <div class="rounded-3xl p-4 text-white relative overflow-hidden" style="background:linear-gradient(135deg,var(--p-bright),var(--p-deep));box-shadow:var(--app-shadow-hero);">
+    <div class="rounded-3xl p-4 text-white relative overflow-hidden c-sec-a" style="background:linear-gradient(135deg,var(--p-bright),var(--p-deep));box-shadow:var(--app-shadow-hero);">
       <div class="absolute -bottom-10 -left-6 w-32 h-32 rounded-full" style="background:rgba(255,255,255,0.08);"></div>
       <div class="relative z-10 flex items-center justify-between mb-3">
         <span class="text-[11px] text-white/80">الفترة: ديسمبر 2026</span>
@@ -396,7 +398,7 @@ function cReports() {
     </div>
 
     <!-- أعمدة 6 شهور -->
-    <div class="app-card p-4">
+    <div class="app-card p-4 c-sec-b">
       <div class="flex items-center justify-between mb-3">
         <span class="text-[12.5px] font-extrabold">الإيرادات آخر 6 شهور</span>
         <span class="text-[10.5px]" style="color:var(--app-muted);">بالجنيه</span>
@@ -411,7 +413,8 @@ function cReports() {
       </div>
     </div>
 
-    <!-- تبويبات -->
+    <!-- تبويبات + قائمة -->
+    <div class="c-rep space-y-3">
     <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
       ${tabs.map(function (t) {
         return '<button onclick="state.repTab=\'' + t + '\';refreshPhone()" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer" style="' +
@@ -432,6 +435,7 @@ function cReports() {
 
     <div class="rounded-2xl px-3.5 py-2.5 text-[11px] flex items-center gap-2" style="background:var(--app-surface-2);color:var(--app-muted);">
       ${svgIcon('warn', 15)}<span>التقارير المالية بتتولد من القيود المرحّلة بس — أي قيد مسودة مش بيظهر في الأرقام</span>
+    </div>
     </div>
   </div>
   ${companyNav('c_reports')}`;
@@ -488,10 +492,7 @@ function refreshAll() {
 (function navInit() {
   var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>';
   var PAL = [['emerald', 'زمردي'], ['sapphire', 'ياقوتي'], ['terracotta', 'تيراكوتا']];
-  var fab = document.createElement('button');
-  fab.className = 'nv-fab'; fab.type = 'button'; fab.setAttribute('aria-label', 'الشاشات');
-  fab.innerHTML = ICON + '<span>الشاشات</span><b id="nv-count"></b>';
-  document.body.appendChild(fab);
+  var chip = document.getElementById('cp-screens');
   var back = document.createElement('div'); back.className = 'nv-back';
   var sheet = document.createElement('div'); sheet.className = 'nv-sheet'; sheet.setAttribute('role', 'dialog');
   sheet.innerHTML = '<div class="nv-grip"></div>' +
@@ -512,7 +513,8 @@ function refreshAll() {
   };
   function open() { paintNav(); back.classList.add('on'); sheet.classList.add('on'); }
   function close() { back.classList.remove('on'); sheet.classList.remove('on'); }
-  fab.addEventListener('click', open);
+  if (chip) chip.addEventListener('click', open);
+  window.openScreens = open;
   back.addEventListener('click', close);
   sheet.querySelector('.nv-close').addEventListener('click', close);
   sheet.addEventListener('click', function (e) {

@@ -10,7 +10,10 @@
   var fab = document.createElement('button');
   fab.className = 'nv-fab'; fab.type='button'; fab.setAttribute('aria-label','الشاشات');
   fab.innerHTML = ICON + '<span>الشاشات</span><b id="nv-count"></b>';
-  document.body.appendChild(fab);
+  // V515 — الزرار في الشريط اللي فوق، مش عايم فوق المحتوى
+  var bar = document.querySelector('.r5-mobilebar');
+  if (bar) { fab.classList.add('nv-inbar'); bar.appendChild(fab); }
+  else { document.body.appendChild(fab); }
 
   var back = document.createElement('div'); back.className='nv-back';
   var sheet = document.createElement('div'); sheet.className='nv-sheet'; sheet.setAttribute('role','dialog');
