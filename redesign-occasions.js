@@ -68,14 +68,16 @@ var OCC = [
 ];
 
 var SCREENS = [
-  { id:'splash', num:'01', name:'شاشة التهنئة' },
-  { id:'home', num:'02', name:'الرئيسية + المهام' },
-  { id:'card', num:'03', name:'كارت العميل (واتساب)' },
-  { id:'calendar', num:'04', name:'تقويم 2027 والإعدادات' },
-  { id:'custom', num:'05', name:'أضف إجازة خاصة' }
+  { id:'splash', num:'01', name:'شاشة التهنئة', owner:false },
+  { id:'home', num:'02', name:'الرئيسية + المهام', owner:false },
+  { id:'card', num:'03', name:'كارت العميل (واتساب)', owner:true },
+  { id:'calendar', num:'04', name:'تقويم 2027 والإعدادات', owner:true },
+  { id:'custom', num:'05', name:'أضف إجازة خاصة', owner:true }
 ];
+function ocScreens(){ return SCREENS.filter(function(s){ return state.role==='owner' || !s.owner; }); }
+function ocIsOwner(){ return state.role==='owner'; }
 
-var state = { screen:'splash', occ:'ramadan', filter:'الكل' };
+var state = { screen:'splash', occ:'ramadan', filter:'الكل', role:'owner' };
 
 function ocOcc(){ return OCC.filter(function(o){return o.id===state.occ;})[0] || OCC[0]; }
 function ocPal(){ return OC_PAL[ocOcc().tone] || OC_PAL.emerald; }
@@ -145,7 +147,7 @@ function ocSplash(){
     + '<div style="font-size:11px;font-weight:800;color:' + p.accent + '">مواعيد / تنبيه اليوم</div>'
     + '<div style="font-size:12.5px;font-weight:700;margin-top:3px">' + ocEsc(o.hours) + '</div></div>'
     + '<div style="display:grid;gap:9px">'
-    + '<button type="button" class="occ-btn occ-btn-accent" onclick="goScreen(\'card\')">ابعت تهنئة «' + ocEsc(o.name) + '» لعملائك</button>'
+    + (ocIsOwner() ? '<button type="button" class="occ-btn occ-btn-accent" onclick="goScreen(\'card\')">ابعت تهنئة «' + ocEsc(o.name) + '» لعملائك</button>' : '')
     + '<button type="button" class="occ-btn occ-btn-ghost" onclick="goScreen(\'home\')">الدخول للرئيسية ومهام اليوم ←</button></div>'
     + '</div>';
 }
@@ -170,9 +172,9 @@ function ocHome(){
     + '<div class="occ-bar" style="margin-top:9px"><span style="width:' + o.pct + '%"></span></div></div>'
     + '<div class="app-card occ-card-pad"><div style="font-size:11.5px;font-weight:800;color:' + p.accentDeep + '">ملاحظة مواعيد العمل على الفاتورة</div>'
     + '<div style="font-size:11.5px;color:var(--app-muted);margin-top:3px">' + ocEsc(o.hours) + '</div></div>'
-    + '<button type="button" class="app-card occ-card-pad" style="text-align:right;background:' + p.accentSoft + ';border-color:' + p.accent + '66;cursor:pointer;font:inherit" onclick="goScreen(\'card\')">'
-    + '<div style="font-size:12.5px;font-weight:800;color:' + p.accentDeep + '">شارك عملاءك تهنئة «' + ocEsc(o.name) + '»</div>'
-    + '<div style="font-size:11px;color:var(--app-muted);margin-top:3px">بطاقة جاهزة باسم محلك للإرسال بضغطة زر على واتساب ←</div></button>'
+    + (ocIsOwner() ? '<button type="button" class="app-card occ-card-pad" style="text-align:right;background:' + p.accentSoft + ';border-color:' + p.accent + '66;cursor:pointer;font:inherit" onclick="goScreen(\'card\')">'
+      + '<div style="font-size:12.5px;font-weight:800;color:' + p.accentDeep + '">شارك عملاءك تهنئة «' + ocEsc(o.name) + '»</div>'
+      + '<div style="font-size:11px;color:var(--app-muted);margin-top:3px">بطاقة جاهزة باسم محلك للإرسال بضغطة زر على واتساب ←</div></button>' : '')
     + '<div class="app-card occ-card-pad occ-note occ-full"><b style="color:var(--app-ink)">إدارة ذكية بدون مجهود:</b> المظهر ده بيظهر طوال أيام المناسبة بس، وبعدها التطبيق بيرجع للونه الأساسي تلقائيًا من غير أي تحديث.</div>'
     + '</div></div>';
 }
@@ -315,7 +317,8 @@ function refresh(){
   if (frame) frame.setAttribute('data-occ', o.tone);
   var strip = document.getElementById('occ-strip');
   if (strip) {
-    strip.innerHTML = ocStrip();
+    strip.style.display = ocIsOwner() ? '' : 'none';
+    strip.innerHTML = ocIsOwner() ? ocStrip() : '';
     var act = strip.querySelector('.occ-pill.on');
     if (act) { try { act.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {} }
   }
@@ -328,19 +331,33 @@ function refresh(){
   paintNav();
 }
 
+function ocRoleBtns(){
+  return '<button type="button" class="oc-rb' + (ocIsOwner()?' on':'') + '" onclick="ocSetRole(\'owner\')">صاحب المحل</button>'
+       + '<button type="button" class="oc-rb' + (ocIsOwner()?'':' on') + '" onclick="ocSetRole(\'user\')">مستخدم</button>';
+}
+function ocSetRole(r){
+  state.role = r;
+  if (r === 'user' && ['calendar','custom','card'].indexOf(state.screen) >= 0) state.screen = 'splash';
+  document.body.classList.toggle('oc-role-user', r === 'user');
+  refresh();
+}
 function paintNav(){
+  var rb = document.getElementById('oc-rolebar'); if (rb) rb.innerHTML = ocRoleBtns();
+  var rd = document.getElementById('oc-role'); if (rd) rd.innerHTML = ocRoleBtns();
   var list = document.getElementById('screen-list');
-  if (list) list.innerHTML = SCREENS.map(function(s){
+  if (list) list.innerHTML = ocScreens().map(function(s){
     return '<button type="button" class="' + (s.id===state.screen?'on':'') + '" onclick="goScreen(\'' + s.id + '\')" style="display:flex;align-items:center;gap:9px;width:100%;text-align:right;padding:9px 11px;border:0;border-radius:12px;background:'
       + (s.id===state.screen?'var(--p)':'transparent') + ';color:' + (s.id===state.screen?'#fff':'var(--app-ink,#0F1F1C)') + ';font:inherit;font-size:13px;font-weight:700;cursor:pointer;min-height:40px">'
       + '<i style="font-style:normal;font-size:11px;opacity:.6;min-width:16px">' + s.num + '</i>' + s.name + '</button>';
   }).join('');
-  var i = SCREENS.map(function(s){return s.id;}).indexOf(state.screen);
-  var c = document.getElementById('nv-count'); if (c) c.textContent = (i+1) + '/5';
+  var vis = ocScreens();
+  var i = vis.map(function(s){return s.id;}).indexOf(state.screen);
+  var c = document.getElementById('nv-count'); if (c) c.textContent = (i+1) + '/' + vis.length;
   var counter = document.getElementById('screen-counter');
-  if (counter) counter.textContent = 'شاشة ' + (i+1) + ' من 5 · ' + OCC.length + ' مناسبة في 2027';
+  if (counter) counter.textContent = ocIsOwner() ? ('شاشة ' + (i+1) + ' من ' + vis.length + ' · ' + OCC.length + ' مناسبة في 2027')
+                                                 : ('شاشة ' + (i+1) + ' من ' + vis.length + ' · وضع المستخدم');
   var sheetList = document.querySelector('.nv-list');
-  if (sheetList) sheetList.innerHTML = SCREENS.map(function(s){
+  if (sheetList) sheetList.innerHTML = vis.map(function(s){
     return '<button type="button" data-go="' + s.id + '" class="' + (s.id===state.screen?'on':'') + '"><i>' + s.num + '</i>' + s.name + '</button>';
   }).join('');
   var chip = document.getElementById('oc-now');
