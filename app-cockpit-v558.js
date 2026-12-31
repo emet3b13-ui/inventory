@@ -1,0 +1,221 @@
+/* ============================================================
+   V558 — الرئيسية cockpit على تصميم محمود (بديل V543، نفس فكرة الأرقام المحسوبة):
+   • هيرو كبير (قيمة المخزون) + ٤ كروت + «محتاج تصرف» + كارت تذكير + شجرة الموديولات.
+   • الأرقام كلها من اللي التطبيق حاسبه فعلاً؛ اللي مش محسوب «—» ومش بنخترع رقم.
+   • التذكيرات: مخزّنة على الجهاز (inv-reminders-<companyId>) — صفر كتابة على السيرفر.
+   ============================================================ */
+(function () {
+  var GROUPS = [
+    { e: '💰', t: 'المالية', items: [['fin','📑','القوائم المالية'],['acct','📒','دفتر الأستاذ'],['','🧾','الضرائب والفاتورة الإلكترونية',1]] },
+    { e: '🔗', t: 'سلسلة الإمداد', items: [['warehouses','🏭','المخازن والأصناف'],['count','🧮','العدّ'],['countday','🗓️','يوم الجرد'],['distribute','🎯','التوزيع']] },
+    { e: '🛒', t: 'المبيعات', items: [['pos','🛒','البيع والكاشير'],['shop','🏢','الحسابات والمبيعات'],['custapp','📥','طلبات العملاء']] },
+    { e: '📥', t: 'المشتريات', items: [['shop','🚚','الموردين وفواتير الشراء']] },
+    { e: '🧑‍💼', t: 'الموارد البشرية', items: [['team','👥','الفريق'],['assets','🗄️','الأصول'],['','🕒','الحضور والمرتبات',1]] },
+    { e: '📈', t: 'التقارير والإدارة', items: [['reports-hub','📊','مركز التقارير'],['reports','📋','التقارير'],['analytics','📈','التحليل'],['compare','📊','المقارنة'],['smart','🧠','مدير التشغيل'],['settings','⚙️','الإعدادات']] }
+  ];
+  var REM_TYPES = [
+    { id: 'count', e: '🧮', t: 'جرد أسبوعي', k: 'كل ٧ أيام' },
+    { id: 'invoice', e: '🧾', t: 'فاتورة مورد', k: 'قبل الاستحقاق بيوم' },
+    { id: 'expiry', e: '⏳', t: 'صلاحية منتج', k: 'قبل الانتهاء بشهر' }
+  ];
+
+  function num(v) { var x = Number(v); return isFinite(x) ? x : 0; }
+  function fmt(v) { return Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function compId() { try { return (typeof S !== 'undefined' && S && S.company) ? S.company.id : 0; } catch (e) { return 0; } }
+  function items() { try { return (typeof S !== 'undefined' && S && S.items) ? S.items : []; } catch (e) { return []; } }
+
+  function invValue() {
+    var t = 0;
+    items().forEach(function (i) { t += num(i.book_qty) * (num(i.avg_cost) || num(i.cost_price)); });
+    return t > 0 ? fmt(t) : '';
+  }
+  function heroVals() {
+    try {
+      var v = document.getElementById('view'); if (!v) return [];
+      var hero = v.querySelector('.home-hero'); if (!hero) return [];
+      var cells = Array.prototype.filter.call(hero.querySelectorAll('div'), function (e) {
+        return /font-size:\s*19px/.test(e.getAttribute('style') || '');
+      });
+      return cells.map(function (e) {
+        var fin = e.getAttribute('data-mv-final') || (e.querySelector('[data-mv-final]') || {}).getAttribute && (e.querySelector('[data-mv-final]') || {}).getAttribute('data-mv-final');
+        if (fin) return fin;
+        var m = (e.textContent || '').match(/([\d\u0660-\u0669][\d\u0660-\u0669,.]*)/);
+        return m ? m[1] : '';
+      });
+    } catch (e) { return []; }
+  }
+
+  /* ===== كاش + بنك ===== */
+  var CB = null;
+  function loadCashBank() {
+    if (CB && CB.cash) return;
+    CB = { cash: '', bank: '' };
+    try {
+      var s = JSON.parse(localStorage.getItem('inv-session-token') || '{}') || {};
+      if (s.token && typeof CFG !== 'undefined' && CFG.SUPABASE_URL) {
+        fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/pro_cash_bank', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'x-member-token': s.token, 'x-company-code': s.code || '' },
+          body: '{}'
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d && typeof d.cash === 'number') { CB = { cash: fmt(d.cash), bank: fmt(d.bank_movement || 0) }; }
+          else { CB = null; localCashBank(); }
+          var o = document.getElementById('ckp-v558'); if (o) o.remove();
+          tick();
+        }).catch(function () { CB = null; localCashBank(); var o2 = document.getElementById('ckp-v558'); if (o2) o2.remove(); tick(); });
+      } else { localCashBank(); }
+    } catch (e) { }
+  }
+  function localCashBank() {
+    try {
+      var ldb = JSON.parse(localStorage.getItem('inv-local-db-v1') || 'null');
+      if (ldb && ldb.tables) {
+        var t = ldb.tables, cash = 0, bank = 0, now = Date.now();
+        (t.shop_shifts || []).forEach(function (sh) {
+          var closed = sh.closed_at ? Number(sh.closed_at) : 0;
+          if (!closed || closed > now - 86400000) {
+            cash += closed ? (Number(sh.counted_cash) || Number(sh.expected_cash) || 0)
+              : (Number(sh.opening_cash) || 0) + (Number(sh.sales_cash) || 0) - (Number(sh.purchases_cash) || 0) - (Number(sh.expenses_total) || 0) + (Number(sh.payments_in) || 0) - (Number(sh.payments_out) || 0);
+          }
+        });
+        var accIds = {};
+        (t.collection_accounts || []).forEach(function (a) { accIds[a.id] = 1; });
+        (t.shop_payments || []).forEach(function (p) { if (p.collection_account_id && accIds[p.collection_account_id]) bank += Number(p.amount) || 0; });
+        CB = { cash: fmt(cash), bank: fmt(bank) };
+      }
+    } catch (e) { }
+  }
+
+  /* ===== محتاج تصرف (من داتا موجودة، مفيش اختراع) ===== */
+  function lowItems() {
+    return items().filter(function (i) {
+      var m = num(i.min_qty);
+      return m > 0 && num(i.book_qty) <= m;
+    });
+  }
+  function dueInvoices() {
+    try {
+      var invs = (typeof S !== 'undefined' && S && S.invoices) ? S.invoices : [];
+      var lim = Date.now() + 7 * 864e5;
+      return invs.filter(function (v) {
+        var d = v.due_date || v.due || null;
+        if (!d) return false;
+        var t = typeof d === 'number' ? d : Date.parse(d);
+        if (!isFinite(t)) return false;
+        var rem = num(v.total) - num(v.paid) - num(v.paid_total);
+        return rem > 0.5 && t <= lim;
+      });
+    } catch (e) { return []; }
+  }
+  function openShift() {
+    try {
+      var arr = (typeof S !== 'undefined' && S && (S.shopShifts || S.shifts)) ? (S.shopShifts || S.shifts) : [];
+      return arr.filter(function (s) { return s && !s.closed_at; });
+    } catch (e) { return []; }
+  }
+
+  /* ===== تذكيرات على الجهاز ===== */
+  function remKey() { return 'inv-reminders-' + compId(); }
+  function remGet() { try { var a = JSON.parse(localStorage.getItem(remKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function remSet(a) { try { localStorage.setItem(remKey(), JSON.stringify(a)); } catch (e) { } }
+
+  function openRemModal() {
+    var cur = remGet().map(function (r) { return r.id; });
+    var box = document.createElement('div');
+    box.id = 'ckp-rem-modal';
+    box.innerHTML = '<div class="box"><h4>⏰ حدّد تذكير</h4><p>التنبيه يظهر على الرئيسية في وقته. محفوظ على الجهاز ده.</p>'
+      + REM_TYPES.map(function (r) {
+          return '<div class="opt' + (cur.indexOf(r.id) >= 0 ? ' on' : '') + '" data-id="' + r.id + '"><span>' + r.e + '</span>' + r.t + '<span class="k">' + r.k + '</span></div>';
+        }).join('')
+      + '<div class="btns"><button class="cancel">إلغاء</button><button class="save">حفظ</button></div></div>';
+    document.body.appendChild(box);
+    box.addEventListener('click', function (ev) {
+      if (ev.target === box || ev.target.closest('.cancel')) { box.remove(); return; }
+      var opt = ev.target.closest('.opt');
+      if (opt) { opt.classList.toggle('on'); return; }
+      if (ev.target.closest('.save')) {
+        var picked = Array.prototype.map.call(box.querySelectorAll('.opt.on'), function (o) { return o.getAttribute('data-id'); });
+        remSet(picked.map(function (id) { var d = REM_TYPES.filter(function (x) { return x.id === id; })[0]; return { id: id, t: d.t, at: Date.now() }; }));
+        box.remove();
+        var o = document.getElementById('ckp-v558'); if (o) o.remove();
+        tick();
+      }
+    });
+  }
+
+  function build() {
+    var v = document.getElementById('view');
+    if (!v) return;
+    var isHome = !!v.querySelector('.home-hero');
+    var old = document.getElementById('ckp-v558');
+    var bg = document.getElementById('ckp-bg-v558');
+    if (!isHome) { if (old) old.remove(); if (bg) bg.remove(); return; }
+    if (!bg) { bg = document.createElement('div'); bg.id = 'ckp-bg-v558'; bg.innerHTML = '<i></i><i></i><i></i>'; document.body.appendChild(bg); }
+    if (old) return;
+
+    var hv = heroVals();
+    var sales = hv[0] || '', profit = hv[1] || '', inv = invValue();
+    var low = lowItems(), due = dueInvoices(), shift = openShift();
+
+    var alerts = [];
+    if (low.length) alerts.push({ ic: '📦', b: low.length === 1 ? 'صنف تحت الحد الأدنى' : low.length + ' أصناف تحت الحد الأدنى', s: low.slice(0, 2).map(function (i) { return i.name; }).join(' · '), tab: 'items', go: 'اطلب' });
+    if (due.length) alerts.push({ ic: '🧾', b: due.length === 1 ? 'فاتورة مستحقة خلال ٧ أيام' : due.length + ' فواتير مستحقة خلال ٧ أيام', s: 'إجمالي ' + fmt(due.reduce(function (a, x) { return a + (num(x.total) - num(x.paid) - num(x.paid_total)); }, 0)) + ' ج', tab: 'shop', go: 'افتح' });
+    if (shift.length) alerts.push({ ic: '🌙', b: 'وردية لسه مفتوحة', s: 'اقفلها من الكاشير', tab: 'pos', go: 'اقفل' });
+
+    var rems = remGet();
+    var el = document.createElement('div');
+    el.id = 'ckp-v558';
+    el.innerHTML =
+      '<div class="hero"><div class="lbl">💎 قيمة المخزون</div>'
+      + '<div class="big">' + (inv || '—') + '<small>ج</small></div>'
+      + '<div class="meta">' + (inv ? 'بمتوسط التكلفة · ' + items().length + ' صنف' : 'لسه مش محسوب') + '</div></div>'
+      + '<div class="g4">'
+      + '<div class="mini"><div class="ic">🛒</div><b>' + (sales || '—') + '</b><span>مبيعات النهاردة</span></div>'
+      + '<div class="mini"><div class="ic">📈</div><b>' + (profit || '—') + '</b><span>الربح</span></div>'
+      + '<div class="mini"><div class="ic">💵</div><b>' + (CB && CB.cash ? CB.cash : '—') + '</b><span>كاش (من الورديات)</span></div>'
+      + '<div class="mini"><div class="ic">🏦</div><b>' + (CB && CB.bank ? CB.bank : '—') + '</b><span>حركة البنك</span><em>صافي حركة، مش رصيد</em></div>'
+      + '</div>'
+      + '<div class="sec">محتاج تصرف <i>' + (alerts.length ? alerts.length + ' حاجات' : 'مفيش') + '</i></div>'
+      + '<div class="card">'
+      + (alerts.length ? alerts.map(function (a) {
+          return '<div class="row" data-tab="' + a.tab + '"><div class="ic">' + a.ic + '</div><div class="tx"><b>' + a.b + '</b><span>' + a.s + '</span></div><div class="go">' + a.go + ' ←</div></div>';
+        }).join('') : '<div class="empty">مفيش حاجة مستعجلة النهاردة ✅</div>')
+      + '</div>'
+      + '<div class="sec">تذكير</div>'
+      + '<div class="card"><div class="pills">'
+      + REM_TYPES.map(function (r) {
+          var on = rems.some(function (x) { return x.id === r.id; });
+          return '<span class="pill' + (on ? ' on' : '') + '" data-rem="' + r.id + '">' + r.e + ' ' + r.t + (on ? '<small>مفعّل</small>' : '') + '</span>';
+        }).join('')
+      + '</div><button class="cta">⏰ حدّد تذكير</button></div>'
+      + '<div class="tree"><h3>🧩 كل الموديولات <span>دوس على أي موديول</span></h3>'
+      + GROUPS.map(function (g) {
+          return '<div class="grp"><b><span class="e">' + g.e + '</span>' + g.t + '</b><div class="items">'
+            + g.items.map(function (it) {
+                return it[3] ? '<div class="it soon"><span class="e">' + it[1] + '</span>' + it[2] + '</div>'
+                  : '<div class="it" data-tab="' + it[0] + '"><span class="e">' + it[1] + '</span>' + it[2] + '</div>';
+              }).join('') + '</div></div>';
+        }).join('')
+      + '</div>';
+
+    el.addEventListener('click', function (ev) {
+      if (ev.target.closest('.cta')) { openRemModal(); return; }
+      var pill = ev.target.closest('.pill[data-rem]');
+      if (pill) {
+        var id = pill.getAttribute('data-rem'), cur = remGet();
+        var has = cur.some(function (x) { return x.id === id; });
+        cur = has ? cur.filter(function (x) { return x.id !== id; }) : cur.concat([{ id: id, at: Date.now() }]);
+        remSet(cur); el.remove(); tick(); return;
+      }
+      var it = ev.target.closest('[data-tab]');
+      if (!it) return;
+      try { goTab(it.getAttribute('data-tab')); } catch (e) { }
+    });
+    v.insertBefore(el, v.firstChild);
+  }
+
+  function tick() { try { loadCashBank(); build(); } catch (e) { } }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
+  document.addEventListener('click', function () { setTimeout(tick, 600); }, true);
+  new MutationObserver(function () { setTimeout(tick, 300); }).observe(document.body, { childList: true, subtree: true });
+})();
