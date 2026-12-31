@@ -64,7 +64,7 @@
       } else {
         localCashBank();
       }
-    } catch (e) { window.__ckpErr = String((e && e.message) || e); }
+    } catch (e) { }
   }
   function localCashBank() {
     try {
@@ -86,11 +86,10 @@
           CB = { cash: fmt(cash), bank: fmt(bank), note: 'من الورديات' };
         }
       }
-    } catch (e) { window.__ckpErr2 = String((e && e.message) || e); }
+    } catch (e) { }
   }
 
   function build() {
-    try { window.__ckpCB = CB; } catch (e) { }
     var v = document.getElementById('view');
     if (!v) return;
     var isHome = !!v.querySelector('.home-hero');
