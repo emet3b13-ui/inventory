@@ -24,20 +24,20 @@
       return t > 0 ? fmt(t) : '';
     } catch (e) { return ''; }
   }
-  function fromHome(label) {
+  function heroVals() {
     try {
       var v = document.getElementById('view');
-      if (!v) return '';
-      var hero = v.querySelector('.home-hero') || v;
-      var lbl = Array.from(hero.querySelectorAll('div')).filter(function (e) {
-        return e.children.length <= 1 && (e.textContent || '').trim().indexOf(label) === 0;
-      })[0];
-      if (!lbl) return '';
-      var val = lbl.nextElementSibling;
-      if (!val) return '';
-      var m = (val.textContent || '').match(/([\d\u0660-\u0669][\d\u0660-\u0669,.]*)/);
-      return m ? m[1] : '';
-    } catch (e) { return ''; }
+      if (!v) return [];
+      var hero = v.querySelector('.home-hero');
+      if (!hero) return [];
+      var cells = Array.from(hero.querySelectorAll('div')).filter(function (e) {
+        return /font-size:\s*19px/.test(e.getAttribute('style') || '');
+      });
+      return cells.map(function (e) {
+        var m = (e.textContent || '').match(/([\d\u0660-\u0669][\d\u0660-\u0669,.]*)/);
+        return m ? m[1] : '';
+      });
+    } catch (e) { return []; }
   }
 
   function build() {
@@ -48,8 +48,9 @@
     if (!isHome) { if (old) old.remove(); return; }
     if (old) return;
 
-    var sales = fromHome('مبيعات النهاردة');
-    var profit = fromHome('الربح');
+    var hv = heroVals();
+    var sales = hv[0] || '';
+    var profit = hv[1] || '';
     var inv = invValue();
 
     var el = document.createElement('div');
