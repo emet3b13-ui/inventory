@@ -8,14 +8,15 @@
 (function () {
   function txt(e) { return String((e && e.message) || e || ''); }
 
+  /* V567 — الترتيب كان بيغلط: رسالة السيرفر الحقيقية للصلاحية فيها «سجّل دخولك»،
+     فكانت بتتصنّف «الجلسة انتهت». بقى فحص الصلاحية الأول، والجلسة بس لو مفيش صلاحية. */
+  var PERM_RE = /صلاحيات غير كافية|صلاحية «العدّ»|صلاحية العد|permission denied|permission|row-level|RLS|not allowed|غير مسموح|مش معاك صلاحية|42501/i;
+  var SESSION_RE = /jwt|jwt expired|الجلسة انتهت|جلسة|session|401|تسجيل دخول|سجّل دخولك/i;
+  function isPermErr(e) { return PERM_RE.test(txt(e)); }
   function isSessionErr(e) {
     var m = txt(e);
-    return /jwt|jwt expired|جلسة|session|401|تسجيل دخول|سجّل دخولك/i.test(m);
-  }
-  function isPermErr(e) {
-    var m = txt(e);
-    if (isSessionErr(e)) return false;
-    return /صلاحيات غير كافية|permission denied|permission|row-level|RLS|not allowed|غير مسموح|مش معاك صلاحية/i.test(m);
+    if (isPermErr(e)) return false;
+    return SESSION_RE.test(m);
   }
 
   /* الرسالة اللي بتظهر للعدّاد */
