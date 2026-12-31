@@ -1,0 +1,43 @@
+/* ============================================================
+   V521 — المرحلة 1: غلاف التطبيق الحقيقي
+   أيقونات شريط التنقل بقت دواير ناعمة + دخول متدرج عند تغيير الشاشة
+   + نبضة عند اللمس + تنفّس هادي للأيقونة النشطة. إضافي بالكامل:
+   مفيش أي تغيير في الماركب أو في سلوك التطبيق.
+   ============================================================ */
+@keyframes shIn{from{opacity:0;transform:translateY(7px) scale(.82)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes shBreathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.09)}}
+@keyframes shHalo{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 26%,transparent)}75%{box-shadow:0 0 0 8px rgba(0,0,0,0)}100%{box-shadow:0 0 0 0 rgba(0,0,0,0)}}
+@keyframes shShine{0%{transform:translateX(-130%) rotate(18deg)}100%{transform:translateX(170%) rotate(18deg)}}
+
+/* الدايرة الناعمة ورا كل أيقونة في الشريط السفلي */
+.mnav button .mn-ic{
+  position:relative;width:34px;height:34px;margin:0 auto 2px;border-radius:999px;
+  display:grid;place-items:center;overflow:hidden;
+  background:var(--accent-soft,#FBECE6);
+  transition:background .22s ease,transform .16s ease,color .22s ease;
+}
+.mnav button .mn-ic svg{transition:transform .22s ease}
+.mnav button.on .mn-ic{background:var(--accent);color:#fff}
+.mnav button.on .mn-ic svg{animation:shBreathe 2.8s ease-in-out infinite}
+.mnav button.on .mn-ic::after{content:'';position:absolute;inset:0;border-radius:999px;animation:shHalo 2.8s ease-out infinite}
+.mnav button.on .mn-ic::before{content:'';position:absolute;top:-30%;bottom:-30%;width:38%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.62),transparent);
+  animation:shShine 3.4s ease-in-out 1.1s infinite}
+.mnav button:active .mn-ic{transform:scale(.86)}
+.mnav button:active .mn-ic svg{transform:scale(.92)}
+
+/* دخول متدرج — بيتفعّل بس لما الشاشة تتغيّر (كلاس sh-enter من app-shell-v521.js) */
+.mnav.sh-enter button .mn-ic{animation:shIn .46s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--d,0)*55ms)}
+.mnav.sh-enter button.on .mn-ic{animation:shIn .46s cubic-bezier(.22,1,.36,1) both, shHalo 2.8s ease-out .5s infinite}
+
+/* القائمة الجانبية على 1280 — نفس الإحساس من غير ضوضاء */
+.nv-side .nv-kid,.nv-drawer .nv-kid{transition:background .2s ease,transform .2s ease,padding-inline-start .2s ease}
+.nv-side .nv-kid.on,.nv-drawer .nv-kid.on{transform:translateX(-2px)}
+.nv-side.sh-enter .nv-kid{animation:shIn .34s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--d,0)*35ms)}
+
+@media (prefers-reduced-motion: reduce){
+  .mnav button .mn-ic,.mnav button .mn-ic svg,.mnav button.on .mn-ic::after,
+  .mnav button.on .mn-ic::before,.mnav.sh-enter button .mn-ic,.mnav.sh-enter button.on .mn-ic,
+  .nv-side.sh-enter .nv-kid{animation:none!important;transition:none!important}
+  .mnav button:active .mn-ic{transform:none}
+}
