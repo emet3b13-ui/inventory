@@ -8,7 +8,7 @@
 (function () {
   /* (1) تعطيل مسار الإيقاف بسبب الخمول — الدالة الوحيدة اللي بتكتب
      pause_reason «توقف العدّ أكتر من ربع ساعة» */
-  window.idlePauseCheckS = function () { return false; };
+  window.idlePauseCheckS = function () { return Promise.resolve(false); };
 
   var IDLE_BANNER_MS = 10 * 60 * 1000;
   var TEST = /[?&]idletest=1/.test(location.search);
@@ -41,7 +41,7 @@
   function tick() {
     if (!onCountScreen()) { var e = document.getElementById('idle-banner-v526'); if (e) e.remove(); return; }
     var last = lastActivity();
-    if (!last) return;
+    if (!last && !TEST) return;
     var idle = TEST ? IDLE_BANNER_MS + 60000 : (Date.now() - last);
     if (idle < IDLE_BANNER_MS || (dismissedAt && Date.now() - dismissedAt < 30 * 60000)) {
       var b0 = document.getElementById('idle-banner-v526');
