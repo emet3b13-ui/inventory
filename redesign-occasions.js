@@ -98,9 +98,11 @@ function ocMotif(kind, a){
       +'<path d="M80 78h20l-3 5H83z" fill="'+A+'"/><line x1="90" y1="83" x2="90" y2="94" stroke="'+A+'" stroke-width="1.6"/></g>'
       +'<circle class="oc-tw1" cx="34" cy="34" r="2.4" fill="#fff"/><circle class="oc-tw2" cx="146" cy="52" r="2" fill="'+A+'"/><circle class="oc-tw3" cx="126" cy="24" r="1.8" fill="#fff"/></svg>',
     crescent:'<svg class="occ-motif" width="150" height="112" viewBox="0 0 180 120" fill="none">'
+      +'<circle class="oc-spin-rev" cx="90" cy="58" r="44" fill="none" stroke="'+A+'" stroke-width="1.2" stroke-dasharray="2 10" opacity=".6"/>'
       +'<g class="oc-rock"><path d="M104 26a34 34 0 1 0 0 64 27 27 0 0 1 0-64z" fill="'+A+'"/><path d="M96 40a22 22 0 0 1 0 36 26 26 0 0 0 0-36z" fill="#fff" opacity=".28"/></g>'
       +'<circle class="oc-tw1" cx="40" cy="34" r="2.6" fill="#fff"/><circle class="oc-tw2" cx="56" cy="76" r="2" fill="'+A+'"/><circle class="oc-tw3" cx="30" cy="62" r="1.8" fill="#fff"/></svg>',
     star:'<svg class="occ-motif" width="150" height="112" viewBox="0 0 180 120" fill="none">'
+      +'<circle class="oc-spin" cx="90" cy="56" r="44" fill="none" stroke="'+A+'" stroke-width="1.2" stroke-dasharray="3 9" opacity=".65"/>'
       +'<g class="oc-bloom"><path d="M90 22l7.6 20.4L118 36l-13.6 17.6L118 71l-20.4-6.4L90 85l-7.6-20.4L62 71l13.6-17.4L62 36l20.4 6.4z" fill="'+A+'"/></g>'
       +'<circle class="oc-tw1" cx="42" cy="40" r="2.6" fill="#fff"/><circle class="oc-tw2" cx="138" cy="60" r="2.2" fill="'+A+'"/><circle class="oc-tw3" cx="120" cy="30" r="1.8" fill="#fff"/><circle class="oc-tw2" cx="58" cy="82" r="1.8" fill="#fff"/></svg>',
     national:'<svg class="occ-motif" width="170" height="100" viewBox="0 0 180 104" fill="none">'
