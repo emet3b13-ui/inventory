@@ -38,11 +38,15 @@
     }
     return el;
   }
+  var openedAt = 0, wasOn = false;
   function tick() {
-    if (!onCountScreen()) { var e = document.getElementById('idle-banner-v526'); if (e) e.remove(); return; }
+    var onNow = onCountScreen();
+    if (!onNow) { openedAt = 0; wasOn = false; var e0 = document.getElementById('idle-banner-v526'); if (e0) e0.remove(); return; }
+    if (!wasOn) { wasOn = true; openedAt = Date.now(); }
     var last = lastActivity();
-    if (!last && !TEST) return;
-    var idle = TEST ? IDLE_BANNER_MS + 60000 : (Date.now() - last);
+    // الخمول = من آخر عدّة أو من لحظة فتح الشاشة، أيهما أحدث — عشان اللافتة ما تظهرش أول ما يفتح
+    var since = Math.max(Number(last) || 0, openedAt);
+    var idle = TEST ? IDLE_BANNER_MS + 60000 : (Date.now() - since);
     if (idle < IDLE_BANNER_MS || (dismissedAt && Date.now() - dismissedAt < 30 * 60000)) {
       var b0 = document.getElementById('idle-banner-v526');
       if (b0) b0.remove();
