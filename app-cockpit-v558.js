@@ -194,7 +194,7 @@
     var rems = remGet();
     var el = old || document.createElement('div');
     el.id = 'ckp-v558';
-    el.innerHTML =
+    var html =
       '<div class="ckp-hero"><div class="ckp-lbl">💎 قيمة المخزون</div>'
       + '<div class="ckp-big">' + (inv || '—') + '<small>ج</small></div>'
       + '<div class="ckp-meta">' + (inv ? 'بمتوسط التكلفة · ' + items().length + ' صنف' : 'لسه مش محسوب') + '</div></div>'
@@ -226,6 +226,10 @@
               }).join('') + '</div></div>';
         }).join('')
       + '</div>';
+    /* مبنعيدش بناء نفس المحتوى — عشان الكليك ما يضيعش والرفة تختفي */
+    if (old && el._ckpHtml === html) return;
+    el._ckpHtml = html;
+    el.innerHTML = html;
 
     if (old) return;
     /* الحركة بتشتغل مرة واحدة بس لكل تحميل — بعدها العنصر بيتحدّث من غير ما يعيد الدخول */
