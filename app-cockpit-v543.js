@@ -90,6 +90,7 @@
   }
 
   function build() {
+    try { window.__ckpCB = CB; } catch (e) { }
     var v = document.getElementById('view');
     if (!v) return;
     var isHome = !!v.querySelector('.home-hero');
