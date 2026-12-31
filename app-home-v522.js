@@ -1,12 +1,13 @@
 /* V522 — بيحط كلاسات الشاشة الرئيسية على عناصرها بس (هيرو الأرقام، التحية، كروت التنبيهات)
-   عشان قواعد CSS ما تلمسش أي شاشة تانية. */
+   عشان قواعد CSS ما تلمسش أي شاشة تانية. بيراقب الصفحة كلها لأن #view بيتستبدل عند كل رسم. */
 (function () {
+  var queued = false;
   function mark() {
+    queued = false;
     var view = document.getElementById('view');
     if (!view) return;
-    var cards = view.querySelectorAll('.v96-card');
-    var hero = null;
-    for (var i = 0; i < cards.length; i++) {
+    var cards = view.querySelectorAll('.v96-card'), hero = null, i;
+    for (i = 0; i < cards.length; i++) {
       var t = cards[i].textContent || '';
       if (t.indexOf('مبيعات النهاردة') >= 0 && t.indexOf('فواتير') >= 0) { hero = cards[i]; break; }
     }
@@ -15,16 +16,16 @@
     hero.classList.add('home-hero');
     var greet = hero.previousElementSibling;
     while (greet && greet.tagName === 'STYLE') greet = greet.previousElementSibling;
-    if (greet && (greet.textContent || '').indexOf('الخميس') + (greet.textContent || '').indexOf('الجمعة') + (greet.textContent || '').indexOf('السبت') > -3) greet.classList.add('home-greet');
-    else if (greet) greet.classList.add('home-greet');
-    for (var j = 0; j < cards.length; j++) {
-      if (cards[j] !== hero && cards[j].querySelector('button')) cards[j].classList.add('home-row');
+    if (greet) greet.classList.add('home-greet');
+    for (i = 0; i < cards.length; i++) {
+      if (cards[i] !== hero && cards[i].querySelector('button')) cards[i].classList.add('home-row');
     }
   }
+  function kick() { if (queued) return; queued = true; requestAnimationFrame(mark); }
   function start() {
     mark();
-    var view = document.getElementById('view');
-    if (view) new MutationObserver(function () { mark(); }).observe(view, { childList: true, subtree: true });
+    new MutationObserver(kick).observe(document.body, { childList: true, subtree: true });
+    var tries = 0, t = setInterval(function () { kick(); if (++tries > 20) clearInterval(t); }, 400);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
