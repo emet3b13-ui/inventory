@@ -42,6 +42,45 @@
     } catch (e) { return []; }
   }
 
+
+  var CB = null;
+  function loadCashBank() {
+    if (CB !== null) return;
+    CB = { cash: '', bank: '', note: '' };
+    try {
+      var s = JSON.parse(localStorage.getItem('inv-session-token') || '{}') || {};
+      if (s.token && typeof CFG !== 'undefined' && CFG.SUPABASE_URL) {
+        fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/pro_cash_bank', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'x-member-token': s.token, 'x-company-code': s.code || '' },
+          body: '{}'
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (d && typeof d.cash === 'number') {
+            CB = { cash: fmt(d.cash), bank: fmt(d.bank_movement || 0), note: 'من الورديات' };
+            tick();
+          }
+        }).catch(function () { });
+      } else {
+        var ldb = JSON.parse(localStorage.getItem('inv-local-db-v1') || 'null');
+        if (ldb && ldb.tables) {
+          var t = ldb.tables, cash = 0, bank = 0, now = Date.now();
+          (t.shop_shifts || []).forEach(function (sh) {
+            var closed = sh.closed_at ? Number(sh.closed_at) : 0;
+            if (!closed || closed > now - 86400000) {
+              cash += closed
+                ? (Number(sh.counted_cash) || Number(sh.expected_cash) || 0)
+                : (Number(sh.opening_cash) || 0) + (Number(sh.sales_cash) || 0) - (Number(sh.purchases_cash) || 0) - (Number(sh.expenses_total) || 0) + (Number(sh.payments_in) || 0) - (Number(sh.payments_out) || 0);
+            }
+          });
+          var accIds = {};
+          (t.collection_accounts || []).forEach(function (a) { accIds[a.id] = 1; });
+          (t.shop_payments || []).forEach(function (p) { if (p.collection_account_id && accIds[p.collection_account_id]) bank += Number(p.amount) || 0; });
+          CB = { cash: fmt(cash), bank: fmt(bank), note: 'من الورديات' };
+        }
+      }
+    } catch (e) { }
+  }
+
   function build() {
     var v = document.getElementById('view');
     if (!v) return;
@@ -62,7 +101,8 @@
       + '<div class="kpi hero"><span>💎 قيمة المخزون</span><b>' + (inv || '—') + '</b> <small>ج</small><em>' + (inv ? 'بمتوسط التكلفة' : 'لسه مش محسوب') + '</em></div>'
       + '<div class="kpi"><span>مبيعات النهاردة</span><b>' + (sales || '—') + '</b> <small>ج</small></div>'
       + '<div class="kpi"><span>الربح</span><b>' + (profit || '—') + '</b> <small>ج</small></div>'
-      + '<div class="kpi pending"><span>كاش وبنك</span><b>—</b> <small>ج</small><em style="color:#a08a74">لسه مش محسوب</em></div>'
+      + '<div class="kpi"><span>كاش (من الورديات)</span><b>' + (CB && CB.cash ? CB.cash : '—') + '</b> <small>ج</small></div>'
+      + '<div class="kpi pending"><span>حركة البنك</span><b>' + (CB && CB.bank ? CB.bank : '—') + '</b> <small>ج</small><em style="color:#a08a74">صافي حركة، مش رصيد</em></div>'
       + '</div>'
       + '<div class="tree"><h3>🧩 كل الموديولات <span>دوس على أي موديول</span></h3>'
       + GROUPS.map(function (g) {
@@ -84,7 +124,7 @@
     v.insertBefore(el, v.firstChild);
   }
 
-  function tick() { try { build(); } catch (e) { } }
+  function tick() { try { loadCashBank(); build(); } catch (e) { } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick); else tick();
   document.addEventListener('click', function () { setTimeout(tick, 600); }, true);
   new MutationObserver(function () { setTimeout(tick, 300); }).observe(document.body, { childList: true, subtree: true });
