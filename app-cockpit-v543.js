@@ -24,14 +24,14 @@
       return t > 0 ? fmt(t) : '';
     } catch (e) { return ''; }
   }
-  function fromHome(re) {
+  function fromHome(label) {
     try {
       var v = document.getElementById('view');
       if (!v) return '';
-      var el = Array.from(v.querySelectorAll('*')).filter(function (e) { return e.children.length === 0 && re.test(e.textContent || ''); })[0];
-      if (!el) return '';
-      var m = (el.textContent || '').match(/[\d٠-٩][\d٠-٩,\.]*/);
-      return m ? m[0] : '';
+      var hero = v.querySelector('.home-hero') || v;
+      var txt = (hero.innerText || '').replace(/\s+/g, ' ');
+      var m = new RegExp(label + '\\s*[:\\u00a0]?\\s*([\\d\\u0660-\\u0669][\\d\\u0660-\\u0669,.]*)').exec(txt);
+      return m ? m[1] : '';
     } catch (e) { return ''; }
   }
 
@@ -43,8 +43,8 @@
     if (!isHome) { if (old) old.remove(); return; }
     if (old) return;
 
-    var sales = fromHome(/مبيعات النهاردة/);
-    var profit = fromHome(/الربح/);
+    var sales = fromHome('مبيعات النهاردة');
+    var profit = fromHome('الربح');
     var inv = invValue();
 
     var el = document.createElement('div');
