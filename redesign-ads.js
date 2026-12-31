@@ -1,92 +1,127 @@
-/* V502 — إعلانات تفاعلية في شاشة الترحيب: تبديل تلقائي + سحب + ضغط على النقاط */
+/* V510 — إعلانات الترحيب بسلوك الفيديو: 4 سلايدات + شريط تقدّم مقسّم + حركة لكل سلايد */
 (function(){
-  var SLIDES=[
-    {h:'اعرف محلك<br/>ماشي إزاي',p:'بيع ومخزون وجرد وحسابات يومية في تطبيق واحد مريح للعين وسهل لأي موظف.',
-     k:'مبيعات اليوم',v:'8,450',b:'+12% ↑',pi1:'المخزون مظبوط',pi2:'آخر جرد منذ ساعة',bars:[38,62,48,76,58,92,68],hi:5},
-    {h:'كل صنف<br/>تحت عينك',p:'أصنافك ومخزونك في مكان واحد، والنواقص بتظهر لك قبل ما تخلص من المحل.',
-     k:'أصناف قربت تخلص',v:'6',b:'تنبيه',pi1:'جرد مفتوح',pi2:'38 من 50 اتعدّوا',bars:[70,52,80,44,66,58,72],hi:2},
-    {h:'قرارك<br/>على أرقام',p:'تقارير المبيعات والأرباح والمصروفات من غير ورق ولا حسبات يدوية.',
-     k:'صافي الربح',v:'3,260',b:'+9% ↑',pi1:'تقرير جاهز',pi2:'PDF · Excel',bars:[45,58,72,50,84,62,90],hi:6}
+  var DUR = 4500;
+  var SLIDES = [
+    { id:'reports',
+      t:'قرارك<br/>على أرقام',
+      s:'تقارير المبيعات والمخزون والأرباح — من غير ورق ولا حسبات يدوية.',
+      badge:'تصدير PDF · Excel' },
+    { id:'ops',
+      t:'إدارة متكاملة..<br/>ورؤية أوضح',
+      s:'المبيعات والمخزون والجرد والحسابات ودفتر العمل في منظومة واحدة.',
+      badge:'فاتورة جديدة · 274 ج' },
+    { id:'scan',
+      t:'بيع أسرع<br/>بمسحة واحدة',
+      s:'تمسح الباركود بالكاميرا، الصنف يتفتح، والفاتورة تتم في ثانية.',
+      badge:'المخزون انخفض لوحده' },
+    { id:'count',
+      t:'جرد دقيق<br/>بلا أوراق',
+      s:'العدّ من الملف وتوثيق فروقات الأصناف، والفرق يظهر في التقرير على طول.',
+      badge:'المستند يعتبر موثّق' }
   ];
-  window.__wslide=0;
-  window.wGo=function(i){
-    window.__wslide=(i+SLIDES.length)%SLIDES.length;
+  window.__wa = window.__wa || { i:0, timer:null };
+
+  function donutCard(){
+    var segs = [
+      {len:44, off:0,  color:'var(--p)',            rot:-90},
+      {len:32, off:0,  color:'var(--app-accent-2)', rot:-90+158.4},
+      {len:24, off:0,  color:'var(--app-accent-3)', rot:-90+273.6}
+    ];
+    return '<svg class="wa-donut" width="132" height="132" viewBox="0 0 128 128" aria-hidden="true">' +
+      segs.map(function(s,i){
+        return '<circle class="arc" pathLength="100" cx="64" cy="64" r="50" stroke="'+s.color+'"' +
+          ' transform="rotate('+s.rot+' 64 64)" style="--len:'+s.len+';--off:0;animation-delay:'+(0.05+i*0.22)+'s"></circle>';
+      }).join('') +
+      '<text class="wa-donut-c" x="64" y="60" text-anchor="middle">3,260 ج</text>' +
+      '<text class="wa-donut-s" x="64" y="74" text-anchor="middle">صافي الربح</text></svg>';
+  }
+  function barsCard(){
+    var hs=[46,72,58,88,64,96,78];
+    return '<div class="wa-bars">' + hs.map(function(h,i){
+      return '<i style="height:'+h+'%;background:'+(i===5?'var(--p)':'var(--p-soft-2)')+';animation-delay:'+(0.06+i*0.08)+'s"></i>';
+    }).join('') + '</div>';
+  }
+  function scanCard(){
+    var bars='';
+    for(var i=0;i<34;i++){
+      var h=[86,52,94,64,78,44,90,58,70,84,48,92,62,76,54,88,46,80,66,72,50,90,60,82,56,74,68,86,52,78,64,88,58,70][i];
+      bars += '<i style="height:'+h+'%"></i>';
+    }
+    return '<div class="wa-bc"><div class="wa-bc-bars">'+bars+'</div><span class="wa-scan"></span></div>';
+  }
+  function rowsCard(){
+    var rows=[['زيت ذرة 1 لتر','24'],['سكر أبيض 1 كجم','18'],['شاي ناعم 250 جم','12'],['أرز مصري 1 كجم','42']];
+    return '<div class="wa-rows">' + rows.map(function(r,i){
+      return '<div class="wa-row" style="animation-delay:'+(0.1+i*0.22)+'s">'+
+        '<span class="wa-chk" style="animation-delay:'+(0.35+i*0.22)+'s">✓</span>'+
+        '<b style="font-weight:800;color:var(--app-ink)">'+r[0]+'</b><em>'+r[1]+'</em></div>';
+    }).join('') + '</div>';
+  }
+  function cardFor(id){
+    if(id==='reports') return donutCard();
+    if(id==='ops') return barsCard();
+    if(id==='scan') return scanCard();
+    return rowsCard();
+  }
+
+  window.wGo = function(i){
+    window.__wa.i = (i + SLIDES.length) % SLIDES.length;
+    if(window.state) state.screen = 'welcome';
     refreshPhone();
-    window.__wArm&&window.__wArm();
   };
-  window.wSwipe=function(e){
-    var t=e.changedTouches&&e.changedTouches[0]; if(!t||!window.__wx) return;
-    var dx=t.clientX-window.__wx; window.__wx=null;
-    if(Math.abs(dx)>40) window.wGo(window.__wslide+(dx<0?1:-1));
+  window.wSwipe = function(e){
+    var t = e.changedTouches && e.changedTouches[0];
+    if(!t || window.__wa.x == null) return;
+    var dx = t.clientX - window.__wa.x; window.__wa.x = null;
+    if(Math.abs(dx) > 40) window.wGo(window.__wa.i + (dx < 0 ? 1 : -1));
   };
-  window.screenWelcome=function(){
-    var s=SLIDES[window.__wslide];
+
+  window.screenWelcome = function(){
+    var i = window.__wa.i, sl = SLIDES[i];
+    var segs = SLIDES.map(function(_,k){
+      var cls = k < i ? 'full' : (k === i ? 'on' : '');
+      return '<i class="'+cls+'" onclick="wGo('+k+')" role="button" aria-label="إعلان '+(k+1)+'"><b></b></i>';
+    }).join('');
     return `
-  <div class="flex-1 flex flex-col justify-between hero-grad text-white px-6 pt-5 pb-7 relative overflow-hidden"
-       ontouchstart="window.__wx=(event.changedTouches&&event.changedTouches[0].clientX)||null" ontouchend="wSwipe(event)">
+  <div class="wa-wrap hero-grad text-white"
+       ontouchstart="window.__wa.x=(event.changedTouches&&event.changedTouches[0].clientX)"
+       ontouchend="wSwipe(event)">
     <div class="absolute -top-16 -left-16 w-56 h-56 rounded-full" style="background:rgba(255,255,255,0.08);"></div>
     <div class="absolute bottom-24 -right-20 w-64 h-64 rounded-full" style="background:rgba(255,255,255,0.06);"></div>
 
-    <div class="relative z-10 flex items-center justify-between">
-      <div class="w-11 h-11 rounded-2xl bg-white flex items-center justify-center shadow-lg" style="color:var(--p);">
-        ${svgIcon('box', 24)}
-      </div>
-      <button onclick="showToast('تم تجهيز اللغة الإنجليزية في النسخة النهائية')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer" style="background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.22);">
+    <div class="wa-segs relative z-10">${segs}</div>
+
+    <div class="wa-head relative z-10">
+      <div class="wa-logo" style="color:var(--p);">${svgIcon('box', 24)}</div>
+      <button class="wa-pill" onclick="showToast('تم تجهيز اللغة الإنجليزية في النسخة النهائية')">
         ${svgIcon('globe', 14)} English
       </button>
     </div>
 
-    <div class="relative z-10 text-center space-y-5 my-auto py-4">
-      <div class="space-y-2">
-        <h2 class="text-[32px] font-extrabold leading-[1.2] tracking-tight">${s.h}</h2>
-        <p class="text-sm text-white/85 leading-relaxed max-w-[260px] mx-auto">${s.p}</p>
-      </div>
-
-      <div class="relative mx-auto max-w-[295px] py-3">
-        <div class="rounded-3xl p-4 text-right shadow-2xl" style="background:#FFFFFF;color:var(--app-ink);transform:rotate(-2.2deg);">
-          <div class="flex items-start justify-between mb-3">
-            <div>
-              <div class="text-xs font-medium" style="color:var(--app-muted);">${s.k}</div>
-              <div class="text-2xl font-extrabold tabular mt-0.5">${s.v} <span class="text-sm font-bold" style="color:var(--p);">ج</span></div>
-            </div>
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold tabular" style="background:var(--app-success-soft);color:var(--app-success);">${s.b}</span>
-          </div>
-          <div class="flex items-end justify-between gap-2 h-24 pt-2 px-1">
-            ${s.bars.map(function(h,i){return `
-              <div class="flex-1 flex flex-col items-center justify-end h-full">
-                <div class="w-full rounded-t-lg rounded-b-sm transition-all" style="height:${h}%;background:${i===s.hi?'var(--p)':'var(--p-soft-2)'};"></div>
-              </div>`;}).join('')}
-          </div>
-        </div>
-        <div class="absolute -bottom-1 -left-2 rounded-2xl px-3 py-2 flex items-center gap-2 shadow-xl" style="background:#FFFFFF;color:var(--app-ink);transform:rotate(2deg);">
-          <span class="w-7 h-7 rounded-xl flex items-center justify-center" style="background:var(--app-accent-2-soft);color:var(--app-accent-2);">${svgIcon('check', 15)}</span>
-          <div class="text-right leading-tight">
-            <div class="text-[11px] font-bold">${s.pi1}</div>
-            <div class="text-[10px]" style="color:var(--app-muted);">${s.pi2}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex items-center justify-center gap-1.5 pt-2">
-        ${SLIDES.map(function(_,i){return `<button onclick="wGo(${i})" aria-label="إعلان ${i+1}" class="cursor-pointer" style="width:${i===window.__wslide?'24px':'6px'};height:6px;border-radius:999px;background:${i===window.__wslide?'#fff':'rgba(255,255,255,0.4)'};transition:all .25s"></button>`;}).join('')}
+    <div class="wa-body relative z-10">
+      <h2 class="wa-title">${sl.t}</h2>
+      <p class="wa-sub">${sl.s}</p>
+      <div class="wa-card">
+        ${cardFor(sl.id)}
+        <span class="wa-badge">${svgIcon('check', 13)} ${sl.badge}</span>
       </div>
     </div>
 
-    <div class="relative z-10 space-y-2.5">
-      <button onclick="goScreen('auth')" class="w-full py-3.5 rounded-2xl bg-white text-sm font-extrabold shadow-lg cursor-pointer hover:opacity-95 transition" style="color:var(--p);">
-        دخول الشركة
-      </button>
-      <button onclick="goScreen('home')" class="w-full py-3.5 rounded-2xl text-sm font-bold text-white cursor-pointer transition" style="background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.28);">
-        جرّب الديمو المباشر
-      </button>
-      <div class="text-center text-xs text-white/85 pt-1">
-        معندكش حساب؟ <button onclick="state.authTab='signup';goScreen('auth')" class="font-bold underline cursor-pointer">سجّل شركتك مجانًا</button>
-      </div>
+    <div class="wa-cta relative z-10">
+      <button class="b1" onclick="goScreen('auth')">دخول الشركة</button>
+      <button class="b2" onclick="goScreen('home')">جرّب الديمو</button>
+      <div class="wa-reg">معندكش حساب؟ <button onclick="state.authTab='signup';goScreen('auth')">سجّل شركتك</button></div>
     </div>
   </div>`;
   };
-  /* مؤقّت التبديل التلقائي */
-  setInterval(function(){
-    try{ if(state.screen==='welcome'){ window.__wslide=(window.__wslide+1)%SLIDES.length; refreshPhone(); } }catch(e){}
-  },5200);
+
+  function tick(){
+    try{
+      if(!window.state || state.screen !== 'welcome') return;
+      window.__wa.i = (window.__wa.i + 1) % SLIDES.length;
+      refreshPhone();
+    }catch(e){}
+  }
+  if(window.__wa.timer) clearInterval(window.__wa.timer);
+  window.__wa.timer = setInterval(tick, DUR);
 })();
