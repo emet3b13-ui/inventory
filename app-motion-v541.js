@@ -28,7 +28,33 @@
     }
     requestAnimationFrame(step);
   }
+  var ckpDone = false;
+  function countCockpit() {
+    if (ckpDone) return;
+    var ck = document.getElementById('ckp-v558');
+    if (!ck) return;
+    if (ck.classList.contains('ckp-mv-done')) { ckpDone = true; return; }
+    var v0 = document.getElementById('view');
+    if (v0 && v0.querySelector('.pos-v531, .cm-top, .count-v532')) { ckpDone = true; return; }
+    var big = ck.querySelector('.ckp-big');
+    var minis = Array.prototype.slice.call(ck.querySelectorAll('.ckp-mini b'));
+    var nodes = (big ? [big] : []).concat(minis).slice(0, 5);
+    if (!nodes.length) return;
+    ckpDone = true;
+    nodes.forEach(function (el, i) {
+      var raw = (el.textContent || '').trim();
+      var val = numOf(raw);
+      if (val == null || Math.abs(val) < 1) return;
+      var m = raw.match(/([\d٠-٩][\d٠-٩,]*\.\d+)/);
+      var decimals = m ? m[1].split('.')[1].length : 0;
+      setTimeout(function () {
+        try { el.setAttribute('data-mv-final', fmt(val, decimals)); } catch (e) { }
+        countUp(el, val, decimals, '');
+      }, i * 40);
+    });
+  }
   function run() {
+    countCockpit();
     if (running) return;
     var v = document.getElementById('view');
     if (!v || !v.querySelector('.home-hero')) return;

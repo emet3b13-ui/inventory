@@ -205,6 +205,8 @@
       + '</div>';
 
     if (old) return;
+    /* الحركة بتشتغل مرة واحدة بس لكل تحميل — بعدها العنصر بيتحدّث من غير ما يعيد الدخول */
+    setTimeout(function () { try { el.classList.add('ckp-mv-done'); } catch (e) { } }, 1400);
     el.addEventListener('click', function (ev) {
       if (ev.target.closest('.ckp-cta')) { openRemModal(); return; }
       var pill = ev.target.closest('.ckp-pill[data-rem]');
