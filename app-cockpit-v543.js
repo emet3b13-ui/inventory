@@ -45,7 +45,7 @@
 
   var CB = null;
   function loadCashBank() {
-    if (CB !== null) return;
+    if (CB && CB.cash) return;
     CB = { cash: '', bank: '', note: '' };
     try {
       var s = JSON.parse(localStorage.getItem('inv-session-token') || '{}') || {};
