@@ -176,7 +176,7 @@
   function build() {
     var v = document.getElementById('view');
     if (!v) return;
-    var isHome = !!v.querySelector('.home-hero') || tabName() === 'home';
+    var isHome = tabName() === 'home';   /* الكوكبيت على الرئيسية بس — مش على الحسابات والمبيعات */
     var old = document.getElementById('ckp-v558');
     var bg = document.getElementById('ckp-bg-v558');
     if (!isHome) { if (old) old.remove(); if (bg) bg.remove(); return; }
