@@ -29,8 +29,13 @@
       var v = document.getElementById('view');
       if (!v) return '';
       var hero = v.querySelector('.home-hero') || v;
-      var txt = (hero.innerText || '').replace(/\s+/g, ' ');
-      var m = new RegExp(label + '[^\\d\\u0660-\\u0669]{0,40}([\\d\\u0660-\\u0669][\\d\\u0660-\\u0669,.]*)').exec(txt);
+      var lbl = Array.from(hero.querySelectorAll('div')).filter(function (e) {
+        return e.children.length <= 1 && (e.textContent || '').trim().indexOf(label) === 0;
+      })[0];
+      if (!lbl) return '';
+      var val = lbl.nextElementSibling;
+      if (!val) return '';
+      var m = (val.textContent || '').match(/([\d\u0660-\u0669][\d\u0660-\u0669,.]*)/);
       return m ? m[1] : '';
     } catch (e) { return ''; }
   }
