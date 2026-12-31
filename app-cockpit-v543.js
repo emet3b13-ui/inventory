@@ -64,7 +64,7 @@
       } else {
         localCashBank();
       }
-    } catch (e) { }
+    } catch (e) { window.__ckpErr = String((e && e.message) || e); }
   }
   function localCashBank() {
     try {
@@ -86,7 +86,7 @@
           CB = { cash: fmt(cash), bank: fmt(bank), note: 'من الورديات' };
         }
       }
-    } catch (e) { }
+    } catch (e) { window.__ckpErr2 = String((e && e.message) || e); }
   }
 
   function build() {
