@@ -30,9 +30,10 @@
   }
   function run() {
     if (running) return;
-    if (typeof tab === 'undefined' || tab !== 'home') return;
     var v = document.getElementById('view');
     if (!v || !v.querySelector('.home-hero')) return;
+    /* شاشات العد والكاشير ممنوعة من أي حركة */
+    if (v.querySelector('.pos-v531, .cm-top, .count-v532')) return;
     var nodes = Array.from(v.querySelectorAll('.home-hero *')).filter(function (e) {
       return e.children.length === 0 && /[\d٠-٩]/.test(e.textContent || '') && (e.textContent || '').trim().length <= 14;
     }).slice(0, 6);
