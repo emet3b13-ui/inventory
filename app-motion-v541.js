@@ -47,6 +47,7 @@
       var decimals = m ? m[1].split('.')[1].length : 0;
       var suffix = /ج\s*$/.test(raw) ? ' ج' : '';
       var target = val;
+      try { el.setAttribute('data-mv-final', fmt(target, decimals)); } catch (e) { }
       var before = el.textContent;
       countUp(el, target, decimals, suffix);
       setTimeout(function () { if (el.textContent.length > 40) el.textContent = before; }, 900);

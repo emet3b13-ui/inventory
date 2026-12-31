@@ -34,6 +34,8 @@
         return /font-size:\s*19px/.test(e.getAttribute('style') || '');
       });
       return cells.map(function (e) {
+        var fin = e.getAttribute('data-mv-final') || (e.querySelector('[data-mv-final]') || {}).getAttribute?.('data-mv-final');
+        if (fin) return fin;
         var m = (e.textContent || '').match(/([\d\u0660-\u0669][\d\u0660-\u0669,.]*)/);
         return m ? m[1] : '';
       });
