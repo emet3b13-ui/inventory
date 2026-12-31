@@ -115,6 +115,26 @@
     fillSel(document.getElementById('dual-by'), Object.keys(bys).sort(), dualListS.by, 'كل العدّادين');
   };
 
+  /* ---- شريط التعدية: العدد بعد الفلتر الحالي بس ---- */
+  dualBulkHtmlS = function (rows) {
+    if (!canApproveCount()) return '<p class="small mut" style="margin:0 0 8px">تعدية العدّ المزدوج من المشرف أو المحاسب بس — القايمة دي للعرض والفلترة بس.</p>';
+    var filt = dualFilterRowsS(rowsAll());
+    var list = dualAwaitRowsS(filt);
+    if (!list.length) return '<div class="dl-bulk-empty">مفيش أصناف مستنية تأكيد في الفلتر الحالي.</div>';
+    var selN = dualSelectedIdsS().length;
+    var fdesc = [];
+    if (dualListS.zone) fdesc.push('قسم: ' + esc(dualListS.zone));
+    if (dualListS.by) fdesc.push('عدّاد: ' + esc(dualListS.by));
+    if (dualListS.wh) fdesc.push('مخزن مفلتر');
+    if (dualListS.q) fdesc.push('بحث: ' + esc(dualListS.q));
+    return '<div class="dl-bulk"><b>🔂 ' + num(list.length) + ' صنف مستني تأكيد في الفلتر الحالي</b>'
+      + (fdesc.length ? '<div class="dl-bulk-f">' + fdesc.join(' · ') + '</div>' : '')
+      + '<div class="dl-bulk-btns">'
+      + '<button type="button" class="btn" ' + (selN ? '' : 'disabled') + ' onclick="dualApproveIdsS(dualSelectedIdsS().join(\',\'))">✅ عدّي المحدد (' + num(selN) + ')</button>'
+      + '<button type="button" class="btn" onclick="dualApproveIdsS(dualFilteredAwaitIdsS().join(\',\'))">✅ عدّي الكل — ' + num(list.length) + ' بعد الفلتر</button>'
+      + '</div><div class="dl-bulk-note">هيتعتمد اللي في الفلتر بس، ولكل صنف سطر في سجل النشاط باسم اللي اعتمد.</div></div>';
+  };
+
   /* ---- التصدير والطباعة للقايمة المفلترة ---- */
   function tableRows() {
     var filt = dualFilterRowsS(rowsAll());
