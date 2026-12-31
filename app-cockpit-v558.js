@@ -60,9 +60,8 @@
         }).then(function (r) { return r.json(); }).then(function (d) {
           if (d && typeof d.cash === 'number') { CB = { cash: fmt(d.cash), bank: fmt(d.bank_movement || 0) }; }
           else { CB = null; localCashBank(); }
-          var o = document.getElementById('ckp-v558'); if (o) o.remove();
           tick();
-        }).catch(function () { CB = null; localCashBank(); var o2 = document.getElementById('ckp-v558'); if (o2) o2.remove(); tick(); });
+        }).catch(function () { CB = null; localCashBank(); tick(); });
       } else { localCashBank(); }
     } catch (e) { }
   }
@@ -159,7 +158,6 @@
     var bg = document.getElementById('ckp-bg-v558');
     if (!isHome) { if (old) old.remove(); if (bg) bg.remove(); return; }
     if (!bg) { bg = document.createElement('div'); bg.id = 'ckp-bg-v558'; bg.innerHTML = '<i></i><i></i><i></i>'; document.body.appendChild(bg); }
-    if (old) return;
 
     var hv = heroVals();
     var sales = hv[0] || '', profit = hv[1] || '', inv = invValue();
@@ -171,7 +169,7 @@
     if (shift.length) alerts.push({ ic: '🌙', b: 'وردية لسه مفتوحة', s: 'اقفلها من الكاشير', tab: 'pos', go: 'اقفل' });
 
     var rems = remGet();
-    var el = document.createElement('div');
+    var el = old || document.createElement('div');
     el.id = 'ckp-v558';
     el.innerHTML =
       '<div class="ckp-hero"><div class="ckp-lbl">💎 قيمة المخزون</div>'
@@ -206,6 +204,7 @@
         }).join('')
       + '</div>';
 
+    if (old) return;
     el.addEventListener('click', function (ev) {
       if (ev.target.closest('.ckp-cta')) { openRemModal(); return; }
       var pill = ev.target.closest('.ckp-pill[data-rem]');
