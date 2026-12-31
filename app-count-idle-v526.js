@@ -50,6 +50,10 @@
     }
     banner();
   }
-  function start() { setInterval(tick, 30000); setTimeout(tick, 2500); }
+  function start() {
+    setInterval(tick, 10000);
+    setTimeout(tick, 2500);
+    document.addEventListener('click', function () { setTimeout(tick, 700); }, true);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
