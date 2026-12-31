@@ -227,7 +227,7 @@
         }).join("") || '<p class="pro-mut">الصنف ده مش مربوط بكتالوج، فمفيش صفوف تانية تتقارن.</p>') + '</div>' +
       '<div class="pro-card"><h3>آخر الحركات</h3>' +
         ((it.movements || []).map(function (m) {
-          return '<div class="pro-row"><span class="pro-mut pro-sm">' + esc(new Date(Number(m.at)).toLocaleString("ar-EG")) + '</span><b class="pro-num">' + esc(m.kind) + ' · ' + n(m.qty) + '</b></div>';
+          return '<div class="pro-row"><span class="pro-mut pro-sm">' + esc(safeDate(m.at, true)) + '</span><b class="pro-num">' + esc(m.kind) + ' · ' + n(m.qty) + '</b></div>';
         }).join("") || '<p class="pro-mut">مفيش حركات مسجّلة للصنف ده.</p>') + '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pro-btn ghost" disabled>اقترح رف تاني<span class="pro-soon">قريب</span></button>' +
         '<button class="pro-btn ghost" disabled>اطبع ملصق<span class="pro-soon">قريب</span></button></div>';
@@ -314,7 +314,17 @@
     return r2(b);
   }
   function kindAr(k) { return { purchase: "فاتورة شراء", purchase_return: "مرتجع شراء", sale: "فاتورة بيع", return: "مرتجع بيع" }[k] || k; }
-  function dstr(ts) { return ts ? new Date(Number(ts)).toLocaleDateString("ar-EG") : "—"; }
+  function safeDate(ts, withTime) {
+    if (ts == null || ts === "") return "—";
+    var d;
+    var num = Number(ts);
+    if (isFinite(num) && num > 0) { d = new Date(num); }
+    else { var str = String(ts).trim(); if (!str) return "—"; d = new Date(str); }
+    if (!d || isNaN(d.getTime())) return "—";
+    try { return withTime ? d.toLocaleString("ar-EG") : d.toLocaleDateString("ar-EG"); }
+    catch (e) { return "—"; }
+  }
+  function dstr(ts) { return safeDate(ts, false); }
   function supplierName(id) {
     var P = ST.pur || {}, hit = (P.parties || []).filter(function (p) { return Number(p.id) === Number(id); })[0];
     return hit ? hit.name : "—";
@@ -768,7 +778,7 @@ cashier: P({ print:true, pos_sell:true, pos_void:true, pos_discount:true, pos_re
       } else {
         body += '<div class="pro-card"><h3>سجل التعديلات <span class="pro-mut">آخر ' + n(audit.length) + '</span></h3>' +
           (audit.map(function (a) {
-            var when = a.at ? new Date(Number(a.at) || a.at).toLocaleString("ar-EG") : "";
+            var when = a.at ? safeDate(a.at, true) : "";
             return '<div class="pro-row"><span class="nm">' + nm(a.action || "—") +
               '<br><span class="pro-mut pro-sm">' + nm(String(a.detail || "").slice(0, 90)) + '</span></span>' +
               '<span class="pro-mut pro-sm" style="white-space:nowrap">' + esc(when) + '</span></div>';
