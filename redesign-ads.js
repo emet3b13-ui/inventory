@@ -27,18 +27,17 @@
       {len:32, off:0,  color:'var(--app-accent-2)', rot:-90+158.4},
       {len:24, off:0,  color:'var(--app-accent-3)', rot:-90+273.6}
     ];
-    return '<svg class="wa-donut" width="132" height="132" viewBox="0 0 128 128" aria-hidden="true">' +
+    return '<div class="wa-donut-wrap"><svg class="wa-donut" width="132" height="132" viewBox="0 0 128 128" aria-hidden="true">' +
       segs.map(function(s,i){
         return '<circle class="arc" pathLength="100" cx="64" cy="64" r="50" stroke="'+s.color+'"' +
           ' transform="rotate('+s.rot+' 64 64)" style="--len:'+s.len+';--off:0;animation-delay:'+(0.05+i*0.22)+'s"></circle>';
       }).join('') +
-      '<text class="wa-donut-c" x="64" y="60" text-anchor="middle">3,260 ج</text>' +
-      '<text class="wa-donut-s" x="64" y="74" text-anchor="middle">صافي الربح</text></svg>';
+      '</svg><div class="wa-donut-mid"><b>3,260 ج</b><span>صافي الربح</span></div></div>';
   }
   function barsCard(){
     var hs=[46,72,58,88,64,96,78];
     return '<div class="wa-bars">' + hs.map(function(h,i){
-      return '<i style="height:'+h+'%;background:'+(i===5?'var(--p)':'var(--p-soft-2)')+';animation-delay:'+(0.06+i*0.08)+'s"></i>';
+      return '<i style="height:'+h+'%;background:var(--p);opacity:'+(i===5?'1':'.34')+';animation-delay:'+(0.06+i*0.08)+'s"></i>';
     }).join('') + '</div>';
   }
   function scanCard(){
