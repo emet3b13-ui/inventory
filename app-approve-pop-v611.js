@@ -58,7 +58,8 @@
         var rot = 360 + Math.round(Math.random() * 360);
         var delay = Math.round(Math.random() * 120);
         var dur = 700 + Math.round(Math.random() * 250);
-        html += '<i style="left:' + left + '%;--dx:' + dx + 'px;--rot:' + rot + 'deg;background:' + cols[i % cols.length]
+        var top0 = Math.round(-25 + Math.random() * 55);
+        html += '<i style="left:' + left + '%;top:' + top0 + '%;--dx:' + dx + 'px;--rot:' + rot + 'deg;background:' + cols[i % cols.length]
           + ';animation-delay:' + delay + 'ms;animation-duration:' + dur + 'ms;'
           + 'width:' + (6 + (i % 3) * 2) + 'px;height:' + (10 + (i % 4) * 3) + 'px"></i>';
       }
