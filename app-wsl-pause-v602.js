@@ -51,17 +51,8 @@
   function boot() {
     mount();
     if ($('wsl-pause')) return;
-    var n = 0, t = setInterval(function () {
-      n++; mount();
-      if ($('wsl-pause') || n > 240) clearInterval(t);
-    }, 250);
-    try {
-      var mo = new MutationObserver(function () {
-        if ($('wsl-pause')) { mo.disconnect(); return; }
-        mount();
-      });
-      mo.observe(document.body, { childList: true, subtree: true });
-    } catch (e) {}
+    // إعادة تركيب مستمرة: الشريط بيتبني من جديد مع أي إعادة رسم للصفحة، والزرار لازم يفضل موجود
+    setInterval(function () { if (document.querySelector('#wsl .wsl-top') && !$('wsl-pause')) mount(); }, 800);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
