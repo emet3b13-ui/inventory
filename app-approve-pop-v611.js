@@ -52,8 +52,8 @@
       box.className = 'apv-conf'; box.id = 'apv-conf';
       var cols = ['#E0784D', '#B84A24', '#F29B2E', '#E8A87C', '#FFF1E4', '#C95B33'];
       var html = '';
-      for (var i = 0; i < 26; i++) {
-        var left = Math.round((i / 26) * 100 + (Math.random() * 4 - 2));
+      for (var i = 0; i < 34; i++) {
+        var left = Math.round((i / 34) * 100 + (Math.random() * 4 - 2));
         var dx = Math.round(Math.random() * 120 - 60);
         var rot = 360 + Math.round(Math.random() * 360);
         var delay = Math.round(Math.random() * 120);
@@ -61,7 +61,7 @@
         var top0 = Math.round(-25 + Math.random() * 55);
         html += '<i style="left:' + left + '%;top:' + top0 + '%;--dx:' + dx + 'px;--rot:' + rot + 'deg;background:' + cols[i % cols.length]
           + ';animation-delay:' + delay + 'ms;animation-duration:' + dur + 'ms;'
-          + 'width:' + (6 + (i % 3) * 2) + 'px;height:' + (10 + (i % 4) * 3) + 'px"></i>';
+          + 'width:' + (9 + (i % 3) * 3) + 'px;height:' + (14 + (i % 4) * 4) + 'px"></i>';
       }
       box.innerHTML = html;
       document.body.appendChild(box);
