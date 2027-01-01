@@ -40,7 +40,7 @@
     if (!top || $('wsl-pause')) return;
     var b = document.createElement('button');
     b.type = 'button'; b.id = 'wsl-pause'; b.className = 'wsl-pill wsl-pause';
-    b.onclick = window.wslToggle;
+    b.addEventListener('click', function (e) { try { e.preventDefault(); e.stopPropagation(); } catch (x) {} window.wslToggle(); });
     label(b, false);
     var lang = top.querySelector('.wsl-pill');
     if (lang && lang !== b) top.insertBefore(b, lang); else top.appendChild(b);
