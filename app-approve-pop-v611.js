@@ -40,8 +40,34 @@
       + '<p class="apv-note">ده كود شركتك — شاركه مع فريقك عشان يدخلوا معاك.</p>'
       + '<button type="button" class="apv-go" onclick="apvStart()">يلا نبدأ</button></div>';
     document.body.appendChild(ov);
+    confetti();
     try { document.body.style.overflow = 'hidden'; } catch (e) {}
   }
+  function reduced() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
+  /* تناثر ورق احتفالي: عناصر CSS بس، ٨٥٠ مللي وتتشال، وبتحترم تقليل الحركة */
+  function confetti() {
+    if (reduced()) return;
+    try {
+      var box = document.createElement('div');
+      box.className = 'apv-conf'; box.id = 'apv-conf';
+      var cols = ['#E0784D', '#B84A24', '#F29B2E', '#E8A87C', '#FFF1E4', '#C95B33'];
+      var html = '';
+      for (var i = 0; i < 26; i++) {
+        var left = Math.round((i / 26) * 100 + (Math.random() * 4 - 2));
+        var dx = Math.round(Math.random() * 120 - 60);
+        var rot = 360 + Math.round(Math.random() * 360);
+        var delay = Math.round(Math.random() * 120);
+        var dur = 700 + Math.round(Math.random() * 250);
+        html += '<i style="left:' + left + '%;--dx:' + dx + 'px;--rot:' + rot + 'deg;background:' + cols[i % cols.length]
+          + ';animation-delay:' + delay + 'ms;animation-duration:' + dur + 'ms;'
+          + 'width:' + (6 + (i % 3) * 2) + 'px;height:' + (10 + (i % 4) * 3) + 'px"></i>';
+      }
+      box.innerHTML = html;
+      document.body.appendChild(box);
+      setTimeout(function () { try { var b = document.getElementById('apv-conf'); if (b) b.remove(); } catch (e) {} }, 1100);
+    } catch (e) {}
+  }
+
   window.apvCopy = function () {
     var t = document.getElementById('apv-code-txt');
     var txt = t ? t.textContent : '';
