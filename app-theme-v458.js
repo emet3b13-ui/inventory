@@ -9,7 +9,7 @@
   var SOFT = { terracotta: '#FBECE6', emerald: '#E5F3EF', sapphire: '#EBF1FE' };
 
   function cur() {
-    try { var v = localStorage.getItem(KEY); return PAL.indexOf(v) >= 0 ? v : 'sapphire'; } catch (e) { return 'sapphire'; }
+    try { var v = localStorage.getItem(KEY); return PAL.indexOf(v) >= 0 ? v : 'terracotta'; } catch (e) { return 'terracotta'; }
   }
 
   function paint() {
@@ -50,13 +50,13 @@
         html += '<button type="button" class="pal-sw' + (p === c ? ' on' : '') + '" data-pal="' + p + '" aria-pressed="' + (p === c ? 'true' : 'false') + '" onclick="setPaletteS(\'' + p + '\')">' +
           '<i style="background:' + SW[p] + ';box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 0 0 3px ' + SOFT[p] + '"></i>' + NAME[p] + '</button>';
       }
-      html += '</div><p class="pal-note">الأزرق هو هوية التطبيق، والتيراكوتا والزمردي بديلين بضغطة. الاختيار بيتحفظ على الجهاز ده.</p></div>';
+      html += '</div><p class="pal-note">التيراكوتا هي هوية التطبيق، والزمردي والأزرق بديلين بضغطة. الاختيار بيتحفظ على الجهاز ده.</p></div>';
       var wrap = document.createElement('div');
       wrap.innerHTML = html;
       var row = seg.parentNode;
       bodies[i].insertBefore(wrap.firstChild, row);
       var note = bodies[i].querySelector('p.small.mut');
-      if (note) note.textContent = 'الأزرق هو هوية التطبيق، والتيراكوتا والزمردي بديلين بضغطة. الاختيار بيتحفظ على الجهاز ده.';
+      if (note) note.textContent = 'التيراكوتا هي هوية التطبيق، والزمردي والأزرق بديلين بضغطة. الاختيار بيتحفظ على الجهاز ده.';
       var mine = document.getElementById('pal-card').querySelector('.pal-note');
       if (mine && note) mine.style.display = 'none';
       return;
@@ -126,6 +126,7 @@
     for (var j = 0; j < pr.length; j++) pr[j].className = j <= wi ? 'on' : '';
   }
   window.wslGo = wslGo;
+  window.wslStop = function () { wslStop(); };
 
   function wslTimer() {
     if (wtimer) clearInterval(wtimer);
