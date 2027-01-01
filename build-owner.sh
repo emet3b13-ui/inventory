@@ -24,8 +24,11 @@ html = html.replace('<link rel="manifest" href="manifest.json" />', '<link rel="
 html = re.sub(r'<meta name="apple-mobile-web-app-title" content="[^"]*" />', '<meta name="apple-mobile-web-app-title" content="لوحة المالك" />', html, count=1)
 html = re.sub(r'<title>[^<]*</title>', '<title>لوحة المالك — Inventory</title>', html, count=1)
 html = re.sub(r'<link rel="canonical" href="[^"]*" />', '<link rel="canonical" href="https://owner-inventory.pages.dev/" />', html, count=1)
-html = html.replace('<script defer src="%s"></script>' % core,
-                    '<script>window.__OWNER_APP__=true;</script>\n<script defer src="%s"></script>' % core)
+# V574 — الحقن لازم يشتغل حتى لو وسم الكور فيه ?v=… (كسرها إضافة كاش-بستينج في V568)
+_pat = re.compile(r'<script defer src="%s(?:\?[^"]*)?"></script>' % re.escape(core))
+html, _n = _pat.subn(lambda m: '<script>window.__OWNER_APP__=true;</script>\n' + m.group(0), html, count=1)
+if _n != 1:
+    raise SystemExit('owner build: core script tag not found for ' + core + ' — الحقن ماحصلش')
 
 hook = """<script>
 /* تطبيق لوحة المالك: افتح بوابة صاحب التطبيق دائمًا، وسجّل عامل الخدمة على نطاق الموقع كله */
