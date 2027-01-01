@@ -60,7 +60,7 @@ begin
       begin
         insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
         values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
-                coalesce(v_req.phone_normalized,''), public.new_pin_digest(''), v_now_ms)
+                coalesce(v_req.phone_normalized,''), '', v_now_ms)
         returning id into v_member_id;
       exception when others then
         begin
@@ -161,7 +161,7 @@ begin
     begin
       insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
       values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
-              coalesce(v_req.phone_normalized,''), public.new_pin_digest(''), v_now_ms)
+              coalesce(v_req.phone_normalized,''), '', v_now_ms)
       returning id into v_member_id;
     exception when others then
       begin
