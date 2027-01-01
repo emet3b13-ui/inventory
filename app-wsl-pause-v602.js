@@ -49,12 +49,19 @@
     if (wantPause || reduced()) pause();
   }
   function boot() {
-    if (mount(), !$('wsl-pause')) {
-      var n = 0, t = setInterval(function () {
-        n++; mount();
-        if ($('wsl-pause') || n > 40) clearInterval(t);
-      }, 250);
-    }
+    mount();
+    if ($('wsl-pause')) return;
+    var n = 0, t = setInterval(function () {
+      n++; mount();
+      if ($('wsl-pause') || n > 240) clearInterval(t);
+    }, 250);
+    try {
+      var mo = new MutationObserver(function () {
+        if ($('wsl-pause')) { mo.disconnect(); return; }
+        mount();
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
