@@ -101,7 +101,7 @@
         try { await window.renderOwnerPanel(true); } catch (e) {}
         if (code) {
           try {
-            window.openModal(approvalCardHtml(code, (co && co.name) || ""));
+            window.openModal(approvalCardHtml(code, memName || (co && co.name) || ""));
             return;
           } catch (e) {}
         }
