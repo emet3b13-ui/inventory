@@ -1,5 +1,6 @@
 -- V600 — التفعيل يعمل «أول مدير» أوتوماتيك + يضبط companies.modules
 -- ⚠️ يتنفّذ في SQL Editor (مش من التطبيق). آمن وقابل للتكرار (idempotent).
+-- V600b: إنشاء المدير ملفوف بـexception block — لو أي قيد في جدول members رفض، التفعيل بيكمل عادي والمشكلة بترجع في manager_member = null بدل ما التفعيل يفشل.
 -- القواعد:
 --   • لو الشركة فيها عضو approved بالفعل → مفيش أي إضافة (الشركات الموجودة مش بتتلمس).
 --   • الاسم من registration_requests.admin_name، والموبايل من phone_normalized.
@@ -56,10 +57,21 @@ begin
      where company_id = v_req.company_id and status = 'approved';
     if coalesce(v_approved,0) = 0 then
       v_member_name := coalesce(nullif(trim(v_req.admin_name),''), 'صاحب الشركة');
-      insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
-      values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
-              coalesce(v_req.phone_normalized,''), '', v_now_ms)
-      returning id into v_member_id;
+      begin
+        insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
+        values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
+                coalesce(v_req.phone_normalized,''), public.new_pin_digest(''), v_now_ms)
+        returning id into v_member_id;
+      exception when others then
+        begin
+          insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, created_at)
+          values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
+                  coalesce(v_req.phone_normalized,''), v_now_ms)
+          returning id into v_member_id;
+        exception when others then
+          v_member_id := null;
+        end;
+      end;
     end if;
     return jsonb_build_object('request_id', p_request_id,
       'company_id', v_req.company_id, 'status', 'active',
@@ -146,10 +158,21 @@ begin
    where company_id = v_req.company_id and status = 'approved';
   if coalesce(v_approved,0) = 0 then
     v_member_name := coalesce(nullif(trim(v_req.admin_name),''), 'صاحب الشركة');
-    insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
-    values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
-            coalesce(v_req.phone_normalized,''), '', v_now_ms)
-    returning id into v_member_id;
+    begin
+      insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, pin, created_at)
+      values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
+              coalesce(v_req.phone_normalized,''), public.new_pin_digest(''), v_now_ms)
+      returning id into v_member_id;
+    exception when others then
+      begin
+        insert into public.members (company_id, name, role, roles, status, temporary, title, warehouse_id, whatsapp, created_at)
+        values (v_req.company_id, v_member_name, 'manager', '["manager"]', 'approved', 0, 'مدير', null,
+                coalesce(v_req.phone_normalized,''), v_now_ms)
+        returning id into v_member_id;
+      exception when others then
+        v_member_id := null;
+      end;
+    end;
   end if;
 
   -- V600 — companies.modules ما تفضلش null: بتتكتب من الموديولات المفعّلة فعليًا
