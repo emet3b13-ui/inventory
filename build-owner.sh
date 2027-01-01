@@ -6,7 +6,7 @@ OUT="dist-owner"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-for f in supabase-config.js app-modules-v427.js shopadmin.js design-system.css jsbarcode-3.12.3-all.min.js icon-192.png icon-512.png icon-maskable-512.png; do
+for f in supabase-config.js app-modules-v427.js app-owner-actions-v600.js shopadmin.js design-system.css jsbarcode-3.12.3-all.min.js icon-192.png icon-512.png icon-maskable-512.png; do
   [ -f "$f" ] && cp "$f" "$OUT/"
 done
 CORE_JS=$(grep -o 'app-core-v[0-9]*\.js' index.html | head -1)
