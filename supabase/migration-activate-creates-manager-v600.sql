@@ -1,6 +1,6 @@
 -- V600 — التفعيل يعمل «أول مدير» أوتوماتيك + يضبط companies.modules
 -- ⚠️ يتنفّذ في SQL Editor (مش من التطبيق). آمن وقابل للتكرار (idempotent).
--- V600b: إنشاء المدير ملفوف بـexception block — لو أي قيد في جدول members رفض، التفعيل بيكمل عادي والمشكلة بترجع في manager_member = null بدل ما التفعيل يفشل.
+-- V600b: إنشاء المدير + ضبط modules ملفوفين بـexception block — لو أي قيد في جدول members رفض، التفعيل بيكمل عادي والمشكلة بترجع في manager_member = null بدل ما التفعيل يفشل.
 -- القواعد:
 --   • لو الشركة فيها عضو approved بالفعل → مفيش أي إضافة (الشركات الموجودة مش بتتلمس).
 --   • الاسم من registration_requests.admin_name، والموبايل من phone_normalized.
@@ -176,13 +176,18 @@ begin
   end if;
 
   -- V600 — companies.modules ما تفضلش null: بتتكتب من الموديولات المفعّلة فعليًا
-  update public.companies c set
-    modules = coalesce((
-      select jsonb_agg(cm.module_key order by cm.module_key)
-        from public.company_modules cm
-       where cm.company_id = v_req.company_id and coalesce(cm.status,'off') <> 'off'
-    ), '[]'::jsonb)
-  where c.id = v_req.company_id;
+  -- (ملفوفة بـexception: لو نوع العمود مش jsonb التفعيل ما يفشلش بسببها)
+  begin
+    update public.companies c set
+      modules = coalesce((
+        select jsonb_agg(cm.module_key order by cm.module_key)
+          from public.company_modules cm
+         where cm.company_id = v_req.company_id and coalesce(cm.status,'off') <> 'off'
+      ), '[]'::jsonb)
+    where c.id = v_req.company_id;
+  exception when others then
+    null;
+  end;
 
   v_result := jsonb_build_object('request_id', p_request_id,
     'company_id', v_req.company_id, 'status', 'active',
