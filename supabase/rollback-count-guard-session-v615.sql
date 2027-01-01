@@ -1,0 +1,11 @@
+-- رجوع V615: إعادة دالة guard العدّ لنسختها الأصلية بالحرف (كما كانت على الإنتاج قبل التعديل).
+begin;
+
+create or replace function public.enforce_count_records_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$ declare cid bigint; begin if public.is_owner() then if tg_op = 'DELETE' then return old; end if; return new; end if; cid := coalesce(new.company_id, old.company_id); if public.company_in_bootstrap(cid) then if tg_op = 'DELETE' then return old; end if; return new; end if; if public.company_minutes_signed(cid) then raise exception 'المحضر اتعتمد واتوقّع من الأربعة — سجلات العدّ مقفولة. عشان تعدّل لازم مشرف الجرد يشيل توقيع من سلسلة الاعتماد الأول'; end if; if public.company_trial_expired(cid) then raise exception 'انتهت التجربة المجانية للشركة — العدّ متوقف لحد ما صاحب التطبيق يفعّل باقة مدفوعة'; end if; if not (public.caller_has_perm('count') or public.caller_has_perm('manageItems') or public.caller_has_perm('manageWarehouses')) then raise exception 'صلاحيات غير كافية: تسجيل عدّ محتاج صلاحية «العدّ» — سجّل دخولك بحسابك من شاشة اختيار الاسم الأول'; end if; if tg_op = 'DELETE' then return old; end if; return new; end $function$;
+
+commit;

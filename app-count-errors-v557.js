@@ -11,7 +11,7 @@
   /* V567 — الترتيب كان بيغلط: رسالة السيرفر الحقيقية للصلاحية فيها «سجّل دخولك»،
      فكانت بتتصنّف «الجلسة انتهت». بقى فحص الصلاحية الأول، والجلسة بس لو مفيش صلاحية. */
   var PERM_RE = /صلاحيات غير كافية|صلاحية «العدّ»|صلاحية العد|permission denied|permission|row-level|RLS|not allowed|غير مسموح|مش معاك صلاحية|42501/i;
-  var SESSION_RE = /jwt|jwt expired|الجلسة انتهت|جلسة|session|401|تسجيل دخول|سجّل دخولك/i;
+  var SESSION_RE = /jwt|jwt expired|الجلسة انتهت|جلستك انتهت|جلسة|session|401|تسجيل دخول|سجّل دخولك|سجّل دخول تاني/i;
   function isPermErr(e) { return PERM_RE.test(txt(e)); }
   function isSessionErr(e) {
     var m = txt(e);
@@ -22,7 +22,7 @@
   /* الرسالة اللي بتظهر للعدّاد */
   window.countFailureTextS = function (e) {
     if (isPermErr(e)) return 'مش معاك صلاحية العدّ — كلّم المشرف';
-    if (isSessionErr(e)) return 'الجلسة انتهت — سجّل دخولك من جديد (العدّ محفوظ على الجهاز)';
+    if (isSessionErr(e)) return 'جلستك انتهت — سجّل دخول تاني بالـPIN (العدّ محفوظ على الجهاز وهيتزامن بعد الدخول)';
     var m = txt(e);
     return m || 'سبب الرفض غير متاح من السيرفر';
   };
