@@ -221,8 +221,10 @@
       + GROUPS.map(function (g) {
           return '<div class="ckp-grp"><b><span class="ckp-e">' + g.e + '</span>' + g.t + '</b><div class="ckp-items">'
             + g.items.map(function (it) {
-                return it[3] ? '<div class="ckp-it soon"><span class="ckp-e">' + it[1] + '</span>' + it[2] + '</div>'
-                  : '<div class="ckp-it" data-tab="' + it[0] + '"><span class="ckp-e">' + it[1] + '</span>' + it[2] + '</div>';
+                var blocked = false;
+                if (!it[3] && it[0]) { try { blocked = (typeof moduleScreenAllowedS === 'function') && !moduleScreenAllowedS(it[0]); } catch (e) { blocked = false; } }
+                if (it[3] || blocked) return '<div class="ckp-it soon"><span class="ckp-e">' + it[1] + '</span>' + it[2] + '</div>';
+                return '<div class="ckp-it" data-tab="' + it[0] + '"><span class="ckp-e">' + it[1] + '</span>' + it[2] + '</div>';
               }).join('') + '</div></div>';
         }).join('')
       + '</div>';
