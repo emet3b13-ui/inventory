@@ -72,10 +72,13 @@
         + '<div class="rvw-row"><b>عدّها:</b> ' + esc(c.countedBy || '—') + '</div>'
         + '<div class="rvw-row"><b>الوقت:</b> ' + esc(fmtTime(c)) + '</div>'
         + '<div class="rvw-reason">سبب الرفض: ' + esc(reasonOf(c)) + '</div>'
-        + '<div class="rvw-acts">'
-        + '<button type="button" class="rvw-ok" onclick="rvwApprove(\'' + esc(c.qid || '') + '\')">✅ موافق — ارفعها</button>'
-        + '<button type="button" class="rvw-no" onclick="rvwReject(\'' + esc(c.qid || '') + '\')">✕ ارفض نهائي</button>'
-        + '</div></div>';
+        + (c.permBlocked
+            ? '<div class="rvw-wait">⏳ مستنية صلاحية العدّ — هتترفع لوحدها أول ما الصلاحية ترجع، مش محتاجة ضغطة منك</div>'
+            + '<div class="rvw-acts"><button type="button" class="rvw-no" onclick="rvwReject(\'' + esc(c.qid || '') + '\')">✕ ارفض نهائي</button></div></div>'
+            : '<div class="rvw-acts">'
+            + '<button type="button" class="rvw-ok" onclick="rvwApprove(\'' + esc(c.qid || '') + '\')">✅ موافق — ارفعها</button>'
+            + '<button type="button" class="rvw-no" onclick="rvwReject(\'' + esc(c.qid || '') + '\')">✕ ارفض نهائي</button>'
+            + '</div></div>');
     });
     h += '</div>';
     ov.innerHTML = h;
@@ -86,7 +89,7 @@
     try {
       var c = (queue || []).filter(function (x) { return x && x.qid === qid; })[0];
       if (!c) { renderList_(); return; }
-      c.needsReview = false; c.authBlocked = false; c.serverMessage = ''; c.lastError = ''; c.reviewNoted = false;
+      c.needsReview = false; c.authBlocked = false; c.permBlocked = false; c.serverMessage = ''; c.lastError = ''; c.reviewNoted = false;
       try { await persistQueueS(); } catch (e) {}
       renderList_();
       try { flushQueue(); } catch (e) {}
