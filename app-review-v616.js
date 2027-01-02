@@ -25,7 +25,7 @@
   function fmtTime(c) {
     var t = c.queuedAt || c.createdAt || c.created_at || c.ts || 0;
     if (!t) return '—';
-    try { return new Date(Number(t)).toLocaleString('ar-EG', { hour12: true }); } catch (e) { return '—'; }
+    try { var d = (typeof t === 'string') ? new Date(t) : new Date(Number(t)); if (isNaN(d.getTime())) return '—'; return d.toLocaleString('ar-EG', { hour12: true }); } catch (e) { return '—'; }
   }
   function nameOf(c) {
     try { if (typeof savedCountNameS === 'function') return savedCountNameS(c); } catch (e) {}
