@@ -69,6 +69,38 @@
   }
 
   /* ===== كاش + بنك ===== */
+  /* V622 — داتا الديمو المحلية (inv-local-db-v1) ممنوعة على أي شركة حقيقية.
+     القراءة مسموحة بس لما LOCAL_DEMO === true والشركة المحلية 777001. */
+  function demoCtx() {
+    try {
+      if (typeof LOCAL_DEMO === 'undefined' || LOCAL_DEMO !== true) return false;
+      var cid = (typeof LOCAL_COMPANY_ID !== 'undefined') ? Number(LOCAL_COMPANY_ID) : 777001;
+      return cid === 777001 && compId() === 777001;
+    } catch (e) { return false; }
+  }
+  /* عزل أي داتا ديمو متسجلة على نفس المفتاح — من غير لمس داتا أي شركة حقيقية */
+  var purgeDone = false;
+  function purgeDemoLeak() {
+    if (purgeDone) return; purgeDone = true;
+    try {
+      if (demoCtx()) return;
+      var raw = localStorage.getItem('inv-local-db-v1');
+      if (!raw) return;
+      var db = JSON.parse(raw); if (!db || !db.tables) return;
+      var changed = false, DEMO_ID = 777001;
+      Object.keys(db.tables).forEach(function (k) {
+        var arr = db.tables[k]; if (!Array.isArray(arr)) return;
+        var keep = arr.filter(function (r) {
+          if (!r || typeof r !== 'object') return true;
+          if (k === 'companies') return Number(r.id) !== DEMO_ID;
+          var cid = Number(r.company_id != null ? r.company_id : (r.companyId != null ? r.companyId : NaN));
+          return cid !== DEMO_ID;
+        });
+        if (keep.length !== arr.length) { db.tables[k] = keep; changed = true; }
+      });
+      if (changed) localStorage.setItem('inv-local-db-v1', JSON.stringify(db));
+    } catch (e) { }
+  }
   var CB = null;
   function loadCashBank() {
     if (CB && CB.cash) return;
@@ -89,6 +121,7 @@
     } catch (e) { }
   }
   function localCashBank() {
+    if (!demoCtx()) { CB = { cash: '', bank: '', unknown: true }; return; }
     try {
       var ldb = JSON.parse(localStorage.getItem('inv-local-db-v1') || 'null');
       if (ldb && ldb.tables) {
@@ -176,6 +209,7 @@
   function build() {
     var v = document.getElementById('view');
     if (!v) return;
+    try { purgeDemoLeak(); } catch (e) { }
     var isHome = tabName() === 'home';   /* الكوكبيت على الرئيسية بس — مش على الحسابات والمبيعات */
     var old = document.getElementById('ckp-v558');
     var bg = document.getElementById('ckp-bg-v558');
@@ -201,8 +235,8 @@
       + '<div class="ckp-g4">'
       + '<div class="ckp-mini"><div class="ckp-ic">🛒</div><b>' + (sales || '—') + '</b><span>مبيعات النهاردة</span></div>'
       + '<div class="ckp-mini"><div class="ckp-ic">📈</div><b>' + (profit || '—') + '</b><span>الربح</span></div>'
-      + '<div class="ckp-mini"><div class="ckp-ic">💵</div><b>' + (CB && CB.cash ? CB.cash : '—') + '</b><span>كاش (من الورديات)</span>' + (drawer ? '<em>الدرج ' + drawer + ' ج</em>' : '') + '</div>'
-      + '<div class="ckp-mini"><div class="ckp-ic">🏦</div><b>' + (CB && CB.bank ? CB.bank : '—') + '</b><span>حركة البنك</span><em>صافي حركة، مش رصيد</em></div>'
+      + '<div class="ckp-mini"><div class="ckp-ic">💵</div><b>' + (CB && CB.cash ? CB.cash : '—') + '</b><span>كاش (من الورديات)</span>' + (CB && CB.cash ? (drawer ? '<em>الدرج ' + drawer + ' ج</em>' : '') : '<em>لسه مش محسوب</em>') + '</div>'
+      + '<div class="ckp-mini"><div class="ckp-ic">🏦</div><b>' + (CB && CB.bank ? CB.bank : '—') + '</b><span>حركة البنك</span>' + (CB && CB.bank ? '<em>صافي حركة، مش رصيد</em>' : '<em>لسه مش محسوب</em>') + '</div>'
       + '</div>'
       + '<div class="ckp-sec">محتاج تصرف <i>' + (alerts.length === 1 ? 'حاجة واحدة' : (alerts.length ? alerts.length + ' حاجات' : 'مفيش')) + '</i></div>'
       + '<div class="ckp-card">'
