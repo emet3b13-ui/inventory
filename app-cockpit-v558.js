@@ -81,9 +81,10 @@
   /* عزل أي داتا ديمو متسجلة على نفس المفتاح — من غير لمس داتا أي شركة حقيقية */
   var purgeDone = false;
   function purgeDemoLeak() {
-    if (purgeDone) return; purgeDone = true;
+    if (purgeDone) return;
     try {
       if (demoCtx()) return;
+      purgeDone = true;
       var raw = localStorage.getItem('inv-local-db-v1');
       if (!raw) return;
       var db = JSON.parse(raw); if (!db || !db.tables) return;
@@ -103,8 +104,9 @@
   }
   var CB = null;
   function loadCashBank() {
-    if (CB && CB.cash) return;
-    CB = { cash: '', bank: '' };
+    var cid = compId();
+    if (CB && CB.cid === cid && CB.cash) return;   /* V623 — رقم شركة تانية ما يتعرضش */
+    CB = { cash: '', bank: '', cid: cid };
     try {
       var s = JSON.parse(localStorage.getItem('inv-session-token') || '{}') || {};
       if (s.token && typeof CFG !== 'undefined' && CFG.SUPABASE_URL) {
@@ -121,7 +123,8 @@
     } catch (e) { }
   }
   function localCashBank() {
-    if (!demoCtx()) { CB = { cash: '', bank: '', unknown: true }; return; }
+    var cid = compId();
+    if (!demoCtx()) { CB = { cash: '', bank: '', unknown: true, cid: cid }; return; }
     try {
       var ldb = JSON.parse(localStorage.getItem('inv-local-db-v1') || 'null');
       if (ldb && ldb.tables) {
@@ -136,7 +139,7 @@
         var accIds = {};
         (t.collection_accounts || []).forEach(function (a) { accIds[a.id] = 1; });
         (t.shop_payments || []).forEach(function (p) { if (p.collection_account_id && accIds[p.collection_account_id]) bank += Number(p.amount) || 0; });
-        CB = { cash: fmt(cash), bank: fmt(bank) };
+        CB = { cash: fmt(cash), bank: fmt(bank), cid: cid };
       }
     } catch (e) { }
   }
