@@ -59,9 +59,9 @@ var CATALOG={
  finance:{name:"الحسابات والخزينة والبنوك",code:"FI",section:"المالية والإدارة",ready:"partial",req:["core"],any:[],screens:["shopaccounts","shopclose","fin"]},
  costing:{name:"التكاليف والربحية",code:"CO",section:"المالية والإدارة",ready:"in_development",req:["finance"],any:[],screens:[]},
  manufacturing:{name:"التصنيع والإنتاج",code:"PP",section:"التشغيل",ready:"in_development",req:["warehouse"],any:[],screens:[]},
- quality_maintenance:{name:"الجودة والصيانة والأصول",code:"QM/PM",section:"التشغيل",ready:"partial",req:["warehouse"],any:[],screens:["assets"]},
+ quality_maintenance:{name:"الجودة والصيانة والأصول",code:"QM/PM",section:"التشغيل",ready:"in_development",req:["warehouse"],any:[],screens:["assets"]},
  projects_service:{name:"المشروعات والخدمات",code:"PS",section:"المالية والإدارة",ready:"in_development",req:["core"],any:[],screens:[]},
- hr_payroll:{name:"الموارد البشرية والرواتب",code:"HCM",section:"المالية والإدارة",ready:"partial",req:["core"],any:[],screens:["hr_payroll"]},
+ hr_payroll:{name:"الموارد البشرية والرواتب",code:"HCM",section:"المالية والإدارة",ready:"in_development",req:["core"],any:[],screens:["hr_payroll"]},
  crm_portals:{name:"العملاء والتسويق والبوابات",code:"CRM",section:"النمو والربط",ready:"partial",req:["sales"],any:[],screens:["coportal","company_portal","gold_portal"]},
  analytics:{name:"التقارير والتحليلات",code:"BI",section:"النمو والربط",ready:"partial",req:["core"],any:[],screens:["analytics","reports-hub","advice"]},
  integrations:{name:"الربط والتكامل",code:"API",section:"النمو والربط",ready:"partial",req:["core"],any:[],screens:["integrations"]},
@@ -446,6 +446,7 @@ function renderOwnerModules(){
  var box=document.createElement("section");box.id="modules-owner-screen";box.className="imu-card imu-owner";box.dir="rtl";
  var A=function(k){return draft.assignments.find(function(x){return x.moduleKey===k;});};
  box.innerHTML='<h2>الموديولات</h2><p class="imu-muted">القفل بيخفي بس، ومبيمسحش أي بيانات. التغيير بيتطبق لما تدوس احفظ.</p>'+
+ '<p class="imu-note" data-imu-src="'+(draft.source||"")+'">'+(draft.source==="company_modules"?"✅ المصدر: جدول company_modules — "+draft.assignments.length+" موديول مسجّل للشركة دي":draft.source==="demo_template"?"🧪 ديمو: موديولات مفتوحة للعرض بس، مفيش كتابة":"⚠️ المصدر: توافق رجعي بالأعمدة القديمة في companies — قراءة company_modules فشلت أو رجعت فاضي"+((draft.diagnostics&&draft.diagnostics.length)?" ("+esc(String(draft.diagnostics[0]).slice(0,90))+")":""))+'</p>'+
  '<select id="imu-owner-company" hidden><option value="'+c.id+'">'+esc(c.name)+'</option></select>'+
  '<label for="imu-template">ابدأ من قالب جاهز</label><div class="imu-row ow-tpl"><select id="imu-template">'+Object.keys(TEMPLATES).map(function(k){return'<option value="'+k+'">'+esc(TEMPLATES[k].name)+'</option>';}).join("")+'</select><button type="button" id="imu-template-preview" class="ghost">شوف الفرق</button></div><div id="imu-template-diff" class="imu-note"></div>'+
  Object.keys(sections).map(function(sec){var ks=sections[sec].filter(function(k){return k!=="core";});if(!ks.length)return"";return'<h3>'+esc(sec)+'</h3><div class="imu-grid">'+ks.map(function(k){
